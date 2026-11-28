@@ -27,3 +27,17 @@ lists it with its severity.
 - **WHEN** the second of three checks is advisory and fails
 - **THEN** the third check runs, the stage's verdict depends on checks one and three only, and
   the attempt record lists all three results with severities
+
+### Requirement: A failure under the free-space condition is not a verdict
+When a round or a check ends in a failure, the engine SHALL ask the runtime's free-space probe once; while the free-space condition holds, the result SHALL be an infrastructure failure naming the runtime disk, and no stage attempt SHALL be burned.
+**Implements**: FR15 of harden-verification-integrity
+**Notes**: The class comes from the state of the runtime, never from the tool's output, which the gnome can write.
+
+#### Scenario: A check that fails on a full disk burns no attempt
+- **WHEN** a check ends non-zero while the runtime's free space is under its threshold
+- **THEN** the check resolves as cannot-verify naming the runtime disk, and the stage's attempt count is unchanged
+
+#### Scenario: A failure with enough free space keeps its class
+- **WHEN** a check ends non-zero while the runtime's free space is above its threshold
+- **THEN** the result is a quality failure as before
+

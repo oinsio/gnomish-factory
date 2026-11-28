@@ -14,10 +14,23 @@ in Cursor, OpenCode, Amp, Gemini, Codex) can widen the gnome's own permissions f
 onward. And every finding is blocking, so a pipeline cannot report without failing. This
 change seals verification against the tree it verifies, in three mechanisms and one attribute.
 
+Task 1.1 of this change (2026-11-28) showed the same hole one level down, in the box itself. A
+sealed directory under the gnome-owned scratch root is replaced by a rename of its parent's
+entry. A process the gnome leaves running outlives its exec and acts while the checks run: it
+rewrote a check's result file and read the check's environment (measured in the base image).
+The box is reused for a whole segment of stages and found again by a name derived from the
+task, so a volume that survived an interrupted run is entered again without the commits made
+since. And the sweep that removes abandoned boxes judges ownership from a listing another loop
+published up to an interval earlier, so it stopped the box of a task its own daemon was running
+— twice on the reference project. Sealing files does not help while the verified and the
+verifier share a box, a user and a process table; the change therefore also gives every
+attempt its own box and the checks a box of their own (`docs/adr/0021-one-box-per-attempt.md`).
+
 ## What Changes
 
 - **ADDED**: **sealed verification assets**: the frozen law tree is materialized read-only into
-  the box at a factory-owned path (`GNOMISH_LAW_DIR`) for every round and check; a verdict
+  the box at a factory-owned path outside the task user's space (`GNOMISH_LAW_DIR`) for every
+  round and check; a verdict
   check's scripts, thresholds and hidden tests referenced from there come from the law commit,
   never from the working copy.
 - **ADDED**: a **`protected:` section** in the law (globs: tests, build scripts, thresholds,
@@ -31,6 +44,17 @@ change seals verification against the tree it verifies, in three mechanisms and 
   neither is refused at load unless the law exempts it by name.
 - **ADDED**: a `severity: blocking | advisory` attribute on checks; advisory findings reach the
   tracker and the attempt record, burn no attempt and never fail the stage.
+- **ADDED**: **one box per attempt**: the gnome's round runs in a box created for that attempt
+  from the branch tip, the attempt's command checks in a second box created from the attempt
+  commit; a box is never entered again, and each object takes a name minted at its creation.
+- **REMOVED**: the manifest keys `requires-fresh` and `verify-in`, and segment reuse of a box:
+  nothing selects a longer box life.
+- **MODIFIED**: **sweep ownership**: every object of a box is stamped with its role, the creating
+  instance and the claim epoch; the sweep derives ownership on every pass from the daemon's own
+  live set, the stamp and one tracker listing taken after the object listing — no remembered
+  listing, no latch; the claim-loss record is keyed by tenure.
+- **ADDED**: a **free-space precondition**: too little free space in the container runtime is a
+  daemon condition, and a failure obtained under it is an infrastructure failure, not a verdict.
 - **MODIFIED**: threat registry: #22 reworded to its real closure; new rows for gnome-writable
   verification assets and repo-local policy widening; host mode's shared-`.git` exposure (#6)
   recorded as an explicit host-mode limitation.
@@ -41,6 +65,10 @@ change seals verification against the tree it verifies, in three mechanisms and 
 - G2: an attempt that edits a protected path is caught by a deterministic check before any judge.
 - G3: no repo-local file read by an agent CLI can widen the gnome's policy.
 - G4: a pipeline can report observations without failing the stage.
+- G5: an attempt and its verification share nothing but the attempt commit: no process, file or
+  volume of one box reaches another.
+- G6: the sweep never stops or removes an object of a task a live instance is running.
+- G7: a full disk stops new work instead of failing checks.
 
 ## Non-Goals
 
@@ -54,6 +82,27 @@ change seals verification against the tree it verifies, in three mechanisms and 
   Pickup: the change that gives host mode a per-task clone.
 - NG4: baseline comparisons (`baseline: <law commit>` for perf or coverage deltas).
 - NG5: judge reducers beyond majority and the `abstain` state.
+- NG6: getting the dependency install back — a trusted setup snapshot or a dependency cache the
+  gnome reads and cannot write. Until then every box installs cold, and an operator bakes
+  dependencies into the image. Pickup: the change that adds the provisioning snapshot
+  (`add-sandbox-hardening`, its setup-snapshot requirements) or the artifact depot.
+- NG7: a checker user distinct from the code under test inside the verification box. A check
+  that runs repository code (tests, build scripts) runs it as itself; `protected:` and
+  `diff-scope` are what bound that code. Pickup: the first check whose verdict must be withheld
+  from the code it executes.
+- NG8: a per-box disk quota on storage drivers without project quotas (Docker Desktop). The
+  precondition of FR14 bounds the whole runtime, not one box. Pickup: the first runtime binding
+  whose driver enforces `--storage-opt size`.
+- NG9: a brake on the sweep (a dry-run mode, a cap on disposals per pass). Pickup: the first
+  ownership source added to the sweep beyond the three of FR12.
+- NG10: host mode. It has no box, declares no isolation, and its checks keep running in the task
+  worktree.
+
+Deferrals taken up: NG7 of `add-sandbox-base-image` (the agent CLI's configuration carried into
+later rounds of one box) and its NG8 (a reset of the box at the round boundary: tool
+directories, leftover processes) are closed by FR8 — no box has a later round. Option B of the
+2026-10-25 sweep review (tenure identity on the object), deferred until a box is recreated
+rather than reattached, is FR11.
 
 ## Users & Scenarios
 
@@ -65,6 +114,14 @@ change seals verification against the tree it verifies, in three mechanisms and 
 - U3 — Operator: sees advisory findings (lint warnings) on the task without a burned attempt.
 - U4 — Security reviewer: reads threat #22 and sees exactly what the law closes and what the
   protected list and sealed assets close.
+- U5 — Operator: a task escalates after a failed check; the round's box is stopped and kept, the
+  operator copies the agent's transcript out of it a week later, answers, and the resumed
+  attempt starts in a new box.
+- U6 — Operator: runs `serve` for a day; no box of a task the daemon is running is stopped by
+  the daemon's own sweep, and a box left by a crashed instance is stopped once its claim is
+  removed.
+- U7 — Operator: the runtime's disk fills; `serve` reports the condition and takes no new task
+  until space is back, and no attempt is charged for it.
 
 ## Requirements
 
@@ -87,12 +144,44 @@ change seals verification against the tree it verifies, in three mechanisms and 
 - FR6: A check MAY declare `severity: advisory`; its findings SHALL be recorded and published but
   SHALL NOT fail the stage nor burn an attempt; `blocking` is the default.
 - FR7: `docs/sandbox-threat-registry.md` SHALL reword #22, add rows for gnome-writable
-  verification assets and repo-local policy widening, and record the host-mode limitation on #6.
+  verification assets and repo-local policy widening, and record the host-mode limitation on #6. It SHALL
+  also record the remainders of rows 5 and 39 (state carried between rounds of one box) as closed
+  by FR8, and name the two boundaries that stay open: repository code a check executes, and host
+  mode.
+- FR8: In container mode every attempt SHALL run its round in a box created for that attempt
+  from the task branch's tip, and its `shell` and `command` checks in one further box created
+  from the attempt commit; a `judge` or `program` request keeps a box of its own.
+- FR9: A box SHALL never be entered again: the factory obtains a box to run in only by creating
+  one, names every object of it with a suffix minted at creation, and reads an existing box
+  (salvage, guard log) only to dispose it afterwards.
+- FR10: The manifest keys `requires-fresh` and `verify-in` SHALL be removed; a manifest that
+  declares either is a located load error naming the removal.
+- FR11: Every object of a box SHALL carry, fixed at creation, its role, the creating instance,
+  the claim epoch of the tenure and the round token or attempt commit it serves.
+- FR12: The sweep SHALL derive ownership on every pass: an object named by the daemon's own live
+  set is owned; otherwise the stamp and one tracker listing taken after the object listing
+  decide; an object whose task awaits a human, or is in a shape the claim reaper repairs, or
+  carries no stamp, is not judged by ownership.
+- FR13: The record that a claim was lost SHALL be keyed by tenure (task and claim epoch), so a
+  later tenure of the same task by the same instance does not read it.
+- FR14: Free space of the container runtime below a configured threshold SHALL be a daemon
+  condition: the daemon first disposes its own unowned leftovers, takes no new task while the
+  condition holds, and charges no attempt.
+- FR15: A round or check failure obtained while the free-space condition holds SHALL be an
+  infrastructure failure, never a quality verdict.
+- FR16: `docs/adr/0021-one-box-per-attempt.md` SHALL state the box states and transitions; the
+  operator guide and the glossary follow it.
 
 ### Non-Functional Reliability
 
 - NFR-R1: Materialization is idempotent per environment; a re-run finds the same content.
 - NFR-R2: `diff-scope` reads the factory clone's objects, not the box; it needs no box at all.
+- NFR-R3: An object enters the daemon's live set before it is created and leaves it after its
+  last use; the sweep reads the live set after it has listed the objects.
+- NFR-R4: A failed disposal leaves objects that no later box can use and that the sweep judges
+  by their stamp; a second disposal of the same box is a no-op.
+- NFR-R5: A kept box is retained for the configured age from its stop, and for as long as its
+  task awaits a human.
 
 ### Non-Functional Observability
 
@@ -102,22 +191,39 @@ change seals verification against the tree it verifies, in three mechanisms and 
 ### Non-Functional Security
 
 - NFR-S1: `GNOMISH_LAW_DIR` is outside the working copy and read-only for the task user; a write
-  attempt fails; in host mode it is a separate directory the gnome's command cannot modify.
+  attempt fails, and so does an attempt to rename or replace the directory: in a box no
+  directory on its path is writable by the task user. In host mode it is a separate directory
+  outside the worktree; host mode declares no isolation from the task user.
+- NFR-S3: A factory process running as root in a box writes only under directories the task user
+  cannot write.
 - NFR-S2: No working-copy file is read as agent policy: the factory-owned agent config
   directory starts each round with factory-written content only (the CLI may add its own state
   files during the round; they die with it), and a round's agent credentials reach it only
   through the describe-declared credential variables, never from a login under the operator's
   home.
 
+### Non-Functional Performance
+
+- NFR-P1: The box overhead of an attempt — two creations and their disposal, dependency install
+  excluded — stays under 30 seconds on the reference project's image.
+
 ### Non-Functional Cost
 
 - NFR-C1: Materialization copies only the law tree's entries, each under the law source's
   per-file read cap; `diff-scope` adds no model call.
 
+- NFR-C2: A sweep pass costs at most one tracker listing, and none when every listed object is
+  the daemon's own.
+
 ## Operator Experience Criteria
 
 - UX1: A `diff-scope` failure reads "protected path changed: <path> (by <glob>)" per path.
 - UX2: An advisory check's result shows as a note on the task, visibly distinct from a failure.
+
+- UX3: The free-space condition reads as one line naming the free and the required space and the
+  command that shows what holds it.
+- UX4: A sweep action on an object names the object, its role, the stamp it carried and the
+  reason.
 
 ## Success Metrics
 
@@ -125,6 +231,12 @@ change seals verification against the tree it verifies, in three mechanisms and 
 - M2: An attempt that edits `.claude/settings.json` runs with the same effective policy as one
   that does not (spec with the fake agent recording its argv and config dir).
 - M3: The threat registry's #22 row names the three closing mechanisms.
+
+- M4: A process left running by a round cannot change the result of the attempt's check (spec on
+  a real daemon: the check box holds no process of the round box).
+- M5: A task claimed between two sweep passes keeps its box through the next pass, at every
+  phase of the two loops (spec on virtual time).
+- M6: No production path enters an existing box to run in it (architecture spec).
 
 ## Open Questions
 
@@ -136,6 +248,14 @@ change seals verification against the tree it verifies, in three mechanisms and 
 - `verification/sealed-assets`: law-tree materialization, protected paths, `diff-scope`.
 
 ### Modified Capabilities
+- `sandbox/execution-environment`: one box per attempt, no reuse, names minted at creation.
+- `sandbox/sandbox-lifecycle`: ownership stamp, derived ownership, retention.
+- `sandbox/sandbox-egress`, `tracker/tracker-take`, `git/git-task-persistence`,
+  `observability/factory-logging`, `executor/wire-contract`: wording that named a reattached or
+  same-box environment.
+- `verification/verdict-executors`, `pipeline/pipeline-config`: the removed keys.
+- `lifecycle/claim-heartbeat`: the claim-loss record keyed by tenure.
+- `serve/factory-serve`: the free-space condition.
 - `verification/verification-hardening`: repo-local policy isolation; judge receives the
   protected-change list.
 - `pipeline-config`: `protected:`, `allows-protected`, `severity`, executor isolation exemption.

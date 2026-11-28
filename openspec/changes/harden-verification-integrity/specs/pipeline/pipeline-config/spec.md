@@ -25,3 +25,37 @@ whose describe declares no isolation fields; a blank reason SHALL be a located e
 #### Scenario: Exemption needs a reason
 - **WHEN** `allow-repo-policy` is declared with an empty value
 - **THEN** loading reports a located error naming the executor
+
+## MODIFIED Requirements
+
+### Requirement: Stage sandbox declarations in Mechanism
+The stage model SHALL accept optional sandbox declarations in the `Mechanism` section: needs (e.g. docker-inside, resource asks). Declarations SHALL be typed into the immutable `PipelineDefinition`; loading remains read-only and executes nothing. The removed keys `requires-fresh` and `verify-in` SHALL be located load errors that name the key and its removal.
+**Implements**: FR12, FR13 of add-sandbox-core; FR10 of harden-verification-integrity
+**Notes**: Every attempt and every verification get a box of their own (`sandbox/execution-environment`), so neither key has anything left to select.
+
+#### Scenario: Declarations load into the typed model
+- **WHEN** a stage manifest declares sandbox needs
+- **THEN** the `PipelineDefinition` exposes them, typed, and validation passes
+
+#### Scenario: A removed key is a located error
+- **WHEN** a stage manifest declares `requires-fresh`, or a check declares `verify-in`
+- **THEN** loading reports a located error naming the key, the manifest and the fact that the key was removed, and no pipeline runs
+
+### Requirement: Repo declarations can only tighten
+Validation SHALL reject any repo-side declaration that weakens isolation: requesting host execution, naming a concrete adapter binding, or relaxing freshness/limits. Adapter binding and any weakening SHALL exist only in factory installation config. Violations SHALL surface as located `ConfigError`s.
+**Implements**: FR14 of add-sandbox-core; FR10 of harden-verification-integrity
+
+#### Scenario: Host request from the repo is rejected
+- **WHEN** a stage manifest asks for host execution or a named adapter
+- **THEN** loading reports a located `ConfigError` and no pipeline runs
+
+#### Scenario: Tightening is accepted
+- **WHEN** a stage manifest declares a lower resource limit than the operator's container binding grants
+- **THEN** validation passes and the stricter setting takes effect
+
+## REMOVED Requirements
+
+### Requirement: Credentialed checks must run in a fresh box
+**Reason**: `verify-in` is removed (design D11), so no check can declare the round's box. Fate of its scenario:
+- "Same-box with a secret is refused" — dropped by design D11: the declaration it refused no longer exists, and that a credentialed executor runs in a box of its own is stated by "Credentialed verdict executors run in a fresh box" of `verification/verdict-executors` (scenario "Secret never enters the gnome's box").
+**Migration**: delete `verify-in` from the check.

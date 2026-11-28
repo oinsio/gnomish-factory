@@ -12,8 +12,9 @@ them.
 For every round and check the factory SHALL materialize the frozen law tree from the law
 commit into the environment at a factory-owned path outside the working copy, exposed as
 `GNOMISH_LAW_DIR`, read-only for the task user; content SHALL never be taken from the working
-copy.
-**Implements**: FR1, NFR-S1, NFR-R1, NFR-C1 of harden-verification-integrity
+copy. In a box no directory on that path SHALL be writable by the task user.
+**Implements**: FR1, NFR-S1, NFR-S3, NFR-R1, NFR-C1 of harden-verification-integrity
+**Notes**: Host mode keeps the directory outside the worktree and declares no isolation from the task user, who is the factory user there.
 
 #### Scenario: Gnome edit to a script is irrelevant
 - **WHEN** the gnome rewrites `.gnomish/verify/run-tests.sh` in the working copy and a check runs
@@ -23,6 +24,17 @@ copy.
 #### Scenario: Write to the law dir fails
 - **WHEN** a command in the box writes under `GNOMISH_LAW_DIR`
 - **THEN** the write fails and the check continues against unchanged content
+
+#### Scenario: The law directory cannot be replaced
+- **WHEN** a command in a box, running as the task user, renames `GNOMISH_LAW_DIR` aside or creates
+  a directory in its place
+- **THEN** the rename and the creation fail, and a check that runs afterwards reads the law
+  commit's content
+
+#### Scenario: The sealing step writes nowhere the task user can write
+- **WHEN** the law tree is sealed into a box by the one step that runs as root
+- **THEN** that step creates and writes only the law directory, whose parent the task user cannot
+  write
 
 #### Scenario: The law directory holds exactly the law tree
 - **WHEN** the law tree is materialized into an environment
