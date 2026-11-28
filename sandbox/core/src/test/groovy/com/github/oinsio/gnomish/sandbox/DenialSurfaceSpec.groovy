@@ -30,6 +30,11 @@ class DenialSurfaceSpec extends Specification {
         }
 
         @Override
+        LawDir sealTree(SealedTree tree) {
+            throw new UnsupportedOperationException()
+        }
+
+        @Override
         Optional<byte[]> readFile(String path, long sizeCap) {
             throw new UnsupportedOperationException()
         }

@@ -6,6 +6,8 @@ import com.github.oinsio.gnomish.sandbox.DenialRead;
 import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import com.github.oinsio.gnomish.sandbox.ExecCommand;
 import com.github.oinsio.gnomish.sandbox.ExecHandle;
+import com.github.oinsio.gnomish.sandbox.LawDir;
+import com.github.oinsio.gnomish.sandbox.SealedTree;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -58,6 +60,11 @@ public final class LeasedEnvironment implements TaskExecutionEnvironment {
     @Override
     public Optional<byte[]> readFile(String path, long sizeCap) {
         return current.get().readFile(path, sizeCap);
+    }
+
+    @Override
+    public LawDir sealTree(SealedTree tree) {
+        return current.get().sealTree(tree);
     }
 
     @Override

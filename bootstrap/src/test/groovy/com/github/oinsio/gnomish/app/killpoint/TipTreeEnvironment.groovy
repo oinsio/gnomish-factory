@@ -4,6 +4,8 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
+import com.github.oinsio.gnomish.sandbox.LawDir
+import com.github.oinsio.gnomish.sandbox.SealedTree
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
@@ -44,6 +46,11 @@ class TipTreeEnvironment implements TaskExecutionEnvironment, BareGitRepoFixture
 
     @Override
     void putFile(String path, byte[] content) {
+        throw new UnsupportedOperationException('a tip-tree box is read-only')
+    }
+
+    @Override
+    LawDir sealTree(SealedTree tree) {
         throw new UnsupportedOperationException('a tip-tree box is read-only')
     }
 

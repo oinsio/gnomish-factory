@@ -6,6 +6,8 @@ import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
+import com.github.oinsio.gnomish.sandbox.LawDir
+import com.github.oinsio.gnomish.sandbox.SealedTree
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.GuardUnavailableException
 import com.github.oinsio.gnomish.subprocess.ChildOutput
@@ -103,6 +105,11 @@ class ObservedBox implements TaskExecutionEnvironment {
     void putFile(String path, byte[] content) {
         channelCalls << new ChannelCall('putFile', path, running.size())
         box.putFile(path, content)
+    }
+
+    @Override
+    LawDir sealTree(SealedTree tree) {
+        box.sealTree(tree)
     }
 
     @Override

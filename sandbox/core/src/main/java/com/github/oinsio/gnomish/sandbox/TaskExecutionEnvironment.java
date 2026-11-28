@@ -24,7 +24,8 @@ import org.jspecify.annotations.Nullable;
  * interpolated into commands, refspecs, or paths, never materialized as a
  * factory-owned file (NFR-S3).
  *
- * <p>Implements FR1, FR2, FR3, FR4, FR14 of add-sandbox-core.
+ * <p>Implements FR1, FR2, FR3, FR4, FR14 of add-sandbox-core; FR1 of
+ * harden-verification-integrity ({@link #sealTree}).
  */
 public interface TaskExecutionEnvironment {
 
@@ -84,6 +85,27 @@ public interface TaskExecutionEnvironment {
      * @return the bounded content, or empty when the file is absent
      */
     Optional<byte[]> readFile(String path, long sizeCap);
+
+    /**
+     * Writes the whole {@code tree} under the factory-owned {@link LawDir#NAME} directory of the
+     * {@linkplain #scratchRoot() scratch root} and seals it before returning: afterwards the task
+     * user can read and execute every entry and write none — no file changes, none is added or
+     * removed (design D1 of harden-verification-integrity). The directory then holds exactly the
+     * tree's files, byte for byte; whatever an earlier seal left there is replaced, so a re-run with
+     * the same tree finds the same content (NFR-R1). Valid between rounds, like {@link #putFile},
+     * which this operation leaves unchanged: the sealing is what {@code putFile}'s channel cannot do.
+     *
+     * <p>Host adapter: the directory lives in the host scratch area, outside the working copy, every
+     * entry at mode 0555. Container adapter: the tree is written and sealed by one exec running as
+     * root that touches only that directory, every entry owned by root at mode 0555, while every
+     * other exec runs as the task user.
+     *
+     * <p>Implements FR1, NFR-S1, NFR-R1 of harden-verification-integrity.
+     *
+     * @param tree the files to seal; never null, may be empty
+     * @return the sealed directory, as a path valid within the environment; never null
+     */
+    LawDir sealTree(SealedTree tree);
 
     /**
      * Makes the task branch fetchable by the factory (container adapter: a

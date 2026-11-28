@@ -6,6 +6,8 @@ import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
+import com.github.oinsio.gnomish.sandbox.LawDir
+import com.github.oinsio.gnomish.sandbox.SealedTree
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.HostExecHandle
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment
@@ -104,6 +106,25 @@ class LocalBoxEnvironment implements TaskExecutionEnvironment, SeedTransferFixtu
     Optional<byte[]> readFile(String path, long sizeCap) {
         def resolved = workingCopy.resolve(path)
         Files.isRegularFile(resolved) ? Optional.of(Files.readAllBytes(resolved)) : Optional.<byte[]> empty()
+    }
+
+    /**
+     * The sealed tree as plain files under the scratch root's law directory, replaced whole on every
+     * call (FR1 of harden-verification-integrity). Unsealed: the double's directories die with the
+     * spec's temporary directory, which a read-only tree would outlive; the seal itself is the
+     * adapters' and is held by {@code SealedTreeContractSpec}.
+     */
+    @Override
+    LawDir sealTree(SealedTree tree) {
+        def dir = scratch.resolve(LawDir.NAME)
+        dir.toFile().deleteDir()
+        tree.paths().each { path ->
+            def file = dir.resolve(path)
+            Files.createDirectories(file.parent)
+            Files.write(file, tree.content(path))
+        }
+        Files.createDirectories(dir)
+        new LawDir(dir.toAbsolutePath().toString())
     }
 
     /**

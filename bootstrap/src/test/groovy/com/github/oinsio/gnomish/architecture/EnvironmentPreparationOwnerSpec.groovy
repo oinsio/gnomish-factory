@@ -11,8 +11,9 @@ import spock.lang.Specification
  * gnome-touched environment into a reusable image.
  *
  * <ul>
- *   <li>The port's whole surface is the lifecycle, the exec seam, the file channel, the passport
- *       the denial surface and the guard's liveness probe (D14 of tighten-spec-contract); no operation persists the environment, and the docker command
+ *   <li>The port's whole surface is the lifecycle, the exec seam, the file channel, the sealed
+ *       law tree (D1 of harden-verification-integrity), the passport, the denial surface and the
+ *       guard's liveness probe (D14 of tighten-spec-contract); no operation persists the environment, and the docker command
  *       owners spell none of the runtime's image-making subcommands.
  *   <li>The production callers of {@code .materialize(} are exactly the fresh environments' owners
  *       and the decorators that pass the call on, and the in-box preparation itself — the seed
@@ -32,6 +33,9 @@ class EnvironmentPreparationOwnerSpec extends Specification {
         'exec',
         'putFile',
         'readFile',
+        // FR1 of harden-verification-integrity: writes the law tree into the environment and seals
+        // it; it reads nothing out, so it persists no environment.
+        'sealTree',
         'harvest',
         'dispose',
         'scratchRoot',
@@ -78,13 +82,14 @@ class EnvironmentPreparationOwnerSpec extends Specification {
         }
         declared*.name as Set == PORT_SURFACE
 
-        and: 'none of them hands back anything but a handle, bytes, a path, a passport or a denial value'
+        and: 'none of them hands back anything but a handle, bytes, a path, a sealed law directory, a passport or a denial value'
         declared*.returnType*.simpleName.every {
             it in [
                 'void',
                 'ExecHandle',
                 'Optional',
                 'String',
+                'LawDir',
                 'CapabilityPassport',
                 'DenialRead'
             ]

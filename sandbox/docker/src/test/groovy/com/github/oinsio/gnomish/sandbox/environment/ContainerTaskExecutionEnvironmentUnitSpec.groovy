@@ -6,7 +6,9 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.ExecCommand
+import com.github.oinsio.gnomish.sandbox.LawDir
 import com.github.oinsio.gnomish.sandbox.ResourceLimits
+import com.github.oinsio.gnomish.sandbox.SealedTree
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.subprocess.StdinSource
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
@@ -510,6 +512,40 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
 
         then:
         thrown(IllegalStateException)
+    }
+
+    // FR1 of harden-verification-integrity: no box, no seal — and no docker process is started for one
+    def "sealTree before materialize is refused and never starts a docker process"() {
+        when:
+        env().sealTree(SealedTree.of(['verify/run.sh': 'x'.bytes]))
+
+        then:
+        thrown(IllegalStateException)
+        docker.starts.isEmpty()
+    }
+
+    // FR1, NFR-S1 of harden-verification-integrity: a materialized box seals through its one root exec
+    def "sealTree once materialized runs one root exec and returns the scratch root's law directory"() {
+        given: 'a fake daemon whose execs exit 0 at once'
+        def answering = new RecordingDockerCli() {
+                    @Override
+                    Process start(DockerExecLaunch launch, StderrPolicy stderr, StdinSource stdin) {
+                        launches << launch
+                        new ScriptedFileChannelProcess(new FileChannelExecScript())
+                    }
+                }
+        answering.onRun = docker.onRun
+        docker = answering
+        def e = env()
+        e.materialize('task/x', null)
+
+        when:
+        def dir = e.sealTree(SealedTree.of(['verify/run.sh': 'x'.bytes]))
+
+        then:
+        dir == new LawDir('/gnomish/scratch/law')
+        answering.launches.size() == 1
+        answering.launches[0].argv().subList(0, 3) == ['exec', '--user', '0']
     }
 
     // FR3: exec must be refused while no environment is bound — before materialize and again

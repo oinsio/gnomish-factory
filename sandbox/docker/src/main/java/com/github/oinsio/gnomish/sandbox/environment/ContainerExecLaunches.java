@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
 import com.github.oinsio.gnomish.subprocess.StdinSource;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,9 +16,11 @@ import java.util.Set;
  *
  * <p>Pure: no live box, no network, no I/O.
  *
- * <p>Implements FR3, NFR-S4 of fix-docker-exec-env-argv.
+ * <p>Implements FR3, NFR-S4 of fix-docker-exec-env-argv; FR1 of harden-verification-integrity.
  */
 final class ContainerExecLaunches {
+
+    private static final List<String> ROOT = List.of("--user", "0");
 
     private final String key;
     private final String workdir;
@@ -58,5 +61,23 @@ final class ContainerExecLaunches {
      */
     DockerExecLaunch launch(Map<String, String> env, StdinSource stdin, List<String> argv) {
         return new DockerExecLaunch(DockerCommands.exec(key, workdir, env.keySet(), stdin, argv), env, withheld);
+    }
+
+    /**
+     * The one exec of this box that runs as root, the seal of the law tree (design D1 of
+     * harden-verification-integrity): {@link #launch}'s argv with no variable forwarded and {@code
+     * --user 0} right after the {@code exec} subcommand, where {@code docker} takes it. Every other
+     * launch names no user, so it runs as the image's task user.
+     *
+     * <p>Implements FR1, NFR-S1 of harden-verification-integrity.
+     *
+     * @param stdin the child's input; {@code -i} is added exactly when it carries input
+     * @param argv the in-box command; never null
+     * @return the launch; never null
+     */
+    DockerExecLaunch asRoot(StdinSource stdin, List<String> argv) {
+        List<String> command = new ArrayList<>(DockerCommands.exec(key, workdir, Set.of(), stdin, argv));
+        command.addAll(1, ROOT);
+        return new DockerExecLaunch(command, Map.of(), withheld);
     }
 }

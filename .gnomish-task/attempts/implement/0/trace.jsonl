@@ -1,0 +1,14 @@
+{"seq":0,"tool":"Bash","start":"2026-11-28T16:55:57.972957Z","durationMillis":425}
+{"seq":1,"tool":"Bash","start":"2026-11-28T16:56:01.012206Z","durationMillis":66}
+{"seq":2,"tool":"Bash","start":"2026-11-28T16:56:03.802418Z","durationMillis":781}
+{"seq":3,"tool":"Read","start":"2026-11-28T16:56:07.632851Z","durationMillis":58}
+{"seq":4,"tool":"Read","start":"2026-11-28T16:56:08.295507Z","durationMillis":51}
+{"seq":5,"tool":"Bash","start":"2026-11-28T16:56:13.741533Z","durationMillis":29}
+{"seq":6,"tool":"Agent","start":"2026-11-28T16:56:36.826442Z","durationMillis":5655003}
+{"seq":7,"tool":"Bash","start":"2026-11-28T18:31:01.448903Z","durationMillis":107}
+{"seq":8,"tool":"Bash","start":"2026-11-28T18:31:09.594810Z","durationMillis":364}
+{"seq":9,"tool":"Grep","start":"2026-11-28T18:31:12.439056Z","durationMillis":58}
+{"seq":10,"tool":"Bash","start":"2026-11-28T18:31:15.121581Z","durationMillis":232}
+{"seq":11,"tool":"Bash","start":"2026-11-28T18:31:18.186069Z","durationMillis":32}
+{"seq":12,"tool":"Write","start":"2026-11-28T18:31:31.061772Z","durationMillis":56}
+{"seq":13,"tool":"Write","start":"2026-11-28T18:31:44.923144Z","durationMillis":39}

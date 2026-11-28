@@ -5,6 +5,8 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
 import com.github.oinsio.gnomish.sandbox.ExecCommand;
 import com.github.oinsio.gnomish.sandbox.ExecHandle;
+import com.github.oinsio.gnomish.sandbox.LawDir;
+import com.github.oinsio.gnomish.sandbox.SealedTree;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.subprocess.StdinSource;
 import java.nio.charset.StandardCharsets;
@@ -18,30 +20,29 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The container {@link TaskExecutionEnvironment} adapter (design D2, FR3): one
- * internal-only network, one working-copy volume, and one keep-alive container
- * per task, all created through the {@code docker} CLI as a subprocess (like
- * git, never a socket library). {@code exec} runs inside the container against
- * the volume working copy; the factory↔environment file channel streams through
- * {@code docker exec} ({@link ContainerFileChannel}); {@code dispose} removes all
- * three objects as one idempotent, best-effort teardown. Every created object
- * carries factory labels so the startup orphan sweep can find it (FR11).
+ * The container {@link TaskExecutionEnvironment} adapter (design D2, FR3): one internal-only
+ * network, one working-copy volume, and one keep-alive container per task, all created through the
+ * {@code docker} CLI as a subprocess (like git, never a socket library). {@code exec} runs inside the
+ * container against the volume working copy; the factory↔environment file channel streams through
+ * {@code docker exec} ({@link ContainerFileChannel}); {@code dispose} removes all three objects as
+ * one idempotent, best-effort teardown. Every created object carries factory labels so the startup
+ * orphan sweep can find it (FR11).
  *
- * <p>Git mechanics (design D3, FR3): {@code materialize} seeds the volume with a
- * single-branch, tagless clone of the task branch — the transfer owner's {@code SeedPath}
- * value, rendered into the helper's script (design D6 of own-git-transfer-argv) — from the factory's local
- * clone, executed by a one-shot {@code run --rm} helper that mounts the factory
- * clone read-only — the task container itself mounts only the volume, so no
- * factory-clone path, remote address, or credential ever exists inside the box.
- * The fast-forward-only fetch behind {@code harvest} arrives with the harvest
- * task (FR5). A runtime outage in {@code materialize} is the operator's precondition and leaves as
+ * <p>Git mechanics (design D3, FR3): {@code materialize} seeds the volume with a single-branch,
+ * tagless clone of the task branch — the transfer owner's {@code SeedPath} value, rendered into the
+ * helper's script (design D6 of own-git-transfer-argv) — from the factory's local clone, executed by
+ * a one-shot {@code run --rm} helper that mounts the factory clone read-only — the task container
+ * itself mounts only the volume, so no factory-clone path, remote address, or credential ever exists
+ * inside the box. The fast-forward-only fetch behind {@code harvest} arrives with the harvest task
+ * (FR5). A runtime outage in {@code materialize} is the operator's precondition and leaves as
  * {@link ContainerRuntimeUnavailableException} (design D19 of add-sandbox-base-image); every other
  * operation's outage stays {@link DockerUnavailableException}, an infrastructure failure (NFR-R1).
  *
  * <p>Implements FR3, FR4, FR10, FR11, NFR-R1, NFR-R2 of add-sandbox-core; FR6 of
  * add-parameter-count-gate (the materialize half is an instance held here); FR13 of
  * tighten-spec-contract (the installation's equipment arrives as one {@link BoxEquipment}, the
- * task's inputs beside it); FR14, NFR-R2 of add-sandbox-base-image (the runtime at materialize).
+ * task's inputs beside it); FR14, NFR-R2 of add-sandbox-base-image (the runtime at materialize);
+ * FR1, NFR-S1 of harden-verification-integrity ({@link #sealTree}, the one root exec).
  */
 public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnvironment {
 
@@ -49,9 +50,8 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
 
     /**
      * The volume mount point and working directory of every {@code exec} — the git clone's root.
-     * Public because the git adapter's {@link ContainerHarvest} realization addresses the in-box
-     * repository by this fixed path in its fetch transport (FR5); it is a container-adapter
-     * convention, never part of the {@link TaskExecutionEnvironment} contract (D1).
+     * Public because {@link ContainerHarvest} addresses the in-box repository by this fixed path in
+     * its fetch transport (FR5); a container-adapter convention, never part of the port (D1).
      */
     public static final String WORKING_COPY = "/gnomish/work";
 
@@ -71,24 +71,20 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
 
     /**
      * Takes the installation's {@link BoxEquipment} whole beside the task's own inputs (design D12
-     * of tighten-spec-contract). A leaf, yet not one that declares exact members: the members it
-     * uses — the docker seam, the container settings, the clock — are the installation half, and
-     * declaring them loose beside the link and the allowlist is exactly the mixed parameter list
-     * the {@code sandbox/execution-environment} capability rules out.
+     * of tighten-spec-contract): the members it uses — docker seam, container settings, clock — are
+     * the installation half, and declaring them loose beside the link and the allowlist is the mixed
+     * parameter list the {@code sandbox/execution-environment} capability rules out.
      *
      * @param equipment the installation's box equipment: the docker seam, the operator-configured
-     *     image (required to bind the container adapter, validated as the settings are built),
-     *     runtime, limits and disk-quota opt-in, and the exec clock; never null
+     *     image (required, validated as the settings are built), runtime, limits, disk-quota opt-in
+     *     and the exec clock; never null
      * @param key the environment key the box's Docker objects are named by; never blank
-     * @param link the factory's local clone the working copy is seeded from (design D3, FR3) and
-     *     the factory-side fetch behind {@link #harvest} (FR5); never null
+     * @param link the clone the working copy is seeded from (D3) and harvested into (FR5)
      * @param allowlist the layered child-environment allowlist (D6, FR9); the container base is
      *     empty — only the composed names reach an exec child, each as a value-less {@code -e NAME},
-     *     and its declared credential names are withheld from the docker client (FR3 of
-     *     fix-docker-exec-env-argv); the image's own {@code
-     *     ENV} supplies the runtime environment; never null
-     * @param projectId the project identity stamped, beside the installation's ownership mode, on
-     *     every object this environment creates; never blank
+     *     its declared credential names withheld from the docker client (FR3 of
+     *     fix-docker-exec-env-argv); the image's own {@code ENV} supplies the rest; never null
+     * @param projectId the project identity stamped, with the ownership mode, on every object created
      */
     ContainerTaskExecutionEnvironment(
             BoxEquipment equipment, String key, BoxGitLink link, ChildEnvAllowlist allowlist, String projectId) {
@@ -104,9 +100,8 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
                 equipment.containerSettings(),
                 equipment.ownership(projectId),
                 equipment.imageContract());
-        // FR3 of fix-docker-exec-env-argv: the one producer of this box's exec launches — the
-        // agent's exec and both file-channel execs build their argv through it, and the docker
-        // client withholds the allowlist's declared credential names.
+        // FR3 of fix-docker-exec-env-argv: the one producer of this box's exec launches (the agent's
+        // exec, the file channel's execs); the docker client withholds the declared credential names.
         this.launches = new ContainerExecLaunches(key, WORKING_COPY, allowlist.credentialNames());
     }
 
@@ -127,7 +122,7 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
             }
         } catch (DockerUnavailableException e) {
             throw new ContainerRuntimeUnavailableException(
-                    "the container runtime is unreachable while materializing" + " environment " + key + " ("
+                    "the container runtime is unreachable while materializing environment " + key + " ("
                             + e.getMessage() + ") — start Docker, or set DOCKER_HOST",
                     e);
         }
@@ -137,20 +132,17 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
 
     @Override
     public ExecHandle exec(ExecCommand command) {
-        requireMaterialized();
-        // D20: the prompt becomes the source once, here; the `-i` flag and the client's input file
-        // both follow from it, so neither can be chosen without the other.
+        channel(); // refuses an environment not materialized
+        // D20: the prompt becomes the source once, here; `-i` and the client's input file follow from it.
         String prompt = command.stdin();
         StdinSource stdin = prompt == null ? StdinSource.NONE : StdinSource.of(prompt.getBytes(StandardCharsets.UTF_8));
-        // Layered allowlist with an empty container base (D6, FR9): only passthrough names read
-        // live from the factory environment plus the factory-set fragment become the launch's
-        // value-less -e names (FR3 of fix-docker-exec-env-argv), never a value on the argv.
+        // Empty container base (D6, FR9): passthrough plus the factory-set fragment become the
+        // launch's value-less -e names (FR3 of fix-docker-exec-env-argv), never a value on the argv.
         Map<String, String> env = allowlist.compose(List.of(), command.env());
         Process process = docker.start(launches.launch(env, stdin, command.command()), command.stderr(), stdin);
         Instant startedAt = clock.instant();
-        // FR1 of polish-sandbox-forensics: the container handle annotates an exit 137 with the
-        // container's own OOM state — advisory only, and only at this one seam every in-box
-        // process passes through.
+        // FR1 of polish-sandbox-forensics: an exit 137 is annotated with the container's own OOM
+        // state — advisory only, at this one seam every in-box process passes through.
         return new OomAnnotatedExecHandle(
                 new HostExecHandle(process, startedAt), docker, FactoryDockerLabels.containerName(key));
     }
@@ -166,6 +158,11 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
     }
 
     @Override
+    public LawDir sealTree(SealedTree tree) {
+        return channel().sealTree(tree);
+    }
+
+    @Override
     public void harvest() {
         String b = branch;
         if (b == null) {
@@ -178,16 +175,14 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
     public void dispose() {
         channel = null;
         branch = null;
-        // Best-effort and idempotent, shared with the serve cleaner: an already-gone object, or a
-        // runtime that is itself down, must not make teardown throw — the orphan sweep removes
-        // whatever a failed dispose left.
+        // Best-effort and idempotent, shared with the serve cleaner: a gone object or a down runtime
+        // must not make teardown throw — the orphan sweep removes whatever a failed dispose left.
         new ContainerEnvironmentDisposal(docker).dispose(key);
     }
 
     @Override
     public String scratchRoot() {
-        requireMaterialized();
-        return SCRATCH;
+        return channel().scratch().toString();
     }
 
     @Override
@@ -201,9 +196,5 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
             throw new IllegalStateException("environment not materialized: key " + key);
         }
         return c;
-    }
-
-    private void requireMaterialized() {
-        channel();
     }
 }

@@ -5,6 +5,8 @@ import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
+import com.github.oinsio.gnomish.sandbox.LawDir
+import com.github.oinsio.gnomish.sandbox.SealedTree
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Path
@@ -412,6 +414,11 @@ class EnvironmentSelfCheckSpec extends Specification {
 
         @Override
         void putFile(String path, byte[] content) {
+            throw new UnsupportedOperationException()
+        }
+
+        @Override
+        LawDir sealTree(SealedTree tree) {
             throw new UnsupportedOperationException()
         }
 
