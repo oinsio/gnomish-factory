@@ -76,6 +76,7 @@ The sweep SHALL derive the ownership of every tracked object on every pass, afte
 Every factory-created Docker object (container, volume, network — box, egress guard, judge box, verification box alike) SHALL be stamped atomically at creation with labels carrying factory ownership, the task environment key, the ownership mode, the project identity, its role and the creating instance, and for a `tracked` object the claim epoch and the commit it serves. No factory object SHALL exist without them. Labels SHALL carry no credentials or secrets.
 **Implements**: FR2, NFR-S1 of add-serve-sandbox-lifecycle; FR11 of harden-verification-integrity
 **Notes**: The mode is `tracked` for claim-backed tasks and `manual` for `gnomish run`. Labels are fixed at creation and there is no post-creation labelling step; the stamp is what lets a later pass tell the present tenure's objects from a past one's.
+**Notes**: The instance is one identity per process, the one its claims are issued under. Role, instance and claim epoch decide ownership. The round or commit an object serves is descriptive: an operator reads it, no verdict does, and only an object created for that round or commit carries it.
 
 #### Scenario: Object is born owned
 - **WHEN** a slot creates a task container concurrently with a sweep evaluation
@@ -88,6 +89,14 @@ Every factory-created Docker object (container, volume, network — box, egress 
 #### Scenario: Every object of a box carries the same stamp
 - **WHEN** a box is created
 - **THEN** its container, volume, network and guard carry the same role-independent stamp — instance, claim epoch, served round or commit — so a remnant of a failed disposal is judged like the box it belonged to
+
+#### Scenario: The stamped instance is the one the claim was issued under
+- **WHEN** a process claims a task and creates a box for it
+- **THEN** the instance label of every object of the box equals the instance the claim marker names, and every other object the process creates carries the same instance
+
+#### Scenario: A tracked object is not created without its tenure's epoch
+- **WHEN** a `tracked` creation is asked for a task whose tenure holds no claim epoch
+- **THEN** the creation is refused before any object exists
 
 ### Requirement: Sweep decision matrix
 The sweep SHALL decide per object by ownership × role × state — the decision matrix, whose rows are this requirement's scenarios — and escalation SHALL be one-way, running → stopped → disposed, each step reversible-cheaper than the next. The main box and its volume are the only possible holders of un-harvested work and SHALL never be disposed directly from the running state.

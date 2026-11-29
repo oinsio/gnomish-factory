@@ -44,7 +44,9 @@ lists what it may condemn before what protects it (Nomad, Karpenter).
    takes a name with a suffix minted at creation, so no name can be computed from a task.
 4. **The stamp says whose it is.** Every object carries, as labels fixed at creation, its role,
    the creating instance, the claim epoch of the tenure, and the round token or attempt commit it
-   serves, beside the task, project and mode labels.
+   serves, beside the task, project and mode labels. Role, instance and epoch decide ownership;
+   what the object serves is descriptive, read by an operator and by no verdict. The instance is
+   one identity per process, the one its claims are issued under.
 5. **Ownership is derived on every pass, never remembered.** The sweep lists the objects first
    and then asks, in this order: the daemon's own live set; the stamp; one tracker listing taken
    after the object listing. The staleness of a claim has one judge, the claim reaper.

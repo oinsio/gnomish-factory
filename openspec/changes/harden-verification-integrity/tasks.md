@@ -11,6 +11,11 @@ and 4.2a (the round's record built in the factory clone, D19) are new, and 2.2, 
 3.5, 4.1–4.4, 5.1 and 11.1 name what the review found missing. Task 4.2a runs before 4.3: once
 the round box is stopped before the checks, nothing may still write through it.
 
+Revised 2026-11-29 after the decision review of D14 (the task 2.2 blocker, issue #134): task 2.1a
+(one instance id per process) is new and runs before 2.2; 2.2 stamps the three decision fields
+and names where each value comes from; the descriptive served label moved to 4.1 and 4.2; 3.2
+names where "this instance" is read.
+
 ## 1. Sealed law tree in the environment
 
 - [x] 1.1 Add `TaskExecutionEnvironment.sealTree` (write a whole tree under a factory-owned
@@ -41,15 +46,41 @@ the round box is stopped before the checks, nothing may still write through it.
   `EgressGuard`, `SelfCheckedEnvironment`, `ContainerEnvironmentKeeper`,
   `ContainerEnvironmentDisposal`; spec: two boxes for one task, role and commit share no object
   name (FR9, D12, D18)
-- [ ] 2.2 `BoxStamp` (role, instance, claim epoch, served round token or attempt commit) on every
-  creation command — container, volume, network, guard, seed helper, and the one-shot probe
-  `BoxGitFloor.versionProbe` (role `probe`, the stamp of the box it is asked for) — through
-  `FactoryDockerLabels.ownershipLabelArgs`, which takes the stamp; a `manual` object carries role
-  and instance only; the role set is main, judge, verification, guard, seed helper, salvage
-  helper, probe (the last two get their creators in tasks 2.4 and 5.1), with a round-trip spec
-  over `values()` of the role's label token; `ObjectRoleClassifier` reads the role label and stops
-  parsing names; `LabelStampIdentitySpec` on a real daemon: the labels of all four objects equal
-  the stamp the owner holds, and hold no path, host name or credential (FR11, D14, D18)
+- [ ] 2.1a One instance id per process (D14 as amended, D18): the `InstanceId` is a singleton
+  bean built from the registered clone's project and `factory.instance-name` — the join
+  `ProjectScope.mintInstanceId()` makes today — and read lazily through
+  `ProjectScope.instanceId()`, as the `registeredClone` bean is; delete `mintInstanceId()` and
+  route its five callers: `ServeCommand` (line 113), `TakeCommand` (120), `ServeDashboard` (60),
+  `DashboardCommand` (58), `BoardCommand` (69). Old-way sweep: `grep -rn
+  "mintInstanceId\|InstanceId.generate(" --include='*.java'` over every `src/main` — the one
+  survivor is the bean's factory; the javadocs of `InstanceId` ("an informational label, not a
+  coordination primitive") and `TrackerWiring` (the `mintInstanceId` reference) say what the id
+  is now. Architecture spec `InstanceIdOwnerBoundarySpec` in `:bootstrap`: `InstanceId.generate(`
+  in one production file besides the type, scan asserted to reach `application`, `bootstrap`,
+  `adapters` and `sandbox` `src/main`. Specs: two reads in one process answer one id; a `serve`
+  with the dashboard on issues its claim and reads its board under the same id (FR11, D14, D18)
+- [ ] 2.2 `BoxStamp` — the decision fields role, instance and claim epoch, extending
+  `ObjectOwnership` — on every creation command: container, volume, network, guard, seed helper,
+  and the one-shot probe `BoxGitFloor.versionProbe` (role `probe`, the stamp of the box it is
+  asked for), through `FactoryDockerLabels.ownershipLabelArgs`, which takes the stamp. Where each
+  value comes from (D14 as amended): `ContainerRunSupportFactory.create` builds one
+  `RunOwnership` — the project identity it resolves there today, `ProjectScope.instanceId()`
+  (task 2.1a), the task and its `ClaimEpochSource` — and hands it to
+  `ContainerEnvironmentFactory.forTask` in place of the bare `projectId`; every creation takes
+  its stamp from `RunOwnership.stampFor(role)`, which reads the tenure book then. A `tracked`
+  stamp has no form without an epoch: a creation for a task whose book holds none is refused
+  before any object exists (spec). A `manual` stamp carries role and instance and no epoch; the
+  readiness probe (`TrackedImageReadiness.ownership()`, asked for no task) carries role and
+  instance only. Consumers routed: `ContainerEnvironments`, `ContainerMaterializer`,
+  `DockerCommands`, `DockerSeedCloneCommand`, `GuardCommands`, `BoxGitFloor`,
+  `TrackedImageReadiness`; old-way sweep `grep -rn "new ObjectOwnership(\|ownershipLabelArgs("
+  --include='*.java'`, each hit built through the stamp or listed. The served label is NOT
+  stamped here (tasks 4.1 and 4.2). The role set is main, judge, verification, guard, seed
+  helper, salvage helper, probe (the last two get their creators in tasks 2.4 and 5.1), with a
+  round-trip spec over `values()` of the role's label token; `ObjectRoleClassifier` reads the
+  role label and stops parsing names; `LabelStampIdentitySpec` on a real daemon: the labels of
+  all four objects equal the stamp the owner holds, the instance label equals the id the claim
+  was issued under, and the labels hold no path, host name or credential (FR11, D14, D18)
 - [ ] 2.3 `materialize` only creates: delete the inspect-then-reattach branch of
   `ContainerTaskExecutionEnvironment.materialize`, `ContainerMaterializer.reattach` and the seed
   script's "clone unless `.git` exists" branch; introduce `KeptBox` (found by stamp; stop, guard
@@ -95,7 +126,9 @@ the round box is stopped before the checks, nothing may still write through it.
   deciding, each row and each adjacent pair that could collide: an own leftover whose task awaits
   a human is row 6, not row 8; a probe needs no listing. Consumers: `SandboxLifecycleTick`,
   `TakeCommand`'s start-up pass; the `run` pass keeps judging `manual` objects by age with no
-  ownership verdict. Delete `CachedOpenTaskListing`,
+  ownership verdict. "This instance" is `ProjectScope.instanceId()` (task 2.1a), read when a pass
+  runs — never when the pass is built, since `ContainerRunSupportFactory` builds it in a bean
+  constructor. Delete `CachedOpenTaskListing`,
   `OpenTaskListingSink`, the reaper's `listingSink` parameter, `StalenessMemory.staleRefs()` and
   `LivenessOracle`; grep gate `staleRefs(` → no hit; `SweepOwnershipBoundarySpec`;
   `SweepOwnershipRaceSpec` on virtual time: a task claimed at every offset between two passes of
@@ -143,7 +176,10 @@ the round box is stopped before the checks, nothing may still write through it.
   --include='*.java'`, each hit removed or listed. Specs: a retry starts in a new box, a process
   left by a round is absent from the next attempt's box (real daemon), a restored pending round's
   box has `HEAD` on the round's last registered commit, the six moved live-box scenarios keep
-  their markers (FR8, D11)
+  their markers. The descriptive served label arrives here (D14 as amended): the round box, its
+  guard, its seed helper and a probe asked for it carry the `RoundToken` the box was created
+  for, taken from the live box's key; `LabelStampIdentitySpec` asserts it equals the token the
+  round holds (FR8, FR11, D11, D14)
 - [ ] 4.2 `SandboxCheckEnvironmentSource` holds one verification box per attempt for the `shell`
   and `command` checks, in declaration order — a new holder, not a key change: today the source
   creates and disposes a box per acquire. A command check's `Acquired.close()` leaves the box;
@@ -152,7 +188,10 @@ the round box is stopped before the checks, nothing may still write through it.
   box there; `judge` and `program` requests keep a box per request. Specs on a real daemon: a
   process left by the round that rewrites result files cannot change the check's result; a second
   check sees what the first installed; the box is gone when the chain ended in a pass, a blocking
-  failure and a cannot-verify (FR8, G5, M4, D11)
+  failure and a cannot-verify. The descriptive served label of the verification, judge and
+  `program` boxes — the attempt commit each is created at, with their guards, seed helpers and
+  probes — is stamped here, and `LabelStampIdentitySpec` asserts it (FR8, FR11, G5, M4, D11,
+  D14)
 - [ ] 4.2a The round's record without the box (D19), before task 4.3 stops the box:
   `EnvironmentAttemptPersistence.persist` builds the state commit from objects in the factory
   clone — the registered commit's tree with `state.json` and the trace replaced, that commit the
@@ -231,7 +270,9 @@ the round box is stopped before the checks, nothing may still write through it.
   declaring `severity: advisory`; distinct from the below-threshold finding of a blocking check),
   task base (the SHA of the task's base pin, the commit the task branch was created from);
   operator guide section on moving verification assets under `.gnomish/`; glossary entries for round box,
-  verification box, kept box, salvage helper, probe, box stamp and live set
+  verification box, kept box, salvage helper, probe, box stamp (its decision fields and the
+  descriptive served value), run ownership and live set; the "Instance id" wording says one per
+  process
 
 ## 7. Protected paths and diff-scope
 

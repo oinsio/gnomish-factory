@@ -161,7 +161,10 @@ rather than reattached, is FR11.
 - FR10: The manifest keys `requires-fresh` and `verify-in` SHALL be removed; a manifest that
   declares either is a located load error naming the removal.
 - FR11: Every object of a box SHALL carry, fixed at creation, its role, the creating instance,
-  the claim epoch of the tenure and the round token or attempt commit it serves.
+  the claim epoch of the tenure and the round token or attempt commit it serves. The instance
+  SHALL be one identity per process, the one its claims are issued under; a `tracked` object
+  SHALL NOT be created without the epoch of its task's tenure; what the object serves is
+  descriptive and decides nothing.
 - FR12: The sweep SHALL derive ownership on every pass: an object named by the daemon's own live
   set is owned; otherwise one tracker listing taken after the object listing and the stamp
   decide, the task's state first: an object whose task awaits a human, or is in a shape the claim
