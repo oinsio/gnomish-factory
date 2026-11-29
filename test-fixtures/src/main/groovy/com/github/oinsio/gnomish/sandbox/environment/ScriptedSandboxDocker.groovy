@@ -60,8 +60,15 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
      */
     String imageConfig = null
 
+    /** The objects the scripted daemon holds by task label: what a key-scoped keep or disposal lists. */
+    final ScriptedDockerObjects objects = new ScriptedDockerObjects()
+
     ScriptedSandboxDocker() {
         onRun = { List<String> args ->
+            def held = objects.answer(args)
+            if (held != null) {
+                return held
+            }
             if (imageConfig != null && args == DockerCommands.inspectImageConfig(args.last())) {
                 return DockerResult.of(0, imageConfig, '')
             }
@@ -139,7 +146,8 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
                         // wall clock (FR21 of supervise-daemon-loops-and-embed-dashboard).
                         new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), { d -> } as Sleeper), DEFAULT_COMMAND_TIMEOUT)
         new ContainerEnvironments(
-                new BoxEquipment(this, sandbox, SandboxEgress.none(), timing, guardRoot, mode, ImageContractCheck.current()),
+                new BoxEquipment(this, sandbox, SandboxEgress.none(), timing, guardRoot, mode, ImageContractCheck.current(),
+                new SequentialBoxSuffixes()),
                 key,
                 // A scripted box changed nothing: its harvest lands the branch's own tip in the
                 // task's quarantine, as a real harvest of an unchanged box does (design D18 of

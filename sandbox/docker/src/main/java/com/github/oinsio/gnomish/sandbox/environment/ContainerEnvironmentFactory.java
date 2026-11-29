@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import com.github.oinsio.gnomish.sandbox.SandboxEgress;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -57,7 +58,8 @@ public final class ContainerEnvironmentFactory {
                 timing,
                 guardConfigRoot,
                 ownershipMode,
-                ImageContractCheck.current());
+                ImageContractCheck.current(),
+                new RandomBoxSuffixes(new SecureRandom()));
     }
 
     /**

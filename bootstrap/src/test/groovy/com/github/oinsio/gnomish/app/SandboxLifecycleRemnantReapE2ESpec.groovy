@@ -109,13 +109,12 @@ class SandboxLifecycleRemnantReapE2ESpec extends Specification implements BareGi
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(project, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         addRemote(project, 'origin', originUrl)
         support.lease().environmentFor('work')
-        assert ContainerE2eDocker.containerRunning("gnomish-box-${taskId}")
-        ContainerE2eDocker.removeContainer("gnomish-box-${taskId}")
-        ContainerE2eDocker.removeContainer("gnomish-guard-${taskId}")
-        ContainerE2eDocker.removeVolume("gnomish-vol-${taskId}")
-        assert ContainerE2eDocker.taskObjects(taskId) == [
-            "gnomish-net-${taskId}".toString()
-        ]
+        def network = ContainerE2eDocker.named('net', taskId)
+        assert ContainerE2eDocker.containerRunning(ContainerE2eDocker.named('box', taskId))
+        ContainerE2eDocker.removeContainer(ContainerE2eDocker.named('box', taskId))
+        ContainerE2eDocker.removeContainer(ContainerE2eDocker.named('guard', taskId))
+        ContainerE2eDocker.removeVolume(ContainerE2eDocker.named('vol', taskId))
+        assert ContainerE2eDocker.taskObjects(taskId) == [network]
         // Docker timestamps have sub-second precision but the host clock may lag; a real sleep
         // keeps the remnant reliably past the 1ms thresholds above regardless of rounding.
         Thread.sleep(1500)

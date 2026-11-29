@@ -66,7 +66,7 @@ class ContainerGitMechanicsSpec extends Specification implements BareGitRepoFixt
     private ContainerTaskExecutionEnvironment env(Path source, String key = 'mech-' + System.nanoTime()) {
         def e = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(new DockerCli(), GitSandboxImage.IMAGE, LIMITS, clock),
-                key, new BoxGitLink(source, new ContainerHarvestFetch(runner, source)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(runner, source)), ChildEnvAllowlist.none(), 'proj-1')
         envs << e
         e
     }
@@ -204,7 +204,7 @@ class ContainerGitMechanicsSpec extends Specification implements BareGitRepoFixt
         def e1 = env(source, key)
         e1.materialize(BRANCH, null)
         inBox(e1, "echo 'half-done' > tail.txt")
-        assert new ProcessBuilder('docker', 'stop', 'gnomish-box-' + key).start().waitFor() == 0
+        assert new ProcessBuilder('docker', 'stop', 'gnomish-box-' + key + '-s1').start().waitFor() == 0
 
         when: 'a second adapter instance reattaches and salvages through the port'
         def e2 = env(source, key)
@@ -227,7 +227,7 @@ class ContainerGitMechanicsSpec extends Specification implements BareGitRepoFixt
         e1.harvest()
         assert AdmittedHarvest.admitted(AdmittedHarvest.admit(source, TASK))
         inBox(e1, "echo 'to-be-lost' > lost.txt")
-        assert new ProcessBuilder('docker', 'rm', '-f', 'gnomish-box-' + key).start().waitFor() == 0
+        assert new ProcessBuilder('docker', 'rm', '-f', 'gnomish-box-' + key + '-s1').start().waitFor() == 0
 
         when: 'salvage runs against the dead box'
         new EnvironmentSalvage(e1, ClaimEpochSource.NONE, new GitProcessRunner(), source).salvage(TASK)
@@ -237,7 +237,7 @@ class ContainerGitMechanicsSpec extends Specification implements BareGitRepoFixt
         gitOutput(source, 'rev-parse', 'refs/heads/' + BRANCH) == tip
 
         when: 'a fresh environment materializes from the branch state alone'
-        assert new ProcessBuilder('docker', 'volume', 'rm', '-f', 'gnomish-vol-' + key).start().waitFor() == 0
+        assert new ProcessBuilder('docker', 'volume', 'rm', '-f', 'gnomish-vol-' + key + '-s1').start().waitFor() == 0
         def e2 = env(source, key)
         e2.materialize(BRANCH, null)
 

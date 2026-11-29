@@ -18,7 +18,7 @@ class DockerClientEnvironmentSpec extends Specification {
     static final String DAEMON = 'DOCKER_HOST'
 
     private static DockerExecLaunch launch(Map<String, String> env, Set<String> withheld) {
-        new ContainerExecLaunches(KEY, WORKDIR, withheld)
+        new ContainerExecLaunches(BoxNames.minted(KEY), WORKDIR, withheld)
                 .launch(new LinkedHashMap<String, String>(env), StdinSource.NONE, ['claude', '-p'])
     }
 

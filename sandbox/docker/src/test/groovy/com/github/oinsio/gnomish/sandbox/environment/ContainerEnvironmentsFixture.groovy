@@ -28,6 +28,8 @@ trait ContainerEnvironmentsFixture {
     ContainerHarvest harvester = { String container, String branch -> } as ContainerHarvest
     Sleeper sleeper = { Duration d -> } as Sleeper
     // The docker-command bound is the production default: no scripted command here ever waits on it.
+    /** Where the guards render their configs; a spec that materializes a box points it at a temporary directory. */
+    Path guardRoot = Path.of('/factory/guard-config')
     BoxTiming timing = new BoxTiming(VirtualTimeEquipment.on(clock, sleeper), DockerCli.DEFAULT_COMMAND_TIMEOUT)
 
     ContainerEnvironments environments(
@@ -38,7 +40,7 @@ trait ContainerEnvironmentsFixture {
             },
             List<String> executorEgress = []) {
         new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), OwnershipMode.TRACKED, ImageContractCheck.current()),
+                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, OwnershipMode.TRACKED, ImageContractCheck.current(), new SequentialBoxSuffixes()),
                 key, new BoxGitLink(Path.of('/factory/clone'), harvester), allowlist, 'proj-1', restoration, executorEgress)
     }
 }

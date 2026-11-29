@@ -34,13 +34,13 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
                 return declared
             }
             def guardKey = [KEY, KEY + '-j', KEY + '-v'].find {
-                args == GuardCommands.inspectGuardRunning(it)
+                args == GuardCommands.inspectGuardRunning(BoxNames.name(it))
             }
             if (guardKey != null) {
                 return guardsRun.contains(guardKey) ? DockerResult.of(0, 'true\n', '') : DockerResult.of(1, '', 'No such object')
             }
             def ran = [KEY, KEY + '-j', KEY + '-v'].find {
-                args[0] == 'run' && args.contains(FactoryDockerLabels.guardName(it))
+                args[0] == 'run' && args.contains(FactoryDockerLabels.guardName(BoxNames.name(it)))
             }
             if (ran != null) {
                 guardsRun << ran
@@ -51,7 +51,7 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
 
     private ContainerEnvironments environmentsFor(String key) {
         new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, OwnershipMode.TRACKED, ImageContractCheck.current()),
+                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, OwnershipMode.TRACKED, ImageContractCheck.current(), new SequentialBoxSuffixes()),
                 key, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), 'proj-1',
                 { -> DenialRestoration.none() }, [])
     }
@@ -92,7 +92,7 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
         def environment = environmentsFor(KEY).roundEnvironment()
         def script = docker.onRun
         docker.onRun = { List<String> args ->
-            args == GuardCommands.inspectGuardRunning(KEY) ? DockerResult.of(1, '', 'No such object') : script.call(args)
+            args == GuardCommands.inspectGuardRunning(BoxNames.name(KEY)) ? DockerResult.of(1, '', 'No such object') : script.call(args)
         }
 
         when:
@@ -100,7 +100,7 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
 
         then: 'the guard was run twice, from one inspection of its image'
         docker.runs.count {
-            it[0] == 'run' && it.contains(FactoryDockerLabels.guardName(KEY))
+            it[0] == 'run' && it.contains(FactoryDockerLabels.guardName(BoxNames.name(KEY)))
         } == 2
         inspections(sandbox.guardImage()) == 1
     }

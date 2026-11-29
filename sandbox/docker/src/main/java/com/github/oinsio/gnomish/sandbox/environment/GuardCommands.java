@@ -51,17 +51,17 @@ final class GuardCommands {
      * contract's port (FR6 of add-sandbox-base-image).
      */
     static List<String> runGuard(
-            String key,
+            BoxName name,
             String guardImage,
             String configDirHostPath,
             ObjectOwnership ownership,
             DeclaredVolumeOverrides overrides,
             ImageContract contract) {
-        List<String> argv = new ArrayList<>(List.of("run", "-d", "--name", FactoryDockerLabels.guardName(key)));
-        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(key, ownership));
+        List<String> argv = new ArrayList<>(List.of("run", "-d", "--name", FactoryDockerLabels.guardName(name)));
+        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(name.environmentKey(), ownership));
         argv.addAll(List.of(
                 "--network",
-                FactoryDockerLabels.networkName(key),
+                FactoryDockerLabels.networkName(name),
                 "--network-alias",
                 contract.guardAlias(),
                 "-v",
@@ -94,8 +94,8 @@ final class GuardCommands {
      * is {@code --internal}, so the default bridge is the guard's (and therefore
      * the box's) only route out (design D4, FR7).
      */
-    static List<String> connectBridge(String key) {
-        return List.of("network", "connect", "bridge", FactoryDockerLabels.guardName(key));
+    static List<String> connectBridge(BoxName name) {
+        return List.of("network", "connect", "bridge", FactoryDockerLabels.guardName(name));
     }
 
     /**
@@ -111,13 +111,13 @@ final class GuardCommands {
      * denials. {@code since} is null on the first read of a guard — the whole log
      * from container start.
      */
-    static List<String> guardLogs(String key, int tailLines, @Nullable String since) {
+    static List<String> guardLogs(BoxName name, int tailLines, @Nullable String since) {
         var argv = new ArrayList<>(List.of("logs", "--tail", Integer.toString(tailLines), "--timestamps"));
         if (since != null) {
             argv.add("--since");
             argv.add(since);
         }
-        argv.add(FactoryDockerLabels.guardName(key));
+        argv.add(FactoryDockerLabels.guardName(name));
         return List.copyOf(argv);
     }
 
@@ -127,23 +127,23 @@ final class GuardCommands {
      * position read from one container means nothing in another, and applying it
      * to a foreign log could filter real denials out of the report.
      */
-    static List<String> inspectGuardId(String key) {
-        return List.of("inspect", "-f", "{{.Id}}", FactoryDockerLabels.guardName(key));
+    static List<String> inspectGuardId(BoxName name) {
+        return List.of("inspect", "-f", "{{.Id}}", FactoryDockerLabels.guardName(name));
     }
 
     /** {@code inspect} the guard container's running state — the outage probe (NFR-R1). */
-    static List<String> inspectGuardRunning(String key) {
-        return List.of("inspect", "-f", "{{.State.Running}}", FactoryDockerLabels.guardName(key));
+    static List<String> inspectGuardRunning(BoxName name) {
+        return List.of("inspect", "-f", "{{.State.Running}}", FactoryDockerLabels.guardName(name));
     }
 
     /** {@code start} the stopped guard container — the cheap half of the guard restart (NFR-R1). */
-    static List<String> startGuard(String key) {
-        return List.of("start", FactoryDockerLabels.guardName(key));
+    static List<String> startGuard(BoxName name) {
+        return List.of("start", FactoryDockerLabels.guardName(name));
     }
 
     /** {@code rm -f} the guard container — teardown and the recreate half of the restart. */
-    static List<String> removeGuard(String key) {
-        return List.of("rm", "-f", FactoryDockerLabels.guardName(key));
+    static List<String> removeGuard(BoxName name) {
+        return List.of("rm", "-f", FactoryDockerLabels.guardName(name));
     }
 
     /**
@@ -151,12 +151,12 @@ final class GuardCommands {
      * self-check's isolation assertion input (FR8): a network created without
      * the flag is exactly the "silent protection degradation" class D5 names.
      */
-    static List<String> inspectNetworkInternal(String key) {
-        return List.of("network", "inspect", "-f", "{{.Internal}}", FactoryDockerLabels.networkName(key));
+    static List<String> inspectNetworkInternal(BoxName name) {
+        return List.of("network", "inspect", "-f", "{{.Internal}}", FactoryDockerLabels.networkName(name));
     }
 
     /** {@code inspect} the task container's runtime in effect, compared against the configured one (FR8). */
-    static List<String> inspectRuntime(String key) {
-        return List.of("inspect", "-f", "{{.HostConfig.Runtime}}", FactoryDockerLabels.containerName(key));
+    static List<String> inspectRuntime(BoxName name) {
+        return List.of("inspect", "-f", "{{.HostConfig.Runtime}}", FactoryDockerLabels.containerName(name));
     }
 }

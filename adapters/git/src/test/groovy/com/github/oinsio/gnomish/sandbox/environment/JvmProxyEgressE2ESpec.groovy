@@ -57,14 +57,14 @@ class JvmProxyEgressE2ESpec extends Specification implements BareGitRepoFixture 
         key = 'jvmproxy-' + System.nanoTime()
         and_startAllowedTargetOnBridge()
         and_materializeBoxOnInternalNetwork()
-        guard = new EgressGuard(docker, key, GuardImageAvailability.IMAGE, [targetIp], tempDir.resolve('guard-cfg'), new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
+        guard = new EgressGuard(docker, BoxNames.minted(key), GuardImageAvailability.IMAGE, [targetIp], tempDir.resolve('guard-cfg'), new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
         guard.ensureRunning()
     }
 
     def cleanup() {
         env?.dispose()
         if (guard != null) {
-            docker.run(GuardCommands.removeGuard(key))
+            docker.run(GuardCommands.removeGuard(BoxNames.name(key)))
         }
         if (targetName != null) {
             docker.run(DockerCommands.removeContainer(targetName))
@@ -193,7 +193,7 @@ class JvmProxyEgressE2ESpec extends Specification implements BareGitRepoFixture 
         gitOutput(source, 'branch', 'task/jvm-proxy')
         env = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, IMAGE, LIMITS, clock),
-                key, new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), 'proj-1')
         env.materialize('task/jvm-proxy', null)
     }
 }

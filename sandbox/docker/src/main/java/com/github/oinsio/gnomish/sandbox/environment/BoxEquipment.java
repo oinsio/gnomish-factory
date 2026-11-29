@@ -20,7 +20,7 @@ import java.nio.file.Path;
  * on a task's objects.
  *
  * <p>Implements FR20 of make-checkpoint-gate-durable; FR13 of tighten-spec-contract; FR5 of
- * add-sandbox-base-image.
+ * add-sandbox-base-image; FR9 of harden-verification-integrity.
  *
  * @param docker the docker subprocess seam every box of the installation runs on; never null
  * @param sandbox the operator sandbox config: image, runtime, limits, guard image; never null
@@ -34,6 +34,8 @@ import java.nio.file.Path;
  *     creates (FR2 of add-serve-sandbox-lifecycle); never null
  * @param imageContract the check of the sandbox image's contract label against the contract and
  *     the product version this factory was built with (FR5 of add-sandbox-base-image); never null
+ * @param suffixes where the suffix of every box name of the installation is minted, once per
+ *     creation (design D12 of harden-verification-integrity); never null
  */
 record BoxEquipment(
         DockerCli docker,
@@ -42,7 +44,8 @@ record BoxEquipment(
         BoxTiming timing,
         Path guardConfigRoot,
         OwnershipMode ownershipMode,
-        ImageContractCheck imageContract) {
+        ImageContractCheck imageContract,
+        BoxSuffixes suffixes) {
 
     /**
      * The container settings every box of the installation runs with. Built on each call, so an

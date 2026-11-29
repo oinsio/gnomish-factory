@@ -40,7 +40,7 @@ class AgedContainerEnvironmentReapSpec extends Specification {
     static final Instant NOW = Instant.parse('2026-08-07T12:00:00Z')
     static final Instant OLD = NOW - Duration.ofDays(30)
     static final String KEY = 'k1'
-    static final String BOX = 'gnomish-box-k1'
+    static final String BOX = 'gnomish-box-k1-k0'
     static final String BRANCH = 'gnomish/PROJ-1'
     static final String IMAGE = 'gnomish/img'
     static final Path CLONE = Path.of('/factory/project-clone')
@@ -84,9 +84,9 @@ class AgedContainerEnvironmentReapSpec extends Specification {
     // Scenario: serve/factory-serve / Aged container environment removed by runtime age
     def "FR14: the worktree cleaner leaves an aged kept container alone, and the aged reaper disposes its triple by runtime age"() {
         given: 'an escalated task\'s environment: its box stopped a month ago, with its volume and network'
-        host.add('gnomish-box-k1', ObjectKind.CONTAINER, labels(), OLD, false, OLD)
-        host.add('gnomish-vol-k1', ObjectKind.VOLUME, labels(), OLD)
-        host.add('gnomish-net-k1', ObjectKind.NETWORK, labels(), OLD)
+        host.add('gnomish-box-k1-k0', ObjectKind.CONTAINER, labels(), OLD, false, OLD)
+        host.add('gnomish-vol-k1-k0', ObjectKind.VOLUME, labels(), OLD)
+        host.add('gnomish-net-k1-k0', ObjectKind.NETWORK, labels(), OLD)
 
         when: 'the worktree cleaner runs its startup tick'
         def disposedByCleaner = worktreeCleanerDisposals()
@@ -113,13 +113,14 @@ class AgedContainerEnvironmentReapSpec extends Specification {
 
         then: 'no box is left to reattach to: a fresh network, volume and box, the working copy seeded from the task branch'
         def created = docker.runs.findAll {
+            it != DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, KEY) &&
             it != DockerCommands.inspectContainerState(BOX) && it != DockerCommands.inspectImageConfig(IMAGE) &&
             it.takeRight(2) != ['git', '--version']
         }
         created.take(3) == [
-            DockerCommands.createNetwork(KEY, OWNERSHIP),
-            DockerCommands.createVolume(KEY, OWNERSHIP),
-            DockerCommands.seedClone(KEY, IMAGE, CLONE.toString(), BRANCH, null, OWNERSHIP)
+            DockerCommands.createNetwork(BoxNames.name(KEY), OWNERSHIP),
+            DockerCommands.createVolume(BoxNames.name(KEY), OWNERSHIP),
+            DockerCommands.seedClone(BoxNames.name(KEY), IMAGE, CLONE.toString(), BRANCH, null, OWNERSHIP)
         ]
         !docker.runs.contains(DockerCommands.startContainer(BOX))
     }
@@ -138,7 +139,7 @@ class AgedContainerEnvironmentReapSpec extends Specification {
         }
         new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock(NOW), OWNERSHIP.mode()),
-                KEY, new BoxGitLink(CLONE, { String c, String b -> } as ContainerHarvest), ChildEnvAllowlist.none(), OWNERSHIP.projectId()).materialize(BRANCH, null)
+                BoxNames.cell(KEY), new BoxGitLink(CLONE, { String c, String b -> } as ContainerHarvest), ChildEnvAllowlist.none(), OWNERSHIP.projectId()).materialize(BRANCH, null)
         docker
     }
 }

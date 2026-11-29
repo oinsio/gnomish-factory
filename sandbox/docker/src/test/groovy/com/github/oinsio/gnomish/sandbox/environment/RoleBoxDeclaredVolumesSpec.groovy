@@ -42,8 +42,8 @@ class RoleBoxDeclaredVolumesSpec extends Specification implements ContainerEnvir
         materialize(pick(environments))
 
         then: 'both task containers carry the override for /cache, and none for the explicitly mounted working copy'
-        def round = runOf(FactoryDockerLabels.containerName(KEY))
-        def box = runOf(FactoryDockerLabels.containerName(KEY + suffix))
+        def round = runOf(FactoryDockerLabels.containerName(BoxNames.name(KEY)))
+        def box = runOf(FactoryDockerLabels.containerName(BoxNames.name(KEY, boxRole, 2)))
         round != null && box != null
         carries(round, CACHE_OVERRIDE)
         carries(box, CACHE_OVERRIDE)
@@ -53,11 +53,11 @@ class RoleBoxDeclaredVolumesSpec extends Specification implements ContainerEnvir
         docker.runs.indexOf(DockerCommands.inspectImageConfig(sandbox.image())) <docker.runs.indexOf(box)
 
         where:
-        role | suffix | pick
-        'judge' | '-j' | { ContainerEnvironments e ->
+        role | boxRole | pick
+        'judge' | ObjectRole.JUDGE | { ContainerEnvironments e ->
             e.judgeEnvironment()
         }
-        'verification' | '-v' | { ContainerEnvironments e ->
+        'verification' | ObjectRole.VERIFICATION | { ContainerEnvironments e ->
             e.verificationEnvironment()
         }
     }

@@ -25,14 +25,14 @@ class SelfCheckedEnvironmentSpec extends Specification {
 
     def delegate = Mock(TaskExecutionEnvironment)
     def docker = new RecordingDockerCli()
-    def guard = new EgressGuard(docker, 'k1', 'mitm:12', [], Path.of('/tmp/guard-k1'), new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
+    def guard = new EgressGuard(docker, BoxNames.minted('k1'), 'mitm:12', [], Path.of('/tmp/guard-k1'), new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
 
     // Scenario: sandbox/sandbox-egress / Fresh judge environment is self-checked too
     def "FR8: materialize delegates and then self-checks — a failing probe propagates and no process ran"() {
         given: 'a self-check that fails at its first probe (guard cannot come up)'
         docker.onRun = { args -> DockerResult.of(1, '', 'no daemon') }
         def selfCheck = new EnvironmentSelfCheck(
-                delegate, guard, docker, 'k1', 'runc', [], { d -> })
+                delegate, guard, docker, BoxNames.minted('k1'), 'runc', [], { d -> })
         def environment = new SelfCheckedEnvironment(delegate, selfCheck, guard)
 
         when:
@@ -62,7 +62,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
         failure.message.contains('non-root')
 
         and: 'the box was stopped — and nothing else: volume and network stay for inspection'
-        docker.runs.contains(DockerCommands.stop('gnomish-box-k1'))
+        docker.runs.contains(DockerCommands.stop('gnomish-box-k1-s1'))
         !docker.runs.any {
             it[0] == 'rm' || it[0] == 'volume' && it[1] == 'rm' || it[0] == 'network' && it[1] == 'rm'
         }
@@ -70,7 +70,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
         and: 'and the operator-facing keep notice names the kept container'
         def notice = capture.list.find { it.level == Level.INFO }
         notice != null
-        notice.formattedMessage.contains('gnomish-box-k1')
+        notice.formattedMessage.contains('gnomish-box-k1-s1')
 
         cleanup:
         capture.detach()
@@ -99,7 +99,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
         }
         warning != null
         warning.level == Level.WARN
-        warning.formattedMessage.contains('gnomish-box-k1')
+        warning.formattedMessage.contains('gnomish-box-k1-s1')
 
         cleanup:
         capture.detach()
@@ -197,7 +197,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
     def "FR5: the denial cursor is read and restored through the port type"() {
         given: 'a guard container with a known identity and one denial'
         docker.onRun = { List<String> args ->
-            if (args == GuardCommands.inspectGuardId('k1')) {
+            if (args == GuardCommands.inspectGuardId(BoxNames.name('k1'))) {
                 return DockerResult.of(0, 'sha256:container-1\n', '')
             }
             args[0] == 'logs'
@@ -215,10 +215,10 @@ class SelfCheckedEnvironmentSpec extends Specification {
                 == new DenialCursor('sha256:container-1', '2026-08-19T10:00:00.000000001Z')
 
         when: 'a resumed lease — a fresh guard wrapper — is handed the cursor of THIS container'
-        def continuingGuard = new EgressGuard(docker, 'k1', 'mitm:12', [], Path.of('/tmp/guard-k1'), new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
+        def continuingGuard = new EgressGuard(docker, BoxNames.minted('k1'), 'mitm:12', [], Path.of('/tmp/guard-k1'), new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
         TaskExecutionEnvironment continuing = new SelfCheckedEnvironment(
                 delegate,
-                new EnvironmentSelfCheck(delegate, continuingGuard, docker, 'k1', 'runc', [], { d -> }),
+                new EnvironmentSelfCheck(delegate, continuingGuard, docker, BoxNames.minted('k1'), 'runc', [], { d -> }),
                 continuingGuard)
         continuing.restoreDenials(DenialRestoration.at(new DenialCursor('sha256:container-1', '2026-08-19T10:00:00.000000001Z')))
         continuing.readDenials().denials()*.finding()
@@ -231,14 +231,14 @@ class SelfCheckedEnvironmentSpec extends Specification {
             '--timestamps',
             '--since',
             '2026-08-19T10:00:00.000000001Z',
-            'gnomish-guard-k1'
+            'gnomish-guard-k1-s1'
         ]
 
         when: 'a resumed lease is instead handed a cursor from another container'
-        def resumedGuard = new EgressGuard(docker, 'k1', 'mitm:12', [], Path.of('/tmp/guard-k1'), new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
+        def resumedGuard = new EgressGuard(docker, BoxNames.minted('k1'), 'mitm:12', [], Path.of('/tmp/guard-k1'), new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
         TaskExecutionEnvironment resumed = new SelfCheckedEnvironment(
                 delegate,
-                new EnvironmentSelfCheck(delegate, resumedGuard, docker, 'k1', 'runc', [], { d -> }),
+                new EnvironmentSelfCheck(delegate, resumedGuard, docker, BoxNames.minted('k1'), 'runc', [], { d -> }),
                 resumedGuard)
         resumed.restoreDenials(DenialRestoration.at(new DenialCursor('sha256:container-elsewhere', '2026-08-19T11:00:00Z')))
         then: 'the offer reached the guard, which dropped it and read the live log from its start'
@@ -250,16 +250,16 @@ class SelfCheckedEnvironmentSpec extends Specification {
     /** The environment under test: the real self-check over the mocked delegate and the guard. */
     private SelfCheckedEnvironment checkedEnvironment() {
         new SelfCheckedEnvironment(
-                delegate, new EnvironmentSelfCheck(delegate, guard, docker, 'k1', 'runc', [], { d -> }), guard)
+                delegate, new EnvironmentSelfCheck(delegate, guard, docker, BoxNames.minted('k1'), 'runc', [], { d -> }), guard)
     }
 
     /** A daemon that reports the guard running and accepts everything else. */
     def runningGuard = { List<String> args ->
-        args == GuardCommands.inspectGuardRunning('k1')
+        args == GuardCommands.inspectGuardRunning(BoxNames.name('k1'))
         ? DockerResult.of(0, 'true\n', '')
-        : (args == GuardCommands.inspectNetworkInternal('k1')
+        : (args == GuardCommands.inspectNetworkInternal(BoxNames.name('k1'))
         ? DockerResult.of(0, 'true\n', '')
-        : (args == GuardCommands.inspectRuntime('k1')
+        : (args == GuardCommands.inspectRuntime(BoxNames.name('k1'))
         ? DockerResult.of(0, 'runc\n', '')
         : DockerResult.of(0, '', '')))
     }
@@ -286,7 +286,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
     def "D14: probeGuard reaches the guard through the port, and a dead guard is not restarted"() {
         given: 'the guard container exists but no longer runs'
         docker.onRun = { List<String> args ->
-            args == GuardCommands.inspectGuardRunning('k1') ? DockerResult.of(0, 'false\n', '') : DockerResult.of(0, '', '')
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) ? DockerResult.of(0, 'false\n', '') : DockerResult.of(0, '', '')
         }
         TaskExecutionEnvironment environment = checkedEnvironment()
 
@@ -295,14 +295,14 @@ class SelfCheckedEnvironmentSpec extends Specification {
 
         then:
         thrown(GuardUnavailableException)
-        !docker.runs.contains(GuardCommands.startGuard('k1'))
+        !docker.runs.contains(GuardCommands.startGuard(BoxNames.name('k1')))
     }
 
     // FR1 of harden-verification-integrity: the seal reaches the decorated environment, and its directory comes back
     def "sealTree forwards the tree and returns the decorated environment's law directory"() {
         given:
         def tree = SealedTree.of(['verify/run.sh': 'echo law'.bytes])
-        def dir = new LawDir('/gnomish/scratch/law')
+        def dir = new LawDir('/gnomish-law')
 
         when:
         def sealed = checkedEnvironment().sealTree(tree)

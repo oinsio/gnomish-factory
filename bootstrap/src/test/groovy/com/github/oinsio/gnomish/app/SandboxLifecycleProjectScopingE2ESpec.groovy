@@ -112,7 +112,7 @@ class SandboxLifecycleProjectScopingE2ESpec extends Specification implements Bar
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         addRemote(cloneDir, 'origin', originUrl)
         support.lease().environmentFor('work')
-        def boxName = "gnomish-box-${taskId}"
+        def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
         Thread.sleep(1500) // clear the tiny minimum-age threshold below with real margin
         boxName

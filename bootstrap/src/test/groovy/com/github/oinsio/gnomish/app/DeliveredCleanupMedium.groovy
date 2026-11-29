@@ -21,6 +21,8 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
+import com.github.oinsio.gnomish.sandbox.environment.DockerLifecycleCommands
+import com.github.oinsio.gnomish.sandbox.environment.ObjectKind
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import java.nio.file.Files
 import java.nio.file.Path
@@ -107,13 +109,28 @@ final class DeliveredCleanupMedium {
                 : supportFactory().create(clone.clonePath(), taskId, segments(), definition(), []).taskRepository()
     }
 
-    /** The task's workspace is gone: the worktree directory, or the box the scripted docker removed. */
+    /**
+     * Seeds the workspace a finished task left: the worktree its creation made (host), or a kept
+     * box of its key on this instance's scripted daemon, under the name its creation minted.
+     */
+    void seedWorkspace(String taskId) {
+        if (!host) {
+            String key = TaskIdSanitizer.sanitize(taskId)
+            docker.objects.plant(key, "gnomish-box-${key}-k0".toString(), "gnomish-vol-${key}-k0".toString(),
+                    "gnomish-net-${key}-k0".toString())
+        }
+    }
+
+    /**
+     * The task's workspace is gone: the worktree directory, or — on the scripted daemon — the key's
+     * objects were looked up by their labels and none is left (the key-scoped disposal of task 2.1
+     * of harden-verification-integrity reaches a box by its labels, never by a computed name).
+     */
     boolean workspaceGone(RegisteredClone clone, String taskId) {
         String key = TaskIdSanitizer.sanitize(taskId)
         host
                 ? !Files.exists(clone.worktrees().resolve(key))
-                : docker.runs.any {
-                    it[0] == 'rm' && it.any { arg -> arg.contains(key) }
-                }
+                : docker.runs.contains(DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, key))
+                && docker.objects.of(key).isEmpty()
     }
 }

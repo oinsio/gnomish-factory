@@ -29,7 +29,7 @@ class DockerExecLaunchIdentitySpec extends Specification {
     // Scenario: sandbox/execution-environment / Names and values cannot diverge
     def "FR3: the argv names equal the delivered environment's keys, in order, for #label"() {
         given:
-        def launches = new ContainerExecLaunches(KEY, WORKDIR, WITHHELD)
+        def launches = new ContainerExecLaunches(BoxNames.minted(KEY), WORKDIR, WITHHELD)
 
         when:
         def launch = launches.launch(env, StdinSource.NONE, ['claude', '-p'])
@@ -53,7 +53,7 @@ class DockerExecLaunchIdentitySpec extends Specification {
     // NFR-R1: an exec with nothing to carry stays flag-free and raises no error.
     def "NFR-R1: an empty composed map yields no -e flag at all and no error"() {
         when:
-        def launch = new ContainerExecLaunches(KEY, WORKDIR, WITHHELD)
+        def launch = new ContainerExecLaunches(BoxNames.minted(KEY), WORKDIR, WITHHELD)
                 .launch([:], StdinSource.NONE, ['true'])
 
         then:

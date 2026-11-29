@@ -9,7 +9,7 @@ import spock.lang.Specification
  * FR1, NFR-S1 of harden-verification-integrity: the container seal verified without a daemon (the
  * scripted {@link DockerCli} of the file-channel specs) — one exec as root, the seal script with the
  * directory as its only argument, the tree on the exec's input framed path line then base64 line,
- * the scratch root's law directory handed back, and a failing exec thrown with the box's own words.
+ * the box's fixed law directory handed back, and a failing exec thrown with the box's own words.
  * What the script does in a real box is {@code ContainerSealedTreeContractSpec}'s.
  */
 class ContainerSealedTreeSpec extends Specification {
@@ -17,16 +17,17 @@ class ContainerSealedTreeSpec extends Specification {
     ScriptedFileChannelDockerCli docker = new ScriptedFileChannelDockerCli()
 
     private LawDir seal(Map<String, byte[]> files) {
-        new ContainerFileChannel(docker, new ContainerExecLaunches('k1', '/gnomish/work', ['TOKEN'] as Set), '/gnomish/work', '/gnomish/scratch')
-        .sealTree(SealedTree.of(files))
+        new ContainerFileChannel(docker, new ContainerExecLaunches(BoxNames.minted('k1'), '/gnomish/work', ['TOKEN'] as Set), '/gnomish/work', '/gnomish/scratch')
+        .sealTree(ContainerTaskExecutionEnvironment.LAW_DIR, SealedTree.of(files))
     }
 
+    // NFR-S3: the one root exec names no path but the fixed law directory, outside /gnomish.
     def "FR1: the seal is one exec as root of the seal script, naming only the law directory"() {
         when:
         def dir = seal(['verify/run.sh': 'echo law\n'.getBytes(StandardCharsets.UTF_8)])
 
         then:
-        dir == new LawDir('/gnomish/scratch/' + LawDir.NAME)
+        dir == new LawDir('/gnomish-law')
         docker.starts.size() == 1
         docker.starts[0] == [
             'exec',
@@ -35,12 +36,12 @@ class ContainerSealedTreeSpec extends Specification {
             '-w',
             '/gnomish/work',
             '-i',
-            FactoryDockerLabels.containerName('k1'),
+            FactoryDockerLabels.containerName(BoxNames.name('k1')),
             'sh',
             '-c',
             ContainerSealedTree.SEAL_SCRIPT,
             'gnomish',
-            '/gnomish/scratch/law'
+            '/gnomish-law'
         ]
     }
 
@@ -71,7 +72,7 @@ class ContainerSealedTreeSpec extends Specification {
 
         then:
         def e = thrown(UncheckedIOException)
-        e.cause.message == 'in-box seal of /gnomish/scratch/law failed with exit 1; stderr: mkdir: cannot create directory: File exists'
+        e.cause.message == 'in-box seal of /gnomish-law failed with exit 1; stderr: mkdir: cannot create directory: File exists'
     }
 
     def "the seal script stops at the first failed step and touches the tree only by its own directory"() {
@@ -83,7 +84,7 @@ class ContainerSealedTreeSpec extends Specification {
 
     def "NFR-S1: the root launch forwards no variable and still withholds the declared credential names"() {
         when:
-        def launch = new ContainerExecLaunches('k1', '/gnomish/work', ['TOKEN'] as Set)
+        def launch = new ContainerExecLaunches(BoxNames.minted('k1'), '/gnomish/work', ['TOKEN'] as Set)
         .asRoot(com.github.oinsio.gnomish.subprocess.StdinSource.NONE, ['true'])
 
         then:
@@ -93,7 +94,7 @@ class ContainerSealedTreeSpec extends Specification {
             '0',
             '-w',
             '/gnomish/work',
-            FactoryDockerLabels.containerName('k1'),
+            FactoryDockerLabels.containerName(BoxNames.name('k1')),
             'true'
         ]
         launch.environment().isEmpty()

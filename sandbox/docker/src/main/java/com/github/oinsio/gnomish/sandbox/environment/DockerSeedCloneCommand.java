@@ -155,21 +155,21 @@ final class DockerSeedCloneCommand {
      * parameters, never interpolated, so neither can alter the script.
      */
     static List<String> seedClone(
-            String key,
+            BoxName name,
             String image,
             String sourceClone,
             String branch,
             @Nullable String pin,
             ObjectOwnership ownership) {
         List<String> argv = new ArrayList<>(List.of("run", "--rm"));
-        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(key, ownership));
+        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(name.environmentKey(), ownership));
         argv.addAll(List.of(
                 "--network",
                 "none",
                 "-v",
                 sourceClone + ":" + SEED_SOURCE + ":ro",
                 "-v",
-                FactoryDockerLabels.volumeName(key) + ":" + ContainerTaskExecutionEnvironment.WORKING_COPY,
+                FactoryDockerLabels.volumeName(name) + ":" + ContainerTaskExecutionEnvironment.WORKING_COPY,
                 image,
                 "sh",
                 "-c",

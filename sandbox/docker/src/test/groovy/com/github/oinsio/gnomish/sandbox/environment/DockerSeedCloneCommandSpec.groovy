@@ -31,7 +31,7 @@ class DockerSeedCloneCommandSpec extends Specification {
     // Scenario: sandbox/execution-environment / Every factory object is labelled from creation
     def "seedClone is a throwaway, anonymous, network-less helper with the full ownership label set"() {
         when:
-        def argv = DockerCommands.seedClone(KEY, 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, OWNERSHIP)
+        def argv = DockerCommands.seedClone(BoxNames.name(KEY), 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, OWNERSHIP)
 
         then: 'throwaway and anonymous: --rm, and no --name for the sweep to classify it by'
         argv[0..1] == ['run', '--rm']
@@ -56,7 +56,7 @@ class DockerSeedCloneCommandSpec extends Specification {
             '-v',
             '/factory/clone:' + DockerSeedCloneCommand.SEED_SOURCE + ':ro',
             '-v',
-            'gnomish-vol-' + KEY + ':' + ContainerTaskExecutionEnvironment.WORKING_COPY
+            'gnomish-vol-' + KEY + '-s1:' + ContainerTaskExecutionEnvironment.WORKING_COPY
         ]
 
         and: 'the branch reaches the constant script as a positional parameter, never interpolated'
@@ -71,7 +71,7 @@ class DockerSeedCloneCommandSpec extends Specification {
 
     def "an explicit commit pin is appended as the script's second positional parameter"() {
         when:
-        def argv = DockerCommands.seedClone(KEY, 'gnomish/img', '/factory/clone', 'gnomish/task-x', 'abc123', OWNERSHIP)
+        def argv = DockerCommands.seedClone(BoxNames.name(KEY), 'gnomish/img', '/factory/clone', 'gnomish/task-x', 'abc123', OWNERSHIP)
 
         then:
         argv.size() == 23
@@ -86,11 +86,11 @@ class DockerSeedCloneCommandSpec extends Specification {
     def "a manual-mode helper differs from a tracked one in the mode label alone"() {
         given:
         def manual = DockerCommands.seedClone(
-                KEY, 'gnomish/img', '/factory/clone', 'gnomish/task-x', null,
+                BoxNames.name(KEY), 'gnomish/img', '/factory/clone', 'gnomish/task-x', null,
                 new ObjectOwnership(OwnershipMode.MANUAL, 'proj-1'))
 
         def tracked = DockerCommands.seedClone(
-                KEY, 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, OWNERSHIP)
+                BoxNames.name(KEY), 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, OWNERSHIP)
 
         expect:
         manual.contains('com.github.oinsio.gnomish.mode=manual')
@@ -114,7 +114,7 @@ class DockerSeedCloneCommandSpec extends Specification {
 
         when:
         def script = DockerCommands.seedClone(
-                KEY, 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, OWNERSHIP)[19]
+                BoxNames.name(KEY), 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, OWNERSHIP)[19]
 
         then: 'the production script is the rendering of that value, and nothing else'
         script == DockerSeedCloneCommand.seedScript(owner)

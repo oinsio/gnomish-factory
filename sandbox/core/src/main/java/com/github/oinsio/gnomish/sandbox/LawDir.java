@@ -5,8 +5,9 @@ import java.util.Map;
 /**
  * The sealed law directory inside one environment (design D1 of harden-verification-integrity): the
  * path, valid within the environment, of the tree {@link TaskExecutionEnvironment#sealTree} wrote
- * under the factory-owned {@link #NAME} directory of the scratch root and sealed read-only for the
- * task user. Only {@code sealTree} produces one, so a holder of a {@code LawDir} holds a directory
+ * under the adapter's factory-owned law directory and sealed read-only for the task user — on the
+ * host {@link #NAME} of the scratch area, in a box the fixed {@code /gnomish-law}, whose parent is
+ * owned by root. Only {@code sealTree} produces one, so a holder of a {@code LawDir} holds a directory
  * an adapter sealed, never a path a caller composed.
  *
  * <p>A child reaches it through {@link #VARIABLE}; {@link #environment()} is the one spelling of that
@@ -21,7 +22,7 @@ public record LawDir(String path) {
     /** The variable every child of the environment finds the sealed law directory in. */
     public static final String VARIABLE = "GNOMISH_LAW_DIR";
 
-    /** The factory-owned directory of the scratch root the sealed tree lives in. */
+    /** The host adapter's directory of its scratch area the sealed tree lives in. */
     public static final String NAME = "law";
 
     public LawDir {

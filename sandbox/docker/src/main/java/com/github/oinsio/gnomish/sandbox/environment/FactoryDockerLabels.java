@@ -15,13 +15,14 @@ import java.util.List;
  * ownership mode and project identity the sweep-lifecycle policy classifies
  * objects by.
  *
- * <p>Object names are derived deterministically from the sanitized environment
- * key (never a raw task id): given the same key, materialize and dispose compute
- * the identical names, so teardown never depends on state the factory must carry
- * across a crash. The key is already {@code TaskIdSanitizer}-clean, so the
- * derived names satisfy Docker's {@code [a-zA-Z0-9][a-zA-Z0-9_.-]*} grammar.
+ * <p>Object names are built from a {@link BoxName} — the task key, the box's role and a suffix
+ * minted once at the box's creation (design D12 of harden-verification-integrity) — so no caller
+ * can compute the name of a box that exists. The key is already {@code TaskIdSanitizer}-clean and
+ * the suffix lower-case letters and digits, so the names satisfy Docker's {@code
+ * [a-zA-Z0-9][a-zA-Z0-9_.-]*} grammar.
  *
- * <p>Implements FR3, FR11 of add-sandbox-core; FR2 of add-serve-sandbox-lifecycle.
+ * <p>Implements FR3, FR11 of add-sandbox-core; FR2 of add-serve-sandbox-lifecycle; FR9 of
+ * harden-verification-integrity.
  */
 final class FactoryDockerLabels {
 
@@ -41,24 +42,27 @@ final class FactoryDockerLabels {
 
     private FactoryDockerLabels() {}
 
-    static String networkName(String environmentKey) {
-        return PREFIX + "-net-" + environmentKey;
+    /** The task network's name (design D12 of harden-verification-integrity: a minted name, never a key). */
+    static String networkName(BoxName name) {
+        return NETWORK_PREFIX + name.stem();
     }
 
-    static String volumeName(String environmentKey) {
-        return PREFIX + "-vol-" + environmentKey;
+    /** The working-copy volume's name. */
+    static String volumeName(BoxName name) {
+        return VOLUME_PREFIX + name.stem();
     }
 
-    static String containerName(String environmentKey) {
-        return PREFIX + "-box-" + environmentKey;
+    /** The task container's name. */
+    static String containerName(BoxName name) {
+        return CONTAINER_PREFIX + name.stem();
     }
 
-    /** The egress-guard container's name for this environment (design D4, FR7). */
-    static String guardName(String environmentKey) {
-        return PREFIX + "-guard-" + environmentKey;
+    /** The egress-guard container's name for this box (design D4, FR7 of add-sandbox-core). */
+    static String guardName(BoxName name) {
+        return GUARD_PREFIX + name.stem();
     }
 
-    /** The prefix every factory container name carries; used to recover the key from a listed name. */
+    /** The prefix every factory container name carries (role classification, task 3.1). */
     static final String CONTAINER_PREFIX = PREFIX + "-box-";
 
     /** The prefix every factory guard container name carries (role classification, task 3.1). */

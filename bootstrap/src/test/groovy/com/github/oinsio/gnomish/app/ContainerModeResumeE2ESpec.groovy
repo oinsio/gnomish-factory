@@ -156,7 +156,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         thrown(RunKills.SimulatedKill)
 
         and: 'the kept box is stopped, volume and network retained (keep semantics)'
-        def boxName = "gnomish-box-${taskId}"
+        def boxName = ContainerE2eDocker.named('box', taskId)
         ContainerE2eDocker.containerExists(boxName)
         !ContainerE2eDocker.containerRunning(boxName)
 
@@ -312,7 +312,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
 
         then:
         thrown(RunKills.SimulatedKill)
-        def guardName = "gnomish-guard-${taskId}"
+        def guardName = ContainerE2eDocker.named('guard', taskId)
         def guardBefore = ContainerE2eDocker.containerId(guardName)
 
         and: 'round 0\'s state commit recorded the guard\'s denial and the cursor standing after it'

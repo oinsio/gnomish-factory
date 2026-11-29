@@ -116,7 +116,7 @@ class SandboxLifecycleCrossInstanceE2ESpec extends Specification implements Bare
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(project, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         addRemote(project, 'origin', originUrl)
         support.lease().environmentFor('work')
-        def boxName = "gnomish-box-${taskId}".toString()
+        def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
         // Docker timestamps have sub-second precision but the host clock may lag; a real sleep puts
         // the box reliably past the 1ms thresholds, so the age guard cannot be what spares it.

@@ -70,7 +70,7 @@ class ContainerReadOnlySurfacesSpec extends Specification implements BareGitRepo
         gitOutput(source, 'branch', 'task/readonly')
         env = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(new DockerCli(), IMAGE, LIMITS, clock),
-                'ro-' + System.nanoTime(), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell('ro-' + System.nanoTime()), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), 'proj-1')
         env.materialize('task/readonly', null)
     }
 

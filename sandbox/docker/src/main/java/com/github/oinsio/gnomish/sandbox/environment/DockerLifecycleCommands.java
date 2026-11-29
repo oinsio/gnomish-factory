@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -110,5 +111,30 @@ final class DockerLifecycleCommands {
             case VOLUME -> List.of("volume", "inspect", "-f", "{{.Name}}", name);
             case NETWORK -> List.of("network", "inspect", "-f", "{{.Id}}", name);
         };
+    }
+
+    /**
+     * The names of one environment key's objects of {@code kind}, selected by the factory and task
+     * labels — the bridge {@link KeyedBoxListing} reaches a box by while the reattach and the
+     * key-scoped keep and disposal still exist (task 2.1 of harden-verification-integrity; task 2.3
+     * removes them with this listing). Docker matches a {@code label=k=v} filter exactly, so the
+     * key {@code <task>} never selects the objects of {@code <task>-j}.
+     */
+    static List<String> listTaskObjects(ObjectKind kind, String environmentKey) {
+        List<String> head =
+                switch (kind) {
+                    case CONTAINER -> List.of("ps", "-a");
+                    case VOLUME -> List.of("volume", "ls");
+                    case NETWORK -> List.of("network", "ls");
+                };
+        List<String> argv = new ArrayList<>(head);
+        argv.addAll(List.of(
+                "--filter",
+                FactoryDockerLabels.factoryLabelFilter(),
+                "--filter",
+                "label=" + FactoryDockerLabels.taskLabelAssignment(environmentKey),
+                "--format",
+                kind == ObjectKind.CONTAINER ? "{{.Names}}" : "{{.Name}}"));
+        return List.copyOf(argv);
     }
 }

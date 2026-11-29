@@ -121,7 +121,7 @@ abstract class ContainerParkSpecBase extends Specification implements BareGitRep
     }
 
     String boxName() {
-        "gnomish-box-${taskId}"
+        ContainerE2eDocker.named('box', taskId)
     }
 
     /** The factory clone's tip {@code task.json}. */

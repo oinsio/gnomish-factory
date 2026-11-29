@@ -113,11 +113,13 @@ record ContainerFileChannel(DockerCli docker, ContainerExecLaunches launches, Pa
     }
 
     /**
-     * Writes and seals {@code tree} under the scratch root's {@link LawDir#NAME} directory, as root,
-     * through the box's one root launch (FR1, NFR-S1 of harden-verification-integrity).
+     * Writes and seals {@code tree} under {@code dir}, the box's fixed law directory outside both
+     * channel roots, as root, through the box's one root launch (FR1, NFR-S1, NFR-S3 of
+     * harden-verification-integrity). The channel's own writes and reads never reach it: it lies
+     * outside the working copy and the scratch root.
      */
-    LawDir sealTree(SealedTree tree) {
-        return new ContainerSealedTree(new InBoxExec(docker), launches, scratch.toString()).seal(tree);
+    LawDir sealTree(LawDir dir, SealedTree tree) {
+        return new ContainerSealedTree(new InBoxExec(docker), launches, dir).seal(tree);
     }
 
     /**

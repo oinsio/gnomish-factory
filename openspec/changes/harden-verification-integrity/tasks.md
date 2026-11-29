@@ -13,7 +13,7 @@ the round box is stopped before the checks, nothing may still write through it.
 
 ## 1. Sealed law tree in the environment
 
-- [ ] 1.1 Add `TaskExecutionEnvironment.sealTree` (write a whole tree under a factory-owned
+- [x] 1.1 Add `TaskExecutionEnvironment.sealTree` (write a whole tree under a factory-owned
   directory and seal it, returning the typed `LawDir`; `putFile` unchanged)
   with its two implementations: host (`HostTaskExecutionEnvironment`, a directory outside the
   worktree, mode 0555) and container (`ContainerTaskExecutionEnvironment`, owned by root, mode
@@ -34,7 +34,7 @@ the round box is stopped before the checks, nothing may still write through it.
 
 ## 2. Box identity and stamp
 
-- [ ] 2.1 `BoxName` (task key, role, a suffix minted once per creation) replaces the bare key in
+- [x] 2.1 `BoxName` (task key, role, a suffix minted once per creation) replaces the bare key in
   the four name functions of `FactoryDockerLabels` (`containerName`, `volumeName`, `networkName`,
   `guardName`); route the nine callers — `ContainerTaskExecutionEnvironment`,
   `ContainerMaterializer`, `DockerCommands`, `DockerSeedCloneCommand`, `GuardCommands`,

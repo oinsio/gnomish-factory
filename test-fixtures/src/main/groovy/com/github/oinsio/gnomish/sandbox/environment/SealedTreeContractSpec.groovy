@@ -62,15 +62,21 @@ abstract class SealedTreeContractSpec extends Specification {
         [code: handle.waitForExit(), out: out]
     }
 
+    /**
+     * Every file of the sealed directory and its bytes, read as the task user through the port's
+     * {@code exec} — never through the file channel, whose roots the container's law directory lies
+     * outside of. Per file one path line, then its content in base64 on one line.
+     */
     protected Map<String, byte[]> contents(LawDir dir) {
-        def listed = shell(dir, 'cd "$1" && find . -type f | sed "s|^\\./||" | sort')
+        def listed = shell(dir, 'cd "$1" && find . -type f | sort | while IFS= read -r f; do'
+                + ' printf "%s\\n" "${f#./}"; base64 < "$f" | tr -d "\\n"; echo; done')
         assert listed.code == 0
-        listed.out.readLines().collectEntries { path ->
-            [(path): env.readFile(dir.path() + '/' + path, 1 << 20).get()]
+        listed.out.readLines().collate(2).collectEntries { pair ->
+            [(pair[0]): Base64.decoder.decode(pair.size() > 1 ? pair[1] : '')]
         }
     }
 
-    private static boolean sameTree(Map<String, byte[]> actual, Map<String, byte[]> expected) {
+    protected static boolean sameTree(Map<String, byte[]> actual, Map<String, byte[]> expected) {
         actual.keySet() == expected.keySet() && expected.every { path, bytes ->
             Arrays.equals(actual[path], bytes)
         }
@@ -81,9 +87,8 @@ abstract class SealedTreeContractSpec extends Specification {
         def dir = sealed()
         def workingCopy = shell(dir, 'pwd -P').out.strip()
 
-        then: 'the files and their bytes are the tree, and nothing else'
+        then: 'the files and their bytes are the tree, and nothing else; where it lives is each adapter\'s'
         sameTree(contents(dir), TREE)
-        dir.path().endsWith('/' + LawDir.NAME)
         !dir.path().startsWith(workingCopy + '/')
     }
 

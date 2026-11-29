@@ -70,6 +70,7 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
         repository.createTask(context('T-DISC'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         commitStateAtPipelineEnd('T-DISC')
         def key = TaskIdSanitizer.sanitize('T-DISC')
+        docker.objects.plant(key, 'gnomish-box-' + key + '-k0', 'gnomish-vol-' + key + '-k0', 'gnomish-net-' + key + '-k0')
 
         when:
         resume('T-DISC', null, sink(), true)
@@ -78,17 +79,17 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
         docker.runs.contains([
             'rm',
             '-f',
-            'gnomish-box-' + key
+            'gnomish-box-' + key + '-k0'
         ])
         docker.runs.contains([
             'volume',
             'rm',
-            'gnomish-vol-' + key
+            'gnomish-vol-' + key + '-k0'
         ])
         docker.runs.contains([
             'network',
             'rm',
-            'gnomish-net-' + key
+            'gnomish-net-' + key + '-k0'
         ])
 
         and: 'the drive still reached the completed outcome'

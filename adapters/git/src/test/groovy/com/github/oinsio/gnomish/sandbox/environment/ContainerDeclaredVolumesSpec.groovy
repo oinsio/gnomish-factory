@@ -74,12 +74,12 @@ class ContainerDeclaredVolumesSpec extends Specification implements BareGitRepoF
 
         and: 'the explicitly mounted working copy keeps its named factory volume — not an override'
         !mountLine(ContainerTaskExecutionEnvironment.WORKING_COPY).contains('tmpfs')
-        containerMounts().contains('volume:' + FactoryDockerLabels.volumeName(key) + ':'
+        containerMounts().contains('volume:' + FactoryDockerLabels.volumeName(BoxNames.name(key)) + ':'
                 + ContainerTaskExecutionEnvironment.WORKING_COPY)
 
         and: 'the box mounts no volume but the factory one — no anonymous volume was created with it'
-        def boxVolumes = volumeMounts(FactoryDockerLabels.containerName(key))
-        boxVolumes == Set.of(FactoryDockerLabels.volumeName(key))
+        def boxVolumes = volumeMounts(FactoryDockerLabels.containerName(BoxNames.name(key)))
+        boxVolumes == Set.of(FactoryDockerLabels.volumeName(BoxNames.name(key)))
 
         and: 'image content under the declared path is not visible in the box (design D1, UX2)'
         exitOf('test -e ' + DeclaredVolumeSandboxImage.BAKED_FILE) != 0
@@ -117,19 +117,19 @@ class ContainerDeclaredVolumesSpec extends Specification implements BareGitRepoF
         materialize(GitSandboxImage.ensureBuilt())
         // GuardImageAvailability.IMAGE mirrors SandboxProperties.DEFAULT_GUARD_IMAGE, which is
         // package-private to :sandbox:core; the fixture is the published spelling of that default.
-        def guard = new EgressGuard(docker, key, GuardImageAvailability.IMAGE, [], tempDir.resolve('guard-cfg'),
+        def guard = new EgressGuard(docker, BoxNames.minted(key), GuardImageAvailability.IMAGE, [], tempDir.resolve('guard-cfg'),
         new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
 
         when: 'the guard is created — the mitmproxy image declares its confdir as a VOLUME'
         guard.ensureRunning()
 
         then: 'it is running'
-        docker.run(GuardCommands.inspectGuardRunning(key)).stdout().forParsing().strip() == 'true'
+        docker.run(GuardCommands.inspectGuardRunning(BoxNames.name(key))).stdout().forParsing().strip() == 'true'
 
         and: 'its declared confdir got no anonymous volume — the guard mounts no volume at all'
-        def guardVolumes = volumeMounts(FactoryDockerLabels.guardName(key))
+        def guardVolumes = volumeMounts(FactoryDockerLabels.guardName(BoxNames.name(key)))
         guardVolumes.isEmpty()
-        def boxVolumes = volumeMounts(FactoryDockerLabels.containerName(key))
+        def boxVolumes = volumeMounts(FactoryDockerLabels.containerName(BoxNames.name(key)))
 
         when: 'the environment (and with it the guard) is disposed'
         env.dispose()
@@ -146,7 +146,7 @@ class ContainerDeclaredVolumesSpec extends Specification implements BareGitRepoF
         gitOutput(source, 'branch', 'task/declared-volumes')
         env = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, image, LIMITS, clock),
-                key, new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), 'proj-1')
         env.materialize('task/declared-volumes', null)
     }
 
@@ -175,7 +175,7 @@ class ContainerDeclaredVolumesSpec extends Specification implements BareGitRepoF
 
     /** The daemon's view of the container's mounts, as {@code <type>:<name>:<destination>} entries. */
     private String containerMounts() {
-        inspect(FactoryDockerLabels.containerName(key), '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}')
+        inspect(FactoryDockerLabels.containerName(BoxNames.name(key)), '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}')
     }
 
     private String inspect(String container, String format) {

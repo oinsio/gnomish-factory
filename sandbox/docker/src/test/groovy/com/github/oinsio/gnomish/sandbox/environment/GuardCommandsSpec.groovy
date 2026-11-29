@@ -17,11 +17,17 @@ class GuardCommandsSpec extends Specification {
     def "FR7: runGuard runs mitmdump on the task network with the config mounted read-only"() {
         when:
         def argv = GuardCommands.runGuard(
-                'k1', 'mitmproxy/mitmproxy:12', '/tmp/guard-cfg', OWNERSHIP, NO_OVERRIDES, CONTRACT)
+                BoxNames.name('k1'), 'mitmproxy/mitmproxy:12', '/tmp/guard-cfg', OWNERSHIP, NO_OVERRIDES, CONTRACT)
 
         then: 'the guard container is named, labelled, and joined to the task network'
-        argv.containsAll(['--name', 'gnomish-guard-k1'])
-        argv.containsAll(['--network', 'gnomish-net-k1'])
+        argv.containsAll([
+            '--name',
+            'gnomish-guard-k1-s1'
+        ])
+        argv.containsAll([
+            '--network',
+            'gnomish-net-k1-s1'
+        ])
 
         and: 'it carries the stable alias baked image configs dial (task 9.1, D7)'
         argv.containsAll([
@@ -74,7 +80,7 @@ class GuardCommandsSpec extends Specification {
     def "FR3: the declared-volume overrides sit between the config mount and the mitmdump tail"() {
         when:
         def argv = GuardCommands.runGuard(
-                'k1',
+                BoxNames.name('k1'),
                 'mitmproxy/mitmproxy:12',
                 '/tmp/guard-cfg',
                 OWNERSHIP,
@@ -105,7 +111,7 @@ class GuardCommandsSpec extends Specification {
 
     def "FR3: a guard image declaring nothing new adds no mount fragment"() {
         expect:
-        !GuardCommands.runGuard('k1', 'img', '/tmp/guard-cfg', OWNERSHIP, NO_OVERRIDES, CONTRACT).contains('--mount')
+        !GuardCommands.runGuard(BoxNames.name('k1'), 'img', '/tmp/guard-cfg', OWNERSHIP, NO_OVERRIDES, CONTRACT).contains('--mount')
     }
 
     def "FR6: the guard's alias, port and proxy URL are the image contract's, never a spelling of their own"() {
@@ -113,7 +119,7 @@ class GuardCommandsSpec extends Specification {
         def contract = new ImageContract(7, 'contract-guard', 3128)
 
         when:
-        def argv = GuardCommands.runGuard('k1', 'img', '/tmp/guard-cfg', OWNERSHIP, NO_OVERRIDES, contract)
+        def argv = GuardCommands.runGuard(BoxNames.name('k1'), 'img', '/tmp/guard-cfg', OWNERSHIP, NO_OVERRIDES, contract)
 
         then:
         argv[argv.indexOf('--network-alias') + 1] == 'contract-guard'
@@ -123,80 +129,83 @@ class GuardCommandsSpec extends Specification {
 
     def "FR7: connectBridge gives the guard its only route out"() {
         expect:
-        GuardCommands.connectBridge('k1') == [
+        GuardCommands.connectBridge(BoxNames.name('k1')) == [
             'network',
             'connect',
             'bridge',
-            'gnomish-guard-k1'
+            'gnomish-guard-k1-s1'
         ]
     }
 
     def "NFR-O1/NFR-C1: guardLogs reads a bounded, timestamped tail of the guard container log"() {
         expect: 'the first read of a guard has no cursor — the whole log from container start (D3)'
-        GuardCommands.guardLogs('k1', 1000, null) == [
+        GuardCommands.guardLogs(BoxNames.name('k1'), 1000, null) == [
             'logs',
             '--tail',
             '1000',
             '--timestamps',
-            'gnomish-guard-k1'
+            'gnomish-guard-k1-s1'
         ]
     }
 
     // D3 of fix-denial-report-attachment: a cursored read is the per-round delta
     def "guardLogs reads from the daemon-side cursor when one is held"() {
         expect:
-        GuardCommands.guardLogs('k1', 1000, '2026-08-19T10:00:00.000000001Z') == [
+        GuardCommands.guardLogs(BoxNames.name('k1'), 1000, '2026-08-19T10:00:00.000000001Z') == [
             'logs',
             '--tail',
             '1000',
             '--timestamps',
             '--since',
             '2026-08-19T10:00:00.000000001Z',
-            'gnomish-guard-k1'
+            'gnomish-guard-k1-s1'
         ]
     }
 
     // FR5 of fix-denial-report-attachment: the identity a durable cursor is matched against
     def "FR5: inspectGuardId asks for the guard container's runtime id"() {
         expect:
-        GuardCommands.inspectGuardId('k1') == [
+        GuardCommands.inspectGuardId(BoxNames.name('k1')) == [
             'inspect',
             '-f',
             '{{.Id}}',
-            'gnomish-guard-k1'
+            'gnomish-guard-k1-s1'
         ]
     }
 
     def "NFR-R1: the guard outage probe and repair commands address the guard by name"() {
         expect:
-        GuardCommands.inspectGuardRunning('k1') == [
+        GuardCommands.inspectGuardRunning(BoxNames.name('k1')) == [
             'inspect',
             '-f',
             '{{.State.Running}}',
-            'gnomish-guard-k1'
+            'gnomish-guard-k1-s1'
         ]
-        GuardCommands.startGuard('k1') == ['start', 'gnomish-guard-k1']
-        GuardCommands.removeGuard('k1') == [
+        GuardCommands.startGuard(BoxNames.name('k1')) == [
+            'start',
+            'gnomish-guard-k1-s1'
+        ]
+        GuardCommands.removeGuard(BoxNames.name('k1')) == [
             'rm',
             '-f',
-            'gnomish-guard-k1'
+            'gnomish-guard-k1-s1'
         ]
     }
 
     def "FR8: the isolation probes inspect the task network internal flag and the container runtime"() {
         expect:
-        GuardCommands.inspectNetworkInternal('k1') == [
+        GuardCommands.inspectNetworkInternal(BoxNames.name('k1')) == [
             'network',
             'inspect',
             '-f',
             '{{.Internal}}',
-            'gnomish-net-k1'
+            'gnomish-net-k1-s1'
         ]
-        GuardCommands.inspectRuntime('k1') == [
+        GuardCommands.inspectRuntime(BoxNames.name('k1')) == [
             'inspect',
             '-f',
             '{{.HostConfig.Runtime}}',
-            'gnomish-box-k1'
+            'gnomish-box-k1-s1'
         ]
     }
 }

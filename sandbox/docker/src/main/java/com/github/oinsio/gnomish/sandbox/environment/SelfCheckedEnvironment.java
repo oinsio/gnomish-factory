@@ -94,12 +94,12 @@ public final class SelfCheckedEnvironment implements TaskExecutionEnvironment {
      * is told about the self-check itself (NFR-R1).
      */
     private void keepRejectedBox() {
-        String key = guard.key();
-        if (!new ContainerEnvironmentKeeper(guard.docker()).stopKeeping(key)) {
+        BoxName name = guard.boxName();
+        if (!new ContainerEnvironmentKeeper(guard.docker()).stopKeeping(name)) {
             log.warn(
                     OperatorEvent.SELF_CHECK_BOX_KEEP_FAILED.head()
                             + "could not stop rejected box {} for inspection; it is kept as the runtime left it",
-                    FactoryDockerLabels.containerName(key));
+                    FactoryDockerLabels.containerName(name));
         }
     }
 

@@ -61,16 +61,22 @@ class ContainerModeIsolationE2ESpec extends Specification implements BareGitRepo
         ContainerE2eDocker.removeTaskObjects(key)
     }
 
+    /**
+     * The per-task seam over the installation's real docker, its box names minted by the fixture's
+     * sequential suffix source (design D12 of harden-verification-integrity), so the first box's
+     * objects of a key are known before it exists — what lets a spec plant a degraded network
+     * under the name the box will take.
+     */
     private ContainerEnvironments environments(String taskKey) {
         key = taskKey
-        new ContainerEnvironmentFactory(
+        // real-time-wiring: a real Docker box, whose guard readiness the self-check's pause must
+        //     really wait for (end-to-end layer); the time source is not the subject here.
+        def timing = new BoxTiming(new TimeEquipment(InstantSource.system(), new ThreadSleeper()), Duration.ofMinutes(5))
+        new ContainerEnvironments(
+                new BoxEquipment(new DockerCli(timing.dockerCommandTimeout()),
                 new SandboxProperties(FakeAgentSandboxImage.ensureBuilt('plain-round'), null, null, null, [], false, null, null, null, null),
-                SandboxEgress.none(),
-                // real-time-wiring: a real Docker box, whose guard readiness the self-check's pause must
-                //     really wait for (end-to-end layer); the time source is not the subject here.
-                new BoxTiming(new TimeEquipment(InstantSource.system(), new ThreadSleeper()), Duration.ofMinutes(5)),
-                tempDir.resolve('guard-config'),
-                OwnershipMode.MANUAL).forTask(
+                SandboxEgress.none(), timing, tempDir.resolve('guard-config'), OwnershipMode.MANUAL,
+                ImageContractCheck.current(), new SequentialBoxSuffixes()),
                 taskKey,
                 new BoxGitLink(cloneDir, new ContainerHarvestFetch(gitRunner, cloneDir)),
                 ChildEnvAllowlist.none(),
@@ -88,7 +94,8 @@ class ContainerModeIsolationE2ESpec extends Specification implements BareGitRepo
         new ProcessBuilder('docker', 'network', 'create',
                 '--label', 'com.github.oinsio.gnomish.factory=true',
                 '--label', "com.github.oinsio.gnomish.task=${taskKey}".toString(),
-                "gnomish-net-${taskKey}".toString()).start().waitFor()
+                // the name the first box of the key takes (the fixture's suffix source mints s1 first)
+                "gnomish-net-${taskKey}-s1".toString()).start().waitFor()
 
         when: 'the environment materializes (create() reuses the surviving network)'
         environments(taskKey).roundEnvironment().materialize('gnomish/iso-task', null)

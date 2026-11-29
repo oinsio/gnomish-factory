@@ -102,7 +102,7 @@ class SandboxLifecycleLaunchRaceE2ESpec extends Specification implements BareGit
                 new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, ClaimEpochSource.NONE)
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         support.lease().environmentFor('work')
-        def boxName = "gnomish-box-${taskId}"
+        def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
 
         when: 'a sweep tick evaluates the host with a liveness verdict that omits this task entirely'

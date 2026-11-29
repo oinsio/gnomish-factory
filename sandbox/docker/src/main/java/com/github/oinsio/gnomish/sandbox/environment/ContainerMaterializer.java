@@ -15,7 +15,8 @@ import org.slf4j.LoggerFactory;
  * add-sandbox-core): reattaching to a kept container or creating a fresh one — network, volume,
  * seed clone, task container, scratch. An instance the environment constructs once with the key,
  * the seed source, the container settings and the ownership it materializes under (design D11 of
- * add-parameter-count-gate); {@link #reattach} and {@link #create} take only the per-call values.
+ * add-parameter-count-gate); {@link #reattach} and {@link #create} take only the per-call values,
+ * the box's name among them.
  *
  * <p>Both halves end at an INFO anchor naming the environment key, the branch and the image (FR2
  * of harden-logging-observability) — the remote end of the lifecycle a {@code taskId} grep
@@ -23,7 +24,7 @@ import org.slf4j.LoggerFactory;
  * application's anchor vocabulary, which this module cannot see (design D2).
  *
  * <p>Every failure thrown from here names the task container concretely ({@code
- * gnomish-box-<key>}) beside the environment key, so an operator pastes it into {@code docker
+ * gnomish-box-<key>-<suffix>}) beside the environment key, so an operator pastes it into {@code docker
  * logs} / {@code docker cp} without deriving it by hand (FR2, UX1 of polish-sandbox-forensics).
  *
  * <p>A reattach creates no box, so it reads no image facts and checks no image contract (FR5 of
@@ -44,7 +45,8 @@ final class ContainerMaterializer {
 
     /**
      * @param docker the docker subprocess seam; never null
-     * @param key the sanitized environment key naming this task's objects; never blank
+     * @param key the environment key of the box, for its log lines and messages and the labels of
+     *     the git probe; never blank
      * @param sourceClone the factory clone the volume is seeded from, mounted read-only into the
      *     one-shot seed helper only; never null
      * @param settings the image, runtime, limits and quota flag the task container runs with
@@ -73,7 +75,7 @@ final class ContainerMaterializer {
      * applied through the idempotent seed helper. Nothing is re-cloned: the surviving volume may
      * hold the only copy of unrecorded work.
      */
-    void reattach(String name, DockerResult inspect, String branch, @Nullable String commitPin) {
+    void reattach(BoxName name, DockerResult inspect, String branch, @Nullable String commitPin) {
         String image = settings.image();
         // FR2 of harden-logging-observability: a container environment's lifecycle is anchored at
         // INFO at its own choke point. Reattaching is the transition an operator most needs to see
@@ -84,24 +86,25 @@ final class ContainerMaterializer {
         //     surviving container already running — and no text leaves the carrier.
         boolean running = inspect.stdout().forParsing().strip().startsWith("true");
         if (!running) {
-            management(DockerCommands.startContainer(name), "start container");
+            management(DockerCommands.startContainer(FactoryDockerLabels.containerName(name)), "start container", name);
         }
         if (commitPin != null) {
             boxGit.require(image);
             management(
                     DockerCommands.seedClone(
-                            key, image, sourceClone.toAbsolutePath().toString(), branch, commitPin, ownership),
-                    "pin working copy");
+                            name, image, sourceClone.toAbsolutePath().toString(), branch, commitPin, ownership),
+                    "pin working copy",
+                    name);
         }
     }
 
-    /** The fresh-materialize path (FR3): network, volume, seed clone, task container, scratch. */
-    void create(String branch, @Nullable String commitPin) {
+    /** The fresh-materialize path (FR3): network, volume, seed clone, container, scratch, named from {@code name}. */
+    void create(BoxName name, String branch, @Nullable String commitPin) {
         String image = settings.image();
         // The image's one inspection (design D3 of add-sandbox-base-image) comes first, before any
         // object exists: what it says decides the box's declared-volume overrides below, and an
         // image the runtime cannot answer for is refused with nothing left behind.
-        ImageFacts facts = imageFacts(image);
+        ImageFacts facts = imageFacts(image, name);
         // FR5, NFR-R1 of add-sandbox-base-image: the contract label is judged from the same facts,
         // before the git probe's helper container — no second inspection, no container start.
         imageContract.require(facts);
@@ -110,18 +113,19 @@ final class ContainerMaterializer {
         boxGit.require(image);
         // A surviving network (e.g. a container removed by hand, network left behind) is reused;
         // any other network-create failure is real. Volume create is idempotent by docker itself.
-        DockerResult network = docker.run(DockerCommands.createNetwork(key, ownership));
+        DockerResult network = docker.run(DockerCommands.createNetwork(name, ownership));
         if (!network.ok() && !network.stderr().contains("already exists")) {
             throw new DockerCommandFailedException(
-                    "create network", key, FactoryDockerLabels.containerName(key), network.stderr());
+                    "create network", key, FactoryDockerLabels.containerName(name), network.stderr());
         }
-        management(DockerCommands.createVolume(key, ownership), "create volume");
+        management(DockerCommands.createVolume(name, ownership), "create volume", name);
         // Seed the volume before the task container exists: the clone runs in a one-shot helper
         // that mounts the factory clone read-only, so the task container never sees it (D3, FR3).
         management(
                 DockerCommands.seedClone(
-                        key, image, sourceClone.toAbsolutePath().toString(), branch, commitPin, ownership),
-                "seed clone");
+                        name, image, sourceClone.toAbsolutePath().toString(), branch, commitPin, ownership),
+                "seed clone",
+                name);
         // The image's declared volume paths come from the facts read above, at the call site that
         // owns the runtime-outage policy, and never inside the pure argv builder (design D3 of
         // fix-image-declared-volumes): a declared path with no explicit mount would otherwise get an
@@ -132,7 +136,7 @@ final class ContainerMaterializer {
                 DeclaredVolumeOverrides.resolve(facts, Set.of(ContainerTaskExecutionEnvironment.WORKING_COPY));
         management(
                 DockerCommands.runContainer(new ContainerRunSpec(
-                        key,
+                        name,
                         image,
                         settings.runtime(),
                         settings.limits(),
@@ -140,18 +144,20 @@ final class ContainerMaterializer {
                         ContainerTaskExecutionEnvironment.WORKING_COPY,
                         ownership,
                         overrides)),
-                "run container");
+                "run container",
+                name);
         // The scratch mkdir is a management command, bounded through `docker.run`, not a streaming
         // exec, so it takes its argv from the builder directly with no name to forward — the one
         // exemption from `ContainerExecLaunches` (design D4 of fix-docker-exec-env-argv).
         management(
                 DockerCommands.exec(
-                        key,
+                        name,
                         ContainerTaskExecutionEnvironment.WORKING_COPY,
                         Set.of(),
                         StdinSource.NONE,
                         List.of("mkdir", "-p", ContainerTaskExecutionEnvironment.SCRATCH)),
-                "create scratch");
+                "create scratch",
+                name);
         // FR2: the creation anchor, logged after the last step — a materialize that threw part-way
         // created nothing, and its throw reports it. The override set rides this anchor (design D7):
         // one lifecycle event, one anchor; what the declared paths became is part of "created".
@@ -171,7 +177,7 @@ final class ContainerMaterializer {
      * which would silently recreate the anonymous-volume leak. The message names the task
      * container an operator would reach for, exactly as {@link #management} does.
      */
-    private ImageFacts imageFacts(String image) {
+    private ImageFacts imageFacts(String image, BoxName name) {
         try {
             return ImageFacts.read(docker, image);
         } catch (DockerCommandFailedException e) {
@@ -180,7 +186,7 @@ final class ContainerMaterializer {
             throw new DockerCommandFailedException(
                     "inspect image",
                     key,
-                    FactoryDockerLabels.containerName(key),
+                    FactoryDockerLabels.containerName(name),
                     UntrustedText.subprocess(String.valueOf(e.getMessage())),
                     e);
         }
@@ -193,10 +199,10 @@ final class ContainerMaterializer {
      * derived object name and the runtime's own answer reach the message; no environment value
      * or credential does (NFR-S1).
      */
-    private void management(List<String> argv, String what) {
+    private void management(List<String> argv, String what, BoxName name) {
         DockerResult result = docker.run(argv);
         if (!result.ok()) {
-            throw new DockerCommandFailedException(what, key, FactoryDockerLabels.containerName(key), result.stderr());
+            throw new DockerCommandFailedException(what, key, FactoryDockerLabels.containerName(name), result.stderr());
         }
     }
 }

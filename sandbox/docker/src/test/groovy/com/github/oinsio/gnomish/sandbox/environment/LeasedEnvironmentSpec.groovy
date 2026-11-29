@@ -146,7 +146,7 @@ class LeasedEnvironmentSpec extends Specification {
     def "sealTree forwards the tree and returns the decorated environment's law directory"() {
         given:
         def tree = SealedTree.of(['verify/run.sh': 'echo law'.bytes])
-        def dir = new LawDir('/gnomish/scratch/law')
+        def dir = new LawDir('/gnomish-law')
 
         when:
         def sealed = leased.sealTree(tree)

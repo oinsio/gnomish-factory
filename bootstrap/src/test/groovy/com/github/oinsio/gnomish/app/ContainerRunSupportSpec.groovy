@@ -353,18 +353,22 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         support.keepStopped()
 
         then: 'the round box is stopped, not removed'
-        docker.runs.contains(['stop', 'gnomish-box-' + KEY])
+        docker.runs.contains([
+            'stop',
+            'gnomish-box-' + KEY + '-s1'
+        ])
         !docker.runs.contains([
             'rm',
             '-f',
-            'gnomish-box-' + KEY
+            'gnomish-box-' + KEY + '-s1'
         ])
     }
 
     // FR6: --discard-work disposal removes container, volume, and network of the round key.
     def "disposeExistingEnvironment tears down the round key's docker objects"() {
-        given:
+        given: 'a box of the round key kept by an earlier run, under the name its creation minted'
         def support = support()
+        docker.objects.plant(KEY, 'gnomish-box-' + KEY + '-k0', 'gnomish-vol-' + KEY + '-k0', 'gnomish-net-' + KEY + '-k0')
 
         when:
         support.disposeExistingEnvironment()
@@ -373,17 +377,17 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         docker.runs.contains([
             'rm',
             '-f',
-            'gnomish-box-' + KEY
+            'gnomish-box-' + KEY + '-k0'
         ])
         docker.runs.contains([
             'volume',
             'rm',
-            'gnomish-vol-' + KEY
+            'gnomish-vol-' + KEY + '-k0'
         ])
         docker.runs.contains([
             'network',
             'rm',
-            'gnomish-net-' + KEY
+            'gnomish-net-' + KEY + '-k0'
         ])
     }
 
@@ -524,7 +528,9 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         if (since != null) {
             argv += ['--since', since]
         }
-        argv + ['gnomish-guard-' + KEY]
+        argv + [
+            'gnomish-guard-' + KEY + '-s1'
+        ]
     }
 
     def "FR5: a branch with no state.json at all offers nothing, never a failure"() {
@@ -813,17 +819,17 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         docker.runs.contains([
             'rm',
             '-f',
-            'gnomish-box-' + KEY
+            'gnomish-box-' + KEY + '-s1'
         ])
         docker.runs.contains([
             'volume',
             'rm',
-            'gnomish-vol-' + KEY
+            'gnomish-vol-' + KEY + '-s1'
         ])
         docker.runs.contains([
             'network',
             'rm',
-            'gnomish-net-' + KEY
+            'gnomish-net-' + KEY + '-s1'
         ])
 
         and: 'the completed outcome is recorded at the tip — the cleanup commit is a separate destructive step (FR10 of harden-task-branch-contract)'

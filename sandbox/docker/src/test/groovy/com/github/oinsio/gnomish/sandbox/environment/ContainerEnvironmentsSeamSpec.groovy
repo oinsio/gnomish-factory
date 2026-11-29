@@ -75,7 +75,7 @@ class ContainerEnvironmentsSeamSpec extends Specification implements ContainerEn
 
         and:
         new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), OwnershipMode.MANUAL, ImageContractCheck.current()),
+                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), OwnershipMode.MANUAL, ImageContractCheck.current(), new SequentialBoxSuffixes()),
                 KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), 'proj-1',
                 { -> DenialRestoration.none() }, [])
                 .ownershipMode() == OwnershipMode.MANUAL
@@ -90,14 +90,22 @@ class ContainerEnvironmentsSeamSpec extends Specification implements ContainerEn
         !environments(KEY, ChildEnvAllowlist.none()).scrubsCredential('GNOMISH_PROBE_TOKEN')
     }
 
-    // FR6: keep semantics — the round container is stopped, volume and network stay for resume
+    // FR6: keep semantics — the round container is stopped, volume and network stay for resume;
+    // found by the round key's labels (task 2.1's bridge of harden-verification-integrity)
     def "stopKeeping stops exactly the round key's container"() {
+        given: 'the round key lists its task container, under the name its creation minted'
+        def list = DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, KEY)
+        docker.onRun = { List<String> args ->
+            args == list ? DockerResult.of(0, 'gnomish-box-' + KEY + '-k0\n', '') : DockerResult.of(0, '', '')
+        }
+
         when:
         environments(KEY, ChildEnvAllowlist.none()).stopKeeping()
 
-        then: 'the one docker invocation is the stop of this task\'s container'
+        then: 'the listing, then the one stop of this task\'s container'
         docker.runs == [
-            DockerCommands.stop(FactoryDockerLabels.containerName(KEY))
+            list,
+            DockerCommands.stop('gnomish-box-' + KEY + '-k0')
         ]
     }
 }

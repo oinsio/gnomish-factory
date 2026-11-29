@@ -98,6 +98,7 @@ final class DeliveredCleanupWorld implements BareGitRepoFixture, AppAssemblyFixt
         store.createTask(context(taskId), TaskStart.commit(projectDir, base),
                 TaskStart.pin(base, BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         store.recordOutcome(taskId, new TaskOutcome.Completed(TaskState.atStageStart('build')), TrackerWrite.OWED)
+        medium.seedWorkspace(taskId)
         assert shape(taskId) == 'CompletedUncleaned'
         assert !medium.workspaceGone(clone, taskId): 'the seeded workspace must exist for its removal to mean anything'
     }

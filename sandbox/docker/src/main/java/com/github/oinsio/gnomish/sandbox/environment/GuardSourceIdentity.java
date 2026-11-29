@@ -31,7 +31,7 @@ final class GuardSourceIdentity {
     private static final Logger log = LoggerFactory.getLogger(GuardSourceIdentity.class);
 
     private final DockerCli docker;
-    private final String key;
+    private final BoxNameCell name;
 
     /**
      * The live container's runtime id, re-probed after {@link #recreated()}. Volatile: {@link
@@ -42,9 +42,9 @@ final class GuardSourceIdentity {
      */
     private volatile @Nullable String sourceId;
 
-    GuardSourceIdentity(DockerCli docker, String key) {
+    GuardSourceIdentity(DockerCli docker, BoxNameCell name) {
         this.docker = docker;
-        this.key = key;
+        this.name = name;
     }
 
     /** Invalidates the cached id: a recreated guard is a different denial source. */
@@ -66,12 +66,16 @@ final class GuardSourceIdentity {
         }
         DockerResult probe;
         try {
-            probe = docker.run(GuardCommands.inspectGuardId(key));
+            // Asked only once a materialize has named the box (GuardDenialReads reads nothing before).
+            probe = docker.run(GuardCommands.inspectGuardId(name.name()));
         } catch (DockerUnavailableException e) {
             // No source id means no committable cursor: the next lease replays every denial still
             // in this guard's log rather than reading its own slice (FR5). DEBUG — the round's
             // own findings are unaffected, only the cross-process de-duplication is.
-            log.debug("egress guard id for {} is unreadable; this attempt commits no denial cursor", key, e);
+            log.debug(
+                    "egress guard id for {} is unreadable; this attempt commits no denial cursor",
+                    name.environmentKey(),
+                    e);
             return null;
         }
         // @UntrustedParser warrant (design D11): docker's answer becomes a container id held to
@@ -82,7 +86,8 @@ final class GuardSourceIdentity {
         if (id.isEmpty()) {
             // throwable-not-subject: docker answered; the answer is simply not an id.
             log.debug(
-                    "egress guard id for {} came back empty or malformed; this attempt commits no denial cursor", key);
+                    "egress guard id for {} came back empty or malformed; this attempt commits no denial cursor",
+                    name.environmentKey());
             return null;
         }
         sourceId = id.get();

@@ -42,7 +42,8 @@ import org.slf4j.LoggerFactory;
  * add-parameter-count-gate (the materialize half is an instance held here); FR13 of
  * tighten-spec-contract (the installation's equipment arrives as one {@link BoxEquipment}, the
  * task's inputs beside it); FR14, NFR-R2 of add-sandbox-base-image (the runtime at materialize);
- * FR1, NFR-S1 of harden-verification-integrity ({@link #sealTree}, the one root exec).
+ * FR1, NFR-S1 of harden-verification-integrity ({@link #sealTree}, the one root exec); FR9 of
+ * harden-verification-integrity (the box's name minted at its creation).
  */
 public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnvironment {
 
@@ -58,8 +59,17 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
     /** The per-environment scratch root: on the container layer, outside the volume, gone at dispose. */
     static final String SCRATCH = "/gnomish/scratch";
 
+    /**
+     * The sealed law directory (design D1 of harden-verification-integrity, as amended 2026-11-29):
+     * outside {@code /gnomish}, which the task user owns, directly under the root-owned {@code /}, so
+     * no directory on its path is writable by the task user and the sealed tree cannot be renamed
+     * aside or replaced. Created and written only by the one root exec of {@link ContainerSealedTree}.
+     */
+    static final LawDir LAW_DIR = new LawDir("/gnomish-law");
+
     private final DockerCli docker;
-    private final String key;
+    private final BoxNameCell name;
+    private final BoxSuffixes suffixes;
     private final BoxGitLink link;
     private final InstantSource clock;
     private final ChildEnvAllowlist allowlist;
@@ -78,7 +88,9 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
      * @param equipment the installation's box equipment: the docker seam, the operator-configured
      *     image (required, validated as the settings are built), runtime, limits, disk-quota opt-in
      *     and the exec clock; never null
-     * @param key the environment key the box's Docker objects are named by; never blank
+     * @param name the cell this environment's {@link #materialize} writes the name of its box into,
+     *     shared with the guard and the self-check built beside it (design D12 of
+     *     harden-verification-integrity); never null
      * @param link the clone the working copy is seeded from (D3) and harvested into (FR5)
      * @param allowlist the layered child-environment allowlist (D6, FR9); the container base is
      *     empty — only the composed names reach an exec child, each as a value-less {@code -e NAME},
@@ -87,38 +99,44 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
      * @param projectId the project identity stamped, with the ownership mode, on every object created
      */
     ContainerTaskExecutionEnvironment(
-            BoxEquipment equipment, String key, BoxGitLink link, ChildEnvAllowlist allowlist, String projectId) {
+            BoxEquipment equipment, BoxNameCell name, BoxGitLink link, ChildEnvAllowlist allowlist, String projectId) {
         this.docker = equipment.docker();
-        this.key = key;
+        this.name = name;
+        this.suffixes = equipment.suffixes();
         this.link = link;
         this.clock = equipment.timing().equipment().clock();
         this.allowlist = allowlist;
         this.materializer = new ContainerMaterializer(
                 docker,
-                key,
+                name.environmentKey(),
                 link.sourceClone(),
                 equipment.containerSettings(),
                 equipment.ownership(projectId),
                 equipment.imageContract());
         // FR3 of fix-docker-exec-env-argv: the one producer of this box's exec launches (the agent's
         // exec, the file channel's execs); the docker client withholds the declared credential names.
-        this.launches = new ContainerExecLaunches(key, WORKING_COPY, allowlist.credentialNames());
+        this.launches = new ContainerExecLaunches(name, WORKING_COPY, allowlist.credentialNames());
     }
 
     /**
+     * Creates the box under a name minted here, once (design D12 of harden-verification-integrity),
+     * or reattaches to a surviving box of this task key and role, adopting its name (the bridge
+     * of {@link KeyedBoxListing}, which task 2.3 removes with the reattach).
+     *
      * @throws ContainerRuntimeUnavailableException when the runtime is unreachable at any docker call
-     *     of the materialize, the first being the inspect both create and reattach start from
+     *     of the materialize, the first being the listing both create and reattach start from
      */
     @Override
     public void materialize(String branch, @Nullable String commitPin) {
+        String key = name.environmentKey();
         log.debug("container environment materializing on branch {} (pin {}) as key {}", branch, commitPin, key);
-        String name = FactoryDockerLabels.containerName(key);
         try {
-            DockerResult inspect = docker.run(DockerCommands.inspectContainerState(name));
-            if (inspect.ok()) {
-                materializer.reattach(name, inspect, branch, commitPin);
+            var surviving = new KeyedBoxListing(docker).surviving(name.taskKey(), name.role());
+            if (surviving.isPresent()) {
+                name.adopt(surviving.get().name());
+                materializer.reattach(surviving.get().name(), surviving.get().state(), branch, commitPin);
             } else {
-                materializer.create(branch, commitPin);
+                materializer.create(name.mint(suffixes), branch, commitPin);
             }
         } catch (DockerUnavailableException e) {
             throw new ContainerRuntimeUnavailableException(
@@ -144,7 +162,7 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
         // FR1 of polish-sandbox-forensics: an exit 137 is annotated with the container's own OOM
         // state — advisory only, at this one seam every in-box process passes through.
         return new OomAnnotatedExecHandle(
-                new HostExecHandle(process, startedAt), docker, FactoryDockerLabels.containerName(key));
+                new HostExecHandle(process, startedAt), docker, FactoryDockerLabels.containerName(name.name()));
     }
 
     @Override
@@ -159,16 +177,16 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
 
     @Override
     public LawDir sealTree(SealedTree tree) {
-        return channel().sealTree(tree);
+        return channel().sealTree(LAW_DIR, tree);
     }
 
     @Override
     public void harvest() {
         String b = branch;
         if (b == null) {
-            throw new IllegalStateException("environment not materialized: key " + key);
+            throw new IllegalStateException("environment not materialized: key " + name.environmentKey());
         }
-        link.harvest(FactoryDockerLabels.containerName(key), b);
+        link.harvest(FactoryDockerLabels.containerName(name.name()), b);
     }
 
     @Override
@@ -176,8 +194,9 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
         channel = null;
         branch = null;
         // Best-effort and idempotent, shared with the serve cleaner: a gone object or a down runtime
-        // must not make teardown throw — the orphan sweep removes whatever a failed dispose left.
-        new ContainerEnvironmentDisposal(docker).dispose(key);
+        // must not make teardown throw — the orphan sweep removes whatever a failed dispose left. An
+        // environment whose materialize never named a box created nothing to remove.
+        name.named().ifPresent(created -> new ContainerEnvironmentDisposal(docker).dispose(created));
     }
 
     @Override
@@ -193,7 +212,7 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
     private ContainerFileChannel channel() {
         ContainerFileChannel c = channel;
         if (c == null) {
-            throw new IllegalStateException("environment not materialized: key " + key);
+            throw new IllegalStateException("environment not materialized: key " + name.environmentKey());
         }
         return c;
     }

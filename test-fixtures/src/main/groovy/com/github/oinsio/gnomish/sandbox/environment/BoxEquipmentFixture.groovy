@@ -40,6 +40,7 @@ final class BoxEquipmentFixture {
             OwnershipMode mode = OwnershipMode.TRACKED) {
         def sandbox = new SandboxProperties(image, 'runc', null, limits, null, false, null, null, null, null)
         def timing = new BoxTiming(VirtualTimeEquipment.on(clock, { Duration d -> } as Sleeper), DockerCli.DEFAULT_COMMAND_TIMEOUT)
-        new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, GUARD_CONFIG_ROOT, mode, ImageContractCheck.current())
+        new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, GUARD_CONFIG_ROOT, mode, ImageContractCheck.current(),
+                new SequentialBoxSuffixes())
     }
 }

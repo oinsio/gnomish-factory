@@ -94,7 +94,7 @@ class HostSweepSpec extends Specification {
         docker.handed = client
 
         when:
-        new ContainerFileChannel(docker, new ContainerExecLaunches('k1', '/gnomish/work', [] as Set), '/gnomish/work', '/gnomish/scratch')
+        new ContainerFileChannel(docker, new ContainerExecLaunches(BoxNames.minted('k1'), '/gnomish/work', [] as Set), '/gnomish/work', '/gnomish/scratch')
         .putFile('note.txt', 'x'.getBytes(StandardCharsets.UTF_8))
 
         then: 'the group was swept'

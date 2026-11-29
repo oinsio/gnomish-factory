@@ -13,12 +13,12 @@ import java.util.function.Supplier;
  * SelfCheckedEnvironment} so a materialized-but-unchecked box is impossible by
  * construction (FR8, D5).
  *
- * <p>One task uses up to three environment roles, each with its own key —
- * {@code <key>} for the round box, {@code <key>-j} for the fresh judge box
- * (D9), {@code <key>-v} for {@code verify-in: fresh-box} checks (FR13) — so a
- * fresh box can coexist with the live round box: Docker object names derive
- * from the key, and each role gets its own network, volume, container, and
- * guard. All carry the task label of the base key's task.
+ * <p>One task uses up to three box roles — the round box, the fresh judge box (D9) and the
+ * verification box (FR13) — each with its own environment key ({@code <key>}, {@code <key>-j},
+ * {@code <key>-v}), the value its objects' task label carries. Every box's object names are built
+ * from a {@link BoxName} its materialize mints — the task key, the role and a suffix minted once
+ * (design D12 of harden-verification-integrity) — so no two boxes share a name and each gets its
+ * own network, volume, container and guard.
  *
  * <p>Every object every role creates carries the ownership mode and project identity this seam
  * was built with (FR2, FR8 of add-serve-sandbox-lifecycle) — the caller decides them once, at
@@ -29,7 +29,8 @@ import java.util.function.Supplier;
  *
  * <p>Implements FR3, FR8, FR13, D5, D9 of add-sandbox-core; FR2, FR8 of
  * add-serve-sandbox-lifecycle; FR17, FR19 of make-checkpoint-gate-durable; FR18, FR22 of
- * supervise-daemon-loops-and-embed-dashboard; FR13 of tighten-spec-contract.
+ * supervise-daemon-loops-and-embed-dashboard; FR13 of tighten-spec-contract; FR9 of
+ * harden-verification-integrity.
  */
 public final class ContainerEnvironments {
 
@@ -120,19 +121,19 @@ public final class ContainerEnvironments {
      * marker in that box's own findings.
      */
     public SelfCheckedEnvironment roundEnvironment() {
-        SelfCheckedEnvironment round = environment(baseKey);
+        SelfCheckedEnvironment round = builder.build(baseKey, ObjectRole.MAIN_BOX);
         round.restoreDenials(restoration.get());
         return round;
     }
 
     /** A fresh judge-box environment ({@code <key>-j}, D9), pinned by its caller at the attempt commit. */
     public SelfCheckedEnvironment judgeEnvironment() {
-        return environment(baseKey + "-j");
+        return builder.build(baseKey, ObjectRole.JUDGE);
     }
 
     /** A fresh verification-box environment ({@code <key>-v}, FR13) for {@code verify-in: fresh-box}. */
     public SelfCheckedEnvironment verificationEnvironment() {
-        return environment(baseKey + "-v");
+        return builder.build(baseKey, ObjectRole.VERIFICATION);
     }
 
     /**
@@ -145,7 +146,7 @@ public final class ContainerEnvironments {
      * @return the environment, pinned by its caller at the attempt commit; never null
      */
     public SelfCheckedEnvironment verificationEnvironment(List<String> grant) {
-        return builder.buildGranted(baseKey + "-v", grant);
+        return builder.buildGranted(baseKey, ObjectRole.VERIFICATION, grant);
     }
 
     /** The sanitized key of the round environment, for keep/dispose bookkeeping. */
@@ -166,7 +167,9 @@ public final class ContainerEnvironments {
     /**
      * Keep semantics for an ended task (FR6, git-task-persistence "Worktree
      * lifecycle"): the round container is stopped so no gnome process keeps
-     * executing, while volume and network remain for salvage and resume.
+     * executing, while volume and network remain for salvage and resume. The containers are
+     * found by the round key's labels, never by a computed name ({@link KeyedBoxListing}, the
+     * bridge task 2.3 of harden-verification-integrity replaces with {@code KeptBox}).
      */
     public void stopKeeping() {
         new ContainerEnvironmentKeeper(equipment.docker()).stopKeeping(baseKey);
@@ -177,13 +180,10 @@ public final class ContainerEnvironments {
      * kept environment left by a previous (possibly dead) factory instance that
      * no live lease holds ({@code --discard-work}, FR6): container, volume, and
      * network go together, so the next materialize seeds a fresh clone from the
-     * branch instead of reattaching to the surviving volume.
+     * branch instead of reattaching to the surviving volume. The objects are found by the
+     * round key's labels ({@link KeyedBoxListing}, the same bridge as {@link #stopKeeping()}).
      */
     public void disposeExisting() {
         new ContainerEnvironmentDisposal(equipment.docker()).dispose(baseKey);
-    }
-
-    private SelfCheckedEnvironment environment(String key) {
-        return builder.build(key);
     }
 }

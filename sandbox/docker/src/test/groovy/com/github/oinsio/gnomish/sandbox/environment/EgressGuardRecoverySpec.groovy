@@ -32,13 +32,13 @@ class EgressGuardRecoverySpec extends Specification {
             if (args[0] == 'image') {
                 return ok('null')
             }
-            if (args == GuardCommands.inspectGuardRunning('k1')) {
+            if (args == GuardCommands.inspectGuardRunning(BoxNames.name('k1'))) {
                 return ok("${running}\n")
             }
-            if (args == GuardCommands.inspectGuardId('k1')) {
+            if (args == GuardCommands.inspectGuardId(BoxNames.name('k1'))) {
                 return ok(SOURCE + '\n')
             }
-            if (args == GuardCommands.startGuard('k1')) {
+            if (args == GuardCommands.startGuard(BoxNames.name('k1'))) {
                 running = true
             }
             ok(args[0] == 'logs' ? logsSince(args) : '')
@@ -46,7 +46,7 @@ class EgressGuardRecoverySpec extends Specification {
     }
 
     private EgressGuard guard() {
-        new EgressGuard(docker, 'k1', 'mitmproxy/mitmproxy:12', ['registry.example.com'], tempDir.resolve('guard-cfg'),
+        new EgressGuard(docker, BoxNames.minted('k1'), 'mitmproxy/mitmproxy:12', ['registry.example.com'], tempDir.resolve('guard-cfg'),
         new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
     }
 
@@ -126,7 +126,7 @@ class EgressGuardRecoverySpec extends Specification {
         guard().ensureRunning()
 
         then: 'it was restarted in place, not recreated'
-        docker.runs.contains(GuardCommands.startGuard('k1'))
+        docker.runs.contains(GuardCommands.startGuard(BoxNames.name('k1')))
         running
         !docker.runs.any { it.first() == 'run' }
     }
@@ -145,10 +145,10 @@ class EgressGuardRecoverySpec extends Specification {
 
         then: 'an infrastructure failure naming the guard container'
         def e = thrown(GuardUnavailableException)
-        e.message.contains(FactoryDockerLabels.guardName('k1'))
+        e.message.contains(FactoryDockerLabels.guardName(BoxNames.name('k1')))
 
         and: 'D14: the probe does not restart the guard; the next materialize does'
-        !docker.runs.contains(GuardCommands.startGuard('k1'))
+        !docker.runs.contains(GuardCommands.startGuard(BoxNames.name('k1')))
         !running
     }
 
@@ -157,7 +157,7 @@ class EgressGuardRecoverySpec extends Specification {
     def "D14: the probe of a guard whose container is missing reports it unavailable with docker's answer"() {
         given:
         docker.onRun = { List<String> args ->
-            args == GuardCommands.inspectGuardRunning('k1') ? DockerResult.of(1, '', 'No such object: gnomish-guard-k1') : ok('')
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) ? DockerResult.of(1, '', 'No such object: gnomish-guard-k1') : ok('')
         }
 
         when:
@@ -168,7 +168,7 @@ class EgressGuardRecoverySpec extends Specification {
         e.message.contains('missing')
         e.message.contains('No such object')
         docker.runs == [
-            GuardCommands.inspectGuardRunning('k1')
+            GuardCommands.inspectGuardRunning(BoxNames.name('k1'))
         ]
     }
 
@@ -180,7 +180,7 @@ class EgressGuardRecoverySpec extends Specification {
         then:
         notThrown(GuardUnavailableException)
         docker.runs == [
-            GuardCommands.inspectGuardRunning('k1')
+            GuardCommands.inspectGuardRunning(BoxNames.name('k1'))
         ]
     }
 }

@@ -38,6 +38,31 @@ class ContainerE2eDocker {
         names
     }
 
+    /**
+     * The name of the round box's object of {@code kind} ({@code box}, {@code guard}, {@code vol},
+     * {@code net}) for {@code key}: every name carries a suffix its creation minted (design D12 of
+     * harden-verification-integrity), so a spec reads it off the runtime instead of spelling it.
+     * The newest when several exist; a name no object carries when none does.
+     */
+    static String named(String kind, String key) {
+        def listing = kind in ['box', 'guard'] ? [
+            'ps',
+            '-a',
+            '--format',
+            '{{.Names}}'
+        ]
+        : [
+            kind == 'vol' ? 'volume' : 'network',
+            'ls',
+            '--format',
+            '{{.Name}}'
+        ]
+        def own = ~('^gnomish-' + kind + '-' + java.util.regex.Pattern.quote(key) + '-[a-z0-9]+$')
+        run(listing).readLines().find {
+            it ==~ own
+        } ?: "gnomish-${kind}-${key}-none".toString()
+    }
+
     /** Force-removes every factory object of {@code key}; idempotent, best-effort. */
     static void removeTaskObjects(String key) {
         run([

@@ -12,10 +12,10 @@ import com.github.oinsio.gnomish.sandbox.ResourceLimits;
  * <p>It is also what makes the override mechanism single-owner: {@link #overrides} is a required
  * component, so a caller that skipped resolving them does not compile (FR3, {@code
  * implementation.md} item 3). Nothing here is assembled from environment-originated content —
- * every value is a factory-sanitized key, an operator-configured setting, or a value read from
+ * every value is a minted box name, an operator-configured setting, or a value read from
  * the image at creation time.
  *
- * @param key the sanitized environment key naming this task's objects; never blank
+ * @param name the box's name, minted at its creation (design D12 of harden-verification-integrity)
  * @param image the image reference the container runs; never blank
  * @param runtime the configured container runtime ({@code factory.sandbox.runtime})
  * @param limits the CPU/memory/PID/disk bounds to apply (FR10 of add-sandbox-core)
@@ -28,7 +28,7 @@ import com.github.oinsio.gnomish.sandbox.ResourceLimits;
  *     DeclaredVolumeOverrides#resolve}; never null, possibly empty
  */
 record ContainerRunSpec(
-        String key,
+        BoxName name,
         String image,
         String runtime,
         ResourceLimits limits,

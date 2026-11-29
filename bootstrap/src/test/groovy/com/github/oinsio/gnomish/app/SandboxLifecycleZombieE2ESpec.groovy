@@ -157,7 +157,7 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         thrown(RunKills.SimulatedKill)
 
         and: 'the kept box is stopped, volume and network retained (keep semantics)'
-        def boxName = "gnomish-box-${taskId}"
+        def boxName = ContainerE2eDocker.named('box', taskId)
         ContainerE2eDocker.containerExists(boxName)
         !ContainerE2eDocker.containerRunning(boxName)
 

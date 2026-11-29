@@ -87,20 +87,22 @@ public interface TaskExecutionEnvironment {
     Optional<byte[]> readFile(String path, long sizeCap);
 
     /**
-     * Writes the whole {@code tree} under the factory-owned {@link LawDir#NAME} directory of the
-     * {@linkplain #scratchRoot() scratch root} and seals it before returning: afterwards the task
+     * Writes the whole {@code tree} under the adapter's factory-owned law directory, outside the
+     * working copy, and seals it before returning: afterwards the task
      * user can read and execute every entry and write none — no file changes, none is added or
      * removed (design D1 of harden-verification-integrity). The directory then holds exactly the
      * tree's files, byte for byte; whatever an earlier seal left there is replaced, so a re-run with
      * the same tree finds the same content (NFR-R1). Valid between rounds, like {@link #putFile},
      * which this operation leaves unchanged: the sealing is what {@code putFile}'s channel cannot do.
      *
-     * <p>Host adapter: the directory lives in the host scratch area, outside the working copy, every
-     * entry at mode 0555. Container adapter: the tree is written and sealed by one exec running as
-     * root that touches only that directory, every entry owned by root at mode 0555, while every
-     * other exec runs as the task user.
+     * <p>Host adapter: the directory is {@link LawDir#NAME} of the host scratch area, outside the
+     * working copy, every entry at mode 0555. Container adapter: the directory is the fixed {@code
+     * /gnomish-law}, outside {@code /gnomish}, whose parent is owned by root, so no directory on its
+     * path is writable by the task user; the tree is written and sealed by one exec running as root
+     * that creates and writes only that directory (NFR-S3), every entry owned by root at mode 0555,
+     * while every other exec runs as the task user.
      *
-     * <p>Implements FR1, NFR-S1, NFR-R1 of harden-verification-integrity.
+     * <p>Implements FR1, NFR-S1, NFR-S3, NFR-R1 of harden-verification-integrity.
      *
      * @param tree the files to seal; never null, may be empty
      * @return the sealed directory, as a path valid within the environment; never null

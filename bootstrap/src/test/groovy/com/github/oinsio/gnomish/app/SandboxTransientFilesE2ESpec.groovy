@@ -77,7 +77,7 @@ class SandboxTransientFilesE2ESpec extends Specification implements BareGitRepoF
         support.lease().environmentFor('work')
 
         then: 'the guard ran, and its rendered configuration is under the system temporary directory'
-        ContainerE2eDocker.containerRunning("gnomish-guard-${taskId}")
+        ContainerE2eDocker.containerRunning(ContainerE2eDocker.named('guard', taskId))
         Files.readString(guardConfig().resolve('allowlist.json')).contains('example.com')
         Files.isRegularFile(guardConfig().resolve('guard.py'))
 

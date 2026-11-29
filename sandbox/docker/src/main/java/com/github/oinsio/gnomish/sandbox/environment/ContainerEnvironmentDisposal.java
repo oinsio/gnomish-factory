@@ -7,8 +7,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The container realization of {@link TaskEnvironmentDisposal} (factory-serve
- * delta, FR11, NFR-R2): removes a task's container, volume, and network by their
- * deterministic factory names, keyed only by the sanitized environment key — the
+ * delta, FR11, NFR-R2): removes a box's container, guard, volume and network — by their names
+ * when the box's {@link BoxName} is in hand, by the factory and task labels when only the
+ * sanitized environment key is (design D12 of harden-verification-integrity) — the
  * container counterpart to {@code WorktreeEnvironmentDisposal}, so the serve
  * cleaner disposes container environments through the same seam it disposes host
  * worktrees through, with no live environment handle in hand.
@@ -19,7 +20,7 @@ import org.slf4j.LoggerFactory;
  * the same key is expected. This is the single home of the three-object teardown
  * for both the between-segment {@code dispose()} and the aged-environment sweep.
  *
- * <p>Implements FR11, NFR-R2 of add-sandbox-core.
+ * <p>Implements FR11, NFR-R2 of add-sandbox-core; FR9 of harden-verification-integrity.
  */
 record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironmentDisposal {
 
@@ -30,27 +31,62 @@ record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironment
      */
     ContainerEnvironmentDisposal {}
 
+    /**
+     * Removes the objects of the box {@code name} by their names — the port's own {@code
+     * dispose()} of an environment that created, or adopted, that box.
+     *
+     * @param name the name of the box, minted at its creation; never null
+     */
+    void dispose(BoxName name) {
+        String key = name.environmentKey();
+        bestEffort(key, "remove container", DockerCommands.removeContainer(FactoryDockerLabels.containerName(name)));
+        // The guard goes before the network: a network with a live endpoint cannot be removed (FR7).
+        bestEffort(key, "remove guard", GuardCommands.removeGuard(name));
+        bestEffort(key, "remove volume", DockerCommands.removeVolume(FactoryDockerLabels.volumeName(name)));
+        bestEffort(key, "remove network", DockerCommands.removeNetwork(FactoryDockerLabels.networkName(name)));
+        disposed(key);
+    }
+
+    /**
+     * Removes every object of the environment key, found by its labels rather than by a computed
+     * name — the serve cleaner and the sweep hold a key, never a box's name ({@link
+     * KeyedBoxListing}, the bridge of task 2.1 of harden-verification-integrity; task 2.3 replaces
+     * the key-scoped disposal with {@code KeptBox}). Containers go first, the task container before
+     * its guard, then volumes, then networks, as in {@link #dispose(BoxName)}.
+     */
     @Override
     public void dispose(String environmentKey) {
-        bestEffort(
-                environmentKey,
-                "remove container",
-                DockerCommands.removeContainer(FactoryDockerLabels.containerName(environmentKey)));
-        // The guard goes before the network: a network with a live endpoint cannot be removed (FR7).
-        bestEffort(environmentKey, "remove guard", GuardCommands.removeGuard(environmentKey));
-        bestEffort(
-                environmentKey,
-                "remove volume",
-                DockerCommands.removeVolume(FactoryDockerLabels.volumeName(environmentKey)));
-        bestEffort(
-                environmentKey,
-                "remove network",
-                DockerCommands.removeNetwork(FactoryDockerLabels.networkName(environmentKey)));
+        KeyedBoxListing listing = new KeyedBoxListing(docker);
+        List<String> containers = listed(listing, ObjectKind.CONTAINER, environmentKey);
+        containers.stream()
+                .filter(n -> n.startsWith(FactoryDockerLabels.CONTAINER_PREFIX))
+                .forEach(n -> bestEffort(environmentKey, "remove container", DockerCommands.removeContainer(n)));
+        containers.stream()
+                .filter(n -> n.startsWith(FactoryDockerLabels.GUARD_PREFIX))
+                .forEach(n -> bestEffort(environmentKey, "remove guard", DockerCommands.removeContainer(n)));
+        listed(listing, ObjectKind.VOLUME, environmentKey)
+                .forEach(n -> bestEffort(environmentKey, "remove volume", DockerCommands.removeVolume(n)));
+        listed(listing, ObjectKind.NETWORK, environmentKey)
+                .forEach(n -> bestEffort(environmentKey, "remove network", DockerCommands.removeNetwork(n)));
+        disposed(environmentKey);
+    }
+
+    /** One listing of the bridge, best-effort: a failed one disposes nothing of that kind, with a trace. */
+    private List<String> listed(KeyedBoxListing listing, ObjectKind kind, String environmentKey) {
+        try {
+            return listing.names(kind, environmentKey);
+        } catch (RuntimeException e) {
+            log.debug("best-effort dispose could not list the {} objects of environment {}", kind, environmentKey, e);
+            return List.of();
+        }
+    }
+
+    private static void disposed(String environmentKey) {
         // FR2 of harden-logging-observability: the disposal anchor, closing the lifecycle the
-        // create/reattach anchors opened. Logged unconditionally after the four steps because
-        // disposal is best-effort by contract: the environment is gone as far as the factory is
-        // concerned whether or not every object went with it, and any step that did not is
-        // already named on its own line above.
+        // create/reattach anchors opened. Logged unconditionally after the steps because disposal
+        // is best-effort by contract: the environment is gone as far as the factory is concerned
+        // whether or not every object went with it, and any step that did not is already named on
+        // its own line.
         log.info("container environment {} disposed", environmentKey);
     }
 

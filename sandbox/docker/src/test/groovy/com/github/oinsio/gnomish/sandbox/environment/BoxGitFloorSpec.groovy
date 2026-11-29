@@ -147,7 +147,7 @@ class BoxGitFloorSpec extends Specification {
         }
         def env = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock(), OWNERSHIP.mode()),
-                KEY, new BoxGitLink(Path.of('/factory/clone'), { String c, String b -> } as ContainerHarvest),
+                BoxNames.cell(KEY), new BoxGitLink(Path.of('/factory/clone'), { String c, String b -> } as ContainerHarvest),
                 ChildEnvAllowlist.none(), OWNERSHIP.projectId())
 
         when:
@@ -156,7 +156,7 @@ class BoxGitFloorSpec extends Specification {
         then:
         thrown(BoxGitVersionRefusedException)
         docker.runs == [
-            DockerCommands.inspectContainerState(FactoryDockerLabels.containerName(KEY)),
+            DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, KEY),
             // the image's one inspection precedes the probe (design D3 of add-sandbox-base-image)
             DockerCommands.inspectImageConfig(IMAGE),
             floor.versionProbe(IMAGE)

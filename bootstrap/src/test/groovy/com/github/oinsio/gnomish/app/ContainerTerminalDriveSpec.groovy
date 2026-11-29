@@ -98,11 +98,14 @@ class ContainerTerminalDriveSpec extends Specification implements BareGitRepoFix
         gitOutput(cloneDir, 'show', 'gnomish/T-ABORT:.gnomish-task/task.json').contains('"aborted"')
 
         and: 'keep semantics: the round box was stopped, never removed'
-        docker.runs.contains(['stop', 'gnomish-box-' + KEY])
+        docker.runs.contains([
+            'stop',
+            'gnomish-box-' + KEY + '-s1'
+        ])
         !docker.runs.contains([
             'rm',
             '-f',
-            'gnomish-box-' + KEY
+            'gnomish-box-' + KEY + '-s1'
         ])
 
         cleanup:

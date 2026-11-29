@@ -55,16 +55,16 @@ class BoxImageContractSpec extends Specification {
                 docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock(), OWNERSHIP.mode())
         def equipment = new BoxEquipment(fixture.docker(), fixture.sandbox(), SandboxEgress.none(), fixture.timing(),
                 fixture.guardConfigRoot(), fixture.ownershipMode(),
-                new ImageContractCheck(REQUIRES_TWO, Optional.of(new BaseTag('0.3'))))
-        new ContainerTaskExecutionEnvironment(equipment, KEY,
+                new ImageContractCheck(REQUIRES_TWO, Optional.of(new BaseTag('0.3'))), new SequentialBoxSuffixes())
+        new ContainerTaskExecutionEnvironment(equipment, BoxNames.cell(KEY),
                 new BoxGitLink(Path.of('/factory/clone'), { String c, String b -> } as ContainerHarvest),
                 ChildEnvAllowlist.none(), OWNERSHIP.projectId())
     }
 
-    /** Everything the materialize asked the daemon: the container-state probe and the one inspect. */
+    /** Everything the materialize asked the daemon: the task container listing and the one inspect. */
     private static List<List<String>> refusedRuns() {
         [
-            DockerCommands.inspectContainerState(FactoryDockerLabels.containerName(KEY)),
+            DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, KEY),
             DockerCommands.inspectImageConfig(IMAGE)
         ]
     }
@@ -133,7 +133,7 @@ class BoxImageContractSpec extends Specification {
 
         then: 'the box was created'
         docker.runs.any {
-            it[0] == 'run' && it.contains(FactoryDockerLabels.containerName(KEY))
+            it[0] == 'run' && it.contains(FactoryDockerLabels.containerName(BoxNames.name(KEY)))
         }
 
         and: 'the sandbox image was inspected once: the labels came from the read of its declared volumes'
@@ -149,8 +149,10 @@ class BoxImageContractSpec extends Specification {
     def "FR5: a reattach to a surviving box neither inspects the image nor checks its contract"() {
         given: 'a running box, and an image that would be refused'
         imageLabelled('{}')
+        def listing = DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, KEY)
         docker.onRun = { List<String> args ->
-            args[0] == 'inspect' ? DockerResult.of(0, 'true\n', '') : DockerResult.of(0, '', '')
+            args == listing ? DockerResult.of(0, 'gnomish-box-' + KEY + '-k0\n', '')
+            : args[0] == 'inspect' ? DockerResult.of(0, 'true\n', '') : DockerResult.of(0, '', '')
         }
 
         when:

@@ -10,8 +10,11 @@ package com.github.oinsio.gnomish.sandbox.environment;
  */
 final class ObjectRoleClassifier {
 
-    private static final String JUDGE_SUFFIX = "-j";
-    private static final String VERIFICATION_SUFFIX = "-v";
+    /** The environment-key suffix of a judge box (also spelled into names by {@link BoxName}). */
+    static final String JUDGE_SUFFIX = "-j";
+
+    /** The environment-key suffix of a verification box (also spelled into names by {@link BoxName}). */
+    static final String VERIFICATION_SUFFIX = "-v";
 
     private ObjectRoleClassifier() {}
 
