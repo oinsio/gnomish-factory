@@ -115,7 +115,7 @@ names where "this instance" is read.
 
 ## 3. Ownership verdict
 
-- [ ] 3.1 `LiveBoxes`, the daemon's live set: `LiveBox` reserves a `BoxName` before it creates and
+- [x] 3.1 `LiveBoxes`, the daemon's live set: `LiveBox` reserves a `BoxName` before it creates and
   releases it after the box is disposed or kept; no lock spans a Docker call; `LiveBoxOrderSpec`
   on real threads: a pass that lists between reserve and create never judges the object (NFR-R3,
   D10, D15)
