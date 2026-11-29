@@ -27,7 +27,7 @@ class SandboxLifecycleLegacyScopeSpec extends SandboxLifecycleSweepSpecBase {
     static final def UNOWNED = new LivenessVerdict.Live([] as Set)
 
     private static String volumeLine(String key) {
-        "gnomish-vol-${key}\tcom.github.oinsio.gnomish.task=${key},com.github.oinsio.gnomish.mode=tracked\n"
+        "gnomish-vol-${key}\tcom.github.oinsio.gnomish.task=${key},com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n"
     }
 
     /** Answers every listing empty except the ones the spec scripts by argv. */
@@ -162,7 +162,7 @@ class SandboxLifecycleLegacyScopeSpec extends SandboxLifecycleSweepSpecBase {
         listings(Map.of(
                         DockerLifecycleCommands.listFactoryVolumesWithLabels(LEGACY), volumeLine('old'),
                         DockerLifecycleCommands.listFactoryNetworksWithLabels(LEGACY),
-                        "gnomish-net-old\tcom.github.oinsio.gnomish.task=old,com.github.oinsio.gnomish.mode=tracked\n"
+                        "gnomish-net-old\tcom.github.oinsio.gnomish.task=old,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n"
                         ))
 
         when:

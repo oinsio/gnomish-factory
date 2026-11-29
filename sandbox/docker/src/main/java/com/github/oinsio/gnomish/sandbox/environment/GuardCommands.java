@@ -54,11 +54,11 @@ final class GuardCommands {
             BoxName name,
             String guardImage,
             String configDirHostPath,
-            ObjectOwnership ownership,
+            BoxStamp stamp,
             DeclaredVolumeOverrides overrides,
             ImageContract contract) {
         List<String> argv = new ArrayList<>(List.of("run", "-d", "--name", FactoryDockerLabels.guardName(name)));
-        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(name.environmentKey(), ownership));
+        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(stamp));
         argv.addAll(List.of(
                 "--network",
                 FactoryDockerLabels.networkName(name),

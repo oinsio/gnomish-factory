@@ -201,17 +201,19 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         environments(KEY).baseKey() == KEY
     }
 
-    // FR6, NFR-R2: disposeExisting removes container, guard, volume and network of the round key,
-    // found by its labels (the bridge of task 2.1 of harden-verification-integrity), never by a
-    // name computed from the key
-    def "disposeExisting tears down every docker object the round key's labels select"() {
-        given: 'a surviving round box of the key, under the name its creation minted'
+    // FR6, NFR-R2: disposeExisting removes container, guard, volume and network of every box of
+    // the round key in the project, whoever created it, each found by its stamp (design D12 of
+    // harden-verification-integrity), never by a name computed from the key
+    // Scenario: sandbox/execution-environment / Discard is the operator's
+    def "disposeExisting tears down every box of the round key the project's stamp selects"() {
+        given: 'a surviving round box of the key, and the volume of an older one'
         docker = new RecordingDockerCli()
+        def selector = StampFixture.tracked().boxesOf(KEY)
         def listings = [
-            (DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, KEY)):
+            (DockerLifecycleCommands.listStamped(ObjectKind.CONTAINER, selector)):
             'gnomish-guard-' + KEY + '-k0\ngnomish-box-' + KEY + '-k0\n',
-            (DockerLifecycleCommands.listTaskObjects(ObjectKind.VOLUME, KEY)): 'gnomish-vol-' + KEY + '-k0\n',
-            (DockerLifecycleCommands.listTaskObjects(ObjectKind.NETWORK, KEY)): 'gnomish-net-' + KEY + '-k0\n',
+            (DockerLifecycleCommands.listStamped(ObjectKind.VOLUME, selector)): 'gnomish-vol-' + KEY + '-k0\ngnomish-vol-' + KEY + '-k1\n',
+            (DockerLifecycleCommands.listStamped(ObjectKind.NETWORK, selector)): 'gnomish-net-' + KEY + '-k0\n',
         ]
         docker.onRun = { List<String> args ->
             DockerResult.of(0, listings.getOrDefault(args, ''), '')
@@ -220,12 +222,81 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         when:
         environments(KEY).disposeExisting()
 
-        then: 'the task container first, then its guard, then the volume and the network'
-        docker.runs.findAll { !(it in listings.keySet()) } == [
-            DockerCommands.removeContainer('gnomish-box-' + KEY + '-k0'),
-            DockerCommands.removeContainer('gnomish-guard-' + KEY + '-k0'),
-            DockerCommands.removeVolume('gnomish-vol-' + KEY + '-k0'),
-            DockerCommands.removeNetwork('gnomish-net-' + KEY + '-k0'),
-        ]
+        then: 'nothing is salvaged or started: each box goes, the task container first, then its guard, the volume and the network'
+        docker.runs.findAll {
+            !(it in listings.keySet())
+        } == ['k0', 'k1'].collectMany {
+            def box = new BoxName(KEY, ObjectRole.MAIN_BOX, it)
+            [
+                DockerCommands.removeContainer(FactoryDockerLabels.containerName(box)),
+                GuardCommands.removeGuard(box),
+                DockerCommands.removeVolume(FactoryDockerLabels.volumeName(box)),
+                DockerCommands.removeNetwork(FactoryDockerLabels.networkName(box)),
+            ]
+        }
+    }
+
+    // FR9, D20 of harden-verification-integrity: the resume's settlement of the boxes an earlier
+    // tenure left goes through the seam — salvaged in a helper over the volume and disposed, or
+    // released unsalvaged — reaching only boxes the present tenure did not create
+    def "D20: salvageKept salvages each earlier box in a helper and disposes it; releaseKept disposes it unsalvaged"() {
+        given: 'the volume of a box an earlier tenure left'
+        docker = new RecordingDockerCli()
+        def selector = StampFixture.tracked().boxesBefore(KEY)
+        def volumes = DockerLifecycleCommands.listStamped(ObjectKind.VOLUME, selector)
+        docker.onRun = { List<String> args ->
+            DockerResult.of(0, args == volumes ? 'gnomish-vol-' + KEY + '-k0\n' : '', '')
+        }
+        def handed = []
+
+        when:
+        def seam = environments(KEY)
+        salvage ? seam.salvageKept('gnomish/' + KEY, {
+            handed << it
+        } as KeptWorkSalvage) : seam.releaseKept()
+
+        then: 'a helper ran the salvage only when asked, and the kept volume is gone either way'
+        handed*.class == (salvage ? [SalvageHelper] : [])
+        docker.runs.count { it.take(2) == ['run', '-d'] } == (salvage ? 1 : 0)
+        docker.runs.contains(DockerCommands.removeVolume('gnomish-vol-' + KEY + '-k0'))
+
+        where:
+        salvage << [true, false]
+    }
+
+    // FR9, D12 of harden-verification-integrity: a box whose disposal failed half-way is never
+    // reused — the next box mints its own names — and a second disposal finishes what is left
+    // Scenario: sandbox/execution-environment / A failed disposal cannot be reused
+    def "a box whose disposal left its volume is never mounted again, and a second disposal completes it"() {
+        given: 'a materialized round box whose volume removal fails once'
+        def failing = true
+        answering { List<String> args ->
+            args.take(2) == ['volume', 'rm'] && failing ? DockerResult.of(1, '', 'volume is in use') : null
+        }
+        def seam = environments(KEY)
+        def first = materialized(seam.roundEnvironment())
+        first.dispose()
+        def scripted = docker as ScriptedSandboxDocker
+
+        expect: 'the first box\'s volume survived its disposal'
+        scripted.objects.of(KEY) == ['gnomish-vol-' + KEY + '-s1']
+
+        when: 'the task needs a box again'
+        docker.runs.clear()
+        materialized(seam.roundEnvironment())
+
+        then: 'the new box creates and mounts a volume of its own'
+        docker.runs.contains(DockerCommands.createVolume(BoxNames.name(KEY, ObjectRole.MAIN_BOX, 2),
+                StampFixture.box(BoxNames.name(KEY, ObjectRole.MAIN_BOX, 2))))
+        !docker.runs.any {
+            it.take(2) == ['run', '-d'] && it.contains('gnomish-vol-' + KEY + '-s1:/gnomish/work')
+        }
+
+        when: 'the leftover is disposed a second time, found by its stamp'
+        failing = false
+        seam.disposeExisting()
+
+        then:
+        !scripted.objects.of(KEY).contains('gnomish-vol-' + KEY + '-s1')
     }
 }

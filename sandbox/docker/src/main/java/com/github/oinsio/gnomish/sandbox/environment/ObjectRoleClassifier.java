@@ -1,12 +1,19 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import java.util.Map;
+
 /**
- * Derives a listed object's {@link ObjectRole} and base task key from its own name and the
- * environment key its {@code TASK_LABEL} carries — never by recomputing expected names from a
- * live-task snapshot (`execution-environment` delta, "Role recovered from the object itself").
- * The environment key is the label value verbatim (which for a fresh judge/verification
- * environment already carries the {@code -j}/{@code -v} suffix, `sandbox-lifecycle` design D1);
- * {@link #baseTaskKey} strips it so the caller can check liveness against the task that owns it.
+ * Reads a listed object's {@link ObjectRole} from its own {@link FactoryDockerLabels#ROLE_LABEL},
+ * stamped at its creation (design D14 of harden-verification-integrity), and its base task key from
+ * the environment key its {@code TASK_LABEL} carries — never from the object's name and never by
+ * recomputing expected names from a live-task snapshot (`execution-environment` delta, "Role
+ * recovered from the object itself"). An object with no role label, or with one this build does
+ * not know, is {@link ObjectRole#UNRECOGNIZED}. The environment key is the label value verbatim
+ * (which for a fresh judge/verification environment already carries the {@code -j}/{@code -v}
+ * suffix, `sandbox-lifecycle` design D1); {@link #baseTaskKey} strips it so the caller can check
+ * liveness against the task that owns it.
+ *
+ * <p>Implements FR4 of add-serve-sandbox-lifecycle; FR11 of harden-verification-integrity.
  */
 final class ObjectRoleClassifier {
 
@@ -19,45 +26,13 @@ final class ObjectRoleClassifier {
     private ObjectRoleClassifier() {}
 
     /**
-     * Classifies the object's lifecycle role.
+     * Classifies the object's lifecycle role from its role label.
      *
-     * @param kind the listed object's Docker type; never null
-     * @param name the object's own name; never null
-     * @param environmentKey this object's {@code TASK_LABEL} value (may itself be {@code
-     *     <base>-j}/{@code <base>-v}); never null
-     * @return the classified role; never null
+     * @param labels the object's own Docker labels; never null
+     * @return the role the label names, {@link ObjectRole#UNRECOGNIZED} without a readable one
      */
-    static ObjectRole classify(ObjectKind kind, String name, String environmentKey) {
-        return switch (kind) {
-            case CONTAINER -> classifyContainer(name, environmentKey);
-            case VOLUME ->
-                name.startsWith(FactoryDockerLabels.VOLUME_PREFIX) ? boxRole(environmentKey) : ObjectRole.UNRECOGNIZED;
-            case NETWORK ->
-                name.startsWith(FactoryDockerLabels.NETWORK_PREFIX) ? boxRole(environmentKey) : ObjectRole.UNRECOGNIZED;
-        };
-    }
-
-    private static ObjectRole classifyContainer(String name, String environmentKey) {
-        if (name.startsWith(FactoryDockerLabels.CONTAINER_PREFIX)) {
-            return boxRole(environmentKey);
-        }
-        if (name.startsWith(FactoryDockerLabels.GUARD_PREFIX)) {
-            return ObjectRole.GUARD;
-        }
-        // A factory-labelled container matching no factory name pattern is the anonymous
-        // seed-clone helper (`execution-environment` delta) — the only container type Docker
-        // names for the factory (Docker's own auto-generated name, never `gnomish-*`).
-        return ObjectRole.SEED_HELPER;
-    }
-
-    private static ObjectRole boxRole(String environmentKey) {
-        if (environmentKey.endsWith(JUDGE_SUFFIX)) {
-            return ObjectRole.JUDGE;
-        }
-        if (environmentKey.endsWith(VERIFICATION_SUFFIX)) {
-            return ObjectRole.VERIFICATION;
-        }
-        return ObjectRole.MAIN_BOX;
+    static ObjectRole classify(Map<String, String> labels) {
+        return ObjectRole.fromLabel(labels.get(FactoryDockerLabels.ROLE_LABEL));
     }
 
     /**

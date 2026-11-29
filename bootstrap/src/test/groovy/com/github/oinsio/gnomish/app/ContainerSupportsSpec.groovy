@@ -149,7 +149,8 @@ class ContainerSupportsSpec extends Specification implements BareGitRepoFixture,
     }
 
     private ContainerSupports newSupports(SecretsProvider secrets = MapSecretsProvider.NONE) {
-        new ContainerSupports(checksOver(secrets), testProperties(), sandbox, selector, TaskGitFixture.real(), time)
+        new ContainerSupports(checksOver(secrets), testProperties(), sandbox, selector, TaskGitFixture.real(),
+                ContainerSupportFixture.standaloneScope(), time)
     }
 
     private static List<Segment> segments() {

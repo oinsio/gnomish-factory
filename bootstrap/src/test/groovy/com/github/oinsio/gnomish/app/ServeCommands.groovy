@@ -38,7 +38,7 @@ final class ServeCommands {
             ContainerTakeSupport containerTakeSupport, ConsoleIO errorConsole,
             SandboxImageReadiness imageReadiness = PASSING_IMAGE) {
         def resolvedClone = RegisteredCloneFixture.provider(clone)
-        def scope = new ProjectScope(resolvedClone, factoryProperties)
+        def scope = RegisteredCloneFixture.projectScope(resolvedClone, factoryProperties)
         def slotWiringFactory = new SlotWiringFactory(
                 assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource())
         def runtimeAssembly = new ServeRuntimeAssembly(

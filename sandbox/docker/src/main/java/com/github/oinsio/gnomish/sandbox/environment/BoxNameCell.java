@@ -34,16 +34,6 @@ final class BoxNameCell {
         this.role = role;
     }
 
-    /** The task key of this box. */
-    String taskKey() {
-        return taskKey;
-    }
-
-    /** The role of this box: main box, judge or verification. */
-    ObjectRole role() {
-        return role;
-    }
-
     /** The environment key of this box — its task label's value, and what its log lines name. */
     String environmentKey() {
         return BoxName.environmentKey(taskKey, role);
@@ -58,17 +48,6 @@ final class BoxNameCell {
         BoxName minted = new BoxName(taskKey, role, suffixes.next());
         name = minted;
         return minted;
-    }
-
-    /**
-     * Takes the name of a box of this task and role that already exists — the reattach bridge of
-     * task 2.1, removed with the reattach by task 2.3 (design D12).
-     */
-    void adopt(BoxName existing) {
-        if (!existing.taskKey().equals(taskKey) || existing.role() != role) {
-            throw new IllegalArgumentException("box " + existing.stem() + " is not a box of " + environmentKey());
-        }
-        name = existing;
     }
 
     /**

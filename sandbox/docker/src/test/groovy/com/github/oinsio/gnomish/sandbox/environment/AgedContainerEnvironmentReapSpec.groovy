@@ -44,7 +44,7 @@ class AgedContainerEnvironmentReapSpec extends Specification {
     static final String BRANCH = 'gnomish/PROJ-1'
     static final String IMAGE = 'gnomish/img'
     static final Path CLONE = Path.of('/factory/project-clone')
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, FakeDockerHost.PROJECT)
+    static final RunOwnership OWNERSHIP = StampFixture.tracked(FakeDockerHost.PROJECT)
 
     @TempDir
     Path tempDir
@@ -55,6 +55,7 @@ class AgedContainerEnvironmentReapSpec extends Specification {
     private static Map<String, String> labels() {
         [
             (FactoryDockerLabels.FACTORY_LABEL): 'true',
+            (FactoryDockerLabels.ROLE_LABEL): 'main',
             (FactoryDockerLabels.TASK_LABEL): KEY,
             (FactoryDockerLabels.MODE_LABEL): 'tracked',
             (FactoryDockerLabels.PROJECT_LABEL): FakeDockerHost.PROJECT
@@ -111,18 +112,16 @@ class AgedContainerEnvironmentReapSpec extends Specification {
         when: 'the task is resumed: its environment is materialized on the same host'
         def docker = resumeOn(host)
 
-        then: 'no box is left to reattach to: a fresh network, volume and box, the working copy seeded from the task branch'
+        then: 'a box is only ever created: a fresh network, volume and box, the working copy seeded from the task branch'
         def created = docker.runs.findAll {
-            it != DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, KEY) &&
-            it != DockerCommands.inspectContainerState(BOX) && it != DockerCommands.inspectImageConfig(IMAGE) &&
-            it.takeRight(2) != ['git', '--version']
+            it != DockerCommands.inspectImageConfig(IMAGE) && it.takeRight(2) != ['git', '--version']
         }
         created.take(3) == [
-            DockerCommands.createNetwork(BoxNames.name(KEY), OWNERSHIP),
-            DockerCommands.createVolume(BoxNames.name(KEY), OWNERSHIP),
-            DockerCommands.seedClone(BoxNames.name(KEY), IMAGE, CLONE.toString(), BRANCH, null, OWNERSHIP)
+            DockerCommands.createNetwork(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP)),
+            DockerCommands.createVolume(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP)),
+            DockerCommands.seedClone(BoxNames.name(KEY), IMAGE, CLONE.toString(), BRANCH, null, StampFixture.seedHelper(BoxNames.name(KEY), OWNERSHIP))
         ]
-        !docker.runs.contains(DockerCommands.startContainer(BOX))
+        !docker.runs.any { it[0] == 'start' }
     }
 
     /**
@@ -138,8 +137,8 @@ class AgedContainerEnvironmentReapSpec extends Specification {
             ? DockerResult.of(1, '', 'Error: No such object') : host.commands().call(args))
         }
         new ContainerTaskExecutionEnvironment(
-                BoxEquipmentFixture.forBox(docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock(NOW), OWNERSHIP.mode()),
-                BoxNames.cell(KEY), new BoxGitLink(CLONE, { String c, String b -> } as ContainerHarvest), ChildEnvAllowlist.none(), OWNERSHIP.projectId()).materialize(BRANCH, null)
+                BoxEquipmentFixture.forBox(docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock(NOW)),
+                BoxNames.cell(KEY), new BoxGitLink(CLONE, { String c, String b -> } as ContainerHarvest), ChildEnvAllowlist.none(), OWNERSHIP).materialize(BRANCH, null)
         docker
     }
 }

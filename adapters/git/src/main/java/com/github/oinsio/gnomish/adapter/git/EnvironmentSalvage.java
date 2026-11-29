@@ -18,8 +18,11 @@ import org.slf4j.LoggerFactory;
 /**
  * The sandboxed realization of {@link TaskSalvage} (FR6, git-task-persistence
  * "Salvage of interrupted rounds"): uncommitted leftovers of an interrupted
- * round are committed <em>inside the environment</em> via {@code exec} — as a
- * service commit that is not a round — and harvested to the factory clone.
+ * round are committed <em>inside the environment</em> it is handed, via {@code exec} — as a
+ * service commit that is not a round — and harvested to the factory clone. On a resume that
+ * environment is a salvage helper over the kept box's volume, never the old box, which is not
+ * started again (design D20 of harden-verification-integrity); on a revocation it is the run's
+ * own live box. The script is the same in both.
  * Factory-invoked in-box git always runs with hooks disabled at argv level
  * ({@code -c core.hooksPath=}), so a gnome-planted hook cannot ride the salvage
  * (D16); the commit identity was set at seed time.
@@ -53,8 +56,8 @@ import org.slf4j.LoggerFactory;
  * D11 of harden-task-branch-contract): only gnome-owned work files ride a salvage commit.
  *
  * <p>Kept in sync with {@link WorktreeSalvage}: both must produce a salvage commit carrying the
- * claim-epoch trailer, restore the factory-owned paths before staging — here from the box's
- * {@code HEAD}, with the admission refusing any owned path the gnome's commits changed above the
+ * claim-epoch trailer, restore the factory-owned paths before staging — here from the {@code HEAD}
+ * of the working copy the script runs over (a kept box's volume, mounted in a salvage helper), with the admission refusing any owned path the gnome's commits changed above the
  * register; there from the registered commit itself — and, past the guard that tolerates a base
  * with no state directory, FAIL the salvage when that restore fails, rather than letting the
  * working copy's factory files ride into the commit. Their degrade paths are symmetric too: a
@@ -63,10 +66,13 @@ import org.slf4j.LoggerFactory;
  * in both media, landed with its register in one ref transaction only when it was made (design
  * D13 of tighten-spec-contract): the host end through {@link WorktreeClosingCommit}, this end
  * through the admission's transaction. A salvage that made no commit registers nothing at either
- * end, so a tip the gnome wrote is never registered in its place.
+ * end, so a tip the gnome wrote is never registered in its place. Where each script runs is not part
+ * of the pair: there in the task worktree on the host; here in the environment handed in — a
+ * salvage helper on a resume (design D20 of harden-verification-integrity), the live box on a
+ * revocation — so the host end needs no mirror of that change.
  *
  * <p>Implements FR6 of add-sandbox-core; FR5 of harden-task-branch-contract; FR13 of
- * tighten-spec-contract.
+ * tighten-spec-contract; FR9 of harden-verification-integrity.
  */
 public record EnvironmentSalvage(
         TaskExecutionEnvironment environment, ClaimEpochSource epochs, GitRunner runner, Path cloneDir)

@@ -35,8 +35,8 @@ class ExecutorEgressGuardSpec extends Specification implements ContainerEnvironm
     def "FR10: the #role guard admits the operator's hosts, then the executors' granted hosts"() {
         given:
         def environments = new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, new SandboxEgress(['registry.example.com']), timing, guardRoot, OwnershipMode.TRACKED, ImageContractCheck.current(), new SequentialBoxSuffixes()),
-                KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), 'proj-1',
+                new BoxEquipment(docker, sandbox, new SandboxEgress(['registry.example.com']), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new LiveBoxes()),
+                KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked(),
                 { -> DenialRestoration.none() }, ['api.acme.example'])
 
         when:
@@ -64,8 +64,8 @@ class ExecutorEgressGuardSpec extends Specification implements ContainerEnvironm
     def "NFR-S1, D6: a program check's fresh box admits the operator's hosts and that executor's grant, no other's"() {
         given:
         def environments = new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, new SandboxEgress(['registry.example.com']), timing, guardRoot, OwnershipMode.TRACKED, ImageContractCheck.current(), new SequentialBoxSuffixes()),
-                KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), 'proj-1', {
+                new BoxEquipment(docker, sandbox, new SandboxEgress(['registry.example.com']), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new LiveBoxes()),
+                KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked(), {
                     -> DenialRestoration.none()
                 }, [
                     'api.acme.example',

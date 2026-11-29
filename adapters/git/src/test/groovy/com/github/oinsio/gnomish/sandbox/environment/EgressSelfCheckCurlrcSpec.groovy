@@ -70,10 +70,10 @@ class EgressSelfCheckCurlrcSpec extends Specification implements BareGitRepoFixt
         gitOutput(source, 'branch', 'task/curlrc')
         env = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, IMAGE, LIMITS, new VirtualClock()),
-                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), StampFixture.tracked())
         env.materialize('task/curlrc', null)
         def guard = new EgressGuard(docker, BoxNames.minted(key), GuardImageAvailability.IMAGE, [], tempDir.resolve('guard-cfg'),
-        new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
+        StampFixture.tracked('proj-1'))
         guard.ensureRunning()
 
         expect: 'the curlrc is in force: a plain curl ignores the guard named by -x and resolves the host itself'

@@ -1,13 +1,13 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
-import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Keep semantics for an ended task's container environment (factory-serve delta, FR11): stops
- * the container but leaves the volume and network in place, so a later resume re-materializes
- * cheaply — the sole producer of the **kept environment** of `docs/glossary.md`.
+ * the container but leaves the volume and network in place for inspection and salvage — the sole
+ * producer of the **kept environment** of `docs/glossary.md`. Reached only through {@link KeptBox},
+ * which holds the box's minted name (design D12 of harden-verification-integrity).
  *
  * <p>Named for keeping, not for reaping: the aged-disposal duty this class once also carried
  * ({@code reapAged}) belongs entirely to {@link SandboxLifecycleSweep} (`sandbox-lifecycle`,
@@ -45,27 +45,6 @@ record ContainerEnvironmentKeeper(DockerCli docker) {
      */
     boolean stopKeeping(BoxName name) {
         return stop(FactoryDockerLabels.containerName(name));
-    }
-
-    /**
-     * Stops every task container of the round key {@code environmentKey}, found by its labels —
-     * the key-scoped keep of a run's end, which holds no name ({@link KeyedBoxListing}, the bridge
-     * of task 2.1 of harden-verification-integrity; task 2.3 replaces it with {@code KeptBox}).
-     * Best-effort like {@link #stopKeeping(BoxName)}; a listing the runtime refuses keeps nothing.
-     *
-     * @param environmentKey the sanitized environment key of the ended task; never blank
-     */
-    void stopKeeping(String environmentKey) {
-        List<String> names;
-        try {
-            names = new KeyedBoxListing(docker).names(ObjectKind.CONTAINER, environmentKey);
-        } catch (RuntimeException e) {
-            log.debug("best-effort keep of environment {} could not list its containers", environmentKey, e);
-            return;
-        }
-        names.stream()
-                .filter(n -> n.startsWith(FactoryDockerLabels.CONTAINER_PREFIX))
-                .forEach(this::stop);
     }
 
     private boolean stop(String container) {

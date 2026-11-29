@@ -34,7 +34,7 @@ class ContainerExecHandleSpec extends Specification {
         def docker = new ScriptedDockerCli(new ScriptedProcess())
         def e = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, 'gnomish/img', LIMITS, clock),
-                BoxNames.cell('k1'), new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell('k1'), new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked())
         e.materialize('task/x', null)
 
         when:

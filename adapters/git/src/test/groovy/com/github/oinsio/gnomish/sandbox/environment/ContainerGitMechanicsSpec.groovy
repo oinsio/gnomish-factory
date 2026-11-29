@@ -6,12 +6,15 @@ import com.github.oinsio.gnomish.adapter.git.ContainerHarvestFetch
 import com.github.oinsio.gnomish.adapter.git.EnvironmentSalvage
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
+import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.e2e.gitea.GiteaAvailability
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ResourceLimits
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
+import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.time.InstantSource
@@ -24,7 +27,8 @@ import spock.lang.TempDir
  * daemon and real local repositories — clone independence (no hardlinks, no
  * remote, no server address in the box), the fast-forward-only harvest with its
  * rewritten-history refusal, hooks never crossing the boundary, the salvage
- * paths (surviving volume, lost environment), and resume by a second factory
+ * paths (surviving volume, through a salvage helper since design D20 of
+ * harden-verification-integrity; lost environment), and resume by a second factory
  * instance from the branch alone.
  *
  * <p>Implements FR3, FR5, FR6, M4 of add-sandbox-core; FR6 of own-git-transfer-argv.
@@ -66,7 +70,7 @@ class ContainerGitMechanicsSpec extends Specification implements BareGitRepoFixt
     private ContainerTaskExecutionEnvironment env(Path source, String key = 'mech-' + System.nanoTime()) {
         def e = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(new DockerCli(), GitSandboxImage.IMAGE, LIMITS, clock),
-                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(runner, source)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(runner, source)), ChildEnvAllowlist.none(), StampFixture.tracked())
         envs << e
         e
     }
@@ -196,8 +200,10 @@ class ContainerGitMechanicsSpec extends Specification implements BareGitRepoFixt
         !new File(source.toFile(), '.git/hooks/pre-commit').exists()
     }
 
+    // D20 of harden-verification-integrity: the second factory instance never enters the kept box —
+    //     the salvage runs in a helper over its volume, then the box and the helper are disposed.
     // Scenario: git/git-task-persistence / Volume survives a dead container
-    def "FR6: a surviving stopped container is reattached and its leftovers salvaged onto the branch"() {
+    def "FR6: a surviving stopped container's leftovers are salvaged through a helper onto the branch"() {
         given: 'uncommitted in-box work, then the container stops (kept environment / dead process)'
         def source = factoryClone()
         def key = 'mech-salvage-' + System.nanoTime()
@@ -206,14 +212,22 @@ class ContainerGitMechanicsSpec extends Specification implements BareGitRepoFixt
         inBox(e1, "echo 'half-done' > tail.txt")
         assert new ProcessBuilder('docker', 'stop', 'gnomish-box-' + key + '-s1').start().waitFor() == 0
 
-        when: 'a second adapter instance reattaches and salvages through the port'
-        def e2 = env(source, key)
-        e2.materialize(BRANCH, null)
-        new EnvironmentSalvage(e2, ClaimEpochSource.NONE, new GitProcessRunner(), source).salvage(TASK)
+        when: 'a second factory instance settles the box an earlier tenure left, salvaging through the port'
+        def resumed = RunOwnership.of(OwnershipMode.TRACKED, 'proj-1', new InstanceId('proj-test-instance', 'second'), 'k1',
+                StampFixture.HELD)
+        new ContainerEnvironments(BoxEquipmentFixture.forBox(new DockerCli(), GitSandboxImage.IMAGE, LIMITS, clock), key,
+                new BoxGitLink(source, new ContainerHarvestFetch(runner, source)), ChildEnvAllowlist.none(), resumed,
+                { -> DenialRestoration.none() }, [])
+                .salvageKept(BRANCH, { TaskExecutionEnvironment helper ->
+                    new EnvironmentSalvage(helper, ClaimEpochSource.NONE, new GitProcessRunner(), source).salvage(TASK)
+                } as KeptWorkSalvage)
 
         then: 'the salvage commit reached the factory branch with the interrupted tail'
         gitOutput(source, 'show', BRANCH + ':tail.txt') == 'half-done'
         gitOutput(source, 'log', '-1', '--format=%s', BRANCH) == 'gnomish: salvage'
+
+        and: 'the kept container is gone'
+        new ProcessBuilder('docker', 'inspect', 'gnomish-box-' + key + '-s1').start().waitFor() != 0
     }
 
     // Scenario: git/git-task-persistence / Environment lost entirely

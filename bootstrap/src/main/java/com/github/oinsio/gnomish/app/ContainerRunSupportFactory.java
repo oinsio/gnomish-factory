@@ -18,7 +18,9 @@ import com.github.oinsio.gnomish.sandbox.Segment;
 import com.github.oinsio.gnomish.sandbox.environment.BoxGitLink;
 import com.github.oinsio.gnomish.sandbox.environment.BoxTiming;
 import com.github.oinsio.gnomish.sandbox.environment.ContainerEnvironmentFactory;
+import com.github.oinsio.gnomish.sandbox.environment.LiveBoxes;
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode;
+import com.github.oinsio.gnomish.sandbox.environment.RunOwnership;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +32,7 @@ import org.jspecify.annotations.NullMarked;
  * container runners call per run. An instance over the fixed part of the construction (design D7,
  * D10 of collapse-composition-roots; D12 of make-checkpoint-gate-durable): the installation's
  * child-environment allowlist (passthrough, the built-ins' credential names, the secrets port as its
- * value source), the built-ins' subsections the pipeline's own check credentials are read through, the ownership label, the tenure record, the two property sets,
+ * value source), the built-ins' subsections the pipeline's own check credentials are read through, the ownership label, the tenure record, the project scope the process's instance id is read through, the two property sets,
  * the installation's {@link ContainerEnvironmentFactory} and the sandbox lifecycle pass — each
  * fixed for the process. What varies per run — the clone, the task, the segment plan, the pipeline
  * and the tracker credentials — is the seam's own five parameters, so a runner has no property set
@@ -41,7 +43,8 @@ import org.jspecify.annotations.NullMarked;
  * pass are therefore built once per mode and shared by every run of it.
  *
  * <p>Implements FR20 of make-checkpoint-gate-durable; FR18, FR22 of
- * supervise-daemon-loops-and-embed-dashboard; NFR-S3 of tighten-spec-contract.
+ * supervise-daemon-loops-and-embed-dashboard; NFR-S3 of tighten-spec-contract; FR11 of
+ * harden-verification-integrity.
  *
  * @param childEnv the installation's child-environment allowlist: the operator passthrough,
  *     the SCM built-ins' credential names (FR17, design D11 of add-plugin-architecture) — no
@@ -54,7 +57,11 @@ import org.jspecify.annotations.NullMarked;
  *     add-serve-sandbox-lifecycle) — this factory never decides it
  * @param epochs the tenure a run's commits are stamped with (FR13 of
  *     harden-task-branch-contract) — always the bundle's own tenure record (FR4 of
- *     fix-claim-epoch-fence), which on the plain {@code gnomish run} path is never written to
+ *     fix-claim-epoch-fence), which on the plain {@code gnomish run} path is never written to; it
+ *     is also the book every {@code tracked} box creation reads its stamp's epoch from (design D14
+ *     as amended of harden-verification-integrity)
+ * @param scope the project scope the process's one instance id is read through at each run, the
+ *     id every object the run creates is stamped with (design D14 as amended, D18)
  * @param sandboxProperties the operator sandbox config: the configured project identity each
  *     run reads
  * @param factoryProperties the installation config, read per run only for the git network
@@ -73,6 +80,7 @@ record ContainerRunSupportFactory(
         BuiltInCheckSubsections subsections,
         OwnershipMode ownershipMode,
         ClaimEpochSource epochs,
+        ProjectScope scope,
         SandboxProperties sandboxProperties,
         FactoryProperties factoryProperties,
         ContainerEnvironmentFactory environments,
@@ -86,21 +94,26 @@ record ContainerRunSupportFactory(
      * config root under {@code java.io.tmpdir}, the ownership label — and the sandbox lifecycle
      * pass on the same equipment's clock, once, for every run of this ownership mode, so the two
      * measure on the root's one time source (FR18, FR22 of
-     * supervise-daemon-loops-and-embed-dashboard).
+     * supervise-daemon-loops-and-embed-dashboard). {@code liveBoxes} is the process's one live set
+     * (design D10, D18 of harden-verification-integrity), handed in by {@link ContainerSupports}
+     * so both ownership modes' box equipment write the same set.
      */
     ContainerRunSupportFactory(
             ChildEnvAllowlist childEnv,
             BuiltInCheckSubsections subsections,
             OwnershipMode ownershipMode,
             ClaimEpochSource epochs,
+            ProjectScope scope,
             SandboxProperties sandboxProperties,
             FactoryProperties factoryProperties,
-            TimeEquipment time) {
+            TimeEquipment time,
+            LiveBoxes liveBoxes) {
         this(
                 childEnv,
                 subsections,
                 ownershipMode,
                 epochs,
+                scope,
                 sandboxProperties,
                 factoryProperties,
                 new ContainerEnvironmentFactory(
@@ -108,7 +121,7 @@ record ContainerRunSupportFactory(
                         new SandboxEgress(factoryProperties.egress().sandbox()),
                         new BoxTiming(time, factoryProperties.dockerCommandTimeout()),
                         Path.of(Objects.requireNonNull(System.getProperty("java.io.tmpdir")), "gnomish-guard"),
-                        ownershipMode),
+                        liveBoxes),
                 SandboxLifecyclePassFactory.create(sandboxProperties, factoryProperties, time.clock()));
     }
 
@@ -140,13 +153,16 @@ record ContainerRunSupportFactory(
         // normalize-project-identity-url).
         String projectId = ProjectIdentity.resolve(
                 sandboxProperties.projectId(), new OriginRemote(runner).url(cloneDir), cloneDir);
+        // Whose the run's objects are (design D14 as amended of harden-verification-integrity): the
+        // process's one instance id, and the tenure book every tracked creation reads its epoch from.
+        var ownership = RunOwnership.of(ownershipMode, projectId, scope.instanceId(), taskId, epochs);
         // The denial restoration is read at the registered commit each time a round box is built
         // (FR17, design D11 of make-checkpoint-gate-durable) — never offered by a later step.
         var taskEnvironments = environments.forTask(
                 TaskIdSanitizer.sanitize(taskId),
                 new BoxGitLink(cloneDir, new ContainerHarvestFetch(runner, cloneDir)),
                 allowlist,
-                projectId,
+                ownership,
                 ContainerTipReader.restorations(runner, cloneDir, taskId),
                 // The hosts the law grants its program executors, which describe then confirms
                 // before the first round (design D10 of define-executor-contract).

@@ -23,7 +23,7 @@ class BoxImageContractSpec extends Specification {
 
     static final String KEY = 'org-repo-7'
     static final String IMAGE = 'gnomish/img'
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1')
+    static final RunOwnership OWNERSHIP = StampFixture.tracked('proj-1')
     static final ImageContract REQUIRES_TWO =
     new ImageContract(2, ImageContract.current().guardAlias(), ImageContract.current().guardPort())
 
@@ -52,19 +52,18 @@ class BoxImageContractSpec extends Specification {
 
     private ContainerTaskExecutionEnvironment box() {
         def fixture = BoxEquipmentFixture.forBox(
-                docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock(), OWNERSHIP.mode())
+                docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock())
         def equipment = new BoxEquipment(fixture.docker(), fixture.sandbox(), SandboxEgress.none(), fixture.timing(),
-                fixture.guardConfigRoot(), fixture.ownershipMode(),
-                new ImageContractCheck(REQUIRES_TWO, Optional.of(new BaseTag('0.3'))), new SequentialBoxSuffixes())
+                fixture.guardConfigRoot(),
+                new ImageContractCheck(REQUIRES_TWO, Optional.of(new BaseTag('0.3'))), new SequentialBoxSuffixes(), new LiveBoxes())
         new ContainerTaskExecutionEnvironment(equipment, BoxNames.cell(KEY),
                 new BoxGitLink(Path.of('/factory/clone'), { String c, String b -> } as ContainerHarvest),
-                ChildEnvAllowlist.none(), OWNERSHIP.projectId())
+                ChildEnvAllowlist.none(), OWNERSHIP)
     }
 
-    /** Everything the materialize asked the daemon: the task container listing and the one inspect. */
+    /** Everything the materialize asked the daemon: the one inspect, nothing listed first (design D12). */
     private static List<List<String>> refusedRuns() {
         [
-            DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, KEY),
             DockerCommands.inspectImageConfig(IMAGE)
         ]
     }
@@ -146,21 +145,17 @@ class BoxImageContractSpec extends Specification {
         logs.list.isEmpty()
     }
 
-    def "FR5: a reattach to a surviving box neither inspects the image nor checks its contract"() {
-        given: 'a running box, and an image that would be refused'
+    // FR9, D12 of harden-verification-integrity: a box is only ever created, so a surviving box of
+    // the task no longer spares the image check — nothing is listed, and the contract is judged
+    def "FR5: a materialize judges the image contract whatever box of the task survives"() {
+        given: 'a surviving box of the task, were anything to look, and an image that is refused'
         imageLabelled('{}')
-        def listing = DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, KEY)
-        docker.onRun = { List<String> args ->
-            args == listing ? DockerResult.of(0, 'gnomish-box-' + KEY + '-k0\n', '')
-            : args[0] == 'inspect' ? DockerResult.of(0, 'true\n', '') : DockerResult.of(0, '', '')
-        }
 
         when:
         box().materialize('gnomish/task-x', null)
 
         then:
-        noExceptionThrown()
-        !docker.runs.any { it[0] == 'image' }
-        logs.list.isEmpty()
+        thrown(ImageContractRefusedException)
+        docker.runs == refusedRuns()
     }
 }

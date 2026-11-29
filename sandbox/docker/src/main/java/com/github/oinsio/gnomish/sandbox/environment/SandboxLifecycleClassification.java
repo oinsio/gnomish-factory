@@ -3,7 +3,7 @@ package com.github.oinsio.gnomish.sandbox.environment;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One listed object's classification, derived from its own labels and name (`
+ * One listed object's classification, derived from its own labels (`
  * execution-environment` delta, "Role recovered from the object itself") — never from a live-task
  * snapshot: its environment key (the {@code TASK_LABEL} value verbatim, which for a fresh
  * judge/verification environment already carries the {@code -j}/{@code -v} suffix), the base
@@ -28,7 +28,7 @@ record SandboxLifecycleClassification(String environmentKey, String baseTaskKey,
         if (environmentKey == null || environmentKey.isBlank()) {
             return null;
         }
-        ObjectRole role = ObjectRoleClassifier.classify(object.kind(), object.name(), environmentKey);
+        ObjectRole role = ObjectRoleClassifier.classify(object.labels());
         String baseTaskKey = ObjectRoleClassifier.baseTaskKey(environmentKey);
         OwnershipMode mode = ObjectOwnershipClassifier.classify(object.labels());
         return new SandboxLifecycleClassification(environmentKey, baseTaskKey, role, mode);

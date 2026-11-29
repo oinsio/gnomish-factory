@@ -10,14 +10,14 @@ import spock.lang.Specification
  */
 class GuardCommandsSpec extends Specification {
 
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1')
+    static final RunOwnership OWNERSHIP = StampFixture.tracked('proj-1')
     static final DeclaredVolumeOverrides NO_OVERRIDES = new DeclaredVolumeOverrides([])
     static final ImageContract CONTRACT = ImageContract.current()
 
     def "FR7: runGuard runs mitmdump on the task network with the config mounted read-only"() {
         when:
         def argv = GuardCommands.runGuard(
-                BoxNames.name('k1'), 'mitmproxy/mitmproxy:12', '/tmp/guard-cfg', OWNERSHIP, NO_OVERRIDES, CONTRACT)
+                BoxNames.name('k1'), 'mitmproxy/mitmproxy:12', '/tmp/guard-cfg', StampFixture.guard(BoxNames.name('k1'), OWNERSHIP), NO_OVERRIDES, CONTRACT)
 
         then: 'the guard container is named, labelled, and joined to the task network'
         argv.containsAll([
@@ -48,7 +48,13 @@ class GuardCommandsSpec extends Specification {
         ])
         argv.containsAll([
             '--label',
-            'com.github.oinsio.gnomish.project=proj-1'
+            'com.github.oinsio.gnomish.project=proj-1',
+            '--label',
+            'com.github.oinsio.gnomish.role=guard',
+            '--label',
+            'com.github.oinsio.gnomish.instance=' + StampFixture.INSTANCE.value(),
+            '--label',
+            'com.github.oinsio.gnomish.epoch=7'
         ])
 
         and: 'the factory-rendered config is mounted read-only (NFR-S2)'
@@ -83,7 +89,7 @@ class GuardCommandsSpec extends Specification {
                 BoxNames.name('k1'),
                 'mitmproxy/mitmproxy:12',
                 '/tmp/guard-cfg',
-                OWNERSHIP,
+                StampFixture.guard(BoxNames.name('k1'), OWNERSHIP),
                 new DeclaredVolumeOverrides(['/home/mitmproxy/.mitmproxy']),
                 CONTRACT)
 
@@ -111,7 +117,7 @@ class GuardCommandsSpec extends Specification {
 
     def "FR3: a guard image declaring nothing new adds no mount fragment"() {
         expect:
-        !GuardCommands.runGuard(BoxNames.name('k1'), 'img', '/tmp/guard-cfg', OWNERSHIP, NO_OVERRIDES, CONTRACT).contains('--mount')
+        !GuardCommands.runGuard(BoxNames.name('k1'), 'img', '/tmp/guard-cfg', StampFixture.guard(BoxNames.name('k1'), OWNERSHIP), NO_OVERRIDES, CONTRACT).contains('--mount')
     }
 
     def "FR6: the guard's alias, port and proxy URL are the image contract's, never a spelling of their own"() {
@@ -119,7 +125,7 @@ class GuardCommandsSpec extends Specification {
         def contract = new ImageContract(7, 'contract-guard', 3128)
 
         when:
-        def argv = GuardCommands.runGuard(BoxNames.name('k1'), 'img', '/tmp/guard-cfg', OWNERSHIP, NO_OVERRIDES, contract)
+        def argv = GuardCommands.runGuard(BoxNames.name('k1'), 'img', '/tmp/guard-cfg', StampFixture.guard(BoxNames.name('k1'), OWNERSHIP), NO_OVERRIDES, contract)
 
         then:
         argv[argv.indexOf('--network-alias') + 1] == 'contract-guard'

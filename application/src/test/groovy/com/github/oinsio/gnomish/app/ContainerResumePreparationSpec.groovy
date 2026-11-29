@@ -22,9 +22,10 @@ class ContainerResumePreparationSpec extends Specification {
         new PendingVerification('sha-1', 'build', 0, RoundToken.of('0a1b2c'), RoundClose.VERIFIABLE, new AnswerFileReading.Absent(), 'sha-1', ['sha-1'])
     }
 
-    // FR18, FR6: the ordinary interrupted visit — the snapshot check first, then the box is made
-    // live for the recorded stage, then the leftovers are salvaged in it.
-    def "checks for a pending snapshot, reattaches for the recorded stage, then salvages the leftovers"() {
+    // FR18, FR6, D20 of harden-verification-integrity: the ordinary interrupted visit — the snapshot
+    // check first, then the kept boxes' leftovers are salvaged through a helper with no live box,
+    // and only then is the first box made live, at a tip that already carries the salvage.
+    def "checks for a pending snapshot, salvages the kept boxes, then makes the first box live"() {
         when:
         def pending = ContainerResumePreparation.prepare(support, false, new Position.AtStage('build'), 'PROJ-1')
 
@@ -32,18 +33,20 @@ class ContainerResumePreparationSpec extends Specification {
         1 * support.pendingVerification() >> Optional.empty()
 
         then:
-        1 * support.reattachFor('build')
+        1 * support.salvageLeftovers('PROJ-1')
+        0 * support.reattachFor(_)
 
         then:
-        1 * support.salvageLeftovers('PROJ-1')
+        1 * support.reattachFor('build')
         0 * support.disposeExistingEnvironment()
+        0 * support.releaseLeftovers()
         pending == null
     }
 
-    // FR18, FR21: a snapshot commit unrecorded in state.json is an interrupted verification — the
-    // box is reattached (the verification runs in it) but salvage never commits over a finished
-    // round, and the pending verification is handed back for the drive.
-    def "reattaches but never salvages while a snapshot is pending, returning it to the drive"() {
+    // FR18, FR21, D20: a snapshot commit unrecorded in state.json is an interrupted verification —
+    // salvage never commits over a finished round: the kept boxes are released unsalvaged, the first
+    // box is made live, and the pending verification is handed back for the drive.
+    def "releases the kept boxes unsalvaged while a snapshot is pending, returning it to the drive"() {
         given:
         def recorded = snapshot()
 
@@ -52,6 +55,9 @@ class ContainerResumePreparationSpec extends Specification {
 
         then:
         1 * support.pendingVerification() >> Optional.of(recorded)
+
+        then:
+        1 * support.releaseLeftovers()
 
         then:
         1 * support.reattachFor('build')
@@ -77,6 +83,7 @@ class ContainerResumePreparationSpec extends Specification {
         1 * support.disposeExistingEnvironment()
         0 * support.reattachFor(_)
         0 * support.salvageLeftovers(_)
+        0 * support.releaseLeftovers()
         pending.is(recorded)
     }
 
@@ -101,6 +108,7 @@ class ContainerResumePreparationSpec extends Specification {
         1 * support.pendingVerification() >> Optional.empty()
         0 * support.reattachFor(_)
         0 * support.salvageLeftovers(_)
+        0 * support.releaseLeftovers()
         0 * support.disposeExistingEnvironment()
         pending == null
     }
@@ -118,6 +126,7 @@ class ContainerResumePreparationSpec extends Specification {
         1 * support.pendingVerification() >> Optional.of(recorded)
         0 * support.reattachFor(_)
         0 * support.salvageLeftovers(_)
+        0 * support.releaseLeftovers()
         pending.is(recorded)
     }
 }

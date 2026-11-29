@@ -18,12 +18,13 @@ interface BoardReaders {
 
     /**
      * Builds a separate, read-only adapter instance for the board (the bulkhead of design D11):
-     * the same factory and configuration as {@code bound}, under {@code readerId} — never the
-     * daemon's claiming identity — with no tenure record, and neither health-wrapped nor
+     * the same factory and configuration as {@code bound}, under {@code readerId} — the process's
+     * one instance id (FR11, design D14 as amended of harden-verification-integrity) — with no
+     * tenure record, and neither health-wrapped nor
      * epoch-stamped, so its failures and latency stay out of the daemon's tracker health.
      *
      * @param bound the binding {@code serve} made from origin's default branch; never null
-     * @param readerId the reader's own minted instance id; never null
+     * @param readerId the process's instance id, {@link ProjectScope#instanceId()}; never null
      * @return the reader, as the adapter factory built it
      */
     Tracker boardReader(BoundTracker bound, InstanceId readerId);

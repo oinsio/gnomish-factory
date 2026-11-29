@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
+import com.github.oinsio.gnomish.app.port.git.TaskSalvage
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.git.WorktreeSalvager
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
@@ -72,16 +73,19 @@ class NoSalvageOverVerificationSpec extends Specification {
         pending == null
     }
 
-    def "FR19: the box salvages only when the register names no interrupted verification"() {
+    // D20 of harden-verification-integrity: a resume salvages the boxes an earlier tenure left
+    //     through a helper, and only when the register names no interrupted verification; otherwise
+    //     it releases them unsalvaged, and the next box starts from the branch.
+    def "FR19, D20: a resume salvages the kept boxes only when the register names no interrupted verification"() {
         given:
         def support = Mock(SandboxRunSupport)
 
         when:
-        def pending = NoSalvageOverVerification.inBox(support, registered, 'PROJ-1')
+        def pending = NoSalvageOverVerification.overKeptBoxes(support, registered, 'PROJ-1')
 
         then:
         salvages * support.salvageLeftovers('PROJ-1')
-        0 * support.discardLeftovers()
+        (1 - salvages) * support.releaseLeftovers()
         pending == registered.orElse(null)
 
         where:
@@ -91,34 +95,34 @@ class NoSalvageOverVerificationSpec extends Specification {
     }
 
     // Scenario: lifecycle/task-branch-contract / A pending round is resumed by the same owner
-    def "FR11, NFR-R3: the box over a pending round salvages nothing and is reset, so its resumed poll runs at the register"() {
+    def "FR11, NFR-R3, D20: over a pending round the kept boxes are released unsalvaged, so the next box starts at the register"() {
         given:
         def support = Mock(SandboxRunSupport)
 
         when:
-        def pending = NoSalvageOverVerification.inBox(support, Optional.of(PENDING_ROUND), 'PROJ-1')
+        def pending = NoSalvageOverVerification.overKeptBoxes(support, Optional.of(PENDING_ROUND), 'PROJ-1')
 
         then:
         0 * support.salvageLeftovers(_)
-        1 * support.discardLeftovers()
+        1 * support.releaseLeftovers()
         pending.is(PENDING_ROUND)
     }
 
-    def "FR19: a revocation stop in the box reads the register and says whether it kept the leftovers out"() {
+    def "FR19: a revocation stop salvages in its own live box and says whether it kept the leftovers out"() {
         given:
-        def support = Mock(SandboxRunSupport)
+        def liveBox = Mock(TaskSalvage)
 
         when:
-        def kept = NoSalvageOverVerification.keptOutInBox(support, 'PROJ-1')
+        def kept = NoSalvageOverVerification.inLiveBox(liveBox, registered, 'PROJ-1')
 
         then:
-        1 * support.pendingVerification() >> registered
-        salvages * support.salvageLeftovers('PROJ-1')
+        salvages * liveBox.salvage('PROJ-1')
         kept == expected
 
         where:
         registered || salvages | expected
         Optional.empty() || 1 | false
         Optional.of(SNAPSHOT) || 0 | true
+        Optional.of(PENDING_ROUND) || 0 | true
     }
 }

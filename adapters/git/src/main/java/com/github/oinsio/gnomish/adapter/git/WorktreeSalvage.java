@@ -37,19 +37,22 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Kept in sync with {@link EnvironmentSalvage}: both must produce a salvage commit carrying the
  * claim-epoch trailer, restore the factory-owned paths before staging — here from the registered
- * commit; there from the box's {@code HEAD}, with the admission refusing any owned path the gnome's
- * commits changed above the register — and, past the guard that tolerates a base with no state
+ * commit; there from the {@code HEAD} of the kept box's working copy, with the admission refusing
+ * any owned path the gnome's commits changed above the register — and, past the guard that tolerates a base with no state
  * directory, FAIL the salvage when that restore fails, rather than letting the working copy's
  * factory files ride into the commit. Their degrade paths are symmetric too: a discard that cannot
  * reach or reset its working copy leaves the leftovers in place, and both ends say so at WARN (FR5
  * of harden-logging-observability). And the salvage commit is a closing commit in both media,
  * landed with its register in one ref transaction only when it was made (design D13 of
- * tighten-spec-contract): this end through {@link WorktreeClosingCommit}, the in-box end through
+ * tighten-spec-contract): this end through {@link WorktreeClosingCommit}, the container end through
  * the admission's transaction. A salvage that made no commit registers nothing at either end, so a
- * tip the gnome wrote is never registered in its place.
+ * tip the gnome wrote is never registered in its place. Where each script runs differs and is not
+ * part of the pair: this end in the task worktree on the host; the container end, on a resume, in a
+ * salvage helper over the kept box's volume, never in the old box (design D20 of
+ * harden-verification-integrity), and on a revocation in the run's own live box.
  *
  * <p>Implements FR10 of add-git-workflow; FR5 of harden-task-branch-contract; FR13 of
- * tighten-spec-contract.
+ * tighten-spec-contract; FR9 of harden-verification-integrity.
  */
 public record WorktreeSalvage(GitRunner runner, Path worktreeRoot, ClaimEpochSource epochs)
         implements WorktreeSalvager {

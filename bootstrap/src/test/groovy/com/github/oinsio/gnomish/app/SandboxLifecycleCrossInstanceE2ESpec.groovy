@@ -5,7 +5,6 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.FixtureGitConfig
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.lease.LivenessVerdict
-import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -21,6 +20,7 @@ import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
+import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -106,7 +106,7 @@ class SandboxLifecycleCrossInstanceE2ESpec extends Specification implements Bare
         def project = cloneWithOrigin('cross-instance-project')
         taskId = "CTN-SIBLING-${System.nanoTime() % 100000}"
         def support = ContainerSupportFixture.direct(project, taskId, segments(), tinyAges,
-                new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, ClaimEpochSource.NONE)
+                new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, StampFixture.HELD)
         // These specs point origin at an unreachable host on purpose — the URL is what project
         // identity is derived from, and nothing here pushes. The branch's own first push is
         // load-bearing now (FR7 of harden-task-branch-contract), so it is created while the clone

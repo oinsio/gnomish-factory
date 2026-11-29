@@ -13,8 +13,9 @@ import java.util.function.Supplier;
  * The one place the installation's box equipment meets a task's inputs (design D12 of
  * make-checkpoint-gate-durable): a facade with one return type (ADR 0010), constructed with what
  * the installation decides about every box before any task exists — the operator sandbox config,
- * the timing every box operation runs on, the guard config root and the ownership mode — whose
- * one method takes what varies per task and builds that task's {@link ContainerEnvironments}.
+ * the timing every box operation runs on and the guard config root — whose one method takes what
+ * varies per task, the run's {@link RunOwnership} among it, and builds that task's {@link
+ * ContainerEnvironments}.
  *
  * <p>The split is by lifetime, not by count: an installation input has its home in the
  * constructor and a per-task input in {@link #forTask}, so a new input of either kind pressures
@@ -27,7 +28,7 @@ import java.util.function.Supplier;
  *
  * <p>Implements FR17, FR19 of make-checkpoint-gate-durable; FR5, FR10 of
  * bound-subprocess-commands (the docker command bound threaded from the composition root); FR13
- * of tighten-spec-contract.
+ * of tighten-spec-contract; FR11 of harden-verification-integrity.
  */
 public final class ContainerEnvironmentFactory {
 
@@ -42,24 +43,24 @@ public final class ContainerEnvironmentFactory {
      *     installation's {@code factory.docker-command-timeout}; never null
      * @param guardConfigRoot the factory-private directory guard configs render under (per
      *     environment key), never inside a working copy or scratch area; never null
-     * @param ownershipMode the mode stamped on every object every task built here creates (FR2 of
-     *     add-serve-sandbox-lifecycle); never null
+     * @param liveBoxes the process's one live set (design D10, D18 of harden-verification-integrity),
+     *     shared by every installation the process builds; never null
      */
     public ContainerEnvironmentFactory(
             SandboxProperties sandbox,
             SandboxEgress egress,
             BoxTiming timing,
             Path guardConfigRoot,
-            OwnershipMode ownershipMode) {
+            LiveBoxes liveBoxes) {
         this.equipment = new BoxEquipment(
                 new DockerCli(timing.dockerCommandTimeout()),
                 sandbox,
                 egress,
                 timing,
                 guardConfigRoot,
-                ownershipMode,
                 ImageContractCheck.current(),
-                new RandomBoxSuffixes(new SecureRandom()));
+                new RandomBoxSuffixes(new SecureRandom()),
+                liveBoxes);
     }
 
     /**
@@ -70,8 +71,10 @@ public final class ContainerEnvironmentFactory {
      *     harvest()} (D3, FR5 of add-sandbox-core); never null
      * @param allowlist the run's layered child-env allowlist (D6, FR9 of add-sandbox-core); never
      *     null
-     * @param projectId the project identity stamped beside the ownership mode on every object this
-     *     task creates (FR8 of add-serve-sandbox-lifecycle); never blank
+     * @param ownership whose the run's objects are — mode, project identity, the process's instance,
+     *     the task and its tenure book — asked for the stamp of every object the task creates (FR8 of
+     *     add-serve-sandbox-lifecycle; design D14 as amended of harden-verification-integrity); never
+     *     null
      * @param restoration what the task branch tip records about denials already reported, read
      *     each time a round environment is built (design D11 of make-checkpoint-gate-durable);
      *     never null
@@ -84,9 +87,9 @@ public final class ContainerEnvironmentFactory {
             String baseKey,
             BoxGitLink link,
             ChildEnvAllowlist allowlist,
-            String projectId,
+            RunOwnership ownership,
             Supplier<DenialRestoration> restoration,
             List<String> executorEgress) {
-        return new ContainerEnvironments(equipment, baseKey, link, allowlist, projectId, restoration, executorEgress);
+        return new ContainerEnvironments(equipment, baseKey, link, allowlist, ownership, restoration, executorEgress);
     }
 }

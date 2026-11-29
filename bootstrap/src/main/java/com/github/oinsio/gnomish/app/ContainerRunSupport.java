@@ -171,16 +171,20 @@ final class ContainerRunSupport implements SandboxRunSupport {
     }
 
     /**
-     * The run's environment lease, for resume-time salvage and reattach. Not on {@link
-     * SandboxRunSupport}: the port exposes the two operations the use cases perform ({@link
-     * #reattachFor}, {@link #salvageLeftovers}), not the docker-side lease they perform them
-     * through.
+     * The run's environment lease, for the first box and the revocation salvage. Not on {@link
+     * SandboxRunSupport}: the port exposes the operations the use cases perform, not the docker-side
+     * lease they perform them through.
      */
     EnvironmentLease lease() {
         return lease;
     }
 
-    /** The sandboxed salvage over the leased environment (FR6); see {@link #lease()} on visibility. */
+    /**
+     * The salvage in the run's own live box, the one this tenure created and still holds — the
+     * revocation stop's (FR15 of add-tracker-port), never a resume's: a resume reaches an earlier
+     * tenure's box only through a salvage helper ({@link #salvageLeftovers}, design D20 of
+     * harden-verification-integrity). See {@link #lease()} on visibility.
+     */
     EnvironmentSalvage salvage() {
         return new EnvironmentSalvage(new LeasedEnvironment(lease::current), epochs, runner, cloneDir);
     }
@@ -196,8 +200,9 @@ final class ContainerRunSupport implements SandboxRunSupport {
     }
 
     /**
-     * Makes the task's box live again for {@code stage} (FR6) — start a stopped one, recreate over
-     * a surviving volume, or seed a fresh clone — through the run's environment lease.
+     * Makes the task's first box for {@code stage} live (FR6) through the run's environment lease: a
+     * box created at the branch tip — a box is never entered again (design D12 of
+     * harden-verification-integrity).
      */
     @Override
     public void reattachFor(String stage) {
@@ -209,19 +214,24 @@ final class ContainerRunSupport implements SandboxRunSupport {
         return lease.environmentFor(stage);
     }
 
-    /** The sandboxed salvage over the leased environment (FR6). */
+    /**
+     * The resume's salvage (FR6; design D20 of harden-verification-integrity): every round box an
+     * earlier tenure left has its leftovers committed by the unchanged salvage script and harvested
+     * in a salvage helper over its volume, then helper and box are disposed — no live box asked for.
+     */
     @Override
     public void salvageLeftovers(String taskId) {
+        environments.salvageKept(
+                branch, helper -> new EnvironmentSalvage(helper, epochs, runner, cloneDir).salvage(taskId));
         // An admitted salvage commit is a closing commit, already landed with its register (design
         // D13, D18 of tighten-spec-contract); either way the clone's two refs go as they are.
-        salvage().salvage(taskId);
         push.pushBestEffort(cloneDir, taskId);
     }
 
-    /** The in-box discard over the leased environment (D11 of extract-agent-round-runner, "Resume"). */
+    /** The kept boxes released unsalvaged over an interrupted verification (design D20, D22). */
     @Override
-    public void discardLeftovers() {
-        salvage().discard();
+    public void releaseLeftovers() {
+        environments.releaseKept();
     }
 
     /** The snapshot-without-state classifier of resume (FR21, D15). */
@@ -313,7 +323,7 @@ final class ContainerRunSupport implements SandboxRunSupport {
     @Override
     @DoNotMutate
     public boolean revocationSalvageAndPush(String taskId) {
-        boolean kept = NoSalvageOverVerification.keptOutInBox(this, taskId);
+        boolean kept = NoSalvageOverVerification.inLiveBox(salvage(), pendingVerification(), taskId);
         push.pushBestEffort(cloneDir, taskId);
         return kept;
     }

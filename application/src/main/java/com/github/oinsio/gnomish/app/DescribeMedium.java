@@ -36,8 +36,8 @@ public sealed interface DescribeMedium {
     record NoStageRuns() implements DescribeMedium {}
 
     /**
-     * The task's box for the stage {@code position} runs first — the box a resume reattaches (at a
-     * gate, the {@code manual} stage that passed), so the preflight and the first round share it.
+     * The task's box for the stage {@code position} runs first — the first box a resume makes live (at
+     * a gate, the {@code manual} stage that passed), so the preflight and the first round share it.
      *
      * @param support the run's sandbox support; never null
      * @param position the position the engine starts from; never null

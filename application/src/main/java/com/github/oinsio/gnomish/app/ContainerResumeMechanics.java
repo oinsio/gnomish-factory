@@ -14,8 +14,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Container-mode {@link ResumeMechanics}: no worktree at all — the branch is read over bare git
- * objects, the environment is reattached (started, recreated over the surviving volume, or seeded
- * fresh) and leftovers are salvaged in-box, through the {@link
+ * objects, the boxes an earlier tenure left are salvaged through a helper over their volumes and
+ * disposed, never entered again, and the first box is created from the branch (design D20 of
+ * harden-verification-integrity), through the {@link
  * com.github.oinsio.gnomish.app.port.run.SandboxRunSupport} bundle {@link
  * TakeContainerResumeRunner} builds (design D8 of add-serve-sandbox-lifecycle).
  *

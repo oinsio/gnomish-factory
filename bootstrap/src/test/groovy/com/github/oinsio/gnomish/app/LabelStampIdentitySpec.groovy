@@ -1,0 +1,198 @@
+package com.github.oinsio.gnomish.app
+
+import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
+import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
+import com.github.oinsio.gnomish.adapter.git.OriginRemote
+import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
+import com.github.oinsio.gnomish.adapter.tracker.FixedTrackerAdapterFactory
+import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
+import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTrackerHarness
+import com.github.oinsio.gnomish.app.git.ProjectIdentity
+import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
+import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeProbe
+import com.github.oinsio.gnomish.app.port.secrets.fake.MapSecretsProvider
+import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
+import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
+import com.github.oinsio.gnomish.app.port.tracker.TaskRef
+import com.github.oinsio.gnomish.app.port.tracker.TaskSnapshot
+import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
+import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
+import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
+import com.github.oinsio.gnomish.sandbox.BindingNames
+import com.github.oinsio.gnomish.sandbox.BindingProperties
+import com.github.oinsio.gnomish.sandbox.BindingTrustTable
+import com.github.oinsio.gnomish.sandbox.SandboxProperties
+import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
+import com.github.oinsio.gnomish.sandbox.environment.DockerRuntimeProbe
+import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import spock.lang.IgnoreIf
+import spock.lang.Specification
+import spock.lang.TempDir
+import spock.lang.Timeout
+
+/**
+ * FR11, design D14 as amended and D18 of harden-verification-integrity — the identity spec of the
+ * ownership stamp, on a real daemon: a container-mode {@code take} assembled as the composition root
+ * assembles it (one {@link ProjectScope} for the claim and the boxes, the run's tenure book for the
+ * epoch) claims a task, creates its round box, and parks it on an escalation, so the box is kept.
+ * The labels of the box's four objects — container, guard, volume, network — are read back from the
+ * runtime and equal the stamp the owner holds: the instance the claim was issued under, the epoch
+ * the claim was acquired with, each object's role, and nothing else — no path, host name or
+ * credential.
+ *
+ * <p>Docker- and guard-image-gated: skips cleanly with no daemon or no pullable mitmproxy image.
+ */
+@Timeout(value = 420, unit = TimeUnit.SECONDS)
+@IgnoreIf(
+value = {
+    !GuardImageAvailability.available()
+},
+reason = 'Docker daemon or guard image unavailable — Docker is a dev/CI prerequisite for the container E2E layer')
+class LabelStampIdentitySpec extends Specification implements BareGitRepoFixture, AppAssemblyFixture, ApplicationArgumentsFixture {
+
+    private static final TaskRef REF = new TaskRef('CTN-STAMP-1')
+    private static final String KEY = TaskIdSanitizer.sanitize(REF.id())
+    private static final String LABEL = 'com.github.oinsio.gnomish.'
+
+    @TempDir
+    Path tempDir
+
+    Path projectDir
+    List<String> claimIds = Collections.synchronizedList([])
+    List<Long> claimEpochs = Collections.synchronizedList([])
+    InMemoryTracker tracker = new InMemoryTracker() {
+        @Override
+        ClaimResult claim(TaskRef ref, String instanceId) {
+            def result = super.claim(ref, instanceId)
+            claimIds << instanceId
+            if (result instanceof ClaimResult.Acquired) {
+                claimEpochs << ((ClaimResult.Acquired) result).epoch().token()
+            }
+            result
+        }
+    }
+
+    def setup() {
+        projectDir = initWorkingRepo(tempDir, 'stamp-project')
+        Files.createDirectories(projectDir.resolve('.gnomish/stages/build'))
+        Files.writeString(projectDir.resolve('.gnomish/pipeline.yaml'), 'stages:\n  - build\n')
+        Files.writeString(projectDir.resolve('.gnomish/stages/build/instructions.md'), 'build it\n')
+        Files.writeString(projectDir.resolve('.gnomish/stages/build/stage.yaml'), '''\
+purpose: build it
+executor:
+  type: agent-cli
+  model: claude-fake-main-1
+instructions: stages/build/instructions.md
+advancement: auto
+''')
+        Files.writeString(projectDir.resolve('.gnomish/config.yaml'), '''\
+schemaVersion: "1"
+autonomy:
+  attemptLimit: 3
+tracker:
+  type: github
+  github:
+    api-url: https://api.github.com
+    repo: acme/widgets
+''')
+        commitAll(projectDir)
+        addOrigin(projectDir, tempDir)
+        new InMemoryTrackerHarness(tracker).seed(REF, new TaskSnapshot(REF.id(), UntrustedText.tracker('Stamp it'),
+                UntrustedText.tracker('please stamp')), new TrackerTaskState.Ready(), AbortFacts.none())
+    }
+
+    def cleanup() {
+        ContainerE2eDocker.removeTaskObjects(KEY)
+    }
+
+    /** The runtime's own labels of one object, the factory's keys only. */
+    private static Map<String, String> labelsOf(String name) {
+        def field = name.startsWith('gnomish-vol-') || name.startsWith('gnomish-net-') ? '.Labels' : '.Config.Labels'
+        def kind = name.startsWith('gnomish-vol-') ? ['volume'] : name.startsWith('gnomish-net-') ? ['network'] : []
+        def inspect = ['docker'] + kind + [
+            'inspect',
+            '-f',
+            '{{range $k, $v := ' + field + '}}{{$k}}={{$v}}\n{{end}}',
+            name
+        ]
+        def process = inspect.execute()
+        def out = process.text
+        assert process.waitFor() == 0: "${inspect} failed"
+        out.readLines().findAll {
+            it.startsWith(LABEL)
+        }.collectEntries { String line ->
+            [(line.substring(0, line.indexOf('='))): line.substring(line.indexOf('=') + 1)]
+        }
+    }
+
+    // Scenario: sandbox/sandbox-lifecycle / The stamped instance is the one the claim was issued under
+    def "FR11: the labels of the four objects of a box equal the stamp its owner holds, under the claim's instance and epoch"() {
+        given: 'one project scope for the claim and the boxes, as the root wires its one bean'
+        def clone = RegisteredCloneFixture.registered(tempDir.resolve('home'), projectDir)
+        def scope = RegisteredCloneFixture.scope(clone)
+        def image = FakeAgentSandboxImage.ensureBuilt('decision-needed')
+        def sandbox = new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        def factoryProperties = testProperties(agentCliBinary: FakeAgentSandboxImage.BINARY)
+        def git = TaskGitFixture.real()
+        def containers = new ContainerTakeSupport(
+                new SandboxModeSelector(new BindingProperties(BindingNames.CONTAINER, [:]), sandbox,
+                AdapterBindingRegistry.ratified([
+                    new ContainerBindingProvider()
+                ], BindingTrustTable.firstParty()),
+                DockerRuntimeProbe.&dockerAvailable as ContainerRuntimeProbe),
+                ContainerSupportFixture.tracked(git.epochs(), sandbox, factoryProperties, scope))
+        def command = TakeCommands.of(newAssembly(factoryProperties), git, scope, 'taskId', factoryProperties,
+                new TrackerWiring([github: new FixedTrackerAdapterFactory({
+                        tracker
+                    })], MapSecretsProvider.NONE,
+                TrackerValidatorStub.acceptingGithubSource(), VirtualTimeEquipment.create()),
+                SandboxLifecyclePass.NONE, containers)
+
+        when: 'the take claims the task and parks it on the agent\'s question, keeping the box'
+        command.run(args('take', REF.id(), "--dir=$projectDir"))
+
+        then:
+        thrown(TakeExitCodeException)
+        claimIds.size() == 1
+        claimEpochs.size() == 1
+
+        and: 'the box\'s four objects exist, each under its own minted name'
+        def objects = ['box', 'guard', 'vol', 'net'].collectEntries {
+            [(it): ContainerE2eDocker.named(it, KEY)]
+        }
+        objects.values().every {
+            ContainerE2eDocker.taskObjects(KEY).contains(it)
+        }
+
+        and: 'every one carries exactly the stamp: the claim\'s instance and epoch, its role, nothing else'
+        def projectId = ProjectIdentity.resolve(null, new OriginRemote(new GitProcessRunner()).url(projectDir), projectDir)
+        def stamp = { String role ->
+            [
+                (LABEL + 'factory') : 'true',
+                (LABEL + 'task') : KEY,
+                (LABEL + 'mode') : 'tracked',
+                (LABEL + 'project') : projectId,
+                (LABEL + 'role') : role,
+                (LABEL + 'instance'): claimIds[0],
+                (LABEL + 'epoch') : claimEpochs[0].toString()
+            ]
+        }
+        labelsOf(objects.box) == stamp('main')
+        labelsOf(objects.vol) == stamp('main')
+        labelsOf(objects.net) == stamp('main')
+        labelsOf(objects.guard) == stamp('guard')
+
+        and: 'the instance is the process\'s one id, the one its scope answers'
+        claimIds[0] == scope.instanceId().value()
+
+        and: 'no label value is a path, a host name or a credential'
+        def values = objects.values().collectMany { labelsOf(it).values() }
+        values.every { !it.contains('/') && !it.contains(tempDir.toString()) }
+        !values.contains(InetAddress.localHost.hostName)
+    }
+}

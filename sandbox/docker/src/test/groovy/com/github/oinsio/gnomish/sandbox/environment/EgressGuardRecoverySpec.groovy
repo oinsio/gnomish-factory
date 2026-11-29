@@ -47,7 +47,7 @@ class EgressGuardRecoverySpec extends Specification {
 
     private EgressGuard guard() {
         new EgressGuard(docker, BoxNames.minted('k1'), 'mitmproxy/mitmproxy:12', ['registry.example.com'], tempDir.resolve('guard-cfg'),
-        new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
+        StampFixture.tracked('proj-1'))
     }
 
     private static DockerResult ok(String stdout) {

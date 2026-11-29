@@ -235,7 +235,7 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
         }
         // FR3, FR10 of add-project-registry: every project-scoped command takes the clone through
         // the production ProjectScope, as the context wires it.
-        def scope = new ProjectScope(resolvedClone, factoryProperties)
+        def scope = RegisteredCloneFixture.projectScope(resolvedClone, factoryProperties)
         // The graph's one time source, derived from its one equipment as the root's bean derives it.
         def manualRun = new ManualRunConfiguration()
         def instantSource = manualRun.instantSource(timeEquipment)
@@ -275,11 +275,11 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
         def modeSelector = new SandboxBindingConfiguration().sandboxModeSelector(
                 bindingProperties, sandboxProperties, DiscoveredBindings.real(), runtimeProbe)
         def containerSupports = new ContainerSupports(assembly.checks, factoryProperties, sandboxProperties,
-                modeSelector, git, timeEquipment)
+                modeSelector, git, scope, timeEquipment)
         def trackerWiring = new TrackerWiring(trackerAdapterRegistry, MapSecretsProvider.NONE, TrackerValidatorStub.plainSource(), timeEquipment)
         // The process's one preconditions owner, through its own bean method, which serve's startup
         // gates and doctor's checks share (design D1 of add-doctor-command).
-        def imageReadiness = commands.sandboxImageReadiness(resolvedClone, sandboxProperties, factoryProperties)
+        def imageReadiness = commands.sandboxImageReadiness(scope, sandboxProperties, factoryProperties)
         def preconditions = new OperatorPreconditionsConfiguration().servePreconditions(
                 git, modeSelector, imageReadiness, sandboxProperties)
         def serveProperties = new ServeProperties(0, null, null, null, null, null, null, null, null, null)

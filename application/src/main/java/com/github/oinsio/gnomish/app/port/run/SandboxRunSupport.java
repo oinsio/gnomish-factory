@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Everything a sandboxed run's use cases ask of the box its task lives in, as one capability set
  * (FR3, FR5, FR6, FR12, FR21, FR25 of add-sandbox-core). The container runners drive a task through
- * its lifecycle — create or reattach, run rounds, salvage, settle a terminal boundary — without
+ * its lifecycle — create a box, run rounds, salvage, settle a terminal boundary — without
  * naming Docker, the git subprocess, or the bare-object reader that realize any of it.
  *
  * <p>The single realization today is the container support bundle in the composition root, built
@@ -56,9 +56,11 @@ public interface SandboxRunSupport {
     Optional<PendingVerification> pendingVerification();
 
     /**
-     * Makes the task's box live again for {@code stage} — start a stopped one, recreate over a
-     * surviving volume, or seed a fresh clone — so salvage and same-box verification have somewhere
-     * to run (FR6).
+     * Makes the task's first box for {@code stage} live (FR6): a box created at the branch tip —
+     * never one entered again (design D12 of harden-verification-integrity). A fresh run asks for it
+     * before the engine ({@code FirstBoxStep}); a resume asks for it after the boxes an earlier
+     * tenure left were settled ({@link #salvageLeftovers}, {@link #releaseLeftovers}), so it is
+     * created at a tip that already carries the salvage (design D20).
      */
     void reattachFor(String stage);
 
@@ -76,20 +78,23 @@ public interface SandboxRunSupport {
     TaskExecutionEnvironment liveEnvironment(String stage);
 
     /**
-     * Commits the interrupted round's uncommitted leftovers in-box, as-is and unrecorded (FR6). A
-     * harvested salvage commit is a closing commit: it becomes the task's factory register and is
-     * pushed with the branch in one atomic push (design D13 of tighten-spec-contract).
+     * Settles the round boxes an earlier tenure of the task left, each found by its stamp (design D20
+     * of harden-verification-integrity): a container still running is stopped first, the guard read
+     * once from the recorded cursor, the interrupted round's uncommitted leftovers committed as-is
+     * and unrecorded (FR6) in a salvage helper over the box's volume — never in the old box — and
+     * harvested, and then helper and box are disposed. A harvested salvage commit is a closing
+     * commit: it becomes the task's factory register and is pushed with the branch in one atomic push
+     * (design D13 of tighten-spec-contract). No live box is needed or made.
      */
     void salvageLeftovers(String taskId);
 
     /**
-     * Resets the box's working copy to its {@code HEAD}, discarding the uncommitted leftovers of the
-     * previous instance — for a pending round resumed in a reattached box, whose next snapshot would
-     * otherwise stage what that instance's polls left behind (design D11 of extract-agent-round-runner,
-     * "Resume": a resumed poll runs in an environment at the registered commit). Best effort, like the
-     * salvage: a lost environment keeps its leftovers with a trace.
+     * {@link #salvageLeftovers} without the salvage: over an interrupted verification the leftovers
+     * are what the killed checks wrote (design D22 of migrate-verify-to-executor-contract), so each box
+     * an earlier tenure left is stopped, its guard read, and disposed with its leftovers — the next
+     * box is created from the branch, at the registered commit, as the host's discarded worktree is.
      */
-    void discardLeftovers();
+    void releaseLeftovers();
 
     /** Disposes a kept environment left by a previous instance ({@code --discard-work}, FR6). */
     void disposeExistingEnvironment();
@@ -178,9 +183,11 @@ public interface SandboxRunSupport {
     /**
      * Runs the tracker-take revocation salvage protocol (FR15 of add-tracker-port; FR1 of
      * add-serve-sandbox-lifecycle): settles the uncommitted round leftovers through the one
-     * no-salvage rule ({@code NoSalvageOverVerification}: committed in-box, or kept in the box, out of
-     * every commit, when the register names a snapshot or a pending commit whose verification the
-     * revocation interrupted — design D22 of migrate-verify-to-executor-contract), then
+     * no-salvage rule ({@code NoSalvageOverVerification}: committed in the run's own live box — the
+     * box this tenure created and still holds, never a kept one, which only a resume reaches (design
+     * D20 of harden-verification-integrity) — or kept in that box, out of every commit, when the
+     * register names a snapshot or a pending commit whose verification the revocation interrupted —
+     * design D22 of migrate-verify-to-executor-contract), then
      * best-effort pushes the task branch with its factory register, which a harvested salvage
      * commit moved (design D13 of tighten-spec-contract) — the sandboxed equivalent of {@code
      * TaskSalvage#salvage} followed by {@code TaskBranchGit#pushClosingBestEffort}, folded into one

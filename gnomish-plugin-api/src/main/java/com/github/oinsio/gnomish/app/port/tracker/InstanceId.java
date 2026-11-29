@@ -7,14 +7,18 @@ import java.security.SecureRandom;
  * <name>-<suffix>}, where {@code name} is the configured, human-set {@code
  * factory.instance-name} (diagnostic — "whose machine" — once an operator sets
  * it) and {@code suffix} is a 6-character lowercase base36 string generated
- * once per process at startup via {@link #generate(String)} (design D6, FR9).
+ * once per process via {@link #generate(String)} (design D6, FR9) — the factory holds it as one
+ * singleton per process, so every claim, tracker marker, board read and box stamp of the process
+ * carries the same id (FR11, design D14 as amended of harden-verification-integrity).
  *
  * <p>The suffix exists purely for collision safety: a copied config file, a
  * reused OS pid, or two containers that both present as pid 1 would otherwise
  * let two distinct processes claim the same name. Atomicity of a claim itself
  * never depends on this id — the tracker's comment-id ordering decides claim
- * races (design D13) — so this type is an informational label, not a
- * coordination primitive.
+ * races (design D13). It is nonetheless more than a label: the sandbox sweep
+ * decides by the instance stamped on a box whether the box is this process's
+ * own (ADR 0021, the ownership verdict table), which is why the id must be one
+ * per process and never re-minted inside it.
  *
  * <p>Inert value data compared by content.
  *
@@ -36,8 +40,9 @@ public record InstanceId(String name, String suffix) {
 
     /**
      * Generates a fresh {@code InstanceId} for {@code name}, minting a new
-     * random 6-character base36 suffix. Called once per factory process at
-     * startup (design D6) — every call produces a statistically distinct
+     * random 6-character base36 suffix. Called once per factory process, by
+     * the process's instance-id bean (design D6; D14 as amended of
+     * harden-verification-integrity) — every call produces a statistically distinct
      * suffix, even for repeated invocations with the same {@code name}.
      *
      * <p>{@link SecureRandom} is used rather than {@link

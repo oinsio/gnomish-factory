@@ -114,13 +114,11 @@ final class DockerLifecycleCommands {
     }
 
     /**
-     * The names of one environment key's objects of {@code kind}, selected by the factory and task
-     * labels — the bridge {@link KeyedBoxListing} reaches a box by while the reattach and the
-     * key-scoped keep and disposal still exist (task 2.1 of harden-verification-integrity; task 2.3
-     * removes them with this listing). Docker matches a {@code label=k=v} filter exactly, so the
-     * key {@code <task>} never selects the objects of {@code <task>-j}.
+     * The names of the objects of {@code kind} whose stamps the selector names (design D12, D14 of
+     * harden-verification-integrity) — the one listing {@link KeptBoxes} finds an existing box by,
+     * never a name computed from a key.
      */
-    static List<String> listTaskObjects(ObjectKind kind, String environmentKey) {
+    static List<String> listStamped(ObjectKind kind, StampSelector selector) {
         List<String> head =
                 switch (kind) {
                     case CONTAINER -> List.of("ps", "-a");
@@ -128,13 +126,8 @@ final class DockerLifecycleCommands {
                     case NETWORK -> List.of("network", "ls");
                 };
         List<String> argv = new ArrayList<>(head);
-        argv.addAll(List.of(
-                "--filter",
-                FactoryDockerLabels.factoryLabelFilter(),
-                "--filter",
-                "label=" + FactoryDockerLabels.taskLabelAssignment(environmentKey),
-                "--format",
-                kind == ObjectKind.CONTAINER ? "{{.Names}}" : "{{.Name}}"));
+        argv.addAll(selector.filterArgs());
+        argv.addAll(List.of("--format", kind == ObjectKind.CONTAINER ? "{{.Names}}" : "{{.Name}}"));
         return List.copyOf(argv);
     }
 }

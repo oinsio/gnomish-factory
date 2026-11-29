@@ -214,8 +214,6 @@ class UntrustedTextGateSpec extends Specification {
         ' passed back to git as arguments, never shown to a reader',
         'com.github.oinsio.gnomish.adapter.git.VerifiedTip':
         'rev-parse output into the commit id a resolution established, or empty',
-        'com.github.oinsio.gnomish.sandbox.environment.ContainerMaterializer':
-        'a container inspect answer into whether the surviving container is running (a boolean)',
         'com.github.oinsio.gnomish.sandbox.environment.EgressGuard':
         'a guard inspect answer into whether the guard container is running (a boolean)',
         'com.github.oinsio.gnomish.sandbox.environment.EgressSelfCheckProbes':
@@ -226,11 +224,11 @@ class UntrustedTextGateSpec extends Specification {
         'the guard log into denial findings, a saturation boolean and an RFC-3339 read position',
         'com.github.oinsio.gnomish.sandbox.environment.GuardSourceIdentity':
         'a guard inspect answer into the denial source id, held to ContainerIdSyntax',
-        // FR9 of harden-verification-integrity (task 2.1): the label-scoped listing the reattach, the
-        //     key-scoped keep and the key-scoped disposal reach a box by; removed with them in task 2.3.
-        'com.github.oinsio.gnomish.sandbox.environment.KeyedBoxListing':
-        'a label-scoped listing into the names of factory objects, each held to a factory prefix, and' +
-        ' into a box name whose suffix is held to the box-name grammar; none is shown to a reader',
+        // FR9 of harden-verification-integrity (task 2.3): the stamped listing an existing box is
+        //     found by, and the kept guard's log, read from the host.
+        'com.github.oinsio.gnomish.sandbox.environment.KeptBox':
+        'a stamped listing into box names, each held to a factory prefix and the minted-suffix' +
+        ' grammar, and a kept guard\'s log into denial findings; none is shown to a reader',
         'com.github.oinsio.gnomish.sandbox.environment.ImageContractCheck':
         'the sandbox image\'s contract label into whether it names the required version (a boolean)',
         'com.github.oinsio.gnomish.sandbox.environment.ImageFacts':

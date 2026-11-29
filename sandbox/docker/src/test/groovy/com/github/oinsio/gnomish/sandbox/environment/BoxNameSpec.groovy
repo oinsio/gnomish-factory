@@ -29,12 +29,13 @@ class BoxNameSpec extends Specification {
         ObjectRole.VERIFICATION || 'k1-v' | 'k1-v-a1b2'
     }
 
-    def "FR9: the environment key is the value the sweep's classifier reads the role back from"() {
+    def "FR9, FR11: a box's stamp carries its role and its key, which the sweep's classifier reads back"() {
         given:
         def name = new BoxName('k1', role, 's1')
+        def stamp = StampFixture.box(name)
 
         expect:
-        ObjectRoleClassifier.classify(ObjectKind.CONTAINER, FactoryDockerLabels.containerName(name), name.environmentKey()) == role
+        ObjectRoleClassifier.classify(labelsOf(FactoryDockerLabels.ownershipLabelArgs(stamp))) == role
         ObjectRoleClassifier.baseTaskKey(name.environmentKey()) == 'k1'
 
         where:
@@ -93,8 +94,6 @@ class BoxNameSpec extends Specification {
 
         expect:
         cell.environmentKey() == 'k1-j'
-        cell.taskKey() == 'k1'
-        cell.role() == ObjectRole.JUDGE
         cell.named().isEmpty()
 
         when:
@@ -122,28 +121,27 @@ class BoxNameSpec extends Specification {
         cell.mint(suffixes) != cell.mint(suffixes)
     }
 
-    def "FR9: the reattach bridge adopts a surviving box of the cell's own task and role only"() {
-        given:
-        def cell = new BoxNameCell('k1', ObjectRole.MAIN_BOX)
-
+    def "FR9: an existing box's name reads back from its key and suffix, its stem the one its creation built"() {
         when:
-        cell.adopt(new BoxName('k1', ObjectRole.MAIN_BOX, 'k0'))
+        def name = BoxName.of(key, 'a1')
 
         then:
-        cell.name().suffix() == 'k0'
+        name == new BoxName(task, role, 'a1')
+        name.stem() == key + '-a1'
 
+        where:
+        key || task | role
+        'k1' || 'k1' | ObjectRole.MAIN_BOX
+        'k1-j' || 'k1' | ObjectRole.JUDGE
+        'k1-v' || 'k1' | ObjectRole.VERIFICATION
+    }
+
+    def "FR9: a name read back refuses a suffix no creation mints"() {
         when:
-        cell.adopt(foreign)
+        BoxName.of('k1', 'Bad')
 
         then:
         thrown(IllegalArgumentException)
-        cell.name().suffix() == 'k0'
-
-        where:
-        foreign << [
-            new BoxName('k2', ObjectRole.MAIN_BOX, 'k0'),
-            new BoxName('k1', ObjectRole.JUDGE, 'k0')
-        ]
     }
 
     def "FR9: the production suffix is twelve lower-case hex digits, drawn anew each time"() {
@@ -171,5 +169,13 @@ class BoxNameSpec extends Specification {
 
         expect:
         suffixes.next() == '456789abcdef'
+    }
+
+    private static Map<String, String> labelsOf(List<String> argv) {
+        argv.findAll {
+            it != '--label'
+        }.collectEntries { String l ->
+            [(l.substring(0, l.indexOf('='))): l.substring(l.indexOf('=') + 1)]
+        }
     }
 }

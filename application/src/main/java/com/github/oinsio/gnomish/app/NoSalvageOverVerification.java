@@ -1,7 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
-import com.github.oinsio.gnomish.app.port.agent.RoundClose;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
+import com.github.oinsio.gnomish.app.port.git.TaskSalvage;
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
 import java.nio.file.Path;
@@ -14,10 +14,12 @@ import org.jspecify.annotations.Nullable;
  * before a resume continues and when a revocation stops the task. A register naming a snapshot or a
  * pending commit ({@link PendingVerification}) means the gnome's work is in the snapshot and the
  * leftovers are what the killed verification wrote, so nothing is salvaged over it: the host
- * discards them, with or without {@code --discard-work}, and the container keeps them in the box,
- * out of every commit — over a pending round it resets the box instead, since that round's terminal
- * snapshot is still to come and would stage them. Any other register is a round killed before its snapshot, whose leftovers
- * are salvaged as before (or discarded under {@code --discard-work}).
+ * discards them, with or without {@code --discard-work}; a container resume disposes the boxes an
+ * earlier tenure left with them, unsalvaged, and the next box is created from the branch (design D20
+ * of harden-verification-integrity); a container revocation keeps them in its own box, out of every
+ * commit. Any other register is a round killed before its snapshot, whose leftovers are salvaged as
+ * before — in a container resume through a salvage helper over each kept box's volume — or
+ * discarded under {@code --discard-work}.
  *
  * <p>A salvage over such a register would commit the killed checks' residue: the register would
  * leave the snapshot, the recogniser would find nothing, and the next pickup would re-run the
@@ -28,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  * interrupted-verification resume"): {@link ContainerResumePreparation#prepare}, {@link
  * GitResumeContinuation#resumeFromRecordedPosition}, {@link TakeResumeRunner#resumeWithoutDecision},
  * and the two revocation stops, {@link com.github.oinsio.gnomish.app.take.RevocationHandler#handle}
- * and the container support's {@code revocationSalvageAndPush}. Both media read the register through
+ * and the container support's {@code revocationSalvageAndPush} ({@link #inLiveBox}). Both media read the register through
  * their one recogniser ({@code SnapshotTipCheck}) and hand the answer on, so the resume continues
  * from the record this owner judged by, never from a second read (crash-consistency item 14).
  *
@@ -62,36 +64,43 @@ public final class NoSalvageOverVerification {
     }
 
     /**
-     * The rule in the task's box: the leftovers are salvaged in-box only when the register names
-     * no interrupted verification; otherwise they stay in the box, out of every commit — except over
-     * a pending round ({@link RoundClose#PENDING}), whose terminal snapshot would stage them: there the
-     * box is reset to its {@code HEAD}, so a resumed poll runs at the registered commit as the host's
-     * discarded worktree does (design D11 of extract-agent-round-runner, "Resume").
+     * The rule over the boxes an earlier tenure of the task left, for a container resume (design D20
+     * of harden-verification-integrity): their leftovers are salvaged through a helper only when the
+     * register names no interrupted verification; otherwise the boxes are disposed with them, and the
+     * box the resume creates next starts at the registered commit — for a pending round too, whose
+     * resumed poll then runs there as the host's discarded worktree does (design D11 of
+     * extract-agent-round-runner, "Resume").
      *
-     * @param support the sandboxed run support of the task, its box live; never null
-     * @param registered what the support's recogniser read at the register before the box was made
-     *     live; never null
-     * @param taskId the task being resumed or stopped; never blank
+     * @param support the sandboxed run support of the task; never null
+     * @param registered what the support's recogniser read at the register; never null
+     * @param taskId the task being resumed; never blank
      * @return the interrupted verification the register names, or {@code null} when it names none
      */
-    public static @Nullable PendingVerification inBox(
+    public static @Nullable PendingVerification overKeptBoxes(
             SandboxRunSupport support, Optional<PendingVerification> registered, String taskId) {
         if (registered.isEmpty()) {
             support.salvageLeftovers(taskId);
-        } else if (registered.get().close() == RoundClose.PENDING) {
-            support.discardLeftovers();
+        } else {
+            support.releaseLeftovers();
         }
         return registered.orElse(null);
     }
 
     /**
-     * {@link #inBox} for a revocation stop over the box as the claim loss found it, which needs
-     * only whether the leftovers were kept out.
+     * The rule in the run's own live box, for a container revocation stop over the box as the claim
+     * loss found it: the leftovers are salvaged there only when the register names no interrupted
+     * verification, and otherwise stay in the box, out of every commit.
      *
+     * @param liveBox the salvage over the run's own live box; never null
+     * @param registered what the support's recogniser read at the register; never null
+     * @param taskId the task being stopped; never blank
      * @return {@code true} when the register names an interrupted verification, so nothing was
      *     salvaged
      */
-    public static boolean keptOutInBox(SandboxRunSupport support, String taskId) {
-        return inBox(support, support.pendingVerification(), taskId) != null;
+    public static boolean inLiveBox(TaskSalvage liveBox, Optional<PendingVerification> registered, String taskId) {
+        if (registered.isEmpty()) {
+            liveBox.salvage(taskId);
+        }
+        return registered.isPresent();
     }
 }

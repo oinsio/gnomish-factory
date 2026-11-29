@@ -38,7 +38,6 @@ class ProgramChannelOwnerSpec extends Specification {
 
     /** Files spelling an owned literal in another vocabulary: path → literal → what it means there. */
     private static final Map<String, Map<String, String>> OTHER_VOCABULARIES = [
-        (DOCKER + 'DockerCommands.java'): ['"start"': "docker's own `start` subcommand of a stopped box"],
         (DOCKER + 'GuardCommands.java'): ['"start"': "docker's own `start` subcommand of the egress guard"],
         (DOCKER + 'EgressGuard.java'): ['"start"': 'the name of a guard repair step in its log line'],
         ('executor-contract/src/main/java/com/github/oinsio/gnomish/executorcontract/Capability.java'): ['"poll"': "the describe capability's wire token, a value of the describe schema, not an operation word"],

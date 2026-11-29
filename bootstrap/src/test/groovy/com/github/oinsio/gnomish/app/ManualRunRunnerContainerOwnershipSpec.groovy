@@ -106,7 +106,7 @@ class ManualRunRunnerContainerOwnershipSpec extends Specification implements Bar
                     -> true
                 } as ContainerRuntimeProbe)
         new ContainerSupports(checksOver(MapSecretsProvider.NONE), testProperties(),
-                sandbox, selector, TaskGitFixture.real(), VirtualTimeEquipment.create())
+                sandbox, selector, TaskGitFixture.real(), ContainerSupportFixture.standaloneScope(), VirtualTimeEquipment.create())
     }
 
     /** The installation's check equipment over {@code secrets}, as the root's checkEquipment bean builds it. */

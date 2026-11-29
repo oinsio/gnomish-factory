@@ -50,6 +50,25 @@ record BoxName(String taskKey, ObjectRole role, String suffix) {
         };
     }
 
+    /**
+     * The name of an existing box, read back from its task label and the suffix its object names
+     * carry ({@link KeptBoxes}). The role follows the key's {@code -j}/{@code -v} ending, as {@link
+     * ObjectRoleClassifier#baseTaskKey} reads it; a round box whose own task key happens to end so
+     * gets the judge's or the verification box's role, and the same {@link #stem()}, so every object
+     * name — the only thing a kept box is addressed by — is the one its creation built.
+     *
+     * @throws IllegalArgumentException when {@code suffix} is not a minted suffix
+     */
+    static BoxName of(String environmentKey, String suffix) {
+        String taskKey = ObjectRoleClassifier.baseTaskKey(environmentKey);
+        ObjectRole role = taskKey.equals(environmentKey)
+                ? ObjectRole.MAIN_BOX
+                : environmentKey.endsWith(ObjectRoleClassifier.JUDGE_SUFFIX)
+                        ? ObjectRole.JUDGE
+                        : ObjectRole.VERIFICATION;
+        return new BoxName(taskKey, role, suffix);
+    }
+
     /** This box's environment key: the value of its task label, and the key its log lines name. */
     String environmentKey() {
         return environmentKey(taskKey, role);

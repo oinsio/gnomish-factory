@@ -21,8 +21,7 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
-import com.github.oinsio.gnomish.sandbox.environment.DockerLifecycleCommands
-import com.github.oinsio.gnomish.sandbox.environment.ObjectKind
+import com.github.oinsio.gnomish.sandbox.environment.FactoryDockerLabels
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import java.nio.file.Files
 import java.nio.file.Path
@@ -123,14 +122,16 @@ final class DeliveredCleanupMedium {
 
     /**
      * The task's workspace is gone: the worktree directory, or — on the scripted daemon — the key's
-     * objects were looked up by their labels and none is left (the key-scoped disposal of task 2.1
-     * of harden-verification-integrity reaches a box by its labels, never by a computed name).
+     * boxes were looked up by their stamp and none is left (a kept box is reached only by its
+     * stamp, never by a computed name: design D12 of harden-verification-integrity).
      */
     boolean workspaceGone(RegisteredClone clone, String taskId) {
         String key = TaskIdSanitizer.sanitize(taskId)
         host
                 ? !Files.exists(clone.worktrees().resolve(key))
-                : docker.runs.contains(DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, key))
+                : docker.runs.any {
+                    it.take(2) == ['ps', '-a'] && it.contains('label=' + FactoryDockerLabels.TASK_LABEL + '=' + key)
+                }
                 && docker.objects.of(key).isEmpty()
     }
 }

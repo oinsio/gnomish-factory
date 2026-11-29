@@ -61,7 +61,7 @@ final class TakeCommand {
      * @param factoryProperties supplies the abort-backoff base/cap defaults (design D5, D6, D10);
      *     never null
      * @param scope the registered clone {@code --dir} names — the directory the invocation works in
-     *     — and the minted {@link InstanceId}, which names the project (FR3, FR10 of
+     *     — and the process's one {@link InstanceId}, which names the project (FR3, FR10 of
      *     add-project-registry); never null
      * @param trackerWiring the one owner of the adapter registry, the credential seam and the
      *     definition source (design D2 of collapse-composition-roots): binds the startup law from the
@@ -117,7 +117,7 @@ final class TakeCommand {
             // claim this invocation makes — never re-read per claim.
             TrustedBaseContext trustedBase = new TrustedBaseContext(startupLaw.base(), startupLaw.defaultBranch());
             TrackerConfig trackerConfig = TakeCommandSupport.requireTrackerConfig(definition);
-            InstanceId instanceId = scope.mintInstanceId();
+            InstanceId instanceId = scope.instanceId();
             TrackerAdapterFactory factory = trackerWiring.resolveFactory(trackerConfig);
             // FR4, design D2 of fix-claim-epoch-fence: the one funnel a claiming command resolves
             // through — the adapter stamps from the bundle's book and the decorator fills the same

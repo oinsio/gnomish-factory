@@ -27,21 +27,18 @@ import org.slf4j.LoggerFactory;
  * infrastructure failure) and no gnome-product process ever executes in the
  * rejected environment.
  *
- * <p>Every {@link #exec} additionally merges the guard's proxy variables into
- * the factory-set env fragment (task 7.1, FR9): the reference image bakes the
- * same values, but processes must see them even under a stripped-down image.
- * Explicit caller-set variables win over the proxy fragment.
+ * <p>Every {@link #exec} merges the guard's proxy variables into the factory-set env fragment (task
+ * 7.1, FR9), so processes see them even under a stripped-down image; caller-set variables win.
  *
- * <p>The guard is also this environment's denial source: {@link #readDenials()}
- * delegates to it, so a consumer holding the port type reaches the round's
- * denials through the contract and never by downcasting to this class. The guard
- * itself is deliberately NOT exposed as a public accessor (FR1 of
- * fix-denial-report-attachment) — the contract is the whole surface.
+ * <p>The guard is also this environment's denial source: {@link #readDenials()} delegates to it, so
+ * a consumer reaches the round's denials through the contract, never by downcasting; the guard is
+ * deliberately not a public accessor (FR1 of fix-denial-report-attachment).
  *
  * <p>A rejected box is <em>kept</em>, not disposed (FR3 of polish-sandbox-forensics): a failed
  * self-check is precisely the failure whose evidence — the image, the runtime, the allowlist as
  * they actually are inside the box — lives in the box, so {@link #materialize} stops it and
- * leaves its container, volume and network in place for the operator to inspect. The keep notice
+ * leaves its container, volume and network in place for the operator to inspect, reached from then
+ * on only as a {@link KeptBox} (design D12 of harden-verification-integrity). The keep notice
  * logged here is the operator-facing carrier of the container name; the rejection exception is
  * rethrown untouched, and the keep is best-effort in both directions — a stop the runtime refuses
  * is warned about, never allowed to mask or reclassify the self-check failure (NFR-R1). Retention
@@ -52,7 +49,8 @@ import org.slf4j.LoggerFactory;
  * round, judge and verification environments by construction, so no mode twin of the rule exists.
  *
  * <p>Implements FR8, FR9 of add-sandbox-core; FR1, NFR-R1 of
- * fix-denial-report-attachment; FR3, NFR-R1, NFR-O1, UX3 of polish-sandbox-forensics.
+ * fix-denial-report-attachment; FR3, NFR-R1, NFR-O1, UX3 of polish-sandbox-forensics; NFR-R3 of
+ * harden-verification-integrity.
  */
 public final class SelfCheckedEnvironment implements TaskExecutionEnvironment {
 
@@ -61,28 +59,42 @@ public final class SelfCheckedEnvironment implements TaskExecutionEnvironment {
     private final TaskExecutionEnvironment delegate;
     private final EnvironmentSelfCheck selfCheck;
     private final EgressGuard guard;
+    private final LiveBoxes live;
 
     /**
      * @param delegate the raw container environment; never null
      * @param selfCheck the probes run after every successful materialize; never null
      * @param guard the environment's egress guard — source of the proxy env fragment and of the
      *     denial findings; never null
+     * @param live the process's live set the delegate's materialize entered the box in (design
+     *     D10, D18 of harden-verification-integrity); never null
      */
     public SelfCheckedEnvironment(
-            TaskExecutionEnvironment delegate, EnvironmentSelfCheck selfCheck, EgressGuard guard) {
+            TaskExecutionEnvironment delegate, EnvironmentSelfCheck selfCheck, EgressGuard guard, LiveBoxes live) {
         this.delegate = delegate;
         this.selfCheck = selfCheck;
         this.guard = guard;
+        this.live = live;
     }
 
+    /**
+     * Materializes, then self-checks. A box the check rejects is kept, then leaves the live set; one
+     * whose check could not run leaves it too: no caller holds it, the sweep judges it (NFR-R3, D9).
+     */
     @Override
     public void materialize(String branch, @Nullable String commitPin) {
         delegate.materialize(branch, commitPin);
+        boolean checked = false;
         try {
             selfCheck.verify();
+            checked = true;
         } catch (SelfCheckFailedException e) {
             keepRejectedBox();
             throw e;
+        } finally {
+            if (!checked) {
+                live.releaseBox(guard.boxName()); // after the keep, whichever way it went
+            }
         }
     }
 
@@ -95,7 +107,7 @@ public final class SelfCheckedEnvironment implements TaskExecutionEnvironment {
      */
     private void keepRejectedBox() {
         BoxName name = guard.boxName();
-        if (!new ContainerEnvironmentKeeper(guard.docker()).stopKeeping(name)) {
+        if (!KeptBox.rejected(guard.docker(), name).stop()) {
             log.warn(
                     OperatorEvent.SELF_CHECK_BOX_KEEP_FAILED.head()
                             + "could not stop rejected box {} for inspection; it is kept as the runtime left it",

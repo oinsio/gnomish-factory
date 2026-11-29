@@ -3,49 +3,107 @@ package com.github.oinsio.gnomish.sandbox.environment
 import spock.lang.Specification
 
 /**
- * `execution-environment` delta, "Container realization of lifecycle roles": role and base task
- * key recovered from the object's own name and environment-key label, never from a live-task
- * snapshot.
+ * `execution-environment` delta, "Container realization of lifecycle roles" (FR11, design D14 of
+ * harden-verification-integrity): the role is read from the object's own role label, stamped at
+ * its creation, never from its name or a live-task snapshot; the base task key from the
+ * environment-key label.
  */
 class ObjectRoleClassifierSpec extends Specification {
 
+    private static Map<String, String> labelled(String role) {
+        [(FactoryDockerLabels.TASK_LABEL): 'k1', (FactoryDockerLabels.ROLE_LABEL): role]
+    }
+
     // Scenario: sandbox/execution-environment / Role recovered from the object itself
-    def "classifies containers by name prefix and the -j/-v suffix on the label key"() {
+    def "FR11: the role is the one the role label names, whatever the object is called: #token"() {
         expect:
-        ObjectRoleClassifier.classify(ObjectKind.CONTAINER, 'gnomish-box-k1', 'k1') == ObjectRole.MAIN_BOX
-        ObjectRoleClassifier.classify(ObjectKind.CONTAINER, 'gnomish-box-k1-j', 'k1-j') == ObjectRole.JUDGE
-        ObjectRoleClassifier.classify(ObjectKind.CONTAINER, 'gnomish-box-k1-v', 'k1-v') == ObjectRole.VERIFICATION
-        ObjectRoleClassifier.classify(ObjectKind.CONTAINER, 'gnomish-guard-k1', 'k1') == ObjectRole.GUARD
+        ObjectRoleClassifier.classify(labelled(token)) == role
+
+        where:
+        token || role
+        'main' || ObjectRole.MAIN_BOX
+        'judge' || ObjectRole.JUDGE
+        'verification' || ObjectRole.VERIFICATION
+        'guard' || ObjectRole.GUARD
+        'seed-helper' || ObjectRole.SEED_HELPER
+        'salvage-helper' || ObjectRole.SALVAGE_HELPER
+        'probe' || ObjectRole.PROBE
     }
 
     // Scenario: sandbox/execution-environment / An unnamed factory container is the seed helper
-    def "a container matching no factory name pattern is the seed helper"() {
+    def "a factory container carrying the seed-helper role label and no factory name is the seed helper"() {
+        given: 'a name Docker generated, which no factory pattern matches'
+        def object = new ListedDockerObject('a1b2c3d4e5f6', ObjectKind.CONTAINER, labelled('seed-helper'))
+
         expect:
-        ObjectRoleClassifier.classify(ObjectKind.CONTAINER, 'a1b2c3d4e5f6', 'k1') == ObjectRole.SEED_HELPER
+        SandboxLifecycleClassification.of(object).role() == ObjectRole.SEED_HELPER
     }
 
-    def "classifies volumes and networks by name prefix and the same suffix rule"() {
+    def "a name that looks like a box does not make an object without a role label a box"() {
+        given:
+        def object = new ListedDockerObject('gnomish-box-k1-s1', ObjectKind.CONTAINER, [(FactoryDockerLabels.TASK_LABEL): 'k1'])
+
         expect:
-        ObjectRoleClassifier.classify(ObjectKind.VOLUME, 'gnomish-vol-k1', 'k1') == ObjectRole.MAIN_BOX
-        ObjectRoleClassifier.classify(ObjectKind.VOLUME, 'gnomish-vol-k1-j', 'k1-j') == ObjectRole.JUDGE
-        ObjectRoleClassifier.classify(ObjectKind.NETWORK, 'gnomish-net-k1', 'k1') == ObjectRole.MAIN_BOX
-        ObjectRoleClassifier.classify(ObjectKind.NETWORK, 'gnomish-net-k1-v', 'k1-v') == ObjectRole.VERIFICATION
+        SandboxLifecycleClassification.of(object).role() == ObjectRole.UNRECOGNIZED
     }
 
-    def "a volume or network matching no factory name pattern is unrecognized"() {
+    def "an absent or unknown role label is unrecognized: #labels"() {
         expect:
-        ObjectRoleClassifier.classify(ObjectKind.VOLUME, 'something-else', 'k1') == ObjectRole.UNRECOGNIZED
-        ObjectRoleClassifier.classify(ObjectKind.NETWORK, 'something-else', 'k1') == ObjectRole.UNRECOGNIZED
+        ObjectRoleClassifier.classify(labels) == ObjectRole.UNRECOGNIZED
+
+        where:
+        labels << [
+            [:],
+            [(FactoryDockerLabels.ROLE_LABEL): 'a-role-of-a-newer-build'],
+            [(FactoryDockerLabels.ROLE_LABEL): '']
+        ]
     }
 
-    def "disposableOnSight is true only for guard, judge, verification, and seed helper"() {
+    // Wire vocabulary round trip (testing.md): every stampable role's token reads back as itself;
+    // the unrecognized role is the read side's answer and has no token.
+    def "FR11: every role's label token reads back as the role: #role"() {
         expect:
-        ObjectRole.GUARD.disposableOnSight()
-        ObjectRole.JUDGE.disposableOnSight()
-        ObjectRole.VERIFICATION.disposableOnSight()
-        ObjectRole.SEED_HELPER.disposableOnSight()
-        !ObjectRole.MAIN_BOX.disposableOnSight()
-        !ObjectRole.UNRECOGNIZED.disposableOnSight()
+        role.stampable() ? ObjectRole.fromLabel(role.label()) == role : role == ObjectRole.UNRECOGNIZED
+
+        where:
+        role << ObjectRole.values()
+    }
+
+    def "the unrecognized role has no token to stamp"() {
+        when:
+        ObjectRole.UNRECOGNIZED.label()
+
+        then:
+        thrown(IllegalStateException)
+    }
+
+    def "an unknown token and no token read as unrecognized"() {
+        expect:
+        ObjectRole.fromLabel('quarantined') == ObjectRole.UNRECOGNIZED
+        ObjectRole.fromLabel(null) == ObjectRole.UNRECOGNIZED
+    }
+
+    def "disposableOnSight is true for every role but the main box and the unrecognized"() {
+        expect:
+        role.disposableOnSight() == !(role in [
+            ObjectRole.MAIN_BOX,
+            ObjectRole.UNRECOGNIZED
+        ])
+
+        where:
+        role << ObjectRole.values()
+    }
+
+    def "the guard, the helpers and the unrecognized are removed by their own name; the boxes by their key"() {
+        expect:
+        role.removedByOwnName() == !(role in [
+            ObjectRole.MAIN_BOX,
+            ObjectRole.JUDGE,
+            ObjectRole.VERIFICATION
+        ])
+
+        where:
+        role << ObjectRole.values()
     }
 
     def "baseTaskKey strips a -j or -v suffix, and is identity otherwise"() {

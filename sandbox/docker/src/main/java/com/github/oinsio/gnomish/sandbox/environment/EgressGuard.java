@@ -55,7 +55,7 @@ public final class EgressGuard {
     private final List<String> allowlist;
     private final Path configDir;
     private final GuardDenialReads reads;
-    private final ObjectOwnership ownership;
+    private final RunOwnership ownership;
 
     /**
      * @param docker the docker subprocess seam; never null
@@ -66,8 +66,9 @@ public final class EgressGuard {
      *     the law's executor egress; never null, may be empty (default-deny with nothing allowed)
      * @param configDir the factory-private directory the guard config renders into and the guard
      *     container mounts read-only; never inside a working copy or scratch area
-     * @param ownership the mode and project identity stamped on the guard container at creation
-     *     (FR2 of add-serve-sandbox-lifecycle); never null
+     * @param ownership the run's ownership, asked for the guard container's stamp as it is created
+     *     (FR2 of add-serve-sandbox-lifecycle; design D14 of harden-verification-integrity); never
+     *     null
      */
     EgressGuard(
             DockerCli docker,
@@ -75,7 +76,7 @@ public final class EgressGuard {
             String guardImage,
             List<String> allowlist,
             Path configDir,
-            ObjectOwnership ownership) {
+            RunOwnership ownership) {
         this.docker = docker;
         this.name = name;
         this.guardImage = guardImage;
@@ -193,10 +194,11 @@ public final class EgressGuard {
      * rather than passed off as complete: the daemon dropped the window's older
      * lines and the cursor moves past them regardless (NFR-O1).
      *
-     * <p>Across processes the cursor is durable (FR5): the guard container
-     * outlives a lease, so a resumed lease that reattached to a surviving
-     * container would otherwise replay every round still in its log. See {@link
-     * #restoreDenials} and {@link #denialCursor()}.
+     * <p>Across processes the cursor is durable (FR5): it names the guard it was
+     * read from, which outlives its lease as a kept box; since no box is entered
+     * again (design D12 of harden-verification-integrity), a kept guard is read
+     * through {@link KeptBox}. See {@link #restoreDenials} and {@link
+     * #denialCursor()}.
      *
      * <p>The findings and the read position that stands after them come back as one
      * value (design D7 of fix-denial-attribution-durability), so the position can
@@ -288,7 +290,7 @@ public final class EgressGuard {
                 name.name(),
                 guardImage,
                 configDir.toAbsolutePath().toString(),
-                ownership,
+                ownership.stampFor(name.name(), ObjectRole.GUARD),
                 overrides,
                 ImageContract.current()));
         if (!run.ok()) {

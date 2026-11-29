@@ -59,7 +59,7 @@ class ContainerSealedTreeContractSpec extends SealedTreeContractSpec implements 
                 BoxNames.cell(key),
                 new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)),
                 ChildEnvAllowlist.none(),
-                'proj-1')
+                StampFixture.tracked())
         env.materialize(BRANCH, null)
         env
     }

@@ -93,7 +93,7 @@ class ContainerFreshSegmentSpec extends Specification implements BareGitRepoFixt
             ->
             new ContainerTaskExecutionEnvironment(
                     BoxEquipmentFixture.forBox(new DockerCli(), GitSandboxImage.IMAGE, LIMITS, new VirtualClock()),
-                    BoxNames.cell(key), new BoxGitLink(clone, new ContainerHarvestFetch(runner, clone)), ChildEnvAllowlist.none(), 'proj-1')
+                    BoxNames.cell(key), new BoxGitLink(clone, new ContainerHarvestFetch(runner, clone)), ChildEnvAllowlist.none(), StampFixture.tracked())
         }, BRANCH, segments)
 
         when: 'the first stage poisons the box outside its working copy and commits its work'

@@ -7,9 +7,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The container realization of {@link TaskEnvironmentDisposal} (factory-serve
- * delta, FR11, NFR-R2): removes a box's container, guard, volume and network — by their names
- * when the box's {@link BoxName} is in hand, by the factory and task labels when only the
- * sanitized environment key is (design D12 of harden-verification-integrity) — the
+ * delta, FR11, NFR-R2): removes a box's container, guard, volume and network by their names —
+ * the box's {@link BoxName} in hand, or each box of a sanitized environment key found by its stamp
+ * through {@link KeptBox} (design D12 of harden-verification-integrity) — the
  * container counterpart to {@code WorktreeEnvironmentDisposal}, so the serve
  * cleaner disposes container environments through the same seam it disposes host
  * worktrees through, with no live environment handle in hand.
@@ -33,7 +33,7 @@ record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironment
 
     /**
      * Removes the objects of the box {@code name} by their names — the port's own {@code
-     * dispose()} of an environment that created, or adopted, that box.
+     * dispose()} of an environment that created that box, and {@link KeptBox#dispose}.
      *
      * @param name the name of the box, minted at its creation; never null
      */
@@ -48,42 +48,20 @@ record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironment
     }
 
     /**
-     * Removes every object of the environment key, found by its labels rather than by a computed
-     * name — the serve cleaner and the sweep hold a key, never a box's name ({@link
-     * KeyedBoxListing}, the bridge of task 2.1 of harden-verification-integrity; task 2.3 replaces
-     * the key-scoped disposal with {@code KeptBox}). Containers go first, the task container before
-     * its guard, then volumes, then networks, as in {@link #dispose(BoxName)}.
+     * Removes every box of the environment key, each found by its stamp and removed by its own
+     * names ({@link KeptBox#find} over the key alone) — the sweep holds a key, never a
+     * box's name (design D12 of harden-verification-integrity). A box found with only a volume or a
+     * network left (a remnant) is removed the same way. Each removed box logs its own disposal
+     * anchor; a key with no box left logs none, since nothing was disposed.
      */
     @Override
     public void dispose(String environmentKey) {
-        KeyedBoxListing listing = new KeyedBoxListing(docker);
-        List<String> containers = listed(listing, ObjectKind.CONTAINER, environmentKey);
-        containers.stream()
-                .filter(n -> n.startsWith(FactoryDockerLabels.CONTAINER_PREFIX))
-                .forEach(n -> bestEffort(environmentKey, "remove container", DockerCommands.removeContainer(n)));
-        containers.stream()
-                .filter(n -> n.startsWith(FactoryDockerLabels.GUARD_PREFIX))
-                .forEach(n -> bestEffort(environmentKey, "remove guard", DockerCommands.removeContainer(n)));
-        listed(listing, ObjectKind.VOLUME, environmentKey)
-                .forEach(n -> bestEffort(environmentKey, "remove volume", DockerCommands.removeVolume(n)));
-        listed(listing, ObjectKind.NETWORK, environmentKey)
-                .forEach(n -> bestEffort(environmentKey, "remove network", DockerCommands.removeNetwork(n)));
-        disposed(environmentKey);
-    }
-
-    /** One listing of the bridge, best-effort: a failed one disposes nothing of that kind, with a trace. */
-    private List<String> listed(KeyedBoxListing listing, ObjectKind kind, String environmentKey) {
-        try {
-            return listing.names(kind, environmentKey);
-        } catch (RuntimeException e) {
-            log.debug("best-effort dispose could not list the {} objects of environment {}", kind, environmentKey, e);
-            return List.of();
-        }
+        KeptBox.find(docker, new StampSelector(environmentKey, null)).forEach(KeptBox::dispose);
     }
 
     private static void disposed(String environmentKey) {
         // FR2 of harden-logging-observability: the disposal anchor, closing the lifecycle the
-        // create/reattach anchors opened. Logged unconditionally after the steps because disposal
+        // creation anchor opened. Logged unconditionally after the steps because disposal
         // is best-effort by contract: the environment is gone as far as the factory is concerned
         // whether or not every object went with it, and any step that did not is already named on
         // its own line.

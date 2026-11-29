@@ -64,17 +64,32 @@ final class GuardSourceIdentity {
         if (cached != null) {
             return cached;
         }
+        // Asked only once a materialize has named the box (GuardDenialReads reads nothing before).
+        String probed = probe(docker, name.name());
+        if (probed == null) {
+            return null;
+        }
+        sourceId = probed;
+        return sourceId;
+    }
+
+    /**
+     * The runtime id of {@code box}'s guard container, probed now and cached nowhere — the one parse
+     * of that answer, shared by the live guard above and the read of a kept box's guard ({@link
+     * KeptBox#guardSource}). Null when docker will not answer or the answer is no id (best-effort,
+     * NFR-R1).
+     */
+    static @Nullable String probe(DockerCli docker, BoxName box) {
         DockerResult probe;
         try {
-            // Asked only once a materialize has named the box (GuardDenialReads reads nothing before).
-            probe = docker.run(GuardCommands.inspectGuardId(name.name()));
+            probe = docker.run(GuardCommands.inspectGuardId(box));
         } catch (DockerUnavailableException e) {
             // No source id means no committable cursor: the next lease replays every denial still
             // in this guard's log rather than reading its own slice (FR5). DEBUG — the round's
             // own findings are unaffected, only the cross-process de-duplication is.
             log.debug(
                     "egress guard id for {} is unreadable; this attempt commits no denial cursor",
-                    name.environmentKey(),
+                    box.environmentKey(),
                     e);
             return null;
         }
@@ -87,10 +102,9 @@ final class GuardSourceIdentity {
             // throwable-not-subject: docker answered; the answer is simply not an id.
             log.debug(
                     "egress guard id for {} came back empty or malformed; this attempt commits no denial cursor",
-                    name.environmentKey());
+                    box.environmentKey());
             return null;
         }
-        sourceId = id.get();
-        return sourceId;
+        return id.get();
     }
 }

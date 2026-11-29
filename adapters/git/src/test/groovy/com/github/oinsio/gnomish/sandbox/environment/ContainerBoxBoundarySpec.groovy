@@ -56,7 +56,7 @@ class ContainerBoxBoundarySpec extends Specification implements BareGitRepoFixtu
     private ContainerTaskExecutionEnvironment box(String key = 'bnd-' + System.nanoTime()) {
         def e = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(new DockerCli(), GitSandboxImage.IMAGE, LIMITS, new VirtualClock()),
-                BoxNames.cell(key), new BoxGitLink(clone, new ContainerHarvestFetch(runner, clone)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(clone, new ContainerHarvestFetch(runner, clone)), ChildEnvAllowlist.none(), StampFixture.tracked())
         envs << e
         e
     }

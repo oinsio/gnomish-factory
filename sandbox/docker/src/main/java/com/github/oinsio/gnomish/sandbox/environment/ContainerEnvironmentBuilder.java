@@ -35,7 +35,7 @@ final class ContainerEnvironmentBuilder {
     private final BoxEquipment equipment;
     private final BoxGitLink link;
     private final ChildEnvAllowlist allowlist;
-    private final String projectId;
+    private final RunOwnership ownership;
     private final List<String> guardAllowlist;
     private final List<String> operatorEgress;
 
@@ -44,8 +44,8 @@ final class ContainerEnvironmentBuilder {
      * @param link the factory clone the boxes are seeded from and the fetch back into it; never null
      * @param allowlist the run's layered child-env allowlist (D6, FR9 of add-sandbox-core); never
      *     null
-     * @param projectId the project identity stamped beside the ownership mode on every object this
-     *     task creates (FR8 of add-serve-sandbox-lifecycle); never blank
+     * @param ownership whose the run's objects are, asked for every object's stamp as it is created
+     *     (FR8 of add-serve-sandbox-lifecycle; design D14 of harden-verification-integrity); never null
      * @param executorEgress the hosts the law's {@code program} executors are granted (design D10 of
      *     define-executor-contract), admitted by the guard beside the operator's
      *     {@code factory.egress.sandbox}; never null, may be empty
@@ -54,12 +54,12 @@ final class ContainerEnvironmentBuilder {
             BoxEquipment equipment,
             BoxGitLink link,
             ChildEnvAllowlist allowlist,
-            String projectId,
+            RunOwnership ownership,
             List<String> executorEgress) {
         this.equipment = equipment;
         this.link = link;
         this.allowlist = allowlist;
-        this.projectId = projectId;
+        this.ownership = ownership;
         this.operatorEgress = List.copyOf(equipment.egress().entries());
         this.guardAllowlist = withOperator(executorEgress);
     }
@@ -91,14 +91,9 @@ final class ContainerEnvironmentBuilder {
     private SelfCheckedEnvironment build(BoxNameCell name, List<String> admitted) {
         var docker = equipment.docker();
         var sandbox = equipment.sandbox();
-        var environment = new ContainerTaskExecutionEnvironment(equipment, name, link, allowlist, projectId);
+        var environment = new ContainerTaskExecutionEnvironment(equipment, name, link, allowlist, ownership);
         var guard = new EgressGuard(
-                docker,
-                name,
-                sandbox.guardImage(),
-                admitted,
-                equipment.guardConfig(name.environmentKey()),
-                equipment.ownership(projectId));
+                docker, name, sandbox.guardImage(), admitted, equipment.guardConfig(name.environmentKey()), ownership);
         var selfCheck = new EnvironmentSelfCheck(
                 environment,
                 guard,
@@ -109,7 +104,7 @@ final class ContainerEnvironmentBuilder {
                 // its hosts, which must not be an executor's API the box may not reach at startup.
                 operatorEgress,
                 equipment.timing().equipment().sleeper());
-        return new SelfCheckedEnvironment(environment, selfCheck, guard);
+        return new SelfCheckedEnvironment(environment, selfCheck, guard, equipment.liveBoxes());
     }
 
     /** Whether the composed allowlist scrubs {@code credentialEnvVar}; see {@link ContainerEnvironments#scrubsCredential}. */

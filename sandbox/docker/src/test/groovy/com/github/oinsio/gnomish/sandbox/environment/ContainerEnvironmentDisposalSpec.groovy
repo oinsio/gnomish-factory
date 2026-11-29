@@ -18,12 +18,24 @@ class ContainerEnvironmentDisposalSpec extends Specification {
 
     static final BoxName BOX = BoxNames.name('k9')
 
-    /** The three listings of the key-scoped disposal (task 2.1's bridge), each answering one object. */
+    static final StampSelector KEY = new StampSelector('k9', null)
+
+    /** The three listings of the key-scoped disposal, by the key's stamp: two boxes of the key. */
     static final Map<List<String>, String> LISTINGS = [
-        (DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, 'k9')): 'gnomish-guard-k9-k0\ngnomish-box-k9-k0\n',
-        (DockerLifecycleCommands.listTaskObjects(ObjectKind.VOLUME, 'k9')): 'gnomish-vol-k9-k0\n',
-        (DockerLifecycleCommands.listTaskObjects(ObjectKind.NETWORK, 'k9')): 'gnomish-net-k9-k0\n',
+        (DockerLifecycleCommands.listStamped(ObjectKind.CONTAINER, KEY)): 'gnomish-guard-k9-k0\ngnomish-box-k9-k0\n',
+        (DockerLifecycleCommands.listStamped(ObjectKind.VOLUME, KEY)): 'gnomish-vol-k9-k0\ngnomish-vol-k9-k1\n',
+        (DockerLifecycleCommands.listStamped(ObjectKind.NETWORK, KEY)): 'gnomish-net-k9-k0\n',
     ]
+
+    private static List<List<String>> removalsOf(String suffix) {
+        def box = new BoxName('k9', ObjectRole.MAIN_BOX, suffix)
+        [
+            DockerCommands.removeContainer(FactoryDockerLabels.containerName(box)),
+            GuardCommands.removeGuard(box),
+            DockerCommands.removeVolume(FactoryDockerLabels.volumeName(box)),
+            DockerCommands.removeNetwork(FactoryDockerLabels.networkName(box)),
+        ]
+    }
 
     def "FR11: dispose removes the container, guard, volume and network of the named box"() {
         when:
@@ -105,9 +117,9 @@ class ContainerEnvironmentDisposalSpec extends Specification {
         capture.detach()
     }
 
-    // FR9 of harden-verification-integrity, task 2.1's bridge: the serve cleaner and the sweep
-    // hold an environment key, never a box's name, so the key's objects are found by their labels
-    def "FR9: a key-scoped dispose removes what the key's labels select: task container, guard, volume, network"() {
+    // FR9 of harden-verification-integrity, task 2.3: the sweep holds an environment key, never a
+    // box's name, so each box of the key is found by its stamp and removed by its own names
+    def "FR9: a key-scoped dispose removes every box the key's stamp selects, each by its own names"() {
         given:
         docker.onRun = { List<String> args ->
             DockerResult.of(0, LISTINGS.getOrDefault(args, ''), '')
@@ -116,20 +128,17 @@ class ContainerEnvironmentDisposalSpec extends Specification {
         when:
         disposal.dispose('k9')
 
-        then: 'the task container before its guard, both before the network'
-        docker.runs.findAll { !(it in LISTINGS.keySet()) } == [
-            DockerCommands.removeContainer('gnomish-box-k9-k0'),
-            DockerCommands.removeContainer('gnomish-guard-k9-k0'),
-            DockerCommands.removeVolume('gnomish-vol-k9-k0'),
-            DockerCommands.removeNetwork('gnomish-net-k9-k0'),
-        ]
+        then: 'the box found by its container and guard, then the remnant found by its volume alone'
+        docker.runs.findAll {
+            !(it in LISTINGS.keySet())
+        } == removalsOf('k0') + removalsOf('k1')
     }
 
-    def "FR9: a listed name no factory object carries is never removed"() {
+    def "FR9: a listed name no factory object of the key carries is never removed"() {
         given:
         docker.onRun = { List<String> args ->
-            args == DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, 'k9')
-            ? DockerResult.of(0, 'operator-own\n', '') : DockerResult.of(0, '', '')
+            args == DockerLifecycleCommands.listStamped(ObjectKind.CONTAINER, KEY)
+            ? DockerResult.of(0, 'operator-own\ngnomish-box-k9-j-k0\n', '') : DockerResult.of(0, '', '')
         }
 
         when:
@@ -139,11 +148,10 @@ class ContainerEnvironmentDisposalSpec extends Specification {
         docker.runs.every { it[1] != 'rm' && it[0] != 'rm' }
     }
 
-    def "FR9, NFR-R2: a listing the runtime cannot answer disposes nothing of its kind and leaves a trace"() {
+    def "FR9, NFR-R2: a listing the runtime cannot answer reaches nothing of its kind, and the rest is disposed"() {
         given:
-        def capture = LogCaptureSupport.attach(ContainerEnvironmentDisposal, Level.DEBUG)
         docker.onRun = { List<String> args ->
-            if (args == DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, 'k9')) {
+            if (args == DockerLifecycleCommands.listStamped(ObjectKind.CONTAINER, KEY)) {
                 throw new DockerUnavailableException('down', null as Throwable)
             }
             DockerResult.of(0, LISTINGS.getOrDefault(args, ''), '')
@@ -152,22 +160,37 @@ class ContainerEnvironmentDisposalSpec extends Specification {
         when:
         disposal.dispose('k9')
 
-        then: 'the volume and network are still removed, and the failed listing is named'
+        then: 'the boxes the volume listing found are still removed'
         noExceptionThrown()
-        docker.runs.contains(DockerCommands.removeVolume('gnomish-vol-k9-k0'))
-        docker.runs.contains(DockerCommands.removeNetwork('gnomish-net-k9-k0'))
-        !docker.runs.any { it[0] == 'rm' }
-        def trace = capture.list.find { it.level == Level.DEBUG }
-        trace.formattedMessage.contains('CONTAINER')
-        trace.formattedMessage.contains('environment k9')
-        trace.throwableProxy != null
+        docker.runs.findAll {
+            !(it in LISTINGS.keySet()) && it != DockerLifecycleCommands.listStamped(ObjectKind.CONTAINER, KEY)
+        } ==
+        removalsOf('k0') + removalsOf('k1')
+    }
 
-        and: 'the disposal anchor is logged as for a named box'
-        capture.list.any {
-            it.level == Level.INFO && it.formattedMessage == 'container environment k9 disposed'
+    def "FR2: a key-scoped dispose logs one anchor per box disposed, and none for a key with no box"() {
+        given:
+        def capture = LogCaptureSupport.attach(ContainerEnvironmentDisposal)
+        docker.onRun = { List<String> args ->
+            DockerResult.of(0, empty ? '' : LISTINGS.getOrDefault(args, ''), '')
         }
+
+        when:
+        disposal.dispose('k9')
+
+        then:
+        capture.list.findAll {
+            it.level == Level.INFO
+        }*.formattedMessage == anchors
 
         cleanup:
         capture.detach()
+
+        where:
+        empty || anchors
+        false || [
+            'container environment k9 disposed'
+        ] * 2
+        true || []
     }
 }

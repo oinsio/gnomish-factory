@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.pipeline.*
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.sandbox.*
@@ -138,6 +139,11 @@ autonomy:
         // Mirrors the composition root's take/serve container support lambda (ManualRunRunner):
         // `tracked` ownership, since these are dispatched as already-claimed tracker tasks.
         def git = TaskGitFixture.real()
+        // A slot is dispatched after the claim funnel recorded the tenure in the bundle's book
+        // (EpochRecordingTracker at the claim); the claims here were seeded past that funnel, so
+        // the book is filled as it would have been — a tracked box is refused without the epoch
+        // (design D14 as amended of harden-verification-integrity).
+        TASK_IDS.each { git.epochs().issued(it, new ClaimEpoch(1L)) }
         def containerTakeSupport = new ContainerTakeSupport(
                 new SandboxModeSelector(bindings, sandbox, registry, DockerRuntimeProbe.&dockerAvailable as ContainerRuntimeProbe),
                 ContainerSupportFixture.tracked(git.epochs(), sandbox, properties))

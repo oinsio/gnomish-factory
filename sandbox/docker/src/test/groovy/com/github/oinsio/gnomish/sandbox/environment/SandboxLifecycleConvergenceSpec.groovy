@@ -39,6 +39,7 @@ class SandboxLifecycleConvergenceSpec extends Specification {
     private static Map<String, String> labels(String key, String mode = 'tracked') {
         [
             (FactoryDockerLabels.FACTORY_LABEL): 'true',
+            (FactoryDockerLabels.ROLE_LABEL): 'main',
             (FactoryDockerLabels.TASK_LABEL): key,
             (FactoryDockerLabels.MODE_LABEL): mode,
             (FactoryDockerLabels.PROJECT_LABEL): FakeDockerHost.PROJECT

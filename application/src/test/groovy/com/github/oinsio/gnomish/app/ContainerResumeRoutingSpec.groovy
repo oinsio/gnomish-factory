@@ -145,18 +145,19 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
     }
 
     // FR8, FR21; FR18 of make-checkpoint-gate-durable: the ordinary interrupted visit. The shared
-    // preparation (ContainerResumePreparation, whose own spec covers its branches) reattaches the
-    // box for the recorded stage and salvages the leftovers in it — before the run is driven.
-    def "prepares the box — reattach, then salvage — before it drives the run"() {
+    // preparation (ContainerResumePreparation, whose own spec covers its branches) salvages the
+    // kept boxes' leftovers through a helper, then makes the first box live for the recorded stage
+    // (design D20 of harden-verification-integrity) — before the run is driven.
+    def "prepares the box — salvage the kept boxes, then the first box — before it drives the run"() {
         when:
         resume()
 
         then:
-        1 * support.reattachFor('build')
+        1 * support.salvageLeftovers('PROJ-1')
         0 * support.disposeExistingEnvironment()
 
         then:
-        1 * support.salvageLeftovers('PROJ-1')
+        1 * support.reattachFor('build')
 
         then:
         1 * support.completeAndDispose(_ as TaskState)

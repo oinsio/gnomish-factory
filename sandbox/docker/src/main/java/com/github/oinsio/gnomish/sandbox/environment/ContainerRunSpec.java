@@ -23,7 +23,8 @@ import com.github.oinsio.gnomish.sandbox.ResourceLimits;
  *     quota-capable storage driver and so stays opt-in
  * @param workingCopy the in-container path the working-copy volume mounts at, and the working
  *     directory
- * @param ownership the mode and project identity stamped on the container at creation
+ * @param stamp the container's stamp, taken at its creation (design D14 of
+ *     harden-verification-integrity)
  * @param overrides the image-declared paths to make ephemeral, from {@link
  *     DeclaredVolumeOverrides#resolve}; never null, possibly empty
  */
@@ -34,5 +35,5 @@ record ContainerRunSpec(
         ResourceLimits limits,
         boolean enforceDiskQuota,
         String workingCopy,
-        ObjectOwnership ownership,
+        BoxStamp stamp,
         DeclaredVolumeOverrides overrides) {}

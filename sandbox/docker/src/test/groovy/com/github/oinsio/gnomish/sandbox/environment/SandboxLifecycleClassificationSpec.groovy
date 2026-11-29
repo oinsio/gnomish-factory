@@ -9,6 +9,7 @@ class SandboxLifecycleClassificationSpec extends Specification {
         given:
         def object = new ListedDockerObject('gnomish-box-k1-j', ObjectKind.CONTAINER, [
             (FactoryDockerLabels.TASK_LABEL): 'k1-j',
+            (FactoryDockerLabels.ROLE_LABEL): 'judge',
             (FactoryDockerLabels.MODE_LABEL): 'manual'
         ])
 

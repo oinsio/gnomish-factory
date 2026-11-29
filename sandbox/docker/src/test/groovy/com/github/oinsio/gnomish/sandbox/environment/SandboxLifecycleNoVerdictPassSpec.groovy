@@ -29,8 +29,8 @@ class SandboxLifecycleNoVerdictPassSpec extends SandboxLifecycleSweepSpecBase {
                 return ok('present')
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
-                return ok('gnomish-box-t1\tcom.github.oinsio.gnomish.task=t1,com.github.oinsio.gnomish.mode=tracked\n'
-                        + 'gnomish-box-m1\tcom.github.oinsio.gnomish.task=m1,com.github.oinsio.gnomish.mode=manual\n')
+                return ok('gnomish-box-t1\tcom.github.oinsio.gnomish.task=t1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n'
+                        + 'gnomish-box-m1\tcom.github.oinsio.gnomish.task=m1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=manual\n')
             }
             if (args == DockerLifecycleCommands.inspectContainerTiming('gnomish-box-t1')
                     || args == DockerLifecycleCommands.inspectContainerTiming('gnomish-box-m1')) {

@@ -217,10 +217,10 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         then:
         1 * branches.requireRefFormat(CLONE_DIR)
-        1 * builtSupport.reattachFor('build')
-
-        then:
         1 * builtSupport.salvageLeftovers('PROJ-1')
+
+        then: 'the first box is made live after the kept boxes are settled (design D20)'
+        1 * builtSupport.reattachFor('build')
 
         then:
         1 * tracker.finish(REF, _)

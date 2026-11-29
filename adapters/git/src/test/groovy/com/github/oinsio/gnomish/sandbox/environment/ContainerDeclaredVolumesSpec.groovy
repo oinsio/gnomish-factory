@@ -118,7 +118,7 @@ class ContainerDeclaredVolumesSpec extends Specification implements BareGitRepoF
         // GuardImageAvailability.IMAGE mirrors SandboxProperties.DEFAULT_GUARD_IMAGE, which is
         // package-private to :sandbox:core; the fixture is the published spelling of that default.
         def guard = new EgressGuard(docker, BoxNames.minted(key), GuardImageAvailability.IMAGE, [], tempDir.resolve('guard-cfg'),
-        new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
+        StampFixture.tracked('proj-1'))
 
         when: 'the guard is created — the mitmproxy image declares its confdir as a VOLUME'
         guard.ensureRunning()
@@ -146,7 +146,7 @@ class ContainerDeclaredVolumesSpec extends Specification implements BareGitRepoF
         gitOutput(source, 'branch', 'task/declared-volumes')
         env = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, image, LIMITS, clock),
-                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), StampFixture.tracked())
         env.materialize('task/declared-volumes', null)
     }
 

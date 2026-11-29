@@ -77,7 +77,7 @@ class EnvironmentSelfCheckSpec extends Specification {
         environment.onExec = probes
         def guard = new EgressGuard(
                 docker, BoxNames.minted('k1'), 'mitmproxy/mitmproxy:12', allowlist, tempDir.resolve('cfg'),
-                new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
+                StampFixture.tracked('proj-1'))
         new EnvironmentSelfCheck(environment, guard, docker, BoxNames.minted('k1'), 'runc', allowlist, { Duration d ->
             sleeps++
         } as Sleeper)

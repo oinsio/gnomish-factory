@@ -152,10 +152,8 @@ public class TrackerCommandConfiguration {
      */
     @Bean
     SandboxImageReadiness sandboxImageReadiness(
-            ObjectProvider<RegisteredClone> registeredClone,
-            SandboxProperties sandboxProperties,
-            FactoryProperties factoryProperties) {
-        return new TrackedImageReadiness(registeredClone, sandboxProperties, factoryProperties);
+            ProjectScope projectScope, SandboxProperties sandboxProperties, FactoryProperties factoryProperties) {
+        return new TrackedImageReadiness(projectScope, sandboxProperties, factoryProperties);
     }
 
     /**

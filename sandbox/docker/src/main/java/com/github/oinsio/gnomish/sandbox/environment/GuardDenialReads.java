@@ -24,13 +24,14 @@ import org.slf4j.LoggerFactory;
  * timestamp, immune to in-box clock skew; a failed read leaves it where it was,
  * so nothing is lost to a transient docker outage.
  *
- * <p>Across processes the cursor travels through {@code state.json} (FR5): the
- * guard container outlives a lease, so a resume that reattaches to a surviving
- * container would otherwise re-read its whole log tail and re-attach rounds that
- * already committed their own denials. A restored position is applied only when
+ * <p>Across processes the cursor travels through {@code state.json} (FR5). A
+ * restored position is applied only when
  * it names the live container — matched by runtime id, since a position stamped
  * by another machine's daemon clock, or by a container since recreated, could
  * filter real denials out of the report instead.
+ *
+ * <p>It reads only the guard of the box its own environment created (design D12 of
+ * harden-verification-integrity); a kept box's guard is read through {@link KeptBox#guardDenials}.
  *
  * <p>A lost position is therefore cheap, not lossy: the fallback re-read is merged against the
  * identities the branch already records ({@link RecordedDenialMerge}, FR7), and the two losses
@@ -46,7 +47,8 @@ final class GuardDenialReads {
 
     private static final Logger log = LoggerFactory.getLogger(GuardDenialReads.class);
 
-    private static final int LOG_TAIL_LINES = 1000;
+    /** The bounded tail of one guard-log read, shared with the read of a kept guard ({@link KeptBox}). */
+    static final int LOG_TAIL_LINES = 1000;
 
     private final DockerCli docker;
     private final BoxNameCell name;

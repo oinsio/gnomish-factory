@@ -50,6 +50,7 @@ import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
+import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -101,7 +102,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
     private ContainerRunSupport support(String taskId = 'T-1', String key = KEY) {
         def runner = new GitProcessRunner()
         def environments = docker.environments(
-                key, cloneDir, sandbox, tempDir.resolve('guard'), OwnershipMode.MANUAL, 'test-project',
+                key, cloneDir, sandbox, tempDir.resolve('guard'), StampFixture.manual('test-project'),
                 ContainerTipReader.restorations(runner, cloneDir, taskId))
         new ContainerRunSupport(
                 runner, cloneDir, taskId,
@@ -192,10 +193,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         def started = gitOutput(cloneDir, 'rev-parse', 'gnomish/T-1')
         assert gitOutput(cloneDir, 'rev-parse', 'refs/gnomish-factory/T-1') == started
 
-        and: 'the resume reattached the box, whose working copy holds nothing to salvage'
-        support.reattachFor('build')
-
-        when:
+        when: 'the resume settles the boxes an earlier tenure left: none here, so nothing to salvage'
         support.salvageLeftovers('T-1')
 
         then: 'nothing new was registered, and origin received branch and register together'
@@ -424,26 +422,51 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         lastGuardLogRead() == guardLogsArgv('2026-08-19T10:00:00.000000001Z')
     }
 
-    // FR17, design D11 of make-checkpoint-gate-durable — the #83 sibling-audit defect: a resume
-    //     reattaches BEFORE anything else runs, and the box it builds then is the one the next
-    //     round reads denials through. With the offer made by a later step, that box never got it;
-    //     with the offer an input of the build, the reattached box already carries it. Red with
-    //     the supplier wired to DenialRestoration.none().
+    // FR17, design D11 of make-checkpoint-gate-durable; design D20 of harden-verification-integrity:
+    //     the tip's cursor names the guard of the box an earlier run left. The resume reads THAT
+    //     guard once, from the recorded position, as it salvages the box; the next round box is a
+    //     new denial source, read from its beginning, and — its predecessor's log having been read,
+    //     not lost — it reports no "source gone" loss although the tip records denials. The kept
+    //     guard has an id of its own here (the scripted daemon used to answer every guard alike,
+    //     which made a fresh box look like the kept one). Red with the position offered unchanged
+    //     to the new box (a loss marker appears), or with the kept guard read from its whole tail.
     // Scenario: sandbox/execution-environment / A reattached box carries the recorded position
-    def "FR17: a box obtained through reattachFor on a tip with a recorded cursor received the offer"() {
-        given: 'a parked task whose tip records the position its last attempt read the guard up to'
+    def "FR17, D20: a resume reads the kept guard from the recorded position, and the next box reads its own from the start"() {
+        given: 'a box an earlier run left, with a guard of its own'
+        docker.objects.plant(KEY, 'gnomish-box-t-1-old1', 'gnomish-guard-t-1-old1', 'gnomish-vol-t-1-old1', 'gnomish-net-t-1-old1')
+        docker.guardIds['gnomish-guard-t-1-old1'] = 'sha256:kept-guard'
         def support = support()
         createTask(support)
-        commitState(StateJsonMapper.toDto(
-                        TaskState.atStageStart('build'),
-                        new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')))
 
-        when: 'the resume reattaches the box, the first thing it does'
+        and: 'a tip recording a denial of that guard and the position its last attempt read it up to'
+        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build').recordUnburnedRound(
+                        AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.parse('2026-08-19T09:00:00Z'), [],
+                        ExecutorUsage.none(), [
+                            new Denial(
+                                    new Finding('egress denied: paste.example.com:443', null, null),
+                                    new DenialIdentity('sha256:kept-guard', DENIAL_STAMP))
+                        ], Stop.none()), ExecutorVersions.none()),
+                new EgressCursorDto('sha256:kept-guard', '2026-08-19T10:00:00.000000001Z')))
+
+        when: 'the resume settles the kept box, then makes its first box live and reads that box\'s guard'
+        support.salvageLeftovers('T-1')
         support.reattachFor('build')
-        support.lease().current().readDenials()
+        def denials = support.lease().current().readDenials().denials()
 
-        then: 'the reattached box continues from the committed position'
-        lastGuardLogRead() == guardLogsArgv('2026-08-19T10:00:00.000000001Z')
+        then: 'the kept guard was read once, from the recorded position'
+        def reads = docker.runs.findAll { it.first() == 'logs' }
+        reads.findAll { it.last() == 'gnomish-guard-t-1-old1' } == [
+            guardLogsArgv('2026-08-19T10:00:00.000000001Z').dropRight(1) + ['gnomish-guard-t-1-old1']
+        ]
+
+        and: 'the new box reads its own guard from the beginning and reports no loss of the source the resume read'
+        reads.last() == guardLogsArgv(null).dropRight(1) + ['gnomish-guard-t-1-s2']
+        denials == []
+
+        and: 'the kept box and its helper are gone'
+        docker.objects.of(KEY).every {
+            !it.contains('old1') && !it.startsWith('gnomish-salvage-')
+        }
     }
 
     // FR3, M4 of fix-denial-attribution-durability: the write half of the same wiring — the park
@@ -924,11 +947,10 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         support.pieces(null).rounds().is(pieces.rounds())
     }
 
-    // FR6: salvage() is wired to the run's real lease, not a disconnected stub — proven by
-    // actually reaching the leased environment's in-box status probe after the stage environment
-    // was materialized (a null or mis-wired salvage would either NPE or throw the lease's own
-    // "no environment leased yet" IllegalStateException instead).
-    def "salvage operates on the currently leased environment"() {
+    // FR15 of add-tracker-port: salvage() — the revocation stop's — is wired to the run's own live
+    // box, the one this tenure created, not a disconnected stub: proven by reaching the leased
+    // environment's in-box status probe after the stage environment was materialized.
+    def "the revocation salvage operates on the run's own live box"() {
         given:
         def support = support()
         createTask(support)
@@ -940,23 +962,52 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         then:
         noExceptionThrown()
         hasLeftovers
-        docker.starts.any { it.contains('git status --porcelain') }
+        docker.starts.any {
+            it.contains('git status --porcelain') && it.contains('gnomish-box-' + KEY + '-s1')
+        }
     }
 
-    // FR11, NFR-R3 of extract-agent-round-runner (design D11, "Resume"): the box of a resumed pending
-    //     round is reset in the leased environment, so its poll runs at the registered commit.
-    def "discardLeftovers resets the currently leased environment's working copy to its HEAD"() {
-        given:
+    // D20 of harden-verification-integrity: a resume asks for no live box to salvage — the salvage
+    //     script runs in a helper over the kept box's volume, never in a box, and the kept box
+    //     and the helper are disposed after it.
+    // Scenario: git/git-task-persistence / Volume survives a dead container
+    def "D20: a resume salvages a kept box's volume in a helper, never in a box, then disposes both"() {
+        given: 'only the volume of a box an earlier run left'
+        docker.objects.plant(KEY, 'gnomish-vol-t-1-old1')
         def support = support()
         createTask(support)
-        support.lease().environmentFor('build')
 
         when:
-        support.discardLeftovers()
+        support.salvageLeftovers('T-1')
+
+        then: 'the salvage ran in the helper'
+        def execs = docker.starts.findAll { it.first() == 'exec' }
+        execs.any { it.contains('git status --porcelain') }
+        execs.every { it.contains('gnomish-salvage-' + KEY + '-s1') }
+
+        and: 'no box was created, and nothing of the kept box or the helper is left'
+        !docker.runs.any {
+            it.take(2) == ['run', '-d'] && it.contains('gnomish-box-' + KEY + '-s1')
+        }
+        docker.objects.of(KEY).isEmpty()
+    }
+
+    // D20, D22: over an interrupted verification the kept boxes are released unsalvaged
+    def "D20: releaseLeftovers disposes the kept box without a helper"() {
+        given:
+        docker.objects.plant(KEY, 'gnomish-box-t-1-old1', 'gnomish-vol-t-1-old1')
+        def support = support()
+        createTask(support)
+
+        when:
+        support.releaseLeftovers()
 
         then:
-        docker.starts.any {
-            it.contains('git reset --hard HEAD && git clean -fd')
-        }
+        !docker.runs.any { it.take(2) == ['run', '-d'] }
+        docker.runs.contains([
+            'stop',
+            'gnomish-box-t-1-old1'
+        ])
+        docker.objects.of(KEY).isEmpty()
     }
 }

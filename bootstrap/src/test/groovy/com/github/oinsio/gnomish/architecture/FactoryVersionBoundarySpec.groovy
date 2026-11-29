@@ -14,7 +14,7 @@ import spock.lang.Specification
  * <p>Exempt by design: the {@code Implementation-Version} attribute {@code library-conventions}
  * stamps on each internal module's manifest stays as a module attribute — it is written, never
  * read. The scan asserts it reached the whole production tree, the shape {@link
- * InstanceIdMintBoundarySpec} uses.
+ * InstanceIdOwnerBoundarySpec} uses.
  */
 class FactoryVersionBoundarySpec extends Specification {
 

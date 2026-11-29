@@ -19,7 +19,7 @@ class KeptSelfCheckBoxSweepUniverseSpec extends Specification {
 
     static final String KEY = 'org-repo-7-j'
     static final String PROJECT = 'proj-1'
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, PROJECT)
+    static final RunOwnership OWNERSHIP = StampFixture.tracked(PROJECT)
     static final ResourceLimits LIMITS = new ResourceLimits('2', '2g', 512L, '10g')
 
     /** The labels the adapter's own create command stamps, read back off that argv. */
@@ -38,7 +38,7 @@ class KeptSelfCheckBoxSweepUniverseSpec extends Specification {
     def "NFR-R2: the box the keep stops was placed in the sweep universe at creation"() {
         given: 'the container the adapter really runs for this environment'
         def argv = DockerCommands.runContainer(new ContainerRunSpec(
-                        BoxNames.name(KEY), 'gnomish/img', 'runc', LIMITS, false, '/gnomish/work', OWNERSHIP, new DeclaredVolumeOverrides([])))
+                        BoxNames.name('org-repo-7', ObjectRole.JUDGE), 'gnomish/img', 'runc', LIMITS, false, '/gnomish/work', StampFixture.box(BoxNames.name('org-repo-7', ObjectRole.JUDGE), OWNERSHIP), new DeclaredVolumeOverrides([])))
         def labels = labelsStampedAtCreation(argv)
 
         expect: 'its labels satisfy both filters the sweep lists by — it is enumerated, not merely present'
@@ -54,9 +54,9 @@ class KeptSelfCheckBoxSweepUniverseSpec extends Specification {
     def "NFR-C1: the kept box classifies with its own role and key, so the existing matrix bounds it"() {
         given: 'the same container, as the sweep listing would report it after the keep stopped it'
         def argv = DockerCommands.runContainer(new ContainerRunSpec(
-                        BoxNames.name(KEY), 'gnomish/img', 'runc', LIMITS, false, '/gnomish/work', OWNERSHIP, new DeclaredVolumeOverrides([])))
+                        BoxNames.name('org-repo-7', ObjectRole.JUDGE), 'gnomish/img', 'runc', LIMITS, false, '/gnomish/work', StampFixture.box(BoxNames.name('org-repo-7', ObjectRole.JUDGE), OWNERSHIP), new DeclaredVolumeOverrides([])))
         def listed = new ListedDockerObject(
-                FactoryDockerLabels.containerName(BoxNames.name(KEY)), ObjectKind.CONTAINER, labelsStampedAtCreation(argv))
+                FactoryDockerLabels.containerName(BoxNames.name('org-repo-7', ObjectRole.JUDGE)), ObjectKind.CONTAINER, labelsStampedAtCreation(argv))
 
         when:
         def classification = SandboxLifecycleClassification.of(listed)
@@ -71,7 +71,7 @@ class KeptSelfCheckBoxSweepUniverseSpec extends Specification {
 
     def "the keep itself changes no label — stopping is all it does"() {
         expect: 'the stop argv names the container and carries nothing else'
-        DockerCommands.stop(FactoryDockerLabels.containerName(BoxNames.name(KEY))) == [
+        DockerCommands.stop(FactoryDockerLabels.containerName(BoxNames.name('org-repo-7', ObjectRole.JUDGE))) == [
             'stop',
             'gnomish-box-' + KEY + '-s1'
         ]

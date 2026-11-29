@@ -16,7 +16,8 @@ class SandboxLifecycleSuffixedKeySpec extends SandboxLifecycleSweepSpecBase {
     static final def SCOPE = new ProjectScope(PROJECT, Optional.empty())
 
     private static String labels(String key) {
-        "com.github.oinsio.gnomish.task=${key},com.github.oinsio.gnomish.mode=tracked"
+        def role = key.endsWith('-j') ? 'judge' : key.endsWith('-v') ? 'verification' : 'main'
+        "com.github.oinsio.gnomish.task=${key},com.github.oinsio.gnomish.role=${role},com.github.oinsio.gnomish.mode=tracked"
     }
 
     // Scenario: sandbox/execution-environment / Judge and verification objects of a live task classify alive

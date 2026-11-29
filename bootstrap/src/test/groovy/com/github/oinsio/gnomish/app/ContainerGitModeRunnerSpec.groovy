@@ -18,8 +18,8 @@ import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
+import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import java.nio.file.Files
 import java.nio.file.Path
 import spock.lang.Specification
@@ -92,8 +92,7 @@ class ContainerGitModeRunnerSpec extends Specification implements BareGitRepoFix
             def gitRunner = new GitProcessRunner()
             // The production restoration supplier, as ContainerRunSupportFactory.create wires it (FR17).
             def environments = docker.environments(
-                    TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard'), OwnershipMode.MANUAL,
-                    'test-project', ContainerTipReader.restorations(gitRunner, c, t))
+                    TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard'), StampFixture.manual('test-project'), ContainerTipReader.restorations(gitRunner, c, t))
             new ContainerRunSupport(gitRunner, c, t, environments, s, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
         } as ContainerSupportFactory
         def runner = new ContainerGitModeRunner(

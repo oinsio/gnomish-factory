@@ -1,5 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -13,7 +16,8 @@ import java.util.List;
  * task's three objects can be selected together. {@link #MODE_LABEL} and {@link
  * #PROJECT_LABEL} (design D5, FR2 of add-serve-sandbox-lifecycle) carry the
  * ownership mode and project identity the sweep-lifecycle policy classifies
- * objects by.
+ * objects by. {@link #ROLE_LABEL}, {@link #INSTANCE_LABEL} and {@link #EPOCH_LABEL} carry the
+ * decision fields of the object's {@link BoxStamp} (design D14 of harden-verification-integrity).
  *
  * <p>Object names are built from a {@link BoxName} — the task key, the box's role and a suffix
  * minted once at the box's creation (design D12 of harden-verification-integrity) — so no caller
@@ -21,7 +25,7 @@ import java.util.List;
  * the suffix lower-case letters and digits, so the names satisfy Docker's {@code
  * [a-zA-Z0-9][a-zA-Z0-9_.-]*} grammar.
  *
- * <p>Implements FR3, FR11 of add-sandbox-core; FR2 of add-serve-sandbox-lifecycle; FR9 of
+ * <p>Implements FR3, FR11 of add-sandbox-core; FR2 of add-serve-sandbox-lifecycle; FR9, FR11 of
  * harden-verification-integrity.
  */
 final class FactoryDockerLabels {
@@ -37,6 +41,15 @@ final class FactoryDockerLabels {
 
     /** Carries the project identity the sweep scopes its listings to (FR8 of add-serve-sandbox-lifecycle). */
     static final String PROJECT_LABEL = "com.github.oinsio.gnomish.project";
+
+    /** Carries the object's role (design D14 of harden-verification-integrity), read back by {@link ObjectRoleClassifier}. */
+    static final String ROLE_LABEL = "com.github.oinsio.gnomish.role";
+
+    /** Carries the creating process's instance id, the one its claims are issued under (design D14). */
+    static final String INSTANCE_LABEL = "com.github.oinsio.gnomish.instance";
+
+    /** Carries the claim epoch of the tenure a {@code tracked} object was created under (design D14). */
+    static final String EPOCH_LABEL = "com.github.oinsio.gnomish.epoch";
 
     private static final String PREFIX = "gnomish";
 
@@ -62,16 +75,28 @@ final class FactoryDockerLabels {
         return GUARD_PREFIX + name.stem();
     }
 
-    /** The prefix every factory container name carries (role classification, task 3.1). */
+    /**
+     * The salvage helper's container name (design D20 of harden-verification-integrity): {@code name}
+     * is minted for the helper's own creation, under the key of the kept box it reads, so it shares
+     * no name with that box or with another helper.
+     */
+    static String salvageHelperName(BoxName name) {
+        return SALVAGE_PREFIX + name.stem();
+    }
+
+    /** The prefix every salvage helper's container name carries (design D20 of harden-verification-integrity). */
+    static final String SALVAGE_PREFIX = PREFIX + "-salvage-";
+
+    /** The prefix every factory container name carries (design D12 of harden-verification-integrity). */
     static final String CONTAINER_PREFIX = PREFIX + "-box-";
 
-    /** The prefix every factory guard container name carries (role classification, task 3.1). */
+    /** The prefix every factory guard container name carries (design D12 of harden-verification-integrity). */
     static final String GUARD_PREFIX = PREFIX + "-guard-";
 
-    /** The prefix every factory volume name carries (role classification, task 3.1). */
+    /** The prefix every factory volume name carries (design D12 of harden-verification-integrity). */
     static final String VOLUME_PREFIX = PREFIX + "-vol-";
 
-    /** The prefix every factory network name carries (role classification, task 3.1). */
+    /** The prefix every factory network name carries (design D12 of harden-verification-integrity). */
     static final String NETWORK_PREFIX = PREFIX + "-net-";
 
     /** The {@code key=value} form docker's {@code --label} flag expects. */
@@ -109,21 +134,39 @@ final class FactoryDockerLabels {
         return PROJECT_LABEL + "=" + projectId;
     }
 
+    /** The {@code key=value} form binding {@link #INSTANCE_LABEL} to {@code instance}. */
+    static String instanceLabelAssignment(InstanceId instance) {
+        return INSTANCE_LABEL + "=" + instance.value();
+    }
+
+    /** The {@code key=value} form binding {@link #EPOCH_LABEL} to {@code epoch}. */
+    static String epochLabelAssignment(ClaimEpoch epoch) {
+        return EPOCH_LABEL + "=" + epoch.token();
+    }
+
     /**
-     * The four {@code --label key=value} argv pairs — factory, task, mode, project — every
-     * creation command splices in verbatim (FR2 of add-serve-sandbox-lifecycle): the single seam
-     * that makes a partially-labelled factory object impossible by construction, since no create
-     * command builds its own label flags any other way.
+     * The {@code --label key=value} argv pairs of one object's whole stamp, which every creation
+     * command splices in verbatim (FR2 of add-serve-sandbox-lifecycle; design D14 of
+     * harden-verification-integrity): factory, task, mode, project, role and instance, and the claim
+     * epoch when the stamp carries one. The single seam that makes a partially-labelled factory object
+     * impossible by construction: it takes the stamp and nothing else, and no create command builds
+     * its own label flags any other way.
      */
-    static List<String> ownershipLabelArgs(String environmentKey, ObjectOwnership ownership) {
-        return List.of(
+    static List<String> ownershipLabelArgs(BoxStamp stamp) {
+        List<String> argv = new ArrayList<>(List.of(
                 "--label",
                 factoryLabelAssignment(),
                 "--label",
-                taskLabelAssignment(environmentKey),
+                taskLabelAssignment(stamp.environmentKey()),
                 "--label",
-                modeLabelAssignment(ownership.mode()),
+                modeLabelAssignment(stamp.ownership().mode()),
                 "--label",
-                projectLabelAssignment(ownership.projectId()));
+                projectLabelAssignment(stamp.ownership().projectId()),
+                "--label",
+                ROLE_LABEL + "=" + stamp.role().label(),
+                "--label",
+                instanceLabelAssignment(stamp.instance())));
+        stamp.epoch().ifPresent(epoch -> argv.addAll(List.of("--label", epochLabelAssignment(epoch))));
+        return List.copyOf(argv);
     }
 }

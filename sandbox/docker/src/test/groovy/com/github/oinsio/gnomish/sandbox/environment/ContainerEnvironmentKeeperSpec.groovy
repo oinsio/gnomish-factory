@@ -17,7 +17,6 @@ class ContainerEnvironmentKeeperSpec extends Specification {
     def keeper = new ContainerEnvironmentKeeper(docker)
 
     static final BoxName BOX = BoxNames.name('k1')
-    static final List<String> LIST = DockerLifecycleCommands.listTaskObjects(ObjectKind.CONTAINER, 'k1')
 
     def "FR11: stopKeeping stops the container, leaving volume and network in place"() {
         when:
@@ -105,59 +104,5 @@ class ContainerEnvironmentKeeperSpec extends Specification {
 
         cleanup:
         capture.detach()
-    }
-
-    // FR9 of harden-verification-integrity, task 2.1's bridge: a run's end holds the round key, not
-    // the box's name, so the keep finds the key's task containers by their labels
-    def "FR9: the key-scoped keep stops the task containers the key's labels select, and no guard"() {
-        given:
-        docker.onRun = { List<String> args ->
-            args == LIST
-            ? DockerResult.of(0, 'gnomish-guard-k1-k0\ngnomish-box-k1-k0\n', '')
-            : DockerResult.of(0, '', '')
-        }
-
-        when:
-        keeper.stopKeeping('k1')
-
-        then: 'the listing, then one stop of the task container under its own minted name'
-        docker.runs == [
-            LIST,
-            DockerCommands.stop('gnomish-box-k1-k0')
-        ]
-    }
-
-    def "FR9: a key-scoped keep the runtime will not list for keeps nothing, and leaves a trace"() {
-        given:
-        def capture = LogCaptureSupport.attach(ContainerEnvironmentKeeper, Level.DEBUG)
-        docker.onRun = { List<String> args ->
-            throw new DockerUnavailableException('down', null as Throwable)
-        } as Closure<DockerResult>
-
-        when:
-        keeper.stopKeeping('k1')
-
-        then:
-        noExceptionThrown()
-        docker.runs == [LIST]
-        def trace = capture.list.find { it.level == Level.DEBUG }
-        trace.formattedMessage.contains('environment k1')
-        trace.throwableProxy != null
-
-        cleanup:
-        capture.detach()
-    }
-
-    def "FR9: a key-scoped keep whose listing is refused stops nothing"() {
-        given:
-        docker.onRun = { List<String> args ->
-            DockerResult.of(1, 'gnomish-box-k1-k0\n', 'refused')
-        }
-
-        when:
-        keeper.stopKeeping('k1')
-
-        then:
-        docker.runs == [LIST]
     }
 }

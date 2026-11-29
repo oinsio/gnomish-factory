@@ -11,10 +11,10 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The container-mode counterpart of {@link TakeResumeRunner} (FR1, NFR-R4 of add-serve-sandbox-
- * lifecycle): resumes a sandboxed {@code take} from the branch alone, reattaching the environment
- * (start a stopped box, recreate over a surviving volume, or seed a fresh clone — {@link
- * com.github.oinsio.gnomish.app.port.run.SandboxRunSupport#reattachFor}) in place of {@link
- * TakeResumeRunner}'s worktree materialize, then driving {@link TakeContainerEngineExecution}
+ * lifecycle): resumes a sandboxed {@code take} from the branch alone — the boxes an earlier tenure
+ * left salvaged through a helper and disposed, then a first box created from the branch ({@link
+ * com.github.oinsio.gnomish.app.port.run.SandboxRunSupport#reattachFor}; design D20 of
+ * harden-verification-integrity) — in place of {@link TakeResumeRunner}'s worktree materialize, then driving {@link TakeContainerEngineExecution}
  * instead of {@link RunnerOutcomeLoop} ({@code take} never opens a console dialog, design D12).
  *
  * <p>Two resume entry points mirror {@link TakeResumeRunner}'s own two shapes (design D3): {@link
@@ -71,9 +71,10 @@ final class TakeContainerResumeRunner {
      * commit, never a snapshot, so the write that consumed it hid none (design D4, 6a). A snapshot
      * commit found unrecorded at the branch tip is an interrupted verification (FR21 of
      * add-sandbox-core) — re-verified against exactly that attempt commit, no salvage, no agent
-     * re-run; otherwise the environment is reattached and uncommitted leftovers salvaged in-box
-     * (or, on {@code --discard-work}, disposed so the next reattach seeds a fresh clone at the
-     * recorded tip). That preparation has one owner, {@link ContainerResumePreparation#prepare},
+     * re-run; otherwise the uncommitted leftovers of the boxes an earlier tenure left are salvaged
+     * through a helper over their volumes and the boxes disposed (design D20 of
+     * harden-verification-integrity), or, on {@code --discard-work}, disposed unsalvaged, and the
+     * first box is created at the recorded tip. That preparation has one owner, {@link ContainerResumePreparation#prepare},
      * shared with {@code run --resume} (FR18 of make-checkpoint-gate-durable); this runner adds
      * only its own drive, through {@link TakeContainerEngineExecution} instead of {@link
      * ContainerTerminalDrive} (NFR-R4).

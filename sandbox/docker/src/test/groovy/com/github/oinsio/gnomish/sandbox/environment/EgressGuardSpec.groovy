@@ -27,7 +27,7 @@ class EgressGuardSpec extends Specification {
     Path tempDir
 
     def docker = new RecordingDockerCli()
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1')
+    static final RunOwnership OWNERSHIP = StampFixture.tracked('proj-1')
 
     private EgressGuard guard(List<String> allowlist = ['registry.example.com']) {
         new EgressGuard(docker, BoxNames.minted('k1'), 'mitmproxy/mitmproxy:12', allowlist, tempDir.resolve('guard-cfg'), OWNERSHIP)
@@ -59,7 +59,7 @@ class EgressGuardSpec extends Specification {
                 BoxNames.name('k1'),
                 'mitmproxy/mitmproxy:12',
                 tempDir.resolve('guard-cfg').toAbsolutePath().toString(),
-                OWNERSHIP,
+                StampFixture.guard(BoxNames.name('k1'), OWNERSHIP),
                 overrides,
                 ImageContract.current())
     }

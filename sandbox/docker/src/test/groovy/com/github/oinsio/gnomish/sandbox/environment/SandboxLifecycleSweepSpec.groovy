@@ -43,10 +43,10 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
                 return gone()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
-                return ok("gnomish-box-alive\tcom.github.oinsio.gnomish.task=alive,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-box-alive\tcom.github.oinsio.gnomish.task=alive,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
             }
             if (args == DockerLifecycleCommands.listFactoryVolumesWithLabels(PROJECT)) {
-                return ok("gnomish-vol-alive\tcom.github.oinsio.gnomish.task=alive,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-vol-alive\tcom.github.oinsio.gnomish.task=alive,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
             }
             if (args == DockerLifecycleCommands.listFactoryNetworksWithLabels(PROJECT)) {
                 return ok('')
@@ -76,7 +76,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
                 return ok('')
             }
             if (args == DockerLifecycleCommands.listFactoryVolumesWithLabels(PROJECT)) {
-                return ok("gnomish-vol-orphan\tcom.github.oinsio.gnomish.task=orphan,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-vol-orphan\tcom.github.oinsio.gnomish.task=orphan,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
             }
             if (args == DockerLifecycleCommands.listFactoryNetworksWithLabels(PROJECT)) {
                 return ok('')
@@ -109,7 +109,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
                 return ok('')
             }
             if (args == DockerLifecycleCommands.listFactoryNetworksWithLabels(PROJECT)) {
-                return ok("gnomish-net-orphan\tcom.github.oinsio.gnomish.task=orphan,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-net-orphan\tcom.github.oinsio.gnomish.task=orphan,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
             }
             if (args == DockerLifecycleCommands.inspectNetworkCreatedAt('gnomish-net-orphan')) {
                 return ok(OLD.toString())
@@ -133,10 +133,10 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
                 return gone()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
-                return ok("gnomish-guard-k1\tcom.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-guard-k1\tcom.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.role=guard,com.github.oinsio.gnomish.mode=tracked\n")
             }
             if (args == DockerLifecycleCommands.listFactoryVolumesWithLabels(PROJECT)) {
-                return ok("gnomish-vol-k1\tcom.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-vol-k1\tcom.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
             }
             if (args == DockerLifecycleCommands.listFactoryNetworksWithLabels(PROJECT)) {
                 return ok('')
@@ -174,7 +174,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
                 return DockerResult.of(1, '', 'Error response from daemon: filter failed')
             }
             if (args == DockerLifecycleCommands.listFactoryVolumesWithLabels(PROJECT)) {
-                return ok("gnomish-vol-k1\tcom.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.mode=manual\n")
+                return ok("gnomish-vol-k1\tcom.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=manual\n")
             }
             if (args == DockerLifecycleCommands.inspectVolumeCreatedAt('gnomish-vol-k1')) {
                 return ok(OLD.toString())

@@ -17,8 +17,7 @@ import java.util.function.Supplier
 
 /**
  * A scripted {@link RecordingDockerCli} whose answers make a full materialize +
- * self-check pass without a daemon (FR8, D5 of add-sandbox-core): fresh boxes
- * (container-state inspect fails), every create succeeds, the guard reports
+ * self-check pass without a daemon (FR8, D5 of add-sandbox-core): every create succeeds, the guard reports
  * running, the task network reports internal, the runtime reports {@code runc},
  * and the exec'd self-check curl probes behave (direct egress fails, the guard
  * denies with 403). Lets app-layer specs drive {@code ContainerRunSupport} and
@@ -26,6 +25,9 @@ import java.util.function.Supplier
  * assertions — the mutation-gate counterpart of the Docker-gated E2E layer.
  */
 class ScriptedSandboxDocker extends RecordingDockerCli {
+
+    /** The project every box {@link #environments} builds by default is stamped with. */
+    static final String PROJECT = 'test-project'
 
     /**
      * What {@code docker logs} of the guard container answers with — the guard's own stdout, one
@@ -60,8 +62,26 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
      */
     String imageConfig = null
 
-    /** The objects the scripted daemon holds by task label: what a key-scoped keep or disposal lists. */
+    /**
+     * The runtime id each guard container answers its {@code {{.Id}}} inspect with, by the guard's
+     * name; a guard not named here answers {@link #GUARD_ID}. A scenario about a kept box's guard —
+     * a denial source other than the live box's own — gives it an id of its own here (design D20 of
+     * harden-verification-integrity), so a position the branch records names one guard and no other.
+     */
+    final Map<String, String> guardIds = [:]
+
+    /** The id every guard not named in {@link #guardIds} answers with. */
+    static final String GUARD_ID = 'sha256:guard-container'
+
+    /** The objects the scripted daemon holds with their labels: what a stamped listing selects. */
     final ScriptedDockerObjects objects = new ScriptedDockerObjects()
+
+    /**
+     * The live set every box {@link #environments} builds reserves its name in — one per scripted
+     * daemon, as the process has one (design D10, D18 of harden-verification-integrity), so a spec
+     * reads what the boxes it drove left in use.
+     */
+    final LiveBoxes liveBoxes = new LiveBoxes()
 
     ScriptedSandboxDocker() {
         onRun = { List<String> args ->
@@ -72,19 +92,17 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
             if (imageConfig != null && args == DockerCommands.inspectImageConfig(args.last())) {
                 return DockerResult.of(0, imageConfig, '')
             }
-            // Matched against the production command itself, never a copy of its format string:
-            // the container-state inspect grows fields over time, and a stale copy here would
-            // silently stop matching and turn the fresh-materialize path into the reattach path
-            // (a green fixture answering the wrong question).
+            // Matched against the production command itself, never a copy of its format string: the
+            // container-state inspect (the OOM annotation's) grows fields over time.
             if (args[0] == 'inspect' && args == DockerCommands.inspectContainerState(args.last())) {
-                return DockerResult.of(1, '', 'No such object') // fresh materialize path
+                return DockerResult.of(1, '', 'No such object')
             }
             def declared = answerDeclaredVolumes(args)
             if (declared != null) {
                 return declared
             }
             if (args[0] == 'inspect' && args.contains('{{.Id}}')) {
-                return DockerResult.of(0, 'sha256:guard-container\n', '') // the guard's denial-source identity
+                return DockerResult.of(0, (guardIds[args.last()] ?: GUARD_ID) + '\n', '') // the guard's denial-source identity
             }
             if (args[0] == 'inspect' && args.contains('{{.State.Running}}')) {
                 return DockerResult.of(0, 'true\n', '') // guard already running
@@ -136,8 +154,7 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
             Path sourceClone,
             SandboxProperties sandbox,
             Path guardRoot,
-            OwnershipMode mode = OwnershipMode.MANUAL,
-            String projectId = 'test-project',
+            RunOwnership ownership = StampFixture.manual(PROJECT),
             Supplier<DenialRestoration> restoration = {
                 -> DenialRestoration.none()
             }) {
@@ -146,8 +163,8 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
                         // wall clock (FR21 of supervise-daemon-loops-and-embed-dashboard).
                         new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), { d -> } as Sleeper), DEFAULT_COMMAND_TIMEOUT)
         new ContainerEnvironments(
-                new BoxEquipment(this, sandbox, SandboxEgress.none(), timing, guardRoot, mode, ImageContractCheck.current(),
-                new SequentialBoxSuffixes()),
+                new BoxEquipment(this, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(),
+                new SequentialBoxSuffixes(), liveBoxes),
                 key,
                 // A scripted box changed nothing: its harvest lands the branch's own tip in the
                 // task's quarantine, as a real harvest of an unchanged box does (design D18 of
@@ -157,7 +174,7 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
                     ContainerHarvestFetch.quarantine(branch).name(), 'refs/heads/' + branch)
                 } as ContainerHarvest),
                 ChildEnvAllowlist.none(),
-                projectId,
+                ownership,
                 restoration,
                 [])
     }

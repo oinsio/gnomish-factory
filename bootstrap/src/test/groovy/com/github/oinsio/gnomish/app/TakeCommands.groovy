@@ -73,6 +73,22 @@ final class TakeCommands {
     }
 
     /**
+     * All seams at {@link TakeCommandSeams#defaults}, with the command working under {@code scope}:
+     * the project scope a spec also hands the container support it passes, so the claim and the
+     * boxes read the process's one instance id as the root's one {@link ProjectScope} bean gives it
+     * to both (design D14 as amended of harden-verification-integrity).
+     */
+    static TakeCommand of(RunAssembly assembly, TaskGit git, ProjectScope scope, String taskIdMdcKey,
+            FactoryProperties factoryProperties, TrackerWiring trackerWiring,
+            SandboxLifecyclePass sandboxLifecyclePass, ContainerTakeSupport containerTakeSupport) {
+        def resolvedClone = RegisteredCloneFixture.provider(scope.registeredClone())
+        def slotWiringFactory = new SlotWiringFactory(
+                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource())
+        new TakeCommand(slotWiringFactory, git, factoryProperties, scope, trackerWiring,
+                TakeCommandSeams.defaults(beatTime(assembly), LiveConsoleIO.onStdout()), sandboxLifecyclePass)
+    }
+
+    /**
      * {@code seams} receives {@link #beatTime} of {@code assembly} and layers on the seams the spec
      * overrides, so the command's seams cannot stand on a clock other than the slot's.
      */
@@ -82,7 +98,7 @@ final class TakeCommands {
         def resolvedClone = RegisteredCloneFixture.provider(clone)
         def slotWiringFactory = new SlotWiringFactory(
                 assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource())
-        new TakeCommand(slotWiringFactory, git, factoryProperties, new ProjectScope(resolvedClone, factoryProperties),
+        new TakeCommand(slotWiringFactory, git, factoryProperties, RegisteredCloneFixture.projectScope(resolvedClone, factoryProperties),
                 trackerWiring, seams.call(beatTime(assembly)), sandboxLifecyclePass)
     }
 }

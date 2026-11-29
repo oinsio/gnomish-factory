@@ -66,7 +66,7 @@ class EgressGuardIntegrationSpec extends Specification implements BareGitRepoFix
 
         and_startAllowedTargetOnBridge()
         and_materializeBoxOnInternalNetwork()
-        guard = new EgressGuard(docker, BoxNames.minted(key), GuardImageAvailability.IMAGE, [targetIp], tempDir.resolve('guard-cfg'), new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
+        guard = new EgressGuard(docker, BoxNames.minted(key), GuardImageAvailability.IMAGE, [targetIp], tempDir.resolve('guard-cfg'), StampFixture.tracked('proj-1'))
     }
 
     def cleanup() {
@@ -91,7 +91,7 @@ class EgressGuardIntegrationSpec extends Specification implements BareGitRepoFix
         when: 'the denials the denied-host probe provoked are read back through the PORT type'
         // FR1 of fix-denial-report-attachment: the consumer at the round boundary holds
         // TaskExecutionEnvironment, never this adapter — the denials must arrive that way.
-        TaskExecutionEnvironment port = new SelfCheckedEnvironment(env, selfCheck, guard)
+        TaskExecutionEnvironment port = new SelfCheckedEnvironment(env, selfCheck, guard, new LiveBoxes())
         def findings = port.readDenials().denials()*.finding()
 
         then: 'the blocked destination is a visible structured finding (NFR-O1, UX3)'
@@ -194,7 +194,7 @@ class EgressGuardIntegrationSpec extends Specification implements BareGitRepoFix
         gitOutput(source, 'branch', 'task/egress')
         env = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, EgressProbeImage.ensureBuilt(), LIMITS, clock),
-                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), StampFixture.tracked())
         env.materialize('task/egress', null)
     }
 }

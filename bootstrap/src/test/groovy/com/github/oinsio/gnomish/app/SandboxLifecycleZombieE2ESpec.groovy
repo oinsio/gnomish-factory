@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.app.lease.LivenessVerdict
-import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -21,6 +20,7 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
+import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -134,10 +134,12 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
     // actually governs — mirroring the composition root's own take/serve support
     // (ContainerSupports.takeSupport()).
     private static ContainerSupportFactory trackedContainerSupport(SandboxProperties sandbox, FactoryProperties factory) {
-        ContainerSupportFixture.tracked(ClaimEpochSource.NONE, sandbox, factory)
+        ContainerSupportFixture.tracked(StampFixture.HELD, sandbox, factory)
     }
 
     // Scenario: sandbox/sandbox-lifecycle / Abandoned running box is stopped, not destroyed
+    // D20 of harden-verification-integrity: the resume salvages the stopped zombie's volume through a
+    //     helper, never starting the box again, and disposes the box after the salvage.
     def "sweep stops a zombie box (never disposes it), and a later resume salvages the surviving volume"() {
         given: 'instance one is killed at its escalation, before the park is recorded — a real kept-stopped box'
         taskId = "CTN-ZMB-${System.nanoTime() % 100000}"
@@ -190,11 +192,17 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         then: 'FR2 of make-checkpoint-gate-durable (design D3): the question the dead run never parked is re-raised from the round record'
         thrown(RunParkedException)
 
-        and: 'the leftover was salvaged in-box and harvested — the un-harvested tail is not lost'
+        and: 'the leftover was salvaged through a helper and harvested — the un-harvested tail is not lost'
         def branch = "gnomish/${taskId}"
         def salvageSha = gitOutput(cloneDir, 'log', branch, '--format=%H', '--grep', '^gnomish: salvage$')
         salvageSha
         gitOutput(cloneDir, 'ls-tree', '-r', '--name-only', salvageSha).contains('leftover.txt')
+
+        and: 'the zombie box was disposed after its salvage, never run again, and no helper is left'
+        !ContainerE2eDocker.containerExists(boxName)
+        ContainerE2eDocker.taskObjects(taskId).every {
+            !it.startsWith('gnomish-salvage-') && !it.endsWith(boxName.substring(boxName.lastIndexOf('-')))
+        }
 
         when: 'the operator answers it (the gnome, past its first attempt, plays a plain round)'
         new ContainerResumeRunner(newAssembly(factoryProps), TaskGitFixture.real(), 'taskId',

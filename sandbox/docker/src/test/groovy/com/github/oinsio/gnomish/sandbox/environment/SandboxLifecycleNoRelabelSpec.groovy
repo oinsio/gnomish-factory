@@ -24,7 +24,7 @@ class SandboxLifecycleNoRelabelSpec extends SandboxLifecycleSweepSpecBase {
                 return gone()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels('legacy-1')) {
-                return ok("gnomish-box-old\tcom.github.oinsio.gnomish.task=old,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-box-old\tcom.github.oinsio.gnomish.task=old,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
             }
             if (args == DockerLifecycleCommands.inspectContainerTiming('gnomish-box-old')) {
                 return ok("true 0001-01-01T00:00:00Z ${OLD} ${OLD}")

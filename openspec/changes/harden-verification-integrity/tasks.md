@@ -46,7 +46,7 @@ names where "this instance" is read.
   `EgressGuard`, `SelfCheckedEnvironment`, `ContainerEnvironmentKeeper`,
   `ContainerEnvironmentDisposal`; spec: two boxes for one task, role and commit share no object
   name (FR9, D12, D18)
-- [ ] 2.1a One instance id per process (D14 as amended, D18): the `InstanceId` is a singleton
+- [x] 2.1a One instance id per process (D14 as amended, D18): the `InstanceId` is a singleton
   bean built from the registered clone's project and `factory.instance-name` — the join
   `ProjectScope.mintInstanceId()` makes today — and read lazily through
   `ProjectScope.instanceId()`, as the `registeredClone` bean is; delete `mintInstanceId()` and
@@ -59,7 +59,7 @@ names where "this instance" is read.
   in one production file besides the type, scan asserted to reach `application`, `bootstrap`,
   `adapters` and `sandbox` `src/main`. Specs: two reads in one process answer one id; a `serve`
   with the dashboard on issues its claim and reads its board under the same id (FR11, D14, D18)
-- [ ] 2.2 `BoxStamp` — the decision fields role, instance and claim epoch, extending
+- [x] 2.2 `BoxStamp` — the decision fields role, instance and claim epoch, extending
   `ObjectOwnership` — on every creation command: container, volume, network, guard, seed helper,
   and the one-shot probe `BoxGitFloor.versionProbe` (role `probe`, the stamp of the box it is
   asked for), through `FactoryDockerLabels.ownershipLabelArgs`, which takes the stamp. Where each
@@ -81,7 +81,7 @@ names where "this instance" is read.
   role label and stops parsing names; `LabelStampIdentitySpec` on a real daemon: the labels of
   all four objects equal the stamp the owner holds, the instance label equals the id the claim
   was issued under, and the labels hold no path, host name or credential (FR11, D14, D18)
-- [ ] 2.3 `materialize` only creates: delete the inspect-then-reattach branch of
+- [x] 2.3 `materialize` only creates: delete the inspect-then-reattach branch of
   `ContainerTaskExecutionEnvironment.materialize`, `ContainerMaterializer.reattach` and the seed
   script's "clone unless `.git` exists" branch; introduce `KeptBox` (found by stamp; stop, guard
   denials, dispose; no `exec`; its salvage arrives in task 2.4) and route every reach of an
@@ -93,7 +93,7 @@ names where "this instance" is read.
   routed in task 2.4). Architecture spec `BoxReentryBoundarySpec` in `:bootstrap` (no `reattach(`,
   no inspect by a computed name before a create, `KeptBox` constructors allowlisted, scan asserted
   to reach `sandbox/docker/src/main`) (FR9, NFR-R4, M6, D12, D18)
-- [ ] 2.4 Salvage through a helper (D20): `KeptBox.salvage` creates a salvage helper — a
+- [x] 2.4 Salvage through a helper (D20): `KeptBox.salvage` creates a salvage helper — a
   container of the sandbox image over the kept box's volume, no network, the task user, stamped
   with the role `salvage helper` and the present owner's instance and epoch, entered in the live
   set — runs the unchanged script of `EnvironmentSalvage` in it, serves the harvest's fetch from

@@ -31,7 +31,9 @@ import spock.lang.TempDir
  * {@code doctorProjectReadings}, {@code processLaunchAssessment} and {@code hooksPathLeftover} join,
  * and {@code servePreconditions} (with its {@code operatorPreconditionsConfiguration}) becomes a bean
  * serve's gates and doctor share. FR3 of add-doctor-command (design D7): {@code trackerReadProbe}, the
- * online check, joins.
+ * online check, joins. FR11 of harden-verification-integrity (design D14 as amended, D18): {@code
+ * processInstanceConfiguration} and its lazy {@code processInstanceId} join (the process's one
+ * instance id).
  */
 class ApplicationBeanInventorySpec extends Specification {
 
@@ -100,6 +102,9 @@ class ApplicationBeanInventorySpec extends Specification {
         'pipelineDoctorCheck',
         'pipelineSource',
         'pipelineStartup',
+        // FR11 of harden-verification-integrity (D14 as amended, D18): the process's one instance id
+        'processInstanceConfiguration',
+        'processInstanceId',
         'processLaunchAssessment',
         'projectCommand',
         'projectScope',

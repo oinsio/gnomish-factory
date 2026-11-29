@@ -20,7 +20,7 @@ class SandboxLifecycleUnreadableObjectSpec extends SandboxLifecycleSweepSpecBase
 
     static final String PROJECT = 'proj-1'
     static final def SCOPE = new ProjectScope(PROJECT, Optional.empty())
-    static final String LABELS = 'com.github.oinsio.gnomish.task=t1,com.github.oinsio.gnomish.mode=tracked'
+    static final String LABELS = 'com.github.oinsio.gnomish.task=t1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked'
 
     // Scenario: sandbox/sandbox-lifecycle / Unreadable object still gets a verdict
     def "an enumerated container whose inspect fails leaves the pass with skipped-no-verdict"() {

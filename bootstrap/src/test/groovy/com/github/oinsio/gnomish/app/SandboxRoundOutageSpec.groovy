@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.sandbox.environment.BoxNames
 import com.github.oinsio.gnomish.sandbox.environment.ContainerTaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.DockerCli
 import com.github.oinsio.gnomish.sandbox.environment.HostExecHandle
+import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import java.time.Duration
@@ -88,7 +89,7 @@ class SandboxRoundOutageSpec extends RoundFlowSpecBase {
         def stalling = new DockerCli(StandIn.docker('docker-stall').toString(), Duration.ofSeconds(1))
         def box = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(stalling, 'gnomish/absent-image', new ResourceLimits('1', '64m', 32L, '1g'), new VirtualClock()),
-                BoxNames.cell('wedged-' + System.nanoTime()), new BoxGitLink(clone, new ContainerHarvestFetch(runner, clone)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell('wedged-' + System.nanoTime()), new BoxGitLink(clone, new ContainerHarvestFetch(runner, clone)), ChildEnvAllowlist.none(), StampFixture.tracked())
 
         when:
         def started = System.nanoTime()

@@ -21,8 +21,8 @@ import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
+import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -75,7 +75,7 @@ class ContainerTerminalDriveSpec extends Specification implements BareGitRepoFix
         def gitRunner = new GitProcessRunner()
         // The production restoration supplier, as ContainerRunSupportFactory.create wires it (FR17).
         def environments = docker.environments(
-                KEY, cloneDir, sandbox, tempDir.resolve('guard'), OwnershipMode.MANUAL, 'test-project',
+                KEY, cloneDir, sandbox, tempDir.resolve('guard'), StampFixture.manual('test-project'),
                 ContainerTipReader.restorations(gitRunner, cloneDir, 'T-ABORT'))
         def support = new ContainerRunSupport(gitRunner, cloneDir, 'T-ABORT', environments, segments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
         def context = new TaskContext('T-ABORT', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of())
