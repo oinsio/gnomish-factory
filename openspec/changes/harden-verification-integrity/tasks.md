@@ -6,6 +6,11 @@ round and check sources (group 6). The states and transitions every task below r
 `.claude/rules/verification-scope.md`; a spec that needs a real daemon runs by name through
 `scripts/linux-specs.sh` too.
 
+Revised 2026-11-29 after the review of design D11–D18: tasks 2.4 (salvage through a helper, D20)
+and 4.2a (the round's record built in the factory clone, D19) are new, and 2.2, 2.3, 3.2, 3.3,
+3.5, 4.1–4.4, 5.1 and 11.1 name what the review found missing. Task 4.2a runs before 4.3: once
+the round box is stopped before the checks, nothing may still write through it.
+
 ## 1. Sealed law tree in the environment
 
 - [ ] 1.1 Add `TaskExecutionEnvironment.sealTree` (write a whole tree under a factory-owned
@@ -37,24 +42,45 @@ round and check sources (group 6). The states and transitions every task below r
   `ContainerEnvironmentDisposal`; spec: two boxes for one task, role and commit share no object
   name (FR9, D12, D18)
 - [ ] 2.2 `BoxStamp` (role, instance, claim epoch, served round token or attempt commit) on every
-  creation command — container, volume, network, guard, seed helper — through
+  creation command — container, volume, network, guard, seed helper, and the one-shot probe
+  `BoxGitFloor.versionProbe` (role `probe`, the stamp of the box it is asked for) — through
   `FactoryDockerLabels.ownershipLabelArgs`, which takes the stamp; a `manual` object carries role
-  and instance only; `ObjectRoleClassifier` reads the role label and stops parsing names;
-  `LabelStampIdentitySpec` on a real daemon: the labels of all four objects equal the stamp the
-  owner holds, and hold no path, host name or credential (FR11, D14, D18)
+  and instance only; the role set is main, judge, verification, guard, seed helper, salvage
+  helper, probe (the last two get their creators in tasks 2.4 and 5.1), with a round-trip spec
+  over `values()` of the role's label token; `ObjectRoleClassifier` reads the role label and stops
+  parsing names; `LabelStampIdentitySpec` on a real daemon: the labels of all four objects equal
+  the stamp the owner holds, and hold no path, host name or credential (FR11, D14, D18)
 - [ ] 2.3 `materialize` only creates: delete the inspect-then-reattach branch of
   `ContainerTaskExecutionEnvironment.materialize`, `ContainerMaterializer.reattach` and the seed
-  script's "clone unless `.git` exists" branch; introduce `KeptBox` (found by stamp; harvest for
-  salvage, guard denials, stop, dispose; no `exec`) and route every reach of an existing box
-  through it — `ContainerEnvironments.stopKeeping()` and `disposeExisting()` with
-  `ContainerRunTermination`, the container resume path (`ContainerResumePreparation`,
-  `ContainerResumeMechanics`), `GuardDenialReads`, `SelfCheckedEnvironment`'s keep of a rejected
+  script's "clone unless `.git` exists" branch; introduce `KeptBox` (found by stamp; stop, guard
+  denials, dispose; no `exec`; its salvage arrives in task 2.4) and route every reach of an
+  existing box through it — `ContainerEnvironments.stopKeeping()` and `disposeExisting()` with
+  `ContainerRunTermination`, `GuardDenialReads`, `SelfCheckedEnvironment`'s keep of a rejected
   box. Old-way sweep: `grep -rn "stopKeeping(\|disposeExisting(\|\.materialize(\|reattach("
   --include='*.java'` over `application`, `bootstrap`, `adapters`, `sandbox` — each hit routed
-  through creation or `KeptBox`, or listed in the report with its reason. Architecture spec
-  `BoxReentryBoundarySpec` in `:bootstrap` (no `reattach(`, no inspect by a computed name before a
-  create, `KeptBox` constructors allowlisted, scan asserted to reach `sandbox/docker/src/main`)
-  (FR9, NFR-R4, M6, D12, D18)
+  through creation or `KeptBox`, or listed in the report with its reason (the resume's hits are
+  routed in task 2.4). Architecture spec `BoxReentryBoundarySpec` in `:bootstrap` (no `reattach(`,
+  no inspect by a computed name before a create, `KeptBox` constructors allowlisted, scan asserted
+  to reach `sandbox/docker/src/main`) (FR9, NFR-R4, M6, D12, D18)
+- [ ] 2.4 Salvage through a helper (D20): `KeptBox.salvage` creates a salvage helper — a
+  container of the sandbox image over the kept box's volume, no network, the task user, stamped
+  with the role `salvage helper` and the present owner's instance and epoch, entered in the live
+  set — runs the unchanged script of `EnvironmentSalvage` in it, serves the harvest's fetch from
+  it (`ContainerHarvestFetch.url` names the helper), then disposes helper and box. The container
+  resume path (`ContainerResumePreparation`, `NoSalvageOverVerification`,
+  `ContainerResumeMechanics`, `ContainerRunSupport.salvageLeftovers` and `discardLeftovers`) stops
+  asking for a live box: for every object of the task the present tenure did not create, found by
+  stamp — stop a container still running, salvage a round box's volume (with or without its
+  container), dispose; `--discard-work` skips the helper. The kept box's guard is read once from
+  the recorded cursor; what it holds past it belongs to no recorded round and goes to the log with
+  the salvage, never to the next round's record. Old-way sweep: `grep -rn "new
+  EnvironmentSalvage(\|salvageLeftovers(\|discardLeftovers(\|reattachFor(" --include='*.java'`,
+  each hit routed or listed. Both javadoc markers of the pair `WorktreeSalvage` ↔
+  `EnvironmentSalvage` say where the container script runs. Specs on a real daemon, by name
+  through `scripts/linux-specs.sh` too: a stopped box is salvaged and stays stopped; a box still
+  running is stopped first; a volume whose container is gone is salvaged; the helper holds no
+  process of the old box; a second resume over an already salvaged box commits nothing (FR9,
+  NFR-R4, D9, D12, D20)
 
 ## 3. Ownership verdict
 
@@ -63,54 +89,102 @@ round and check sources (group 6). The states and transitions every task below r
   on real threads: a pass that lists between reserve and create never judges the object (NFR-R3,
   D10, D15)
 - [ ] 3.2 `BoxOwnership` replaces `LivenessOracle`: per pass, after the object listing — live set,
-  then stamp, then one `listOpen` made by the pass and only for a foreign stamp; the verdict
-  table of ADR 0021 as a data-driven spec (own, own leftover, foreign with a claim of the stamped
-  epoch however old, foreign with no claim or another epoch, task awaiting a human, task in a
-  reaper-owned shape, listing failed, unstamped). Consumers: `SandboxLifecycleTick`,
-  `TakeCommand`'s start-up pass, the `run` start-up pass. Delete `CachedOpenTaskListing`,
+  then stamp, then one `listOpen` made by the pass, and only when a tracked object that is no
+  probe is outside the live set (another instance's, or a leftover of this one); the ten rows of
+  ADR 0021's verdict table as a data-driven spec, in the table's order with the first match
+  deciding, each row and each adjacent pair that could collide: an own leftover whose task awaits
+  a human is row 6, not row 8; a probe needs no listing. Consumers: `SandboxLifecycleTick`,
+  `TakeCommand`'s start-up pass; the `run` pass keeps judging `manual` objects by age with no
+  ownership verdict. Delete `CachedOpenTaskListing`,
   `OpenTaskListingSink`, the reaper's `listingSink` parameter, `StalenessMemory.staleRefs()` and
   `LivenessOracle`; grep gate `staleRefs(` → no hit; `SweepOwnershipBoundarySpec`;
   `SweepOwnershipRaceSpec` on virtual time: a task claimed at every offset between two passes of
   both loops keeps its box (FR12, NFR-C2, G6, M5, D15, D18)
 - [ ] 3.3 Sweep matrix over the new verdict: an unowned running round box is stopped, a stopped
-  one kept, guard, judge, verification and seed helper disposed at once; a round box its owner
-  holds stopped while the attempt is verified is untouched; a kept box of a task awaiting a human
-  is not aged; an unstamped object is left to the retention age (FR12, NFR-R5, D13, D15)
+  one kept, guard, judge, verification box and the three helpers (seed helper, salvage helper,
+  probe — with a volume a probe mounted for itself) disposed at once; a round box its owner
+  holds stopped while the attempt is verified is untouched; the objects of a task awaiting a
+  human are neither aged nor disposed, whoever stamped them, and only a container of theirs
+  still running in no live set is stopped; an unstamped object is left to the retention age
+  (FR12, NFR-R5, D13, D14, D15)
 - [ ] 3.4 The sweep's verdict line carries the stamp (role, instance, epoch) in the log and in
-  the ledger: both ends of the declared pair `LedgerJsonMapper` ↔ `LedgerAggregator` +
+  the ledger (scenario "A sweep action names the stamp it judged"): both ends of the declared pair `LedgerJsonMapper` ↔ `LedgerAggregator` +
   `SweepActionAggregator` change together, the round-trip spec covers the new fields. The registry
   row in `.claude/rules/manual-sync-pairs.md` is NOT edited on this branch — the implement stage
   may not touch `.claude/`; the task's report states the sentence the operator adds to that row
   after the merge (UX4, D7)
 - [ ] 3.5 `ClaimLossFlag` keyed by task and `ClaimEpoch`: `claimLost`, `isLost`, `reason` take the
-  epoch from the run's tenure book; route `ClaimLostSink`, `TakeHeartbeat`, `ClaimBoundaryCheck`,
-  `RevocationCheckingAttemptPersistence`, `ServeShutdown`, `TakeBatch`, `TakeEngineExecution`,
-  `TakeContainerEngineExecution`; spec: lost, re-claimed by the same instance, the first round
-  boundary passes; a loss of the present tenure still stops the run (FR13, D16, D18)
+  epoch; the `unconfirmed` methods stay keyed by task. A run reads its epoch from its tenure
+  book. The beat does not read the book: the epoch is captured when the claim is registered for
+  beating (`ClaimBeat.register`, called by `TakeClaimAndWork` after the claim is issued), kept
+  with the held claim (`HeldClaims`) and passed by `InstanceHeartbeat` to
+  `ClaimLostSink.claimLost(ref, epoch)`; `ServeShutdown` writes under the same captured epoch.
+  Route the readers `TakeHeartbeat`, `ClaimBoundaryCheck`,
+  `RevocationCheckingAttemptPersistence`, `TakeBatch`, `TakeEngineExecution`,
+  `TakeContainerEngineExecution`; specs: lost, re-claimed by the same instance, the first round
+  boundary passes; a beat's answer for the former tenure arriving after the re-claim is recorded
+  under the former epoch; a loss of the present tenure still stops the run. `add-claim-return`
+  changes the same signatures and is sequenced after this change (proposal, Impact) (FR13, D16,
+  D18)
 
 ## 4. One box per attempt
 
 - [ ] 4.1 The round box is keyed by the round: `SandboxRoundEnvironmentSource` opens each round on
-  a box created for it, `LiveBox` keyed by `RoundToken`; a resumed round gets a new box from the
-  tip its recorded token names; delete `EnvironmentLease` and `SegmentPlanner`; specs: a retry
-  starts in a new box, a process left by a round is absent from the next attempt's box (real
-  daemon), the six moved live-box scenarios keep their markers (FR8, D11)
-- [ ] 4.2 `SandboxCheckEnvironmentSource` hands `shell` and `command` checks one verification box
-  per attempt commit, in declaration order; `judge` and `program` requests keep a box per
-  request; spec on a real daemon: a process left by the round that rewrites result files cannot
-  change the check's result; a second check sees what the first installed (FR8, G5, M4, D11)
-- [ ] 4.3 Round box states (ADR 0021): stopped by its owner after the harvest, disposed when the
-  verdict lets the task continue, kept when it parks; never started again; `--discard-work`
-  disposes without a salvage. `BoxLifecycleKillPointSpec`: kill after each step of the four
-  sequences of design D9, run the pickup, assert the state, the convergence and a no-op second
-  pass (FR16, NFR-R5, D9, D13)
+  a box created for it, the round role's `LiveBox` keyed by `RoundToken`, held by
+  `ContainerRunSupport` in the lease's place. A round that opens gets a box at the branch tip; a
+  round restored from its pending record gets one at its last registered commit (the `HEAD` its
+  binding expects); an interrupted verification gets no round box. Delete `EnvironmentLease`,
+  `SegmentPlanner` and `Segment`, carrying each duty of design D11's table to its named carrier:
+  `SandboxRunSupport.reattachFor` and `liveEnvironment` become one `firstBox` (callers
+  `FirstBoxStep`, `RunDescribe`; `ContainerResumePreparation` no longer asks for a box, task
+  2.4); the denial position of a park reads the live box's `current()`; `SandboxModeSelector`
+  resolves each stage's binding through `BindingResolver` itself and `Plan` carries the mode; the
+  `List<Segment>` parameter leaves every signature — sweep `grep -rnw "Segment\|SegmentPlanner"
+  --include='*.java'`, each hit removed or listed. Specs: a retry starts in a new box, a process
+  left by a round is absent from the next attempt's box (real daemon), a restored pending round's
+  box has `HEAD` on the round's last registered commit, the six moved live-box scenarios keep
+  their markers (FR8, D11)
+- [ ] 4.2 `SandboxCheckEnvironmentSource` holds one verification box per attempt for the `shell`
+  and `command` checks, in declaration order — a new holder, not a key change: today the source
+  creates and disposes a box per acquire. A command check's `Acquired.close()` leaves the box;
+  the check-environment port gains the call by which the engine reports that the attempt's chain
+  ended, made in a `finally` by the one place that runs the chain, and the source disposes the
+  box there; `judge` and `program` requests keep a box per request. Specs on a real daemon: a
+  process left by the round that rewrites result files cannot change the check's result; a second
+  check sees what the first installed; the box is gone when the chain ended in a pass, a blocking
+  failure and a cannot-verify (FR8, G5, M4, D11)
+- [ ] 4.2a The round's record without the box (D19), before task 4.3 stops the box:
+  `EnvironmentAttemptPersistence.persist` builds the state commit from objects in the factory
+  clone — the registered commit's tree with `state.json` and the trace replaced, that commit the
+  only parent, the branch and the register in one ref transaction under a compare-and-swap; a
+  check's pending commit is built the same way by the implementation the host has
+  (`HostPendingCommit`, opened over the factory clone's `.git`; one class for both media); a
+  round's own pending commit stays in `InBoxPendingCommit`. Delete `commitInBox` with its
+  `putFile`s and harvest, `HarvestedStateCommitCheck.verify` and the state admission rule
+  (`verifyPending` stays). Update both `Kept in sync with` javadocs of `GitAttemptPersistence` ↔
+  `EnvironmentAttemptPersistence`; the report states the sentence the operator puts into the
+  registry row after the merge. Architecture spec `StoppedBoxWriteBoundarySpec` in `:bootstrap`.
+  Move the markers of the six scenarios that moved to "Sandboxed round protocol: a snapshot in
+  the box, a state commit in the factory clone"; delete the markers of "Daemon-inserted commit is
+  caught by the parent-check", "Tampered state file is caught by read-back" and "A tampered round
+  trace is caught by read-back". Specs: the four new scenarios of that requirement, the one on a
+  left process on a real daemon; the kill-point features of the state commit's row of design D9
+  (FR8, G5, D7, D9, D18, D19)
+- [ ] 4.3 Round box states (ADR 0021): stopped by its owner after the harvest and written to no
+  more, disposed when the verdict lets the task continue, kept when it parks or when the run ends
+  with no verdict read; never started again; `--discard-work` disposes without a salvage.
+  `BoxLifecycleKillPointSpec`: kill after each step of the four sequences of design D9, run the
+  pickup, assert the state, the convergence and a no-op second pass (FR16, NFR-R5, D9, D13)
 - [ ] 4.4 Remove the keys: delete `Sandbox.requiresFresh` and `VerifyCheck.VerifyIn` with their
-  readers (`StageDefinitionMapper`, `VerifyCheckKnobs`, `VerifyCheckMapper`, `VerdictCheckRule`,
-  `ProgramCheckPlacement`, `ContainerRunSupport`); the loader reports `requires-fresh` and
-  `verify-in` as located errors naming the key and its removal; delete the test markers of the
-  retired scenarios ("Segment switch reuses resume mechanics", "Reuse within a segment avoids
-  repeated clones", "Same-box with a secret is refused", "Stale claim means dead owner") and any
-  exemption line naming them (FR10, D11)
+  readers — `StageDefinitionMapper`, `SandboxDto`, `VerifyCheckKnobs`, `VerifyCheckMapper`,
+  `VerdictCheckRule`, `ProgramCheckPlacement`, `SandboxCheckEnvironmentSource` (its `SAME_BOX`
+  arm), and whatever else `grep -rn "requiresFresh\|VerifyIn\|verifyIn\|requires-fresh\|verify-in"
+  --include='*.java'` over `*/src/main` shows (the loader's key tables among them); the loader
+  reports `requires-fresh` and `verify-in` as located errors naming the key and its removal;
+  delete the test markers of the retired scenarios ("Segment switch reuses resume mechanics",
+  "Reuse within a segment avoids repeated clones", "Same-box with a secret is refused", "Stale
+  claim means dead owner", "Tightening is accepted") and any exemption line naming them (FR10,
+  D11)
 - [ ] 4.5 Old-way sweep for the group: `grep -rn "requiresFresh\|VerifyIn\|SAME_BOX\|FRESH_BOX\|
   verify-in\|requires-fresh\|Segment" --include='*.java' --include='*.groovy' --include='*.yaml'
   --include='*.md'` over the modules, `docs/` and `.gnomish/` — every hit removed or listed with
@@ -119,13 +193,21 @@ round and check sources (group 6). The states and transitions every task below r
 ## 5. Free-space condition
 
 - [ ] 5.1 `RuntimeDiskProbe` (role interface in `:application`; the adapter runs a one-shot
-  container of the sandbox image reporting free bytes and inodes of a volume mount) and
-  `DaemonConditionKind.RUNTIME_DISK` with its token in `ConditionTokens`: asked before a box is
-  created; under the thresholds the daemon first disposes its own unowned leftovers and reads
-  again, then raises the condition — the feed holds, the slot's task is returned with no attempt
-  burned; thresholds in the host file (defaults 10 % bytes, 5 % inodes); operator line with the
-  free and required space and the command to run; `DaemonComponent`, the catalog code and the
-  operator guide follow the existing conditions (FR14, UX3, D17)
+  `--rm` container of the sandbox image, no network, role `probe`, reporting free bytes and
+  inodes of an anonymous volume mounted for it that carries the probe's labels and goes with the
+  container) and `DaemonConditionKind.RUNTIME_DISK` with its token in `ConditionTokens`: asked
+  before every box is created — round, verification, judge, `program` request; under the
+  thresholds the daemon first disposes its own unowned leftovers and reads again, then throws the
+  typed operator-precondition refusal the other conditions throw. The round and check sources
+  rethrow it (`SandboxCheckEnvironmentSource.materialized` must not wrap it into
+  `CheckEnvironmentUnavailableException`), so the run ends as
+  `TakeResult.OperatorPreconditionUnmet` wherever it is met: `serve` raises the condition and
+  returns the task, `take` exits 8, `run` exits as for the other conditions; met before the
+  verification box of a registered round it leaves the round box kept and the round to be
+  re-verified, with no attempt burned and no escalation. Thresholds in the host file (defaults
+  10 % bytes, 5 % inodes); operator line with the free and required space and the command to run;
+  `DaemonComponent`, the catalog code and the operator guide follow the existing conditions
+  (FR14, UX3, D14, D17)
 - [ ] 5.2 Failure classification: when a round or a check ends in a failure the engine asks the
   probe once; under the condition the result is an infrastructure failure naming the runtime
   disk and no attempt is burned; data-driven spec over (failure, headroom) (FR15, D17)
@@ -149,7 +231,7 @@ round and check sources (group 6). The states and transitions every task below r
   declaring `severity: advisory`; distinct from the below-threshold finding of a blocking check),
   task base (the SHA of the task's base pin, the commit the task branch was created from);
   operator guide section on moving verification assets under `.gnomish/`; glossary entries for round box,
-  verification box, kept box, box stamp and live set
+  verification box, kept box, salvage helper, probe, box stamp and live set
 
 ## 7. Protected paths and diff-scope
 
@@ -211,8 +293,9 @@ round and check sources (group 6). The states and transitions every task below r
 - [ ] 11.1 End-to-end in container mode on a real daemon: a stage whose first attempt leaves a
   background process and a file under the task user's home fails its check, retries in a new box
   that holds neither, and passes; the task then parks at a manual checkpoint and its last round
-  box is kept stopped; a sweep pass during every step touches none of the task's objects (G5, G6,
-  M4, M5)
+  box is kept stopped; a sweep pass during every step touches none of the task's objects; the
+  report gives the measured box overhead of one attempt — two creations and their disposal,
+  dependency install excluded — against the 30 seconds of NFR-P1 (G5, G6, M4, M5, NFR-P1)
 - [ ] 11.2 End-to-end in container mode: law with `protected: [gradlew, src/test/**]`, a `shell`
   check from `GNOMISH_LAW_DIR`, an attempt that edits `gradlew` to `exit 0` fails `diff-scope`
   before the shell check runs; an advisory check reports without burning an attempt (M1, G4)

@@ -15,8 +15,8 @@
 
 ### Requirement: Ownership is derived on every pass
 The sweep SHALL derive the ownership of every tracked object on every pass, after it has listed the objects: an object the daemon's live set names is owned; otherwise its stamp and one tracker listing made by the pass decide. No result of an earlier pass and no listing made by another loop SHALL be read.
-**Implements**: FR12, NFR-R3, NFR-C2 of harden-verification-integrity; FR3 of add-serve-sandbox-lifecycle
-**Notes**: The verdict table is `docs/adr/0021-one-box-per-attempt.md`, "What the sweep may judge"; an unowned object then follows the decision matrix.
+**Implements**: FR12, NFR-R3, NFR-C2, UX4 of harden-verification-integrity; FR3 of add-serve-sandbox-lifecycle
+**Notes**: The verdict table is `docs/adr/0021-one-box-per-attempt.md`, "What the sweep may judge", read top down with the first matching row deciding; an unowned object then follows the decision matrix.
 
 #### Scenario: The live key set is recomputed on every evaluation
 - **WHEN** a sweep evaluation runs after an earlier one, and the daemon's live set or the open tasks' claim facts changed in between
@@ -24,7 +24,7 @@ The sweep SHALL derive the ownership of every tracked object on every pass, afte
 
 #### Scenario: One evaluation costs at most one open-task listing
 - **WHEN** a sweep evaluation derives ownership
-- **THEN** it costs at most one tracker open-task listing, made by the pass itself after the object listing, and none when every listed object is in the daemon's live set or carries its stamp
+- **THEN** it costs at most one tracker open-task listing, made by the pass itself after the object listing, and none when every listed tracked object is in the daemon's live set
 
 #### Scenario: Freshly claimed task is protected
 - **WHEN** the sweep evaluates a running box of a task this daemon claimed after the previous pass
@@ -39,8 +39,8 @@ The sweep SHALL derive the ownership of every tracked object on every pass, afte
 - **THEN** every object of that box the pass sees is in the live set the pass reads afterwards, and is untouched
 
 #### Scenario: A leftover of this instance is unowned
-- **WHEN** the sweep evaluates an object stamped by this instance that its live set does not name
-- **THEN** the object is unowned and follows the decision matrix, with no tracker listing made for it
+- **WHEN** the sweep evaluates an object stamped by this instance that its live set does not name, and its task neither awaits a human nor is under repair
+- **THEN** the object is unowned and follows the decision matrix
 
 #### Scenario: A present claim of the stamped epoch keeps the object owned
 - **WHEN** the sweep evaluates an object stamped by another instance and the listing shows a claim of the stamped epoch, however old its heartbeat
@@ -51,8 +51,16 @@ The sweep SHALL derive the ownership of every tracked object on every pass, afte
 - **THEN** the object is unowned and follows the decision matrix
 
 #### Scenario: A task awaiting a human is not judged
-- **WHEN** the sweep evaluates an object whose task awaits a human
-- **THEN** the object is not judged by ownership and is untouched
+- **WHEN** the sweep evaluates an object whose task awaits a human, whichever instance stamped it
+- **THEN** the object is neither aged nor disposed while the task waits, and only a container still running in no live set is stopped
+
+#### Scenario: This instance's kept box of a waiting task is not unowned
+- **WHEN** an instance parked a task for a human, released the kept round box from its live set, and its sweep evaluates that box
+- **THEN** the listing the pass makes shows the task awaiting a human, and the box is not judged unowned
+
+#### Scenario: A sweep action names the stamp it judged
+- **WHEN** the sweep stops or disposes an object
+- **THEN** its verdict line names the object, its role, the instance and the claim epoch it was stamped with, and the reason
 
 #### Scenario: A task under repair is not judged
 - **WHEN** the sweep evaluates an object whose task is listed in a shape the claim reaper repairs, such as a pending claim or a lagging index
@@ -116,6 +124,10 @@ The sweep SHALL decide per object by ownership × role × state — the decision
 - **WHEN** a runtime restart mid-seed left the one-shot seed-helper container behind unowned
 - **THEN** the helper container is disposed immediately, while the task volume it was seeding remains governed by its own matrix row
 
+#### Scenario: An unowned salvage helper or probe is removed at once
+- **WHEN** the sweep finds an unowned salvage helper, or a probe older than the minimum age
+- **THEN** the container is disposed immediately, with any volume a probe mounted for itself, while the volume a salvage helper was reading remains governed by its own matrix row
+
 #### Scenario: Unrecognized object falls back safely
 - **WHEN** the sweep finds an unowned factory-labelled object whose role it cannot classify
 - **THEN** the object is stopped if running and left to the aged reaper — never disposed immediately
@@ -133,6 +145,7 @@ Unowned stopped environments and container-less remnants SHALL be disposed once 
 **Implements**: FR5, NFR-R2 of add-serve-sandbox-lifecycle; FR11, NFR-R2 of add-sandbox-core; NFR-R5 of harden-verification-integrity
 **Notes**: Aged container disposal migrated here from factory-serve's worktree cleaner (add-sandbox-core).
 **Notes**: The cost of a reaped kept environment is bounded: a later resume falls back to a fresh materialize from the task branch, and only the un-salvaged tail of the last round is lost.
+**Notes**: "Kept environment survives the human turnaround" used to report the environment kept-under-threshold; a waiting task's environment is now not judged at all, so it survives at any age (design D15).
 
 #### Scenario: Disposal of an already-gone environment is a no-op
 - **WHEN** the aged reaper disposes a kept environment some of whose objects an earlier pass or another instance already removed
@@ -140,7 +153,7 @@ Unowned stopped environments and container-less remnants SHALL be disposed once 
 
 #### Scenario: Kept environment survives the human turnaround
 - **WHEN** a task escalates and its stopped environment is 3 days old at the next sweep tick
-- **THEN** the environment is reported kept-under-threshold and untouched
+- **THEN** the environment is untouched: it is not judged while its task awaits a human, whatever its age
 
 #### Scenario: Forgotten kept environment is reaped
 - **WHEN** a kept environment's finished-at age exceeds the threshold

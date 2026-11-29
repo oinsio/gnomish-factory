@@ -26,6 +26,15 @@ whose describe declares no isolation fields; a blank reason SHALL be a located e
 - **WHEN** `allow-repo-policy` is declared with an empty value
 - **THEN** loading reports a located error naming the executor
 
+### Requirement: Repo declarations cannot weaken isolation
+Validation SHALL reject any repo-side declaration that weakens isolation: requesting host execution, naming a concrete adapter binding, or relaxing limits. Adapter binding and any weakening SHALL exist only in factory installation config. Violations SHALL surface as located `ConfigError`s.
+**Implements**: FR14 of add-sandbox-core; FR10 of harden-verification-integrity
+**Notes**: Replaces "Repo declarations can only tighten": with `requires-fresh` removed a manifest has nothing to tighten, only things it may not loosen.
+
+#### Scenario: Host request from the repo is rejected
+- **WHEN** a stage manifest asks for host execution or a named adapter
+- **THEN** loading reports a located `ConfigError` and no pipeline runs
+
 ## MODIFIED Requirements
 
 ### Requirement: Stage sandbox declarations in Mechanism
@@ -41,19 +50,13 @@ The stage model SHALL accept optional sandbox declarations in the `Mechanism` se
 - **WHEN** a stage manifest declares `requires-fresh`, or a check declares `verify-in`
 - **THEN** loading reports a located error naming the key, the manifest and the fact that the key was removed, and no pipeline runs
 
-### Requirement: Repo declarations can only tighten
-Validation SHALL reject any repo-side declaration that weakens isolation: requesting host execution, naming a concrete adapter binding, or relaxing freshness/limits. Adapter binding and any weakening SHALL exist only in factory installation config. Violations SHALL surface as located `ConfigError`s.
-**Implements**: FR14 of add-sandbox-core; FR10 of harden-verification-integrity
-
-#### Scenario: Host request from the repo is rejected
-- **WHEN** a stage manifest asks for host execution or a named adapter
-- **THEN** loading reports a located `ConfigError` and no pipeline runs
-
-#### Scenario: Tightening is accepted
-- **WHEN** a stage manifest declares a lower resource limit than the operator's container binding grants
-- **THEN** validation passes and the stricter setting takes effect
-
 ## REMOVED Requirements
+
+### Requirement: Repo declarations can only tighten
+**Reason**: Its second scenario's subject is removed (design D11), and a scenario cannot be dropped through MODIFIED; the rule itself is restated as "Repo declarations cannot weaken isolation" of this capability. Fate of each scenario:
+- "Host request from the repo is rejected" — moved, title kept, to "Repo declarations cannot weaken isolation".
+- "Tightening is accepted" — dropped by design D11: the one tightening a manifest could declare was `requires-fresh`, which is removed, and the stage model holds no other (`Sandbox` carries needs only), so nothing is left to accept.
+**Migration**: none.
 
 ### Requirement: Credentialed checks must run in a fresh box
 **Reason**: `verify-in` is removed (design D11), so no check can declare the round's box. Fate of its scenario:

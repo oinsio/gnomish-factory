@@ -34,9 +34,12 @@ lists what it may condemn before what protects it (Nomad, Karpenter).
 1. **A box serves one attempt.** The gnome's round runs in a box created for that attempt from
    the task branch's tip. The command checks of the attempt run in a second box created from the
    attempt commit. A judge request keeps its own box. Nothing but the commit crosses from one
-   box to the next. No knob selects a longer life.
+   box to the next. No knob selects a longer life. Once a round's closing commit is harvested
+   its box is stopped and nothing more is written into it: the round's record is built in the
+   factory clone.
 2. **A box is never entered again.** The only way to obtain a box to run in is to create one.
-   An existing box is read — its work salvaged, its guard log read — and then disposed.
+   An existing box is read — its work salvaged through a helper container over its volume, its
+   guard log read — and then disposed. A stopped box is never started, not even to be read.
 3. **Identity is the creation.** Every object of a box (container, volume, network, guard)
    takes a name with a suffix minted at creation, so no name can be computed from a task.
 4. **The stamp says whose it is.** Every object carries, as labels fixed at creation, its role,
@@ -60,11 +63,11 @@ stateDiagram-v2
     Running --> Kept: round box, park or abort mid-round
     Running --> Orphaned: owner died or lost the claim
     AwaitingVerdict --> Disposed: verdict read, task continues
-    AwaitingVerdict --> Kept: verdict read, task parks
-    Orphaned --> Kept: round box, stopped by the sweep
+    AwaitingVerdict --> Kept: task parks, or the run ends unverified
+    Orphaned --> Kept: round box, stopped by the sweep or the next owner
     Orphaned --> Disposed: any other role
     Kept --> Disposed: salvaged at resume, or aged out
-    Remnant --> Disposed
+    Remnant --> Disposed: salvaged at resume, or aged out
     Disposed --> [*]
 ```
 
@@ -78,6 +81,12 @@ stateDiagram-v2
 | Remnant | objects of a box with no container (a kill inside create or dispose) | all |
 | Disposed | every object removed | all |
 
+The roles are the round box (main), the verification box, the judge box, the guard, and three
+helpers that hold no work of their own: the seed helper, which fills a new volume; the salvage
+helper, a container over a kept box's volume in which the salvage commit and its harvest run;
+and the probe, a one-shot container that asks the runtime a question (the image's git version,
+the free space). A helper is disposed at once when unowned.
+
 ## Transitions
 
 | From | To | Actor | Condition |
@@ -90,30 +99,42 @@ stateDiagram-v2
 | Running | Orphaned | — | the owner died, or its claim was removed or replaced |
 | AwaitingVerdict | Disposed | owner | the verdict is read and the task continues (pass, or a new attempt) |
 | AwaitingVerdict | Kept | owner | the verdict is read and the task parks |
+| AwaitingVerdict | Kept | owner | the run ends with no verdict read: an operator precondition unmet (a full runtime disk), a shutdown, a lost claim; the resume re-verifies from the attempt commit |
 | Orphaned | Kept | sweep | round box: stopped, never disposed from the running state |
-| Orphaned | Disposed | sweep | guard, verification box, judge box, seed helper |
-| Kept | Disposed | next owner | at resume: un-harvested work salvaged first, then disposed |
+| Orphaned | Kept | next owner | at resume: a round box of the task that still runs under another stamp is stopped before anything is salvaged |
+| Orphaned | Disposed | sweep | guard, verification box, judge box, seed helper, salvage helper, probe |
+| Kept | Disposed | next owner | at resume: un-harvested work salvaged first, through a salvage helper over the volume, then disposed |
 | Kept | Disposed | sweep | the retention age has passed (below) |
+| Remnant | Disposed | next owner | at resume: a round box's volume whose container is gone is salvaged the same way, then disposed |
 | Remnant | Disposed | sweep | the retention age from the runtime's creation timestamp, whatever the role |
 
-**Never:** Kept, AwaitingVerdict or Remnant back to Running; a round box from Running or
-Orphaned straight to Disposed (it may hold un-harvested work — the operator's explicit
-`--discard-work` is the one exception); any act of the sweep on an object in Reserved, Running
-or AwaitingVerdict.
+**Never:** Kept, AwaitingVerdict or Remnant back to Running; a write into a round box after its
+closing commit was harvested; a round box from Running or Orphaned straight to Disposed (it may
+hold un-harvested work — the operator's explicit `--discard-work` is the one exception); any act
+of the sweep on an object in Reserved, Running or AwaitingVerdict.
 
 ## What the sweep may judge
 
-| The object | Verdict |
-|---|---|
-| younger than the minimum age | not judged |
-| named by this daemon's live set | owned: untouched |
-| stamped by this instance, absent from its live set | unowned |
-| stamped by another instance, and a claim of the stamped epoch is listed | owned: untouched, whatever the claim's age |
-| stamped by another instance, the task settled with no claim or a claim of another epoch | unowned |
-| its task awaits a human | not judged while it waits |
-| its task is in a shape the claim reaper repairs (pending claim, lagging index) | not judged |
-| the tracker listing failed | not judged, and the pass says so |
-| carries no stamp (created before this decision) | retention age only |
+The rows are read top down and the first that matches decides. The tracker listing is made once
+per pass, after the object listing, and only when some listed object reaches the rows that need
+it — that is, when a tracked object that is no probe is outside the live set.
+
+| # | The object | Verdict |
+|---|---|---|
+| 1 | younger than the minimum age | not judged |
+| 2 | named by this daemon's live set | owned: untouched |
+| 3 | carries no stamp (created before this decision) | retention age only |
+| 4 | a probe | unowned |
+| 5 | the tracker listing failed | not judged, and the pass says so |
+| 6 | its task awaits a human | neither aged nor disposed while it waits; a container still running is stopped |
+| 7 | its task is in a shape the claim reaper repairs (pending claim, lagging index) | not judged |
+| 8 | stamped by this instance (and absent from its live set, by row 2) | unowned |
+| 9 | stamped by another instance, and a claim of the stamped epoch is listed | owned: untouched, whatever the claim's age |
+| 10 | stamped by another instance, the task settled with no claim or a claim of another epoch | unowned |
+
+Row 6 stands above row 8 on purpose: an owner releases a round box from its live set when it
+keeps it at a park, so its own kept box of an escalated task reaches the table as "stamped by
+this instance, absent from its live set", and only the task's state tells it from a leftover.
 
 An unowned object follows the decision matrix of the `sandbox-lifecycle` capability: a running
 round box is stopped, a stopped one is kept, every other role is disposed at once.
@@ -142,6 +163,11 @@ the free-space precondition reports it.
   hole; the process holding the box alive runs as the task user too.
 - **A box per stage, reused across its attempts.** Keeps the channel between attempts that the
   baseline closes, and the resume path — a new box from the branch — must work anyway.
+- **Write the round's record through the stopped box, or stop it only after the record.** The
+  first re-enters a box; the second leaves the gnome's leftover processes alive through the
+  checks. The record is built in the factory clone instead.
+- **Start a kept box to salvage from it.** Re-entry, into a container layer the gnome wrote; a
+  helper over the volume reads the same work from a clean image.
 - **A name computed from the round token.** Unique between rounds, repeated when one commit needs
   a box twice; the choice is then to reattach or to fail on a taken name.
 - **The sweep keeps a remembered listing, made fresher.** Two readers of one memory remain, and a

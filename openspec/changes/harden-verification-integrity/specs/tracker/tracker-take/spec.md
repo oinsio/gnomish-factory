@@ -16,7 +16,11 @@
 
 #### Scenario: Takeover salvages from the kept box
 - **WHEN** take seizes a task whose previous holder's claim went stale, and that holder's stopped box survives
-- **THEN** resume salvages the un-harvested work from the kept box, disposes that box, and continues from the recorded pipeline position in a box created for the next attempt
+- **THEN** resume salvages the un-harvested work from the kept box's volume (or from the surviving volume alone when its container is gone), disposes what survived, and continues from the recorded pipeline position in a box created for the next attempt
+
+#### Scenario: Takeover of a task whose box still runs stops it first
+- **WHEN** take seizes a task whose previous holder's claim was removed while that holder's round box is still running
+- **THEN** resume stops that box before anything is salvaged from it, and never runs a round in it
 
 #### Scenario: Take labels its objects tracked
 - **WHEN** take creates a container, volume, or network for a container-bound stage

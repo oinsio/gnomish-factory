@@ -149,24 +149,31 @@ rather than reattached, is FR11.
   by FR8, and name the two boundaries that stay open: repository code a check executes, and host
   mode.
 - FR8: In container mode every attempt SHALL run its round in a box created for that attempt
-  from the task branch's tip, and its `shell` and `command` checks in one further box created
-  from the attempt commit; a `judge` or `program` request keeps a box of its own.
+  from the task branch's tip (a round restored from its pending record: from its last registered
+  commit), and its `shell` and `command` checks in one further box created from the attempt
+  commit; a `judge` or `program` request keeps a box of its own. Once a round's closing commit is
+  harvested nothing SHALL be written into its box: the round's record is built in the factory
+  clone.
 - FR9: A box SHALL never be entered again: the factory obtains a box to run in only by creating
   one, names every object of it with a suffix minted at creation, and reads an existing box
-  (salvage, guard log) only to dispose it afterwards.
+  (salvage, guard log) only to dispose it afterwards, without starting it — its un-harvested
+  work is salvaged through a helper container over its volume.
 - FR10: The manifest keys `requires-fresh` and `verify-in` SHALL be removed; a manifest that
   declares either is a located load error naming the removal.
 - FR11: Every object of a box SHALL carry, fixed at creation, its role, the creating instance,
   the claim epoch of the tenure and the round token or attempt commit it serves.
 - FR12: The sweep SHALL derive ownership on every pass: an object named by the daemon's own live
-  set is owned; otherwise the stamp and one tracker listing taken after the object listing
-  decide; an object whose task awaits a human, or is in a shape the claim reaper repairs, or
-  carries no stamp, is not judged by ownership.
+  set is owned; otherwise one tracker listing taken after the object listing and the stamp
+  decide, the task's state first: an object whose task awaits a human, or is in a shape the claim
+  reaper repairs, or that carries no stamp, is not judged by ownership — whichever instance
+  stamped it.
 - FR13: The record that a claim was lost SHALL be keyed by tenure (task and claim epoch), so a
   later tenure of the same task by the same instance does not read it.
 - FR14: Free space of the container runtime below a configured threshold SHALL be a daemon
   condition: the daemon first disposes its own unowned leftovers, takes no new task while the
-  condition holds, and charges no attempt.
+  condition holds, and charges no attempt. Met in mid-run it SHALL end the run as an unmet
+  operator precondition with the registered round left to be re-verified; `take` and `run` SHALL
+  report it as they report the other operator preconditions.
 - FR15: A round or check failure obtained while the free-space condition holds SHALL be an
   infrastructure failure, never a quality verdict.
 - FR16: `docs/adr/0021-one-box-per-attempt.md` SHALL state the box states and transitions; the
@@ -212,8 +219,8 @@ rather than reattached, is FR11.
 - NFR-C1: Materialization copies only the law tree's entries, each under the law source's
   per-file read cap; `diff-scope` adds no model call.
 
-- NFR-C2: A sweep pass costs at most one tracker listing, and none when every listed object is
-  the daemon's own.
+- NFR-C2: A sweep pass costs at most one tracker listing, and none when every listed tracked
+  object is in the daemon's live set.
 
 ## Operator Experience Criteria
 
@@ -250,10 +257,12 @@ rather than reattached, is FR11.
 ### Modified Capabilities
 - `sandbox/execution-environment`: one box per attempt, no reuse, names minted at creation.
 - `sandbox/sandbox-lifecycle`: ownership stamp, derived ownership, retention.
-- `sandbox/sandbox-egress`, `tracker/tracker-take`, `git/git-task-persistence`,
-  `observability/factory-logging`, `executor/wire-contract`: wording that named a reattached or
-  same-box environment.
-- `verification/verdict-executors`, `pipeline/pipeline-config`: the removed keys.
+- `sandbox/sandbox-egress`, `tracker/tracker-take`, `observability/factory-logging`,
+  `executor/wire-contract`: wording that named a reattached or same-box environment.
+- `git/git-task-persistence`: the sandboxed round protocol (the state commit is built in the
+  factory clone), the salvage (through a helper over the volume), the denial cursor of a new box.
+- `verification/verdict-executors`, `pipeline/pipeline-config`: the removed keys; "Repo
+  declarations can only tighten" is restated as "Repo declarations cannot weaken isolation".
 - `lifecycle/claim-heartbeat`: the claim-loss record keyed by tenure.
 - `serve/factory-serve`: the free-space condition.
 - `verification/verification-hardening`: repo-local policy isolation; judge receives the
@@ -269,8 +278,23 @@ rather than reattached, is FR11.
   container implementations) for materialization; `executor-contract` (`RoleInputs`, request
   schema); new `diff-scope` built-in
   over `gitobjects`; agent round runner (config dir and flags); `docs/sandbox-threat-registry.md`.
+- The container persistence in `adapters/git` (`EnvironmentAttemptPersistence`, the pending
+  commit, `EnvironmentSalvage`) and the container run support in `:bootstrap`: the state commit
+  moves to the factory clone, the salvage to a helper container.
 - Sequencing: after `extract-agent-round-runner` (describe fields, runner) and
-  `migrate-verify-to-executor-contract` (verdict executors); independent of `add-sandbox-hardening`
-  except both touch the law surface list (coordinate the `pipeline-config` delta order).
+  `migrate-verify-to-executor-contract` (verdict executors).
+- This change is in implementation and syncs **before** three active changes that build on what
+  it removes or changes; each is updated at its own next revision, with a `Layered on ... as
+  modified by harden-verification-integrity (sequenced before this change)` preamble where it
+  modifies the same requirement:
+  - `add-sandbox-hardening` modifies "Repo declarations can only tighten" (`pipeline-config`),
+    which this change removes and restates as "Repo declarations cannot weaken isolation", and
+    "Mandatory fail-closed self-check" (`sandbox-egress`), which this change modifies; its
+    scenarios naming `requires-fresh` and `verify-in: fresh-box` must be rewritten over this
+    change's text.
+  - `add-sandbox-gha-executor` builds a scenario and a decision on `requires-fresh` and
+    `verify-in` (its `gha-environment` delta and design); both keys are gone.
+  - `add-claim-return` changes the signatures of `ClaimLossFlag` that FR13 re-keys by tenure; it
+    takes the epoch-keyed signatures as its base.
 - Sequenced after `tighten-spec-contract`: its deltas carry the `**Implements**:` lines and the
   500-character requirement bodies that change introduces; it has no MODIFIED block to layer.

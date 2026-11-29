@@ -51,6 +51,13 @@ See proposal.md — Why. Constraints:
 - In the box `/gnomish` and everything under it belong to the task user
   (`sandbox-image/Dockerfile`, `chown -R gnome:gnome /gnomish`); a process orphaned by an exec is
   reparented to the box's init and keeps running. No step ends the task user's processes.
+- In container mode three writes go through the round box after the round's snapshot: the state
+  commit (`EnvironmentAttemptPersistence.persist`: two `putFile`s, an in-box `git commit`, a
+  harvest), every pending commit (`InBoxPendingCommit`, a private index in the box) and the salvage
+  of an interrupted round (`EnvironmentSalvage`: an in-box commit, then a harvest). A harvest is a
+  `git fetch` over `docker exec` into the running container (`ContainerHarvestFetch.url`). None of
+  them works on a stopped container. The state commit is written after the checks
+  (`RoundExecution`, `AttemptJournal`).
 - The sweep's verdict is `LivenessOracle(CachedOpenTaskListing listing, StalenessMemory memory)`:
   the listing the reaper published on its last tick (`Reaper.java:133`) minus
   `StalenessMemory.staleRefs()`. It never reads the daemon's held claims; the reaper does
@@ -197,8 +204,22 @@ closures: the path rule of D1 and the separate verification box.
   `LawSource`, `LawSource.java:18`): same entries and bytes, every write by the task user fails,
   re-run idempotent. No `Kept in sync with` pair is declared, since the contract spec is what
   holds the two to one rule. `putFile` is untouched.
-- `GitAttemptPersistence` ↔ `EnvironmentAttemptPersistence`: untouched; the law directory is
-  outside the working copy and never committed or salvaged.
+- `GitAttemptPersistence` ↔ `EnvironmentAttemptPersistence` (declared pair): the container end
+  changes (D19) — its state commit and a check's pending commit are built from objects in the
+  factory clone, not in the box. The synchronized sequence stays: the state file and the trace,
+  one commit stamped with the claim epoch, its register in the same ref transaction, one atomic
+  push. One clause of the invariant is replaced: "the in-box commit stages exactly the two files
+  and the admission refuses any other owned path" becomes "the tree is the registered commit's
+  with the two blobs replaced". The host end needs no mirror: it never wrote through a box. A
+  check's pending commit gets one implementation for both media (preference 1): `HostPendingCommit`
+  builds it from objects over a `.git`, and the factory clone is one. Both javadoc markers change
+  in task 4.3a; the registry row is the operator's to edit after the merge, and the task's report
+  states the sentence. The law directory is outside the working copy and never committed or
+  salvaged.
+- `WorktreeSalvage` ↔ `EnvironmentSalvage` (declared pair): the container end changes where its
+  script runs — a salvage helper over the kept volume instead of the box (D20). The invariant (the
+  commit script, the claim-epoch trailer, the restore of factory-owned paths, the degrade paths,
+  the admission) is unchanged, so the host end needs no mirror.
 - Glob matching: `diff-scope` and `ProtectedChanges` share one `ProtectedPathMatcher`; a second
   matcher is forbidden by the table below.
 - *No new pair created.*
@@ -221,12 +242,16 @@ states of ADR 0021, each with one recovery owner:
 |---|---|---|---|
 | reserve name → create volume, network, guard, container (each stamped) | inside creation | Remnant, or Running in no live set | the sweep: unowned by stamp, matrix by role |
 | round ends → attempt commit harvested into the factory clone → box stopped | after the harvest, before the stop | Running, work already on the branch | the sweep stops it; resume salvages nothing new and disposes |
-| verdict read → dispose (continue) or keep (park) | before the dispose | AwaitingVerdict in no live set | the sweep: a stopped round box is Kept and ages out |
-| resume: salvage kept box → dispose it → create the attempt's box | between any two | Kept, or nothing | the next resume repeats the sequence; each step is idempotent |
+| checks run → state commit built in the factory clone, landed with its register in one ref transaction (D19) → dispose (continue) or keep (park) | before the transaction | AwaitingVerdict in no live set; the branch shape is "round not closed", the register naming the round's last registered commit | the resume re-verifies from the attempt commit (the existing recovery of that shape) and disposes the box; the sweep meanwhile treats it as Kept |
+| the same sequence | after the transaction, before the dispose | AwaitingVerdict in no live set, the round closed on the branch | the sweep: a stopped round box is Kept and ages out; a resume disposes it |
+| resume: stop a box of the task that still runs → salvage through a helper over its volume (D20) → dispose helper and box → create the attempt's box | between any two | Kept or Remnant, a helper in no live set, or nothing | the next resume repeats the sequence, each step idempotent (an admitted salvage commit leaves nothing to commit); the sweep disposes an unowned helper at once |
 
-Constructive before destructive holds in each: the harvest precedes the stop, the salvage
-precedes the dispose. No state authorises anything: a box is evidence and a workspace, never a
-record, and the position and the verdict stay on the branch.
+Constructive before destructive holds in each: the harvest precedes the stop, the state commit
+precedes the dispose, the salvage precedes the dispose. No state authorises anything: a box is
+evidence and a workspace, never a record, and the position and the verdict stay on the branch.
+The state commit takes no lock before its decision (`lock-scope.md`, "Writers from different
+processes"): the objects are written with none, and the ref transaction — a compare-and-swap on
+the round's last registered commit — is the first and only lock two writers share.
 
 **D10 — Lock scope.** Two state-guarding locks, no I/O under either. `LiveBox` keeps its
 three-phase shape (decide and claim under the lock, create and dispose with nothing held). The
@@ -236,16 +261,44 @@ free-space probe runs on the loop that asks it, outside any lock.
 
 **D11 — A box serves one attempt; the checks get a box of their own.** (FR8, FR10, G5; ADR 0021.)
 The round box is keyed by the round it serves instead of by the stage segment: `LiveBox<K>`
-stays the one live-box mechanism ("one box per role while its key is unchanged, rebuilt when the
-key changes"), its key for the round role becomes the round's `RoundToken`, and for the
-verification role the attempt commit, as the judge role's already is. `EnvironmentLease` and
-`SegmentPlanner` are deleted with the segment. `SandboxCheckEnvironmentSource` hands `shell` and
-`command` checks one verification box per attempt commit, in declaration order, so a later check
-sees what an earlier one installed; a `judge` or `program` request keeps the box per request it
-has today. `Sandbox.requiresFresh` and `VerifyCheck.VerifyIn` are deleted; the loader refuses the
-two manifest keys by name, so a stale manifest fails at load instead of silently losing a
-property. A resumed round (a pending poll, an interrupted verification) restores its token from
-the record and gets a new box created from the tip that token names.
+(`sandbox/core`) stays the one live-box mechanism ("one box per role while its key is unchanged,
+rebuilt when the key changes"), and the round role's instance is keyed by the round's
+`RoundToken`. A round that opens gets a box created at the task branch's tip, the commit its
+token names. A round restored from a pending record (the process that opened it died) keeps its
+token as the key and gets a box created at the round's last registered commit: the commit its
+executor's binding expects as `HEAD` (`executor/wire-contract`), which lies above the token's tip
+by the round's pending commits. An interrupted verification creates no round box: its attempt
+commit is on the branch, the checks run in a verification box, and the round's record is written
+in the factory clone (D19).
+`SandboxCheckEnvironmentSource` hands the `shell` and `command` checks of an attempt one
+verification box created at the attempt commit, in declaration order, so a later check sees what
+an earlier one installed. The source holds that box itself: a command check's `Acquired.close()`
+leaves it, and the source disposes it when the engine reports through the check-environment port
+that the attempt's chain ended, whatever the outcome; a chain run again (a resumed verification)
+gets a new one. A `judge` or `program` request keeps what it has today, a box created for the
+request and disposed at its close (`SandboxCheckEnvironmentSource.materialized`).
+`Sandbox.requiresFresh` and `VerifyCheck.VerifyIn` are deleted; the loader refuses the two
+manifest keys by name, so a stale manifest fails at load instead of silently losing a property.
+`EnvironmentLease`, `SegmentPlanner` and `Segment` are deleted with the segment; their duties:
+
+| Deleted | Duty | Callers | Carrier after this change |
+|---|---|---|---|
+| `EnvironmentLease.environmentFor` | the box a stage's round runs in | `SandboxRoundEnvironmentSource.openRound`, `continueRound` | the round role's `LiveBox<RoundToken>`, asked with the round's token |
+| the same | a box before any round: the first box, where operator preconditions are met; the describe preflight | `ContainerRunSupport.reattachFor` (from `FirstBoxStep`, `ContainerResumePreparation`), `liveEnvironment` (from `RunDescribe`) | the same live box, asked with the token of the round about to open (the branch tip then). If the tip moves before the round opens, the live box replaces the box, which ran no round: one box start, never a stale working copy. The two methods of `SandboxRunSupport` become one named for what it does (`firstBox`); the javadoc "start a stopped one, recreate over a surviving volume" goes with the behaviour (D12). The resume no longer asks for a box in order to salvage (D20) |
+| the same | the harvest of the previous box at a segment boundary | inside `environmentFor` | none: a round's close harvests its snapshot, and the owner has disposed or kept the round box at the verdict before another key is asked (D13) |
+| `EnvironmentLease.current` | the box for collaborators between rounds | the persistence (`ContainerRunSupport.persistence`), the salvage (`salvage()`), a same-box check (`SandboxCheckEnvironmentSource.leased`) | the persistence writes into no box and reads only the round box's denial position, an in-memory value of the environment object the live box still records while the box waits stopped (D19); the salvage reads a `KeptBox` (D20); the same-box check is deleted |
+| `EnvironmentLease.currentIfLeased` | the denial position a park records | `ContainerRunSupport.currentDenialPosition` | the round role's `LiveBox.current()` |
+| `EnvironmentLease.dispose` | disposal at the run's end | `ContainerRunTermination` | the round box by the verdict (D13); the verification box by the check source; the run's end disposes what the live boxes still record |
+| `SegmentPlanner.plan`, `Segment` | each stage's adapter binding, for the mode decision, the mixed-binding refusal and the needs reconciliation | `SandboxModeSelector.plan`, `boundTo`, `reconcile` | `SandboxModeSelector` resolves each stage through `BindingResolver` itself; `Plan` carries the mode |
+| the same | the boundary at a binding change or `requires-fresh` | `EnvironmentLease` | none: no box outlives an attempt, and a segment's binding never selected a box factory (`ContainerRunSupport` passes one supplier) |
+| the same | the plan handed to the run | the `List<Segment>` parameter from `SandboxModeSelector.Plan` through `ManualRunners`, `TakeWorkRouter`, `ClaimlessDeliveredCleanup`, the container runners, bootstraps and support factories to `ContainerRunSupport` | removed from each signature; task 4.1 sweeps them |
+
+*Amended 2026-11-29 (review of D11–D18):* the first wording keyed the verification role by the
+attempt commit "as the judge role's already is" and named no owner of that box's disposal. No
+such live box exists: `LiveBox` has one user, `EnvironmentLease`, keyed by the segment index, and
+the check source creates and disposes a box per acquire. It also created every resumed round's
+box "from the tip the token names", where a pending round's binding expects its last registered
+commit, and it deleted two classes without the duty list above.
 *Rationale:* the feedback between attempts is the commit and the findings; every other channel is
 one nobody reviews. The resume path — a new box from the branch — had to work already; making it
 the only path deletes the second one. *Alternative zero:* delete verification in a box at all —
@@ -260,13 +313,17 @@ The four name functions of `FactoryDockerLabels` (`containerName`, `volumeName`,
 `guardName`, each over `String environmentKey`) take a `BoxName` minted once per creation — the
 task key, the role and a random suffix — so no caller can compute the name of a box that exists.
 An existing box is reached only through its stamp (D14) and only as a `KeptBox`, a type with the
-read operations (harvest for salvage, guard denials, dispose) and no `exec`.
+operations stop, salvage (through a helper over its volume, D20), guard denials and dispose, and
+no `exec`.
 *Rationale:* reuse becomes unconstructible instead of forbidden. *Alternative rejected:* a name
 from the round token — repeats when one commit needs a box twice (ADR 0021).
 
 **D13 — The round box waits for the verdict stopped, and is kept on a park.** (FR8, NFR-R5.) After
-the harvest the owner stops the round box; when the verdict is read it disposes the box (pass, or
-a further attempt) or keeps it (escalation, pause, abort). Retention is the existing
+the harvest the owner stops the round box, and nothing is written into it afterwards (D19); when
+the verdict is read it disposes the box (pass, or a further attempt) or keeps it (escalation,
+pause, abort). A run that ends before the verdict is read — an operator precondition unmet (D17),
+a shutdown, a lost claim — keeps the box too; the resume re-verifies from the attempt commit and
+disposes it. Retention is the existing
 `factory.sandbox.kept-reap-age`, measured from the stop; a box whose task awaits a human is not
 judged at all (D15), which is what the code does today and the spec did not say.
 *Rationale:* the agent's transcript and tool output live only in the box, and an escalation after
@@ -278,7 +335,15 @@ object gets four labels fixed at creation: role, instance, claim epoch, and the 
 attempt commit it serves. A `manual` object carries role and instance and no epoch. The role is
 read from the label; `ObjectRoleClassifier.classify(ObjectKind kind, String name, String
 environmentKey)` stops deriving it from the name. The labels hold identifiers only, never a path,
-a host name or a credential. *Rationale:* an owner compared by an immutable unique value is the
+a host name or a credential. The roles are main (the round box), judge, verification, guard and
+three helpers that hold no work and are disposed at once when unowned: the seed helper, the
+salvage helper (D20) and the probe. A probe is a one-shot `docker run --rm` container — today
+`BoxGitFloor.versionProbe`, which already takes the ownership labels, and from D17 the free-space
+probe. It carries the stamp of the box it is asked for; the free-space condition's recovery probe,
+asked for no task, carries role and instance only. A probe is not entered in the live set: it
+lives under a second, the minimum age keeps a pass off it, and an older one is a leftover.
+*Amended 2026-11-29 (review of D11–D18):* the first wording listed five roles and left the two
+one-shot containers without one, so a hung probe would have classified as an unknown role. *Rationale:* an owner compared by an immutable unique value is the
 garbage-collection rule this was missing; it became possible when D12 removed the reattach that
 would have needed a label to change. *Alternative rejected:* the stamp on the container only — a
 disposal that fails midway leaves a volume and a network no later pass could judge.
@@ -286,8 +351,13 @@ disposal that fails midway leaves a volume and a network no later pass could jud
 **D15 — Ownership is derived on every pass.** (FR12, NFR-R3, NFR-C2, G6.) `LivenessOracle` is
 replaced by an ownership verdict computed per pass from three sources, read in this order after
 the object listing: the daemon's live set; the object's stamp; one `listOpen` made by the pass
-itself, and only when a listed object is stamped by another instance. The table is ADR 0021's
-("What the sweep may judge"). `CachedOpenTaskListing`, `OpenTaskListingSink`, the reaper's
+itself, and only when a listed `tracked` object that is not a probe is outside the live set —
+another instance's, or a leftover of this one. The table is ADR 0021's ("What the sweep may
+judge"), read top down, the first matching row deciding: the task's state (awaiting a human,
+under repair) is asked before the stamp, so this instance's own kept box of a task that awaits a
+human is not aged either. The objects of such a task are neither aged nor disposed while it
+waits; a container of theirs still running in no live set is stopped, since nobody runs a task
+that waits. `CachedOpenTaskListing`, `OpenTaskListingSink`, the reaper's
 `listingSink` parameter and `StalenessMemory.staleRefs()` are deleted; the memory keeps one
 reader and one writer, the reaper's thread. The start-up pass of `take` uses the same verdict.
 *Decision review (the scenario "Stale claim means dead owner" narrows):* the requirement said a
@@ -298,47 +368,139 @@ answers differ only when the removal did not go through — a `Mismatch` because
 beaten or re-claimed (`Reaper.java:254`), where "dead" is wrong, or a tracker failure, where
 `retryEmission` clears the latch and both answers agree. The promise removed is therefore empty
 or false; a dead owner's box is stopped on the pass after the reaper's removal, as before.
+*Amended 2026-11-29 (review of D11–D18):* the first wording made the listing only for a foreign
+stamp and judged this instance's leftover unowned with no listing. The owner releases a box from
+its live set when it keeps it at a park, so the kept box of an escalated task was exactly that
+leftover, and it would have aged out after seven days while the task waited (against NFR-R5 and
+U5). The cost: one listing per pass while any kept or leftover tracked object exists — what the
+reaper's listing costs today — and none when every object is in the live set. The scenario "Kept
+environment survives the human turnaround" keeps its WHEN; its THEN now says the environment is
+untouched because it is not judged, where it said "reported kept-under-threshold": the promise
+(it survives) is kept and widened, the verdict's name changes.
 *Alternative zero:* no sweep — every box of a dead instance runs until the operator finds it.
 *Alternatives rejected:* ADR 0021 (a fresher remembered listing); the sweep compares the claim's
 timestamp with the TTL itself — a second judge of staleness on another clock.
 
 **D16 — The claim-loss record is keyed by tenure.** (FR13.) `ClaimLossFlag` keys by task and claim
 epoch: `claimLost(TaskRef ref, String reason)`, `isLost(TaskRef ref)` and `reason(TaskRef ref)`
-gain the `ClaimEpoch` of the tenure the caller holds, read from the run's tenure book
-(`ClaimEpochBook`, the epoch's one owner — the `ClaimTenure` record keeps carrying no epoch), so
-a later tenure of the same task reads nothing a former one wrote. *Rationale:* an observation is kept with the generation it was made for.
+gain the `ClaimEpoch` of the tenure the caller holds, so a later tenure of the same task reads
+nothing a former one wrote. A run reads its epoch from its tenure book (`ClaimEpochBook`, the
+epoch's one owner — the `ClaimTenure` record keeps carrying no epoch). The heartbeat is not a
+run: one thread beats every held claim and knows a `TaskRef` only
+(`InstanceHeartbeat.tick` → `ClaimLostSink.claimLost(TaskRef ref)`), and the book replaces a
+task's epoch at the next claim. So the epoch a beat writes under is captured once, when the claim
+is registered for beating (`ClaimBeat.register`, called from `TakeClaimAndWork` after the claim
+is issued), kept with the held claim, and passed to `claimLost(ref, epoch)`; a late answer of a
+former tenure's beat is then written under the former epoch, whatever the book holds by that
+time. The `unconfirmed` mark stays keyed by task: it is cleared by the next confirmed beat or the
+boundary's own re-check, so it carries nothing from one tenure into the next.
+*Amended 2026-11-29 (review of D11–D18):* the first wording had every writer read the book at
+the moment of its write, which is the order dependence the rejected alternative below names.
+*Rationale:* an observation is kept with the generation it was made for.
 *Alternative rejected:* clear the flag when a claim is issued — a second writer, and the order of
 the clear and a late beat's write decides the outcome.
 
 **D17 — Too little free space is a daemon condition.** (FR14, FR15, G7; ADR 0019.) A new
 `DaemonConditionKind.RUNTIME_DISK` joins `CONTAINER_RUNTIME` and `IMAGE_CONTRACT`: its truth
 belongs to the host, so by the ADR's level rule it holds the feed and parks no task. The probe is
-a one-shot container of the sandbox image reporting the free bytes and inodes of a volume mount
-(`df` on the mount; 0.15 s measured), asked before a box is created and by the condition's own
+a one-shot container of the sandbox image (role `probe`, D14) with no network, reporting the free
+bytes and inodes of an anonymous volume mounted for it, which carries the probe's labels and is
+removed with the container by `--rm` (`df` on the mount; 0.15 s measured; the labelled anonymous
+volume and its removal measured 2026-11-29). It is asked before every box is created — the round
+box, the verification box, a judge or `program` request's box — and by the condition's own
 recovery probe. Before raising the condition the daemon disposes its own unowned leftovers
 through the sweep's matrix. Thresholds are host-level settings with defaults of 10 % of bytes and
-5 % of inodes free. When a round or a check ends in a failure, the engine asks the probe once:
+5 % of inodes free.
+An unmet probe is the typed operator-precondition refusal the other conditions throw at the first
+box (`OperatorPreconditionRefusals`), wherever in the run it is met: the round and check sources
+rethrow it and never wrap it as a round's or a check's infrastructure failure
+(`SandboxCheckEnvironmentSource.materialized` wraps every other creation failure into
+`CheckEnvironmentUnavailableException`). The run then ends as the existing
+`TakeResult.OperatorPreconditionUnmet`: `serve` raises the condition and returns the task, `take`
+exits 8, `run` exits as for the other conditions. Met in mid-run — before the verification box of
+a round already registered — it freezes the shape "round not closed" with the round box kept
+(D13), and the next pickup re-verifies from the attempt commit; no new shape, no attempt burned,
+no escalation.
+When a round or a check ends in a failure, the engine asks the probe once:
 under the condition the result is an infrastructure failure ("cannot verify: runtime disk"), and
-no attempt is burned. *Rationale:* the class is decided by the state of the medium, not by
+no attempt is burned; the retry that the infrastructure class already gets meets the probe before
+its box and ends the run as above, so a full disk never reaches a "cannot verify" escalation.
+*Amended 2026-11-29 (review of D11–D18):* the first wording left the mid-run case and the two
+other commands unsaid, and named neither the probe's volume nor who removes it.
+*Rationale:* the class is decided by the state of the medium, not by
 reading the tool's output for `ENOSPC`. *Alternative zero:* no probe — a full disk reads as red
 tests and escalates a correct task (the reference project, 2026-10-28). *Alternative rejected:*
 parse the check's output — every tool words it differently, and the gnome writes that output.
 
-**D18 — Single-owner mechanisms added by D11–D17.**
+**D18 — Single-owner mechanisms added by D11–D17, D19 and D20.**
 
 | Owner | Value (type) | Requires | Consumers | Old way removed | Enforced by |
 |---|---|---|---|---|---|
 | Box creation (`ContainerTaskExecutionEnvironment.materialize`) | `BoxName` (task key, role, suffix minted once) | the container runtime | the nine files calling the name functions today: `ContainerTaskExecutionEnvironment`, `ContainerMaterializer`, `DockerCommands`, `DockerSeedCloneCommand`, `GuardCommands`, `EgressGuard`, `SelfCheckedEnvironment`, `ContainerEnvironmentKeeper`, `ContainerEnvironmentDisposal` | `containerName(String)`, `volumeName(String)`, `networkName(String)`, `guardName(String)` over a bare key — signatures changed; `ContainerMaterializer.reattach` and the seed script's reuse branch deleted | the parameter type; architecture spec `BoxReentryBoundarySpec` in `:bootstrap`: no `inspect`-by-computed-name before a create, no `reattach(`, scan asserted to reach `sandbox/docker/src/main` |
-| Old-box read (`KeptBox`) | `KeptBox` (found by stamp; harvest, guard denials, stop, dispose) | the container runtime | `ContainerEnvironments.stopKeeping()` and `disposeExisting()` with their caller `ContainerRunTermination`; the container resume path (`ContainerResumePreparation`, `ContainerResumeMechanics`), which today salvages through a reattached environment; `GuardDenialReads`; `SelfCheckedEnvironment`'s keep of a rejected box | every reach of a box by its computed key: `ContainerEnvironmentKeeper.stopKeeping(String environmentKey)`, `ContainerEnvironmentDisposal.dispose(String environmentKey)` keyed by task, and the resume's `materialize` of an existing name — the task's sweep is `grep -rn "stopKeeping(\|disposeExisting(\|\.materialize(" --include='*.java'` over `application`, `bootstrap`, `adapters`, `sandbox`, each hit routed or listed | the type has no `exec`; `BoxReentryBoundarySpec` allowlists its constructors |
-| Ownership stamp (`FactoryDockerLabels`) | `BoxStamp` (role, instance, claim epoch, served round or commit) | none | every creation command (container, volume, network, guard, seed helper); the sweep's classification; the ledger's verdict line | role derived from the name in `ObjectRoleClassifier` | `ownershipLabelArgs` takes the stamp, so an object cannot be created without it; `LabelStampIdentitySpec` on a real daemon: the labels of all four objects equal the stamp the owner holds |
-| Ownership verdict (`BoxOwnership`, replacing `LivenessOracle`) | `OwnershipVerdict` per listed object | the live set; a tracker listing only for a foreign stamp | `SandboxLifecycleTick`; `TakeCommand`'s start-up pass; the `run` start-up pass | `CachedOpenTaskListing`, `OpenTaskListingSink`, `StalenessMemory.staleRefs()`, `LivenessOracle` — deleted | `SweepOwnershipBoundarySpec`: no file outside the owner reads the live set and a listing for a sweep; grep gate: `staleRefs(` → no hit; race spec `SweepOwnershipRaceSpec` on virtual time: a task claimed at every offset between two passes keeps its box |
-| Daemon live set (`LiveBoxes`) | the `BoxName`s this instance is using | none | `LiveBox` (reserve before create, release after dispose or keep); `BoxOwnership` | none (new) | `LiveBox` is the only writer; `LiveBoxOrderSpec` on real threads: a pass that lists between reserve and create never judges the object |
-| Claim-loss record (`ClaimLossFlag`) | keyed by task and `ClaimEpoch` | the run's tenure book | `ClaimLostSink` (the beat's write), `TakeHeartbeat`, `ClaimBoundaryCheck`, `RevocationCheckingAttemptPersistence`, `ServeShutdown`, `TakeBatch`, `TakeEngineExecution`, `TakeContainerEngineExecution` | the `TaskRef`-keyed methods — signatures changed | the parameter type; spec: lost, re-claimed by the same instance, the first round boundary passes |
-| Free-space probe (`RuntimeDiskProbe`) | `DiskHeadroom` (free bytes, free inodes, thresholds) | the container runtime | box creation; the daemon condition's recovery probe; the failure classification of the verify orchestrator and the round runner | none (new) | role interface in `:application`, faked in specs; grep gate: the `df` argv in one file |
+| Old-box read (`KeptBox`) | `KeptBox` (found by stamp; stop, salvage through a helper, guard denials, dispose) | the container runtime | `ContainerEnvironments.stopKeeping()` and `disposeExisting()` with their caller `ContainerRunTermination`; the container resume path (`ContainerResumePreparation`, `NoSalvageOverVerification`, `ContainerResumeMechanics`), which today salvages through a reattached environment (`ContainerRunSupport.salvageLeftovers`, `discardLeftovers`); `GuardDenialReads`; `SelfCheckedEnvironment`'s keep of a rejected box | every reach of a box by its computed key: `ContainerEnvironmentKeeper.stopKeeping(String environmentKey)`, `ContainerEnvironmentDisposal.dispose(String environmentKey)` keyed by task, the resume's `materialize` of an existing name and its `EnvironmentSalvage` over the leased environment — the task's sweep is `grep -rn "stopKeeping(\|disposeExisting(\|\.materialize(\|new EnvironmentSalvage(" --include='*.java'` over `application`, `bootstrap`, `adapters`, `sandbox`, each hit routed or listed | the type has no `exec`; `BoxReentryBoundarySpec` allowlists its constructors |
+| Round record after the stop (`EnvironmentAttemptPersistence`, D19) | the state commit and a check's pending commit, built from objects in the factory clone | the round's last registered commit | `AttemptJournal` through the `AttemptPersistence` port (`persist`, `persistPending`); the host's pending commit, which shares the check's-entry implementation | `EnvironmentAttemptPersistence.commitInBox` with its `putFile`s and harvest; `HarvestedStateCommitCheck.verify` and the state admission rule, which judged a commit the box made; `InBoxPendingCommit` for a check's entry (it stays for a round's own pending commit, made while the box runs) | architecture spec `StoppedBoxWriteBoundarySpec` in `:bootstrap`: `EnvironmentAttemptPersistence` holds no `TaskExecutionEnvironment` write (`putFile(`, `exec(`, `harvest(`) outside `InBoxPendingCommit`, scan asserted to reach the file; a spec on a real daemon: the state commit lands while the round box is stopped |
+| Ownership stamp (`FactoryDockerLabels`) | `BoxStamp` (role, instance, claim epoch, served round or commit) | none | every creation command: container, volume, network, guard, seed helper, salvage helper, and the two probes (`BoxGitFloor.versionProbe`, the free-space probe); the sweep's classification; the ledger's verdict line | role derived from the name in `ObjectRoleClassifier` | `ownershipLabelArgs` takes the stamp, so an object cannot be created without it; `LabelStampIdentitySpec` on a real daemon: the labels of all four objects equal the stamp the owner holds |
+| Ownership verdict (`BoxOwnership`, replacing `LivenessOracle`) | `OwnershipVerdict` per listed object | the live set; a tracker listing when a tracked object that is no probe is outside it | `SandboxLifecycleTick`; `TakeCommand`'s start-up pass. The `run` pass (`ContainerRunTermination`) judges `manual` objects by age and keeps passing no ownership verdict | `CachedOpenTaskListing`, `OpenTaskListingSink`, `StalenessMemory.staleRefs()`, `LivenessOracle` — deleted | `SweepOwnershipBoundarySpec`: no file outside the owner reads the live set and a listing for a sweep; grep gate: `staleRefs(` → no hit; race spec `SweepOwnershipRaceSpec` on virtual time: a task claimed at every offset between two passes keeps its box |
+| Daemon live set (`LiveBoxes`) | the `BoxName`s this instance is using | none | `LiveBox` (reserve before create, release after dispose or keep); the salvage helper's creation (D20); `BoxOwnership` | none (new) | `LiveBox` and the helper's owner are the only writers; `LiveBoxOrderSpec` on real threads: a pass that lists between reserve and create never judges the object |
+| Claim-loss record (`ClaimLossFlag`) | keyed by task and `ClaimEpoch` | a run: its tenure book; the beat and the shutdown: the epoch captured with the held claim at `ClaimBeat.register` | the writers `InstanceHeartbeat` through `ClaimLostSink` (the beat's write) and `ServeShutdown`; the registration `TakeClaimAndWork` → `ClaimBeat.register` → `HeldClaims`; the readers `TakeHeartbeat`, `ClaimBoundaryCheck`, `RevocationCheckingAttemptPersistence`, `TakeBatch`, `TakeEngineExecution`, `TakeContainerEngineExecution` | the `TaskRef`-keyed methods `claimLost`, `isLost`, `reason` — signatures changed; the `unconfirmed` methods stay keyed by task (D16) | the parameter type; spec: lost, re-claimed by the same instance, the first round boundary passes; spec: a beat's answer for the former tenure arriving after the re-claim is recorded under the former epoch |
+| Free-space probe (`RuntimeDiskProbe`) | `DiskHeadroom` (free bytes, free inodes, thresholds) | the container runtime | every box creation (round, verification, judge, `program` request); the daemon condition's recovery probe; the failure classification of the verify orchestrator and the round runner | none (new) | role interface in `:application`, faked in specs; grep gate: the `df` argv in one file |
 
 Identity specs named above run on the real medium: `LabelStampIdentitySpec` (Docker), and the
 kill-point features of `BoxLifecycleKillPointSpec`, which kill after each step of the four
 sequences of D9, run the pickup, and assert the state, the convergence and a no-op second pass.
+
+**D19 — After a round's closing harvest nothing is written into its box.** (FR8, G5; added
+2026-11-29 by the review of D11–D18.) D13 stops the round box before the checks, and the state
+commit is written after them, through that box (Context). So in container mode the round's
+record is built where the host already builds its pending commit and every task-lifecycle commit
+is built: from objects in the factory clone.
+- *The state commit:* `state.json` and the round's trace become blobs; the tree is the round's
+  last registered commit's with those two paths replaced; the only parent is that commit; the
+  branch and the factory register move to it in one ref transaction under a compare-and-swap on
+  the registered commit (`CommitRequest.alongside`, as `HostPendingCommit` and
+  `GitObjectsTerminalCommits` do). The round's snapshot is still judged by the admission first.
+- *A check's pending commit* (a check that answered `pending` during the verification): the same
+  way, by the implementation the host already has, opened over the factory clone's `.git`.
+- *A round's own pending commit* stays in the box (`InBoxPendingCommit`): a round that went
+  pending is still open, its box runs, and the box's `HEAD` must follow so that the round's
+  closing snapshot descends from the register.
+- *The denial position* the state file records is the in-memory read position of the round box's
+  environment object; the guard's log is read from the host (`docker logs`), so it needs no
+  running box.
+The next attempt never needed the state commit in the box: its box is created from the branch
+tip. *Alternative zero:* no record after the checks — the verdict is then nowhere durable.
+*Alternative rejected:* stop the round box after the state commit — the gnome's leftover
+processes then live through the checks and through a pending check's polls, outside any round's
+time bound, and the factory commits in a working copy a live process is writing.
+*Alternative rejected:* start the stopped box for the write — re-entry, the thing D12 makes
+unconstructible. *Alternative rejected:* build a round's own pending commit from objects too —
+the running box's `HEAD` cannot follow a commit made outside it, and its closing snapshot would
+be a sibling of the register.
+
+**D20 — An old box is salvaged through a helper over its volume.** (FR9, NFR-R4; added 2026-11-29
+by the review of D11–D18.) The salvage commits an interrupted round's leftovers in the working
+copy and harvests the commit, both by `docker exec` into the running box (Context); D12 forbids
+starting a kept box. So the resume reaches the old box's work through a **salvage helper**: a
+container created from the sandbox image over the kept box's volume, with no network, as the task
+user, stamped with the role `salvage helper` and the present owner's instance and epoch, entered
+in its live set. The unchanged salvage script and the harvest's fetch run in it; then the helper
+and the old box are disposed. Measured 2026-11-29 on the Docker runtime the factory targets: a
+container over the volume of a stopped container commits its leftovers and serves the fetch,
+holds no process of the stopped one, and leaves it stopped.
+The resume's sequence for every object of the task that the present tenure did not create, found
+by stamp: a container still running is stopped first (the present owner holds the claim, so
+nobody else may run it); a round box's volume, with or without its container, is salvaged
+through the helper; then everything is disposed. `--discard-work` skips the helper. A box whose
+round was closed (it waited for a verdict) has nothing left to commit, and the script's "nothing
+left" exit is its normal answer.
+*Rationale:* the helper's image layer is clean — only the volume is the gnome's — which is
+stricter than today's salvage inside the box the gnome ran in; and one path serves a stopped
+box, a still-running orphan and a volume whose container is gone, the three cases the reattach
+used to cover. *Alternative zero:* no salvage — an interrupted round's uncommitted tail is lost
+on every takeover, against the `git-task-persistence` requirement "Salvage of interrupted
+rounds". *Alternative rejected:* start the kept box to salvage — re-entry (D12), in a container
+layer the gnome wrote. *Alternative rejected:* read the volume from the host — the runtime's
+storage is not a host path on Docker Desktop.
 
 ## Risks / Trade-offs
 
@@ -358,6 +520,12 @@ sequences of D9, run the pickup, and assert the state, the convergence and a no-
 - [More boxes are disposed, so a failed disposal is more frequent, and a kept box holds a volume]
   → a leftover is judged by its stamp and reclaimed before the disk condition is raised (D17);
   retention is unchanged at seven days.
+- [The salvage helper runs git in a working copy the gnome wrote] → the exposure of today's
+  salvage inside the box, reduced: no network, an image layer the gnome never touched, hooks off
+  at argv level, and the admission judges what is harvested (D20).
+- [The container's state commit no longer passes the harvest admission] → it has nothing to
+  admit: the factory writes the commit itself on the commit its register names, under a
+  compare-and-swap; the gnome's range below it was admitted at the snapshot (D19).
 - [A check still executes repository code as itself in its box] → `protected:` and `diff-scope`
   bound that code; a checker user is NG7.
 - [A wrong ownership verdict stops live work] → the daemon's own boxes are never judged by a
@@ -371,8 +539,10 @@ sequences of D9, run the pickup, and assert the state, the convergence and a no-
 ## Migration Plan
 
 1. After `extract-agent-round-runner` and `migrate-verify-to-executor-contract`.
-2. Box life cycle first (D11–D16): the stamp and names minted at creation, then the ownership
-   verdict, then one box per attempt with the keys removed, then the free-space condition (D17).
+2. Box life cycle first (D11–D16, D19, D20): the stamp and names minted at creation, the salvage
+   through a helper, then the ownership verdict, then one box per attempt — the round's record
+   moved to the factory clone before the round box is stopped ahead of the checks — with the keys
+   removed, then the free-space condition (D17).
    Objects created before the stamp carry none and are left to the retention age.
 3. Ship materialization and `GNOMISH_LAW_DIR` (additive); then `protected:` + `diff-scope`
    (opt-in by declaration); then isolation (refuses undeclared executors — the Claude dialect

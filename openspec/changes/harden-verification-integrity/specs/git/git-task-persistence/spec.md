@@ -37,3 +37,95 @@
 #### Scenario: A new box's source is read from its beginning
 - **WHEN** the first round of an attempt reads the denial source of its own box, which no recorded cursor names
 - **THEN** the source is read from its beginning, and no denial of an earlier box is attached to the round
+
+### Requirement: Salvage of interrupted rounds
+Uncommitted leftovers of an interrupted round SHALL be salvaged by default, through the port: if the environment or its volume still exists, the factory SHALL commit them there as a service commit that is not a round in `state.json` — in container mode in a helper container over the volume, never in the old box — and harvest them; if it is gone, resume SHALL continue from the last harvested branch state, losing at most the uncommitted tail, never corrupting recorded rounds.
+**Implements**: FR10 of add-git-workflow; FR6 of add-sandbox-core; FR5 of harden-task-branch-contract; FR9 of harden-verification-integrity
+**Notes**: Which files are gnome-owned is the shared factory-owned-paths policy (see execution-environment).
+**Notes**: A kept box is never started again, so its volume is reached through a salvage helper (`sandbox/execution-environment`, "A box is never entered again"; design D20).
+
+#### Scenario: Salvage feeds the QC loop
+- **WHEN** resume finds uncommitted changes from a dead process
+- **THEN** they are committed as a salvage commit and the next round starts with them in the working copy
+
+#### Scenario: Factory files come from the tip, not the worktree
+- **WHEN** the dirty worktree of a dead process holds a modified `.gnomish-task/state.json`
+- **THEN** salvage commits only the gnome-owned work files, and the run continues from the `state.json` recorded at the branch tip
+
+#### Scenario: Volume survives a dead container
+- **WHEN** a factory instance dies mid-round but the task volume remains
+- **THEN** a resuming instance salvages the leftovers from the volume as a salvage commit and continues
+
+#### Scenario: Environment lost entirely
+- **WHEN** both container and volume are gone
+- **THEN** resume materializes a fresh environment from the branch and continues from the last recorded round without error
+
+#### Scenario: Deliberate discard
+- **WHEN** resume runs with `--discard-work` in sandboxed mode
+- **THEN** the old environment is disposed and a fresh one materialized at the last round commit, with `state.json` unchanged
+
+#### Scenario: Discard replays only the interrupted round
+- **WHEN** resume runs with `--discard-work` in host mode
+- **THEN** the working copy is reset to the last recorded round and the interrupted round is replayed, never the task from its start
+
+## ADDED Requirements
+
+### Requirement: Sandboxed round protocol: a snapshot in the box, a state commit in the factory clone
+In sandboxed mode a round SHALL close in two steps: a snapshot commit of the whole working tree, made inside the environment with hooks disabled at argv level and harvested, which verification judges as the attempt commit; then, after verification, a state commit of `state.json` and the trace, built from objects in the factory clone, whose only parent SHALL be the round's last registered commit and which SHALL land with its register in one ref transaction.
+**Implements**: FR21, FR22 of add-sandbox-core; FR20 of migrate-verify-to-executor-contract; FR8 of harden-verification-integrity
+**Notes**: The round box is stopped once its snapshot is harvested (`sandbox/execution-environment`, "Box states and transitions"), so nothing after the snapshot is written through it (design D19).
+
+#### Scenario: Verification judges the attempt commit
+- **WHEN** a sandboxed round closes and verification runs
+- **THEN** builtin, fresh-box, and external checks all observe exactly the harvested snapshot commit, and uncommitted box residue influences none of them
+
+#### Scenario: Interrupted verification resumes without burning an attempt
+- **WHEN** a factory dies after the snapshot commit but before the state commit
+- **THEN** a resuming instance finds the snapshot unrecorded in `state.json`, re-runs verification against it, and the attempt counter is unchanged
+
+#### Scenario: The snapshot subject is read at the register only
+- **WHEN** a resuming instance looks for a pending verification
+- **THEN** it reads the stage, round and token from the subject of the registered commit, and a snapshot-shaped subject on a commit above the register is not a snapshot
+
+#### Scenario: Every check reads the attempt commit its own way
+- **WHEN** verification of a sandboxed round runs
+- **THEN** builtin checks read the snapshot commit as bare git objects in the factory clone, fresh-box checks and judge votes materialize from it, and external checks poll CI runs of exactly that pushed commit
+
+#### Scenario: task.json never crosses the environment channel
+- **WHEN** a sandboxed task's `task.json` changes
+- **THEN** it is committed factory-side as a bare-object commit (see "Task lifecycle port"), never written into the environment, and no read-back runs for it
+
+#### Scenario: The state commit sits on the round's last pending commit
+- **WHEN** a sandboxed round whose check went `pending` closes
+- **THEN** the state commit's only parent is the round's last pending commit and its state carries no pending entry
+
+#### Scenario: The round's record is built outside the box
+- **WHEN** a sandboxed round's verification ends and its state commit is written
+- **THEN** the commit's tree is the round's last registered commit's with `state.json` and the round trace replaced, and nothing is written into the round box or fetched from it for that commit
+
+#### Scenario: A process left in the box cannot alter the round's record
+- **WHEN** a process the round left behind changed files or made commits in the round box's working copy after the snapshot was harvested
+- **THEN** the state commit carries exactly the bytes the factory wrote on the registered commit, and nothing of that change reaches the branch
+
+#### Scenario: A check's pending commit is built outside the box
+- **WHEN** a check of a sandboxed round answers `pending`
+- **THEN** its pending commit is built from objects in the factory clone on the round's last registered commit, with no write into any box
+
+#### Scenario: A pending round's own commit is made in its running box
+- **WHEN** the stage executor of a sandboxed round answers `pending`
+- **THEN** the round's pending commit is made in the round's box, which keeps running, so the round's closing snapshot descends from it
+
+## REMOVED Requirements
+
+### Requirement: Sandboxed round protocol: snapshot and state commits
+**Reason**: The state commit is no longer written through the round box, which is stopped before the checks (design D13, D19), and three scenarios describe a write that no longer exists; a scenario cannot be dropped through MODIFIED, so the protocol is restated as "Sandboxed round protocol: a snapshot in the box, a state commit in the factory clone" of this capability. Fate of each scenario:
+- "Verification judges the attempt commit" — moved, title kept, to "Sandboxed round protocol: a snapshot in the box, a state commit in the factory clone".
+- "Interrupted verification resumes without burning an attempt" — moved, title kept, to the same requirement.
+- "The snapshot subject is read at the register only" — moved, title kept, to the same requirement.
+- "Daemon-inserted commit is caught by the parent-check" — dropped by design D19: the state commit's parent is chosen by the factory in its own clone, and a commit made in the box after the snapshot is never harvested; the promise is kept, stronger, by "A process left in the box cannot alter the round's record".
+- "Tampered state file is caught by read-back" — dropped by design D19: `state.json` is never written into the box, so there is nothing to read back; the same new scenario states the promise.
+- "Every check reads the attempt commit its own way" — moved, title kept, to the same requirement.
+- "A tampered round trace is caught by read-back" — dropped by design D19: the trace is never written into the box; the same new scenario states the promise.
+- "task.json never crosses the environment channel" — moved, title kept, to the same requirement.
+- "The state commit sits on the round's last pending commit" — moved, title kept, to the same requirement; the commit is no longer a harvested one.
+**Migration**: none; the branch shape of a round is unchanged.
