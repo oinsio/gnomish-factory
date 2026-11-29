@@ -40,7 +40,7 @@ trait ContainerEnvironmentsFixture {
             },
             List<String> executorEgress = []) {
         new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new LiveBoxes()),
+                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes()),
                 key, new BoxGitLink(Path.of('/factory/clone'), harvester), allowlist, StampFixture.tracked(), restoration, executorEgress)
     }
 }

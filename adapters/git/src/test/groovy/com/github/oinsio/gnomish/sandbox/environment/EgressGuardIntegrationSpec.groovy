@@ -91,7 +91,7 @@ class EgressGuardIntegrationSpec extends Specification implements BareGitRepoFix
         when: 'the denials the denied-host probe provoked are read back through the PORT type'
         // FR1 of fix-denial-report-attachment: the consumer at the round boundary holds
         // TaskExecutionEnvironment, never this adapter — the denials must arrive that way.
-        TaskExecutionEnvironment port = new SelfCheckedEnvironment(env, selfCheck, guard, new LiveBoxes())
+        TaskExecutionEnvironment port = new SelfCheckedEnvironment(env, selfCheck, guard)
         def findings = port.readDenials().denials()*.finding()
 
         then: 'the blocked destination is a visible structured finding (NFR-O1, UX3)'

@@ -104,7 +104,7 @@ final class ContainerEnvironmentBuilder {
                 // its hosts, which must not be an executor's API the box may not reach at startup.
                 operatorEgress,
                 equipment.timing().equipment().sleeper());
-        return new SelfCheckedEnvironment(environment, selfCheck, guard, equipment.liveBoxes());
+        return new SelfCheckedEnvironment(environment, selfCheck, guard);
     }
 
     /** Whether the composed allowlist scrubs {@code credentialEnvVar}; see {@link ContainerEnvironments#scrubsCredential}. */

@@ -51,7 +51,7 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
 
     private ContainerEnvironments environmentsFor(String key) {
         new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new LiveBoxes()),
+                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes()),
                 key, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked(),
                 { -> DenialRestoration.none() }, [])
     }

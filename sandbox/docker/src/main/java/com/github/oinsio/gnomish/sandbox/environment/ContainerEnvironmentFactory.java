@@ -43,15 +43,9 @@ public final class ContainerEnvironmentFactory {
      *     installation's {@code factory.docker-command-timeout}; never null
      * @param guardConfigRoot the factory-private directory guard configs render under (per
      *     environment key), never inside a working copy or scratch area; never null
-     * @param liveBoxes the process's one live set (design D10, D18 of harden-verification-integrity),
-     *     shared by every installation the process builds; never null
      */
     public ContainerEnvironmentFactory(
-            SandboxProperties sandbox,
-            SandboxEgress egress,
-            BoxTiming timing,
-            Path guardConfigRoot,
-            LiveBoxes liveBoxes) {
+            SandboxProperties sandbox, SandboxEgress egress, BoxTiming timing, Path guardConfigRoot) {
         this.equipment = new BoxEquipment(
                 new DockerCli(timing.dockerCommandTimeout()),
                 sandbox,
@@ -59,8 +53,7 @@ public final class ContainerEnvironmentFactory {
                 timing,
                 guardConfigRoot,
                 ImageContractCheck.current(),
-                new RandomBoxSuffixes(new SecureRandom()),
-                liveBoxes);
+                new RandomBoxSuffixes(new SecureRandom()));
     }
 
     /**

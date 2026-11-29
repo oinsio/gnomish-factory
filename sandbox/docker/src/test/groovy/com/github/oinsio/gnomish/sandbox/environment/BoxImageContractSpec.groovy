@@ -55,7 +55,7 @@ class BoxImageContractSpec extends Specification {
                 docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock())
         def equipment = new BoxEquipment(fixture.docker(), fixture.sandbox(), SandboxEgress.none(), fixture.timing(),
                 fixture.guardConfigRoot(),
-                new ImageContractCheck(REQUIRES_TWO, Optional.of(new BaseTag('0.3'))), new SequentialBoxSuffixes(), new LiveBoxes())
+                new ImageContractCheck(REQUIRES_TWO, Optional.of(new BaseTag('0.3'))), new SequentialBoxSuffixes())
         new ContainerTaskExecutionEnvironment(equipment, BoxNames.cell(KEY),
                 new BoxGitLink(Path.of('/factory/clone'), { String c, String b -> } as ContainerHarvest),
                 ChildEnvAllowlist.none(), OWNERSHIP)

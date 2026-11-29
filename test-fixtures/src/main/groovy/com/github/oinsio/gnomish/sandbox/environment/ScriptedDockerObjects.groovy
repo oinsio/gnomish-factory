@@ -33,6 +33,15 @@ final class ScriptedDockerObjects {
     }
 
     /**
+     * {@code environmentKey}'s objects now, each with the labels it was created with — what a
+     * sweep's listing reads a stamp from (design D14, D15 of harden-verification-integrity). A copy,
+     * detached from later creations and removals.
+     */
+    Map<String, Map<String, String>> stampsOf(String environmentKey) {
+        labelled.findAll { it.value[TASK] == environmentKey }.collectEntries { [(it.key): new LinkedHashMap<>(it.value)] }
+    }
+
+    /**
      * Applies {@code args} to the object set: a listing is answered, a creation or a removal is
      * recorded and left to the scripted answers. Null when the fake's own script answers.
      */
@@ -68,8 +77,8 @@ final class ScriptedDockerObjects {
         }
     }
 
-    /** The {@code --label k=v} pairs of a creation. */
-    private static Map<String, String> labels(List<String> args) {
+    /** The {@code --label k=v} pairs of a creation, the stamp it carries. */
+    static Map<String, String> labels(List<String> args) {
         Map<String, String> found = [:]
         args.eachWithIndex { String arg, int i ->
             if (arg == '--label' && i + 1 <args.size() && args[i + 1].contains('=')) {

@@ -24,7 +24,6 @@ import spock.lang.Specification
 class SelfCheckedEnvironmentSpec extends Specification {
 
     def delegate = Mock(TaskExecutionEnvironment)
-    def live = new LiveBoxes()
     def docker = new RecordingDockerCli()
     def guard = new EgressGuard(docker, BoxNames.minted('k1'), 'mitm:12', [], Path.of('/tmp/guard-k1'), StampFixture.tracked('proj-1'))
 
@@ -34,7 +33,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
         docker.onRun = { args -> DockerResult.of(1, '', 'no daemon') }
         def selfCheck = new EnvironmentSelfCheck(
                 delegate, guard, docker, BoxNames.minted('k1'), 'runc', [], { d -> })
-        def environment = new SelfCheckedEnvironment(delegate, selfCheck, guard, live)
+        def environment = new SelfCheckedEnvironment(delegate, selfCheck, guard)
 
         when:
         environment.materialize('gnomish/t', null)
@@ -220,8 +219,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
         TaskExecutionEnvironment continuing = new SelfCheckedEnvironment(
                 delegate,
                 new EnvironmentSelfCheck(delegate, continuingGuard, docker, BoxNames.minted('k1'), 'runc', [], { d -> }),
-                continuingGuard,
-                live)
+                continuingGuard)
         continuing.restoreDenials(DenialRestoration.at(new DenialCursor('sha256:container-1', '2026-08-19T10:00:00.000000001Z')))
         continuing.readDenials().denials()*.finding()
 
@@ -241,8 +239,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
         TaskExecutionEnvironment resumed = new SelfCheckedEnvironment(
                 delegate,
                 new EnvironmentSelfCheck(delegate, resumedGuard, docker, BoxNames.minted('k1'), 'runc', [], { d -> }),
-                resumedGuard,
-                live)
+                resumedGuard)
         resumed.restoreDenials(DenialRestoration.at(new DenialCursor('sha256:container-elsewhere', '2026-08-19T11:00:00Z')))
         then: 'the offer reached the guard, which dropped it and read the live log from its start'
         resumed.readDenials().denials()*.finding()*.message() == [
@@ -253,7 +250,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
     /** The environment under test: the real self-check over the mocked delegate and the guard. */
     private SelfCheckedEnvironment checkedEnvironment() {
         new SelfCheckedEnvironment(
-                delegate, new EnvironmentSelfCheck(delegate, guard, docker, BoxNames.minted('k1'), 'runc', [], { d -> }), guard, live)
+                delegate, new EnvironmentSelfCheck(delegate, guard, docker, BoxNames.minted('k1'), 'runc', [], { d -> }), guard)
     }
 
     /** A daemon that reports the guard running and accepts everything else. */

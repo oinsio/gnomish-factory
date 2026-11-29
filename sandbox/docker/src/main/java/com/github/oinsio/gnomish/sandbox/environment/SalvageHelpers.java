@@ -8,10 +8,8 @@ import java.time.InstantSource;
  * The creation of salvage helpers for one run (design D20 of harden-verification-integrity): each
  * under a name minted for its own creation, stamped by the run's ownership with the role {@link
  * ObjectRole#SALVAGE_HELPER} and the present tenure's instance and epoch, over the kept box's volume.
- *
- * <p>The helper's creation is one of the live set's named writers (design D18): its name enters the
- * process's {@link LiveBoxes} before the helper is created and leaves it after the helper is removed
- * ({@link SalvageHelper#dispose}), or at once when the creation did not go through (NFR-R3).
+ * The epoch is what keeps the helper its tenure's while it runs (design D15 as amended); a helper
+ * left behind is judged by the sweep once the tenure ends (NFR-R3).
  *
  * <p>Implements FR9, NFR-R4 of harden-verification-integrity.
  */
@@ -51,26 +49,20 @@ final class SalvageHelpers {
         BoxName helper =
                 new BoxName(kept.taskKey(), kept.role(), equipment.suffixes().next());
         BoxStamp stamp = ownership.stampFor(helper, ObjectRole.SALVAGE_HELPER);
-        equipment.liveBoxes().reserveBox(helper);
         DockerResult created;
         try {
             created = equipment
                     .docker()
                     .run(SalvageHelperCommands.run(helper, kept, equipment.containerSettings(), stamp));
         } catch (DockerUnavailableException e) {
-            equipment.liveBoxes().releaseBox(helper);
             throw new ContainerRuntimeUnavailableException(
                     "the container runtime is unreachable while creating a salvage helper for " + kept.environmentKey()
                             + " — start Docker, or set DOCKER_HOST",
                     e);
-        } catch (RuntimeException e) {
-            equipment.liveBoxes().releaseBox(helper);
-            throw e;
         }
-        SalvageHelper made =
-                new SalvageHelper(equipment.docker(), helper, equipment.liveBoxes(), link, branch, clock());
+        SalvageHelper made = new SalvageHelper(equipment.docker(), helper, link, branch, clock());
         if (!created.ok()) {
-            // A refused run may still have left a created container behind; its removal releases the name.
+            // A refused run may still have left a created container behind: remove it now.
             made.dispose();
             throw new GitSalvageFailedException(
                     ownership.taskId(),

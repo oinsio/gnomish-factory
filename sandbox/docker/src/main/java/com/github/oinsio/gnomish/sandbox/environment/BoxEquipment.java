@@ -35,9 +35,6 @@ import java.nio.file.Path;
  *     the product version this factory was built with (FR5 of add-sandbox-base-image); never null
  * @param suffixes where the suffix of every box name of the installation is minted, once per
  *     creation (design D12 of harden-verification-integrity); never null
- * @param liveBoxes the process's live set, where every box of the installation reserves its name
- *     before it is created and releases it after it is disposed or kept (design D10, D18 of
- *     harden-verification-integrity); one per process, shared by both ownership modes; never null
  */
 record BoxEquipment(
         DockerCli docker,
@@ -46,8 +43,7 @@ record BoxEquipment(
         BoxTiming timing,
         Path guardConfigRoot,
         ImageContractCheck imageContract,
-        BoxSuffixes suffixes,
-        LiveBoxes liveBoxes) {
+        BoxSuffixes suffixes) {
 
     /**
      * The container settings every box of the installation runs with. Built on each call, so an

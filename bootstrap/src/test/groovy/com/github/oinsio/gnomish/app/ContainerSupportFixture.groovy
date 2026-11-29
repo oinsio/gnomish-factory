@@ -8,7 +8,6 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.LiveBoxes
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import java.nio.file.Path
@@ -77,7 +76,7 @@ final class ContainerSupportFixture {
         // test JVM's environment, the stand-in for the root's secrets port (NFR-S3 of
         // tighten-spec-contract).
         new ContainerRunSupportFactory(TestChildEnvironment.hostAllowlist(sandbox.envPassthrough(), []), NO_SUBSECTIONS,
-        ownershipMode, epochs, scope, sandbox, factory, realTime(), new LiveBoxes())
+        ownershipMode, epochs, scope, sandbox, factory, realTime())
     }
 
     /**
@@ -103,7 +102,7 @@ final class ContainerSupportFixture {
             List<String> builtInCredentialNames = []) {
         (ContainerRunSupport) new ContainerRunSupportFactory(
                 TestChildEnvironment.hostAllowlist(sandbox.envPassthrough(), builtInCredentialNames), NO_SUBSECTIONS,
-                ownershipMode, epochs, standaloneScope(), sandbox, factory, realTime(), new LiveBoxes())
+                ownershipMode, epochs, standaloneScope(), sandbox, factory, realTime())
                 .create(cloneDir, taskId, segments, new PipelineDefinition('1', new AutonomyLimits(3), []), [])
     }
 
@@ -118,7 +117,7 @@ final class ContainerSupportFixture {
             FactoryProperties factory, ClaimEpochSource epochs, ChildEnvAllowlist installation,
             PipelineDefinition definition) {
         (ContainerRunSupport) new ContainerRunSupportFactory(installation, NO_SUBSECTIONS, OwnershipMode.MANUAL,
-                epochs, standaloneScope(), sandbox, factory, realTime(), new LiveBoxes())
+                epochs, standaloneScope(), sandbox, factory, realTime())
                 .create(cloneDir, taskId, segments, definition, [])
     }
 }

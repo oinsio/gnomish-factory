@@ -7,7 +7,6 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
-import com.github.oinsio.gnomish.sandbox.environment.LiveBoxes;
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode;
 import org.springframework.stereotype.Component;
 
@@ -46,14 +45,6 @@ public final class ContainerSupports {
     private final ClaimEpochSource epochs;
     private final ProjectScope scope;
     private final TimeEquipment time;
-
-    /**
-     * The process's one live set (design D10, D15, D18 of harden-verification-integrity): built here
-     * once, since this component is the process's one, and handed to both ownership modes' box
-     * equipment, so every box the process creates — {@code serve}'s slots, {@code take}, {@code run}
-     * — reserves its name in the same set. The sweep's ownership reader (task 3.2) reads it.
-     */
-    private final LiveBoxes liveBoxes = new LiveBoxes();
 
     /**
      * @param checks the installation's check equipment, which builds each mode's child-environment
@@ -129,7 +120,6 @@ public final class ContainerSupports {
                 scope,
                 sandboxProperties,
                 factoryProperties,
-                time,
-                liveBoxes);
+                time);
     }
 }

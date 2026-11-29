@@ -59,42 +59,33 @@ public final class SelfCheckedEnvironment implements TaskExecutionEnvironment {
     private final TaskExecutionEnvironment delegate;
     private final EnvironmentSelfCheck selfCheck;
     private final EgressGuard guard;
-    private final LiveBoxes live;
 
     /**
      * @param delegate the raw container environment; never null
      * @param selfCheck the probes run after every successful materialize; never null
      * @param guard the environment's egress guard — source of the proxy env fragment and of the
      *     denial findings; never null
-     * @param live the process's live set the delegate's materialize entered the box in (design
-     *     D10, D18 of harden-verification-integrity); never null
      */
     public SelfCheckedEnvironment(
-            TaskExecutionEnvironment delegate, EnvironmentSelfCheck selfCheck, EgressGuard guard, LiveBoxes live) {
+            TaskExecutionEnvironment delegate, EnvironmentSelfCheck selfCheck, EgressGuard guard) {
         this.delegate = delegate;
         this.selfCheck = selfCheck;
         this.guard = guard;
-        this.live = live;
     }
 
     /**
-     * Materializes, then self-checks. A box the check rejects is kept, then leaves the live set; one
-     * whose check could not run leaves it too: no caller holds it, the sweep judges it (NFR-R3, D9).
+     * Materializes, then self-checks. A box the check rejects is kept; one whose check could not run
+     * is left as it is. Either stays its tenure's until the tenure ends, and the sweep judges it
+     * after that (NFR-R3, D9, D15 as amended).
      */
     @Override
     public void materialize(String branch, @Nullable String commitPin) {
         delegate.materialize(branch, commitPin);
-        boolean checked = false;
         try {
             selfCheck.verify();
-            checked = true;
         } catch (SelfCheckFailedException e) {
             keepRejectedBox();
             throw e;
-        } finally {
-            if (!checked) {
-                live.releaseBox(guard.boxName()); // after the keep, whichever way it went
-            }
         }
     }
 

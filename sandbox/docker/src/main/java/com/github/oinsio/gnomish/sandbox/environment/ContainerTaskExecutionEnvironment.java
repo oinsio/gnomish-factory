@@ -25,8 +25,9 @@ import org.slf4j.LoggerFactory;
  * labels and its stamp (FR11). {@code exec} runs inside the container against the volume working
  * copy; the file channel streams through {@code docker exec} ({@link ContainerFileChannel}); {@code
  * dispose} removes the box's objects as one idempotent, best-effort teardown. A box is only ever
- * created here, never entered again (design D12 of harden-verification-integrity), and its name is
- * in the process's {@link LiveBoxes} from before its creation until after its disposal (NFR-R3).
+ * created here, never entered again (design D12 of harden-verification-integrity); every object of
+ * it carries the epoch of the tenure it was created under, which is what keeps it its owner's for as
+ * long as that tenure is live (design D15 as amended, ADR 0021 decision 7; NFR-R3).
  *
  * <p>Git mechanics (design D3, FR3): {@code materialize} seeds the volume with a single-branch,
  * tagless clone of the task branch — the transfer owner's {@code SeedPath} value (design D6 of
@@ -69,7 +70,7 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
 
     /**
      * @param equipment the installation's box equipment: the docker seam, the container settings,
-     *     the suffixes, the live set and the exec clock; never null
+     *     the suffixes and the exec clock; never null
      * @param name the cell {@link #materialize} writes its box's minted name into, shared with the
      *     guard and the self-check built beside it (design D12 of harden-verification-integrity)
      * @param link the clone the working copy is seeded from (D3) and harvested into (FR5)
@@ -102,8 +103,8 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
     /**
      * Creates the box under a name minted here, once (design D12 of harden-verification-integrity).
      * It only creates — nothing is inspected or listed first — so no existing box is entered again;
-     * an existing box is reached only as a {@link KeptBox}. A creation that fails part-way releases
-     * its name, leaving what it created to the sweep as a remnant (design D9).
+     * an existing box is reached only as a {@link KeptBox}. A creation that fails part-way leaves
+     * what it created to the sweep as a remnant once the tenure ends (design D9).
      *
      * @throws ContainerRuntimeUnavailableException when the runtime is unreachable at any call of it
      */
@@ -112,18 +113,13 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
         String key = name.environmentKey();
         log.debug("container environment materializing on branch {} (pin {}) as key {}", branch, commitPin, key);
         BoxName minted = name.mint(equipment.suffixes());
-        equipment.liveBoxes().reserveBox(minted);
         try {
             materializer.create(minted, branch, commitPin);
         } catch (DockerUnavailableException e) {
-            equipment.liveBoxes().releaseBox(minted);
             throw new ContainerRuntimeUnavailableException(
                     "the container runtime is unreachable while materializing environment " + key + " ("
                             + e.getMessage() + ") — start Docker, or set DOCKER_HOST",
                     e);
-        } catch (RuntimeException | Error e) {
-            equipment.liveBoxes().releaseBox(minted);
-            throw e;
         }
         channel = new ContainerFileChannel(docker, launches, WORKING_COPY, SCRATCH);
         this.branch = branch;
@@ -172,12 +168,9 @@ public final class ContainerTaskExecutionEnvironment implements TaskExecutionEnv
     public void dispose() {
         channel = null;
         branch = null;
-        // Best-effort and idempotent: the sweep removes what a failed dispose left, so the name leaves
-        // the live set after the removal either way; an unnamed environment created nothing.
-        name.named().ifPresent(created -> {
-            new ContainerEnvironmentDisposal(docker).dispose(created);
-            equipment.liveBoxes().releaseBox(created);
-        });
+        // Best-effort and idempotent: the sweep removes what a failed dispose left once the tenure
+        // ends; an unnamed environment created nothing.
+        name.named().ifPresent(created -> new ContainerEnvironmentDisposal(docker).dispose(created));
     }
 
     @Override

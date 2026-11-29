@@ -24,7 +24,7 @@ class ContainerEnvironmentsSeamSpec extends Specification implements ContainerEn
     static final String KEY = 'org-repo-9'
 
     private ContainerEnvironments factoryBuilt(OwnershipMode mode, ChildEnvAllowlist allowlist) {
-        new ContainerEnvironmentFactory(sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), new LiveBoxes()).forTask(
+        new ContainerEnvironmentFactory(sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config')).forTask(
                 KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), allowlist, StampFixture.of(mode),
                 { -> DenialRestoration.none() }, [])
     }
@@ -76,7 +76,7 @@ class ContainerEnvironmentsSeamSpec extends Specification implements ContainerEn
 
         and:
         new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), ImageContractCheck.current(), new SequentialBoxSuffixes(), new LiveBoxes()),
+                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), ImageContractCheck.current(), new SequentialBoxSuffixes()),
                 KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.manual(),
                 { -> DenialRestoration.none() }, [])
                 .ownershipMode() == OwnershipMode.MANUAL

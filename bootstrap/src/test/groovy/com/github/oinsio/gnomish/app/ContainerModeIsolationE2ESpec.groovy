@@ -76,7 +76,7 @@ class ContainerModeIsolationE2ESpec extends Specification implements BareGitRepo
                 new BoxEquipment(new DockerCli(timing.dockerCommandTimeout()),
                 new SandboxProperties(FakeAgentSandboxImage.ensureBuilt('plain-round'), null, null, null, [], false, null, null, null, null),
                 SandboxEgress.none(), timing, tempDir.resolve('guard-config'),
-                ImageContractCheck.current(), new SequentialBoxSuffixes(), new LiveBoxes()),
+                ImageContractCheck.current(), new SequentialBoxSuffixes()),
                 taskKey,
                 new BoxGitLink(cloneDir, new ContainerHarvestFetch(gitRunner, cloneDir)),
                 ChildEnvAllowlist.none(),

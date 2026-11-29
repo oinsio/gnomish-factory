@@ -36,8 +36,6 @@ public final class SalvageHelper implements TaskExecutionEnvironment {
     private static final Logger log = LoggerFactory.getLogger(SalvageHelper.class);
 
     private final DockerCli docker;
-    private final BoxName name;
-    private final LiveBoxes live;
     private final String container;
     private final BoxGitLink link;
     private final String branch;
@@ -45,16 +43,13 @@ public final class SalvageHelper implements TaskExecutionEnvironment {
 
     /**
      * @param docker the docker client seam; never null
-     * @param name the helper's name, minted at its creation and reserved in {@code live}; never null
-     * @param live the process's live set, which the helper leaves after its removal; never null
+     * @param name the helper's name, minted at its creation; never null
      * @param link the factory clone the salvage commit is harvested into; never null
      * @param branch the task branch the helper's working copy holds; never blank
      * @param clock the source of an exec's start instant; never null
      */
-    SalvageHelper(DockerCli docker, BoxName name, LiveBoxes live, BoxGitLink link, String branch, InstantSource clock) {
+    SalvageHelper(DockerCli docker, BoxName name, BoxGitLink link, String branch, InstantSource clock) {
         this.docker = docker;
-        this.name = name;
-        this.live = live;
         this.container = FactoryDockerLabels.salvageHelperName(name);
         this.link = link;
         this.branch = branch;
@@ -103,18 +98,11 @@ public final class SalvageHelper implements TaskExecutionEnvironment {
     /**
      * Removes the helper container (best-effort, idempotent); the kept box's volume stays. A removal
      * that fails leaves a helper the sweep disposes at once, as an unowned helper (design D14), with
-     * a trace naming it here; either way the helper leaves the live set after it (NFR-R3).
+     * a trace naming it here, once the tenure whose epoch it carries has ended (NFR-R3, D15 as
+     * amended).
      */
     @Override
     public void dispose() {
-        try {
-            remove();
-        } finally {
-            live.releaseBox(name);
-        }
-    }
-
-    private void remove() {
         try {
             DockerResult removed = docker.run(SalvageHelperCommands.remove(container));
             if (!removed.ok()) {

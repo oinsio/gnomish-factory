@@ -18,7 +18,6 @@ import com.github.oinsio.gnomish.sandbox.Segment;
 import com.github.oinsio.gnomish.sandbox.environment.BoxGitLink;
 import com.github.oinsio.gnomish.sandbox.environment.BoxTiming;
 import com.github.oinsio.gnomish.sandbox.environment.ContainerEnvironmentFactory;
-import com.github.oinsio.gnomish.sandbox.environment.LiveBoxes;
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode;
 import com.github.oinsio.gnomish.sandbox.environment.RunOwnership;
 import java.nio.file.Path;
@@ -94,9 +93,7 @@ record ContainerRunSupportFactory(
      * config root under {@code java.io.tmpdir}, the ownership label — and the sandbox lifecycle
      * pass on the same equipment's clock, once, for every run of this ownership mode, so the two
      * measure on the root's one time source (FR18, FR22 of
-     * supervise-daemon-loops-and-embed-dashboard). {@code liveBoxes} is the process's one live set
-     * (design D10, D18 of harden-verification-integrity), handed in by {@link ContainerSupports}
-     * so both ownership modes' box equipment write the same set.
+     * supervise-daemon-loops-and-embed-dashboard).
      */
     ContainerRunSupportFactory(
             ChildEnvAllowlist childEnv,
@@ -106,8 +103,7 @@ record ContainerRunSupportFactory(
             ProjectScope scope,
             SandboxProperties sandboxProperties,
             FactoryProperties factoryProperties,
-            TimeEquipment time,
-            LiveBoxes liveBoxes) {
+            TimeEquipment time) {
         this(
                 childEnv,
                 subsections,
@@ -120,8 +116,7 @@ record ContainerRunSupportFactory(
                         sandboxProperties,
                         new SandboxEgress(factoryProperties.egress().sandbox()),
                         new BoxTiming(time, factoryProperties.dockerCommandTimeout()),
-                        Path.of(Objects.requireNonNull(System.getProperty("java.io.tmpdir")), "gnomish-guard"),
-                        liveBoxes),
+                        Path.of(Objects.requireNonNull(System.getProperty("java.io.tmpdir")), "gnomish-guard")),
                 SandboxLifecyclePassFactory.create(sandboxProperties, factoryProperties, time.clock()));
     }
 

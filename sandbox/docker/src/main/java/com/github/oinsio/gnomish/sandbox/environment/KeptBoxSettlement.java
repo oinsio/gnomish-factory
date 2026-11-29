@@ -65,18 +65,12 @@ final class KeptBoxSettlement {
      * reaches too.
      */
     void stopAll() {
-        KeptBox.find(equipment.docker(), ownership.boxesOf(baseKey)).forEach(box -> {
-            box.stop();
-            release(box);
-        });
+        KeptBox.find(equipment.docker(), ownership.boxesOf(baseKey)).forEach(KeptBox::stop);
     }
 
     /** Disposes every box of the key in the project, whoever created it ({@code --discard-work}). */
     void disposeAll() {
-        KeptBox.find(equipment.docker(), ownership.boxesOf(baseKey)).forEach(box -> {
-            box.dispose();
-            release(box);
-        });
+        KeptBox.find(equipment.docker(), ownership.boxesOf(baseKey)).forEach(KeptBox::dispose);
     }
 
     /** Stops, reads, salvages through a helper and disposes every box an earlier tenure left. */
@@ -93,24 +87,10 @@ final class KeptBoxSettlement {
     private void settle(Consumer<KeptBox> last) {
         DenialRestoration recorded = restoration.get();
         for (KeptBox box : KeptBox.find(equipment.docker(), ownership.boxesBefore(baseKey))) {
-            try {
-                box.stop();
-                readGuard(box, recorded);
-                last.accept(box);
-            } finally {
-                // Disposed, or kept as it was when the salvage threw: either way no longer in use.
-                release(box);
-            }
+            box.stop();
+            readGuard(box, recorded);
+            last.accept(box);
         }
-    }
-
-    /**
-     * The box leaves the process's live set once it is kept or disposed (NFR-R3, design D10, D18):
-     * a kept round box is judged by the sweep from its stamp and its task's state from now on. A
-     * stop the runtime refused leaves a running box in no live set, which the sweep stops.
-     */
-    private void release(KeptBox box) {
-        equipment.liveBoxes().releaseBox(box.name());
     }
 
     private void readGuard(KeptBox box, DenialRestoration recorded) {

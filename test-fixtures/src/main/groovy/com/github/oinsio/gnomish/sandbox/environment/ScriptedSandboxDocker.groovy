@@ -76,13 +76,6 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
     /** The objects the scripted daemon holds with their labels: what a stamped listing selects. */
     final ScriptedDockerObjects objects = new ScriptedDockerObjects()
 
-    /**
-     * The live set every box {@link #environments} builds reserves its name in — one per scripted
-     * daemon, as the process has one (design D10, D18 of harden-verification-integrity), so a spec
-     * reads what the boxes it drove left in use.
-     */
-    final LiveBoxes liveBoxes = new LiveBoxes()
-
     ScriptedSandboxDocker() {
         onRun = { List<String> args ->
             def held = objects.answer(args)
@@ -164,7 +157,7 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
                         new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), { d -> } as Sleeper), DEFAULT_COMMAND_TIMEOUT)
         new ContainerEnvironments(
                 new BoxEquipment(this, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(),
-                new SequentialBoxSuffixes(), liveBoxes),
+                new SequentialBoxSuffixes()),
                 key,
                 // A scripted box changed nothing: its harvest lands the branch's own tip in the
                 // task's quarantine, as a real harvest of an unchanged box does (design D18 of

@@ -22,7 +22,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>The book records only what the tracker issued; it never mints an epoch of its own, so a task
  * this instance never claimed answers empty rather than a fabricated token.
  *
- * <p>Implements FR13 of harden-task-branch-contract.
+ * <p>It is also the owner's lease (design D15 as amended 2026-11-30 of harden-verification-integrity;
+ * ADR 0021 decision 7): every Docker object of a tracked run is stamped with the epoch read here at
+ * its creation, and is this instance's own for exactly as long as that tenure is live, which the
+ * sweep reads through {@link #liveTenures}. One bean per process, shared by every slot and the sweep
+ * thread. Its writers are the claim ({@link EpochRecordingTracker}) and the tenure's end ({@code
+ * TakeClaimAndWork.dispatchAfterClaim}'s {@code finally}, and a release or a lost claim through
+ * {@link EpochRecordingTracker}); {@code TenureBookWriterBoundarySpec} pins them.
+ *
+ * <p>Implements FR13 of harden-task-branch-contract; FR12, NFR-R3 of harden-verification-integrity.
  */
 public final class ClaimEpochBook implements ClaimEpochSource {
 
@@ -52,5 +60,17 @@ public final class ClaimEpochBook implements ClaimEpochSource {
     @Override
     public Optional<ClaimEpoch> epochFor(String taskId) {
         return Optional.ofNullable(tenures.get(taskId));
+    }
+
+    /**
+     * This instance's live tenures now, as one read: the sweep's read side (design D15 as amended
+     * 2026-11-30, D18 of harden-verification-integrity), taken after the pass has listed the
+     * objects. An object stamped with a tenure issued before the listing and not ended since is
+     * held by it; one of a tenure that ended — whatever way its run ended — is not.
+     *
+     * @return an immutable snapshot; never null
+     */
+    public LiveTenures liveTenures() {
+        return LiveTenures.of(Map.copyOf(tenures));
     }
 }
