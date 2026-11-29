@@ -3,7 +3,7 @@
 ## REMOVED Requirements
 
 ### Requirement: Liveness oracle over claim heartbeat
-**Reason**: Ownership is no longer the liveness of a task's claim read from a listing another loop published; it is derived on every pass from the daemon's live set, the object's stamp and a listing the pass makes itself (design D15, ADR 0021). Fate of each scenario:
+**Reason**: Ownership is no longer the liveness of a task's claim read from a listing another loop published; it is derived on every pass from this instance's live tenures (its tenure book), the object's stamp and a listing the pass makes itself (design D15, ADR 0021). Fate of each scenario:
 - "The live key set is recomputed on every evaluation" — moved, title kept, to "Ownership is derived on every pass" of this capability.
 - "One evaluation costs at most one open-task listing" — moved, title kept, to "Ownership is derived on every pass"; the listing is the pass's own, never the reaper's.
 - "Freshly claimed task is protected" — moved, title kept, to "Ownership is derived on every pass".
@@ -14,32 +14,40 @@
 ## ADDED Requirements
 
 ### Requirement: Ownership is derived on every pass
-The sweep SHALL derive the ownership of every tracked object on every pass, after it has listed the objects: an object the daemon's live set names is owned; otherwise its stamp and one tracker listing made by the pass decide. No result of an earlier pass and no listing made by another loop SHALL be read.
+The sweep SHALL derive the ownership of every tracked object on every pass, after it has listed the objects: an object stamped by this instance with the epoch of a tenure its tenure book holds for the object's task is owned; otherwise its stamp and one tracker listing made by the pass decide. The end of a tenure SHALL be the one release of every object stamped with its epoch, whatever way the run ended. No result of an earlier pass and no listing made by another loop SHALL be read.
 **Implements**: FR12, NFR-R3, NFR-C2, UX4 of harden-verification-integrity; FR3 of add-serve-sandbox-lifecycle
 **Notes**: The verdict table is `docs/adr/0021-one-box-per-attempt.md`, "What the sweep may judge", read top down with the first matching row deciding; an unowned object then follows the decision matrix.
 
 #### Scenario: The live key set is recomputed on every evaluation
-- **WHEN** a sweep evaluation runs after an earlier one, and the daemon's live set or the open tasks' claim facts changed in between
-- **THEN** ownership is computed forward again from the live set, the stamps and the listed claim facts, and no stored result of an earlier tick is reused
+- **WHEN** a sweep evaluation runs after an earlier one, and this instance's live tenures or the open tasks' claim facts changed in between
+- **THEN** ownership is computed forward again from the tenure book, the stamps and the listed claim facts, and no stored result of an earlier tick is reused
 
 #### Scenario: One evaluation costs at most one open-task listing
 - **WHEN** a sweep evaluation derives ownership
-- **THEN** it costs at most one tracker open-task listing, made by the pass itself after the object listing, and none when every listed tracked object is in the daemon's live set
+- **THEN** it costs at most one tracker open-task listing, made by the pass itself after the object listing, and none when every listed tracked object carries the epoch of a live tenure of this instance
 
 #### Scenario: Freshly claimed task is protected
 - **WHEN** the sweep evaluates a running box of a task this daemon claimed after the previous pass
-- **THEN** the box is in the daemon's live set, the verdict is checked-alive and the object is untouched
+- **THEN** the box carries the epoch the daemon's tenure book holds for the task, the verdict is checked-alive and the object is untouched
 
 #### Scenario: Fresh observer grants a grace period
 - **WHEN** a just-started daemon's first sweep tick evaluates objects stamped by another instance whose claims are still listed
 - **THEN** no such object is judged unowned until the claim reaper has removed the claim, which the staleness policy allows only after its TTL from the reaper's first observation
 
 #### Scenario: A box is registered before it exists
-- **WHEN** a sweep pass lists the objects while a slot is between reserving a box's name and creating its objects
-- **THEN** every object of that box the pass sees is in the live set the pass reads afterwards, and is untouched
+- **WHEN** a sweep pass lists the objects while a slot is between its claim and creating a box's objects
+- **THEN** every object of that box the pass sees carries an epoch the tenure book the pass reads afterwards still holds, and is untouched
+
+#### Scenario: A run that ends without settling its box
+- **WHEN** a claimed run ends with neither a keep nor a dispose of its box — an exception, a revocation, or a park or release of the resume's law binding after its first box — and the sweep evaluates the box after the tenure ended
+- **THEN** the box is unowned exactly as after a killed process: a running round box is stopped and kept, every other role is disposed, and a box whose task awaits a human is not aged
+
+#### Scenario: A seed helper of a live tenure is owned
+- **WHEN** the sweep evaluates an unnamed seed helper older than the minimum age while the tenure whose epoch it carries is live
+- **THEN** the helper is owned and untouched, with no case of its own
 
 #### Scenario: A leftover of this instance is unowned
-- **WHEN** the sweep evaluates an object stamped by this instance that its live set does not name, and its task neither awaits a human nor is under repair
+- **WHEN** the sweep evaluates an object stamped by this instance with an epoch its tenure book no longer holds for the task, and its task neither awaits a human nor is under repair
 - **THEN** the object is unowned and follows the decision matrix
 
 #### Scenario: A present claim of the stamped epoch keeps the object owned
@@ -52,10 +60,10 @@ The sweep SHALL derive the ownership of every tracked object on every pass, afte
 
 #### Scenario: A task awaiting a human is not judged
 - **WHEN** the sweep evaluates an object whose task awaits a human, whichever instance stamped it
-- **THEN** the object is neither aged nor disposed while the task waits, and only a container still running in no live set is stopped
+- **THEN** the object is neither aged nor disposed while the task waits, and only a container still running under no live tenure is stopped
 
 #### Scenario: This instance's kept box of a waiting task is not unowned
-- **WHEN** an instance parked a task for a human, released the kept round box from its live set, and its sweep evaluates that box
+- **WHEN** an instance parked a task for a human, which ended the tenure its kept round box is stamped with, and its sweep evaluates that box
 - **THEN** the listing the pass makes shows the task awaiting a human, and the box is not judged unowned
 
 #### Scenario: A sweep action names the stamp it judged
@@ -146,7 +154,7 @@ The sweep SHALL decide per object by ownership × role × state — the decision
 - **THEN** the remnants are classified unowned, left to the aged reaper, and disposed once past the age threshold — no special casing
 
 #### Scenario: A round box waiting for its verdict is untouched
-- **WHEN** the sweep evaluates a stopped round box that its owner's live set names while the attempt is verified
+- **WHEN** the sweep evaluates a stopped round box whose stamped tenure is still live while the attempt is verified
 - **THEN** the box is owned and untouched, whatever its age
 
 ### Requirement: Aged reaper for kept environments

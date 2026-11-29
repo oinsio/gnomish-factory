@@ -174,7 +174,7 @@ The container adapter SHALL realize the lifecycle roles of the `sandbox-lifecycl
 - **THEN** it classifies as the seed-helper role
 
 #### Scenario: Judge and verification objects of a live task classify alive
-- **WHEN** the sweep classifies an object of the judge or verification role that its owner's live set names
+- **WHEN** the sweep classifies an object of the judge or verification role that carries the epoch of a live tenure of its owner
 - **THEN** the object classifies owned and is untouched
 
 ### Requirement: Denial read position survives the process

@@ -118,10 +118,36 @@ names where "this instance" is read.
 - [x] 3.1 `LiveBoxes`, the daemon's live set: `LiveBox` reserves a `BoxName` before it creates and
   releases it after the box is disposed or kept; no lock spans a Docker call; `LiveBoxOrderSpec`
   on real threads: a pass that lists between reserve and create never judges the object (NFR-R3,
-  D10, D15)
-- [ ] 3.2 `BoxOwnership` replaces `LivenessOracle`: per pass, after the object listing — live set,
-  then stamp, then one `listOpen` made by the pass, and only when a tracked object that is no
-  probe is outside the live set (another instance's, or a leftover of this one); the ten rows of
+  D10, D15). *Superseded by 3.1a* (D15 as amended 2026-11-30): the set is deleted there.
+- [ ] 3.1a The tenure book is the owner's lease; `LiveBoxes` goes (D15 as amended 2026-11-30, ADR
+  0021 decision 7). Premises to re-check first, each with `file:line` in the implement record:
+  every `tracked` creation (container, volume, network, guard, seed helper, salvage helper,
+  judge and verification boxes) reads its epoch from the book through `RunOwnership.stampFor`;
+  `ClaimEpochBook` is one bean per process, the one the slots and the sweep share; nothing
+  creates a `tracked` object of a task after `epochs().ended(...)` in
+  `TakeClaimAndWork.dispatchAfterClaim`. Then: give the book a read side for the sweep — the
+  (task, epoch) pairs of the live tenures, reachable from `sandbox:docker` (which depends on
+  `:application`) — with its writers kept to the claim (`EpochRecordingTracker`) and the
+  tenure's end, pinned by a boundary spec. Delete `LiveBoxes`, every `reserveBox`/`releaseBox`
+  call in its six writers (`ContainerTaskExecutionEnvironment`, `SelfCheckedEnvironment`,
+  `KeptBoxSettlement`, `SalvageHelpers`, `SalvageHelper`, `KeptBox`), its wiring
+  (`ContainerSupports`, `ContainerRunSupportFactory`, `ContainerEnvironmentFactory`,
+  `BoxEquipment`), `LiveBoxesWriterBoundarySpec` and `LiveBoxOrderSpec`; `LiveBox`, the one box
+  of a role, stays. `TenureOrderSpec` on real threads: a pass that lists between the claim and
+  the first creation never judges the object; a pass after the tenure's end judges each object
+  of it unowned. A data-driven spec over the exits the review found, each ending with the box
+  unowned once the tenure ended and the sweep converging it as after a kill (scenario "A run
+  that ends without settling its box"): an exception out of the engine, out of
+  `GitFreshTaskSupport.createdBranch`, out of `recordAborted`, out of a check's binding; a
+  revocation; a park and a release of `ResumeLawBinding.resolve` after the resume's first box;
+  a keep whose Docker listing failed. A seed helper older than the minimum age under a live
+  tenure is owned (scenario "A seed helper of a live tenure is owned"). No code change names the
+  seed helper (NFR-R3, NFR-C2, G6, D9, D10, D15, D18)
+- [ ] 3.2 `BoxOwnership` replaces `LivenessOracle`: per pass, after the object listing — the
+  tenure book's live tenures (task 3.1a), then stamp, then one `listOpen` made by the pass, and
+  only when a tracked object that is no probe carries no epoch of a live tenure of this instance
+  (another instance's, or a leftover of this one); rows 2 and 8 compare the object's task label
+  and epoch label with the book, never a name; the ten rows of
   ADR 0021's verdict table as a data-driven spec, in the table's order with the first match
   deciding, each row and each adjacent pair that could collide: an own leftover whose task awaits
   a human is row 6, not row 8; a probe needs no listing. Consumers: `SandboxLifecycleTick`,
@@ -138,7 +164,7 @@ names where "this instance" is read.
   probe — with a volume a probe mounted for itself) disposed at once; a round box its owner
   holds stopped while the attempt is verified is untouched; the objects of a task awaiting a
   human are neither aged nor disposed, whoever stamped them, and only a container of theirs
-  still running in no live set is stopped; an unstamped object is left to the retention age
+  still running under no live tenure is stopped; an unstamped object is left to the retention age
   (FR12, NFR-R5, D13, D14, D15)
 - [ ] 3.4 The sweep's verdict line carries the stamp (role, instance, epoch) in the log and in
   the ledger (scenario "A sweep action names the stamp it judged"): both ends of the declared pair `LedgerJsonMapper` ↔ `LedgerAggregator` +
@@ -271,8 +297,9 @@ names where "this instance" is read.
   task base (the SHA of the task's base pin, the commit the task branch was created from);
   operator guide section on moving verification assets under `.gnomish/`; glossary entries for round box,
   verification box, kept box, salvage helper, probe, box stamp (its decision fields and the
-  descriptive served value), run ownership and live set; the "Instance id" wording says one per
-  process
+  descriptive served value), run ownership and the tenure book (the instance's live tenures,
+  the owner's lease of every object stamped with their epochs); the "Instance id" wording says
+  one per process
 
 ## 7. Protected paths and diff-scope
 

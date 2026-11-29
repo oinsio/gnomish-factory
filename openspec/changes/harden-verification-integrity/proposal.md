@@ -50,9 +50,10 @@ attempt its own box and the checks a box of their own (`docs/adr/0021-one-box-pe
 - **REMOVED**: the manifest keys `requires-fresh` and `verify-in`, and segment reuse of a box:
   nothing selects a longer box life.
 - **MODIFIED**: **sweep ownership**: every object of a box is stamped with its role, the creating
-  instance and the claim epoch; the sweep derives ownership on every pass from the daemon's own
-  live set, the stamp and one tracker listing taken after the object listing — no remembered
-  listing, no latch; the claim-loss record is keyed by tenure.
+  instance and the claim epoch; the sweep derives ownership on every pass from this instance's
+  live tenures (its tenure book), the stamp and one tracker listing taken after the object
+  listing — no remembered listing, no latch, no list of box names; the claim-loss record is
+  keyed by tenure.
 - **ADDED**: a **free-space precondition**: too little free space in the container runtime is a
   daemon condition, and a failure obtained under it is an infrastructure failure, not a verdict.
 - **MODIFIED**: threat registry: #22 reworded to its real closure; new rows for gnome-writable
@@ -165,11 +166,11 @@ rather than reattached, is FR11.
   SHALL be one identity per process, the one its claims are issued under; a `tracked` object
   SHALL NOT be created without the epoch of its task's tenure; what the object serves is
   descriptive and decides nothing.
-- FR12: The sweep SHALL derive ownership on every pass: an object named by the daemon's own live
-  set is owned; otherwise one tracker listing taken after the object listing and the stamp
-  decide, the task's state first: an object whose task awaits a human, or is in a shape the claim
-  reaper repairs, or that carries no stamp, is not judged by ownership — whichever instance
-  stamped it.
+- FR12: The sweep SHALL derive ownership on every pass: an object stamped by this instance with
+  the epoch of a tenure its tenure book holds for the object's task is owned; otherwise one
+  tracker listing taken after the object listing and the stamp decide, the task's state first:
+  an object whose task awaits a human, or is in a shape the claim reaper repairs, or that
+  carries no stamp, is not judged by ownership — whichever instance stamped it.
 - FR13: The record that a claim was lost SHALL be keyed by tenure (task and claim epoch), so a
   later tenure of the same task by the same instance does not read it.
 - FR14: Free space of the container runtime below a configured threshold SHALL be a daemon
@@ -186,8 +187,9 @@ rather than reattached, is FR11.
 
 - NFR-R1: Materialization is idempotent per environment; a re-run finds the same content.
 - NFR-R2: `diff-scope` reads the factory clone's objects, not the box; it needs no box at all.
-- NFR-R3: An object enters the daemon's live set before it is created and leaves it after its
-  last use; the sweep reads the live set after it has listed the objects.
+- NFR-R3: The epoch that owns an object is issued before the object is created and ends at one
+  place, the end of its tenure, however the run ends; the sweep reads the tenure book after it
+  has listed the objects.
 - NFR-R4: A failed disposal leaves objects that no later box can use and that the sweep judges
   by their stamp; a second disposal of the same box is a no-op.
 - NFR-R5: A kept box is retained for the configured age from its stop, and for as long as its
@@ -223,7 +225,7 @@ rather than reattached, is FR11.
   per-file read cap; `diff-scope` adds no model call.
 
 - NFR-C2: A sweep pass costs at most one tracker listing, and none when every listed tracked
-  object is in the daemon's live set.
+  object carries the epoch of a live tenure of this instance.
 
 ## Operator Experience Criteria
 
