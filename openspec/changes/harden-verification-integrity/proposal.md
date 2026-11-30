@@ -98,6 +98,9 @@ attempt its own box and the checks a box of their own (`docs/adr/0021-one-box-pe
   ownership source added to the sweep beyond the three of FR12.
 - NG10: host mode. It has no box, declares no isolation, and its checks keep running in the task
   worktree.
+- NG11: keeping the factory's records out of the task branch, so that no box ever stands behind
+  it. FR17 lets a box behind the branch be salvaged; it does not remove the cause. Pickup: the
+  first change that moves a factory record off the task branch.
 
 Deferrals taken up: NG7 of `add-sandbox-base-image` (the agent CLI's configuration carried into
 later rounds of one box) and its NG8 (a reset of the box at the round boundary: tool
@@ -182,6 +185,11 @@ rather than reattached, is FR11.
   infrastructure failure, never a quality verdict.
 - FR16: `docs/adr/0021-one-box-per-attempt.md` SHALL state the box states and transitions; the
   operator guide and the glossary follow it.
+- FR17: The work salvaged from a box SHALL reach the task branch as a commit the factory writes
+  on the registered commit, merged from the box's content, whether or not the branch moved since
+  the box's last commit; no commit made in a box by a salvage enters the branch. When the branch
+  and the box changed the same path the box is superseded: nothing of it is admitted, the
+  operator is warned, the box is kept until its retention age, and the resume continues.
 
 ### Non-Functional Reliability
 
@@ -194,6 +202,8 @@ rather than reattached, is FR11.
   by their stamp; a second disposal of the same box is a no-op.
 - NFR-R5: A kept box is retained for the configured age from its stop, and for as long as its
   task awaits a human.
+- NFR-R6: A salvage is convergent: a kill after any of its steps leaves a box the next resume
+  salvages to the same result, and a second pass over a salvaged box changes nothing.
 
 ### Non-Functional Observability
 
@@ -265,7 +275,8 @@ rather than reattached, is FR11.
 - `sandbox/sandbox-egress`, `tracker/tracker-take`, `observability/factory-logging`,
   `executor/wire-contract`: wording that named a reattached or same-box environment.
 - `git/git-task-persistence`: the sandboxed round protocol (the state commit is built in the
-  factory clone), the salvage (through a helper over the volume), the denial cursor of a new box.
+  factory clone), the salvage (through a helper over the volume, landed as a commit the factory
+  writes on the registered commit), the denial cursor of a new box.
 - `verification/verdict-executors`, `pipeline/pipeline-config`: the removed keys; "Repo
   declarations can only tighten" is restated as "Repo declarations cannot weaken isolation".
 - `lifecycle/claim-heartbeat`: the claim-loss record keyed by tenure.
@@ -285,7 +296,8 @@ rather than reattached, is FR11.
   over `gitobjects`; agent round runner (config dir and flags); `docs/sandbox-threat-registry.md`.
 - The container persistence in `adapters/git` (`EnvironmentAttemptPersistence`, the pending
   commit, `EnvironmentSalvage`) and the container run support in `:bootstrap`: the state commit
-  moves to the factory clone, the salvage to a helper container.
+  moves to the factory clone, the salvage to a helper container, and the salvage commit to the
+  factory clone.
 - Sequencing: after `extract-agent-round-runner` (describe fields, runner) and
   `migrate-verify-to-executor-contract` (verdict executors).
 - This change is in implementation and syncs **before** three active changes that build on what

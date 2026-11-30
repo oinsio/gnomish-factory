@@ -217,9 +217,14 @@ closures: the path rule of D1 and the separate verification box.
   states the sentence. The law directory is outside the working copy and never committed or
   salvaged.
 - `WorktreeSalvage` ↔ `EnvironmentSalvage` (declared pair): the container end changes where its
-  script runs — a salvage helper over the kept volume instead of the box (D20). The invariant (the
-  commit script, the claim-epoch trailer, the restore of factory-owned paths, the degrade paths,
-  the admission) is unchanged, so the host end needs no mirror.
+  script runs — a salvage helper over the kept volume instead of the box (D20) — and how its
+  result lands: the factory writes the salvage commit on the register from the box's content
+  (D21), where it used to admit the box's own commit. The invariant keeps the commit script, the
+  restore of factory-owned paths, the degrade paths, and a salvage commit on the branch carrying
+  the claim-epoch trailer and landed with its register in one ref transaction. The host end needs
+  no mirror: its script runs in the task worktree of the factory clone, whose `HEAD` is the
+  branch tip by construction, so its commit already stands on the register. Both javadoc markers
+  say so in task 4.2b.
 - Glob matching: `diff-scope` and `ProtectedChanges` share one `ProtectedPathMatcher`; a second
   matcher is forbidden by the table below.
 - *No new pair created.*
@@ -242,10 +247,12 @@ states of ADR 0021, each with one recovery owner:
 |---|---|---|---|
 | claim issues the tenure's epoch → create volume, network, seed helper, guard, container (each stamped with it) | inside creation | Remnant, or Running under a tenure that ended with the process | the sweep: unowned by stamp, matrix by role |
 | any step of the run → the run ends with no keep and no dispose (an exception, a revocation, a park or release of the resume's law binding) | at the run's end | Running or Remnant under a tenure that ended at the run's end | the sweep, as after a kill: the end of the tenure is the one release, so this is the first row's state, not a new one |
-| round ends → attempt commit harvested into the factory clone → box stopped | after the harvest, before the stop | Running, work already on the branch | the sweep stops it; resume salvages nothing new and disposes |
+| round ends → attempt commit harvested into the factory clone → box stopped | after the harvest, before the stop | Running, work already on the branch; a process left in it may still write, so its working copy may hold more than the harvest took | the sweep stops it; the resume salvages what the box holds beyond the branch by content (D21) and disposes |
 | checks run → state commit built in the factory clone, landed with its register in one ref transaction (D19) → dispose (continue) or keep (park) | before the transaction | AwaitingVerdict, its tenure ended; the branch shape is "round not closed", the register naming the round's last registered commit | the resume re-verifies from the attempt commit (the existing recovery of that shape) and disposes the box; the sweep meanwhile treats it as Kept |
 | the same sequence | after the transaction, before the dispose | AwaitingVerdict, its tenure ended, the round closed on the branch | the sweep: a stopped round box is Kept and ages out; a resume disposes it |
-| resume: stop a box of the task that still runs → salvage through a helper over its volume (D20) → dispose helper and box → create the attempt's box | between any two | Kept or Remnant, a helper of an ended tenure, or nothing | the next resume repeats the sequence, each step idempotent (an admitted salvage commit leaves nothing to commit); the sweep disposes an unowned helper at once |
+| resume: stop a box of the task that still runs → salvage through a helper over its volume (D20) → dispose helper and box → create the attempt's box | between any two | Kept or Remnant, a helper of an ended tenure, or nothing | the next resume repeats the sequence, each step idempotent: what is owed is read from the box's `HEAD` against the branch, never from whether its working copy is dirty, so a kill between the helper's commit and the landing is salvaged by the next pass, and a landed salvage owes nothing (D21); the sweep disposes an unowned helper at once |
+| the salvage of one box (D21): helper commits the leftovers on the box's `HEAD` → harvest to the quarantine → three-way merge in the factory clone → the salvage commit landed with its register in one ref transaction → dispose | after the helper's commit; after the harvest; after the transaction | Kept, its `HEAD` not contained in the branch (first two); Kept, its `HEAD` named by the trailer of a branch commit (third) | the next resume: the first two import the same `HEAD` again, the third owes nothing and disposes |
+| the same sequence, the merge reports a conflict | — | Kept, superseded: the branch changed a path the box also changed | nobody converges it, by decision: nothing is admitted, the resume continues from the branch, and the sweep disposes the box at the retention age |
 
 Constructive before destructive holds in each: the harvest precedes the stop, the state commit
 precedes the dispose, the salvage precedes the dispose. No state authorises anything: a box is
@@ -529,6 +536,7 @@ parse the check's output — every tool words it differently, and the gnome writ
 | Ownership verdict (`BoxOwnership`, replacing `LivenessOracle`) | `OwnershipVerdict` per listed object | the tenure book's live tenures, read after the object listing; a tracker listing when a tracked object that is no probe carries no epoch of a live tenure of this instance | `SandboxLifecycleTick`; `TakeCommand`'s start-up pass. The `run` pass (`ContainerRunTermination`) judges `manual` objects by age and keeps passing no ownership verdict | `CachedOpenTaskListing`, `OpenTaskListingSink`, `StalenessMemory.staleRefs()`, `LivenessOracle` — deleted | `SweepOwnershipBoundarySpec`: no file outside the owner reads the tenure book and a listing for a sweep; grep gate: `staleRefs(` → no hit; race spec `SweepOwnershipRaceSpec` on virtual time: a task claimed at every offset between two passes keeps its box |
 | Live tenures (`ClaimEpochBook`, its read side for the sweep) | the (task, `ClaimEpoch`) pairs of this instance's live tenures | the claim (`EpochRecordingTracker` issues), the tenure's end (`TakeClaimAndWork.dispatchAfterClaim`'s `finally`, and a release or a lost claim through `EpochRecordingTracker`) | `RunOwnership` at each creation; `BoxOwnership` | `LiveBoxes` with its reserve and release calls in its six writers, `LiveBoxesWriterBoundarySpec`, `LiveBoxOrderSpec` — deleted (D15 as amended) | the book's writers stay the two above, pinned by a boundary spec; `TenureOrderSpec` on real threads: a pass that lists between the claim and the first creation never judges the object, and a pass after the tenure's end judges every object of it unowned |
 | Claim-loss record (`ClaimLossFlag`) | keyed by task and `ClaimEpoch` | a run: its tenure book; the beat and the shutdown: the epoch captured with the held claim at `ClaimBeat.register` | the writers `InstanceHeartbeat` through `ClaimLostSink` (the beat's write) and `ServeShutdown`; the registration `TakeClaimAndWork` → `ClaimBeat.register` → `HeldClaims`; the readers `TakeHeartbeat`, `ClaimBoundaryCheck`, `RevocationCheckingAttemptPersistence`, `TakeBatch`, `TakeEngineExecution`, `TakeContainerEngineExecution` | the `TaskRef`-keyed methods `claimLost`, `isLost`, `reason` — signatures changed; the `unconfirmed` methods stay keyed by task (D16) | the parameter type; spec: lost, re-claimed by the same instance, the first round boundary passes; spec: a beat's answer for the former tenure arriving after the re-claim is recorded under the former epoch |
+| Salvage import (one class in `adapters/git`, named in task 4.2b; D21) | the salvage commit on the branch: the three-way merge of a box's `HEAD` onto the register, authored by the factory, its trailer naming that `HEAD` | the box's `HEAD` in the task's quarantine; the register; the tenure book's epoch | `EnvironmentSalvage.salvageHarvested`, the one caller, for both of its environments: the salvage helper of a resume (`ContainerRunSupport.salvageLeftovers`) and the run's live box on a revocation (`ContainerRunSupport.salvage()`) | `HarvestAdmission.admit` under `AdmissionRule.salvage()` and the rule itself; the "nothing left, so nothing owed" early return of `EnvironmentSalvage`, replaced by the read of the box's `HEAD` against the branch | `AdmissionRule.salvage` no longer exists; architecture spec in `:bootstrap` (`SalvageImportBoundarySpec`): `merge-tree` is spelled in one production file, and `EnvironmentSalvage` names no `HarvestAdmission`; identity spec on a real bare origin and a real daemon: `ContainerModeResumeE2ESpec` ("kept box salvaged through a helper"), whose salvage commit's only parent is the register it found; race spec on real threads: `SalvageImportRaceSpec`, two imports of one box's `HEAD`, one lands and the other owes nothing |
 | Free-space probe (`RuntimeDiskProbe`) | `DiskHeadroom` (free bytes, free inodes, thresholds) | the container runtime | every box creation (round, verification, judge, `program` request); the daemon condition's recovery probe; the failure classification of the verify orchestrator and the round runner | none (new) | role interface in `:application`, faked in specs; grep gate: the `df` argv in one file |
 
 Identity specs named above run on the real medium: `LabelStampIdentitySpec` (Docker), and the
@@ -577,8 +585,14 @@ The resume's sequence for every object of the task that the present tenure did n
 by stamp: a container still running is stopped first (the present owner holds the claim, so
 nobody else may run it); a round box's volume, with or without its container, is salvaged
 through the helper; then everything is disposed. `--discard-work` skips the helper. A box whose
-round was closed (it waited for a verdict) has nothing left to commit, and the script's "nothing
-left" exit is its normal answer.
+round was closed (it waited for a verdict) usually has nothing left to commit, and the script's
+"nothing left" exit is then its answer — but not always: a process the round left may write
+between the snapshot and the stop, and a round that was discarded was never snapshotted. Such a
+box stands on a commit the branch has moved past, since the round's record and every lifecycle
+commit are built in the factory clone (D19). How its work reaches the branch is D21 (amended
+2026-11-30 by the decision review of the task 4.2a blocker, issue #134: as first written, this
+decision harvested the helper's commit and admitted it by ancestry, which the admission refuses
+for every box behind the register).
 *Rationale:* the helper's image layer is clean — only the volume is the gnome's — which is
 stricter than today's salvage inside the box the gnome ran in; and one path serves a stopped
 box, a still-running orphan and a volume whose container is gone, the three cases the reattach
@@ -587,6 +601,72 @@ on every takeover, against the `git-task-persistence` requirement "Salvage of in
 rounds". *Alternative rejected:* start the kept box to salvage — re-entry (D12), in a container
 layer the gnome wrote. *Alternative rejected:* read the volume from the host — the runtime's
 storage is not a host path on Docker Desktop.
+
+**D21 — A box proposes content; the factory writes the salvage commit.** (FR17, NFR-R6; added
+2026-11-30 by the decision review of the task 4.2a blocker, issue #134.) Context: driven by FR9
+and FR17 from the proposal. D19 took the round's record out of the box, so a kept box's `HEAD` is
+the round's snapshot while the branch and the register stand on the state commit above it. The
+salvage (D20) still committed on that `HEAD` and submitted the commit to the harvest admission,
+which requires descent from the branch tip (`HarvestAdmission.admit`) and refused it as a history
+rewrite: `ContainerModeResumeE2ESpec`, "kept box salvaged through a helper", fails on the branch,
+and the resume cannot proceed. The class is a box whose commit is expected to become branch
+history although the factory writes that history too. Its instances: the resume's salvage through
+a helper; the revocation salvage in the run's own live box (`ContainerRunSupport.salvage()`); and
+a return without a reply, where `TakeDecisionResume.resumeReturned` lands the resumed write from
+objects before the salvage runs, over a box whose round `SandboxRound.discard` may have left
+unsnapshotted (read in code, not reproduced; task 4.2b verifies it first). Safe by construction:
+the round's own snapshot and pending commit (`InBoxSnapshot`, `InBoxPendingCommit`), which run
+only in a running box whose `HEAD` is the register.
+
+So the salvage is admitted by content, never by ancestry, on one path for every box:
+
+1. The salvage script runs unchanged in the environment it is handed (a helper over a kept
+   volume; the live box on a revocation) and the box's `HEAD` is harvested to the quarantine.
+2. *What is owed* is read from that `HEAD` against the branch: contained in the branch, or named
+   by the trailer of a commit already on it — nothing; otherwise the import below. The working
+   copy's dirtiness decides nothing.
+3. The box's *base* is the merge base of its `HEAD` and the register. The gnome range
+   `base..HEAD` is judged by the one `GnomeRangeInspection` for path ownership only; a range that
+   changed a factory-owned path is the existing boundary violation.
+4. The factory clone merges with no working copy and no index
+   (`git merge-tree --write-tree --merge-base <base> <register> <HEAD>`). The result's
+   factory-owned paths must equal the register's.
+5. The factory authors the salvage commit: that tree, the register its only parent, the salvage
+   subject stamped with the claim epoch, a trailer naming the box's `HEAD`; the branch and the
+   register move to it in one ref transaction under a compare-and-swap on the register
+   (`RegisteredCommitWrite`). No commit object of the box enters the branch.
+6. A merge that reports a conflict admits nothing: the box is **superseded** — the branch changed
+   a path the box also changed, which only another box's round can have done. One WARN names the
+   task, the box and the paths; the box is kept as evidence until the retention age (the
+   operator's decision of 2026-11-30); the resume continues from the branch.
+
+A box whose `HEAD` is the register is the degenerate case: the merge yields the box's tree and
+the result equals today's, so there is no branch "if the box is behind". The clause "the commit
+at the top must be the salvage the factory asked for" of the salvage admission rule goes with the
+rule: it guarded a box commit entering the branch, and none does.
+
+Step sequence across processes (`lock-scope.md`, "Writers from different processes"): the
+quarantine fetch and the merge write objects and take no lock; the ref transaction is the first
+and only lock two writers share, and its compare-and-swap decides — the loser re-reads the
+register and runs steps 2–5 again.
+
+*Precedent:* Gerrit's "Cherry Pick" submit strategy (the server ignores the submitted parent
+lineage and creates a new commit on the branch head; a conflict blocks the submit) and Jujutsu's
+recovery of a stale workspace (the working copy's content is kept as a new commit, the log is not
+rewound).
+*Alternative zero:* no salvage of a box behind the register — the unsnapshotted work of a
+discarded round is lost on a return without a reply, with no word; the duty "Salvage of
+interrupted rounds" would have no carrier for it.
+*Alternative rejected:* the box's tree with the factory-owned paths taken from the register (a
+two-way overlay) — equal to the merge only while nothing but factory-owned paths changed between
+the base and the register; after another box's round it reverts that round without a word.
+*Alternative rejected:* bring the old box up to the branch before it commits — a write into a
+box after its closing harvest, which D12 and D19 forbid.
+*Alternative rejected:* let the admission accept a commit that descends from an ancestor of the
+tip and merge it — the box stays an author of branch history, and its parents, identity and
+message stay the gnome's to choose.
+*Alternative deferred:* keep the factory's records out of the task branch, so no box ever falls
+behind — it removes the class at its root and changes every reader of the branch (NG11).
 
 ## Risks / Trade-offs
 
@@ -608,7 +688,21 @@ storage is not a host path on Docker Desktop.
   retention is unchanged at seven days.
 - [The salvage helper runs git in a working copy the gnome wrote] → the exposure of today's
   salvage inside the box, reduced: no network, an image layer the gnome never touched, hooks off
-  at argv level, and the admission judges what is harvested (D20).
+  at argv level, and no commit object of the box enters the branch: the factory judges the
+  harvested range's paths and writes the salvage commit itself (D20, D21). The script still runs
+  git over a `.git` the gnome wrote; D21 does not change that exposure.
+- [The merge reads `.gitattributes` from trees the gnome wrote, so a built-in merge driver
+  (`merge=union`, `merge=binary`) could be selected for a path] → no custom driver exists in the
+  factory clone's configuration, and a union can only join two versions the ownership rule
+  already let through; task 4.2b measures on the git floor whether the merge can be run with
+  attributes ignored and uses that form when it can.
+- [The box's commits are squashed into one factory commit, so their messages and count are not on
+  the branch] → the trailer names the box's `HEAD`, which stays under the task's quarantine ref
+  until the next harvest; no reader of the branch counts gnome commits.
+- [A superseded box is retried by every resume until it ages out, one WARN each] → bounded by the
+  retention age; `--discard-work` ends it at once.
+- [Harvested objects of a refused or superseded salvage stay unreachable in the factory clone] →
+  as for every refused harvest today; git's own collection removes them.
 - [The container's state commit no longer passes the harvest admission] → it has nothing to
   admit: the factory writes the commit itself on the commit its register names, under a
   compare-and-swap; the gnome's range below it was admitted at the snapshot (D19).

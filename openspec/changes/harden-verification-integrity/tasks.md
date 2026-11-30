@@ -16,6 +16,10 @@ Revised 2026-11-29 after the decision review of D14 (the task 2.2 blocker, issue
 and names where each value comes from; the descriptive served label moved to 4.1 and 4.2; 3.2
 names where "this instance" is read.
 
+Revised 2026-11-30 after the decision review of D19 and D20 (the task 4.2a blocker, issue #134):
+task 4.2b (the salvage lands by content, D21) is new and runs before 4.3. Task 4.2a's code stays
+as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` is green again.
+
 ## 1. Sealed law tree in the environment
 
 - [x] 1.1 Add `TaskExecutionEnvironment.sealTree` (write a whole tree under a factory-owned
@@ -235,6 +239,31 @@ names where "this instance" is read.
   trace is caught by read-back". Specs: the four new scenarios of that requirement, the one on a
   left process on a real daemon; the kill-point features of the state commit's row of design D9
   (FR8, G5, D7, D9, D18, D19)
+- [ ] 4.2b The salvage lands by content (D21, D18 row "Salvage import"). Verify first, with
+  `file:line`: (1) the third instance of D21 — a return without a reply over a box whose round
+  was discarded — by a spec that fails before the change; (2) that today a kill between the
+  helper's commit and the landing loses the commit (the "nothing left" early return of
+  `EnvironmentSalvage.salvageHarvested`). Then one class in `adapters/git` owns the import: the
+  box's `HEAD` read from the quarantine; owed or not, from that `HEAD` against the branch and the
+  trailers on it; the base as the merge base with the register; `GnomeRangeInspection` over
+  `base..HEAD` for path ownership; `git merge-tree --write-tree --merge-base` in the factory
+  clone (measure on the git floor whether attributes can be ignored, and use that form if so);
+  the result's factory-owned paths equal to the register's; the commit landed through
+  `RegisteredCommitWrite` with the trailer naming the box's `HEAD`; a conflict → superseded: one
+  WARN under a new `OperatorEvent` code naming the task, the box and the paths, the box kept, no
+  exception, the resume continues. Consumers, both through `EnvironmentSalvage.salvageHarvested`:
+  `ContainerRunSupport.salvageLeftovers` (helper) and `ContainerRunSupport.salvage()` (live box,
+  revocation). `KeptBox.salvage` disposes the old box only when the import landed or owed
+  nothing. Old-way sweep: `grep -rn "AdmissionRule.salvage\|salvage()" --include='*.java'
+  adapters/git/src/main` and `grep -rn "HarvestAdmission" adapters/git/src/main/**/EnvironmentSalvage.java`
+  → `AdmissionRule.salvage` deleted, no admission call left in `EnvironmentSalvage`; the report
+  ends with the hits. Update both `Kept in sync with` javadocs of `WorktreeSalvage` ↔
+  `EnvironmentSalvage` (the host needs no mirror: its worktree's `HEAD` is the branch tip).
+  Specs: the three new scenarios of "Salvage of interrupted rounds" (`git/git-task-persistence`);
+  `SalvageImportBoundarySpec` in `:bootstrap`; `SalvageImportRaceSpec` on real threads; the two
+  kill-point rows D9 adds for the salvage join `BoxLifecycleKillPointSpec` in task 4.3;
+  `ContainerModeResumeE2ESpec` green as written, by name through `scripts/linux-specs.sh` too.
+  Then tick 4.2a (FR17, NFR-R6, FR9, D9, D18, D20, D21)
 - [ ] 4.3 Round box states (ADR 0021): stopped by its owner after the harvest and written to no
   more, disposed when the verdict lets the task continue, kept when it parks or when the run ends
   with no verdict read; never started again; `--discard-work` disposes without a salvage.
@@ -296,7 +325,8 @@ names where "this instance" is read.
   declaring `severity: advisory`; distinct from the below-threshold finding of a blocking check),
   task base (the SHA of the task's base pin, the commit the task branch was created from);
   operator guide section on moving verification assets under `.gnomish/`; glossary entries for round box,
-  verification box, kept box, salvage helper, probe, box stamp (its decision fields and the
+  verification box, kept box, superseded box (a kept box whose changes the salvage could not join
+  with the branch), salvage helper, probe, box stamp (its decision fields and the
   descriptive served value), run ownership and the tenure book (the instance's live tenures,
   the owner's lease of every object stamped with their epochs); the "Instance id" wording says
   one per process

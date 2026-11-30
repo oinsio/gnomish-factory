@@ -112,6 +112,7 @@ the free space). A helper is disposed at once when unowned.
 | Orphaned | Kept | next owner | at resume: a round box of the task that still runs under another stamp is stopped before anything is salvaged |
 | Orphaned | Disposed | sweep | guard, verification box, judge box, seed helper, salvage helper, probe |
 | Kept | Disposed | next owner | at resume: un-harvested work salvaged first, through a salvage helper over the volume, then disposed |
+| Kept | Kept | next owner | at resume: the salvage could not join the box's changes with the branch (a superseded box); nothing is admitted and the box is left to the retention age |
 | Kept | Disposed | sweep | the retention age has passed (below) |
 | Remnant | Disposed | next owner | at resume: a round box's volume whose container is gone is salvaged the same way, then disposed |
 | Remnant | Disposed | sweep | the retention age from the runtime's creation timestamp, whatever the role |
@@ -184,6 +185,12 @@ the free-space precondition reports it.
   checks. The record is built in the factory clone instead.
 - **Start a kept box to salvage from it.** Re-entry, into a container layer the gnome wrote; a
   helper over the volume reads the same work from a clean image.
+- **Admit the commit a salvage made in the box as branch history.** The round's record and every
+  lifecycle commit are written in the factory clone, so a kept box stands behind the branch and
+  its commit cannot descend from the tip; bringing the box up to the branch would be a write into
+  it. The box proposes content instead, and the factory writes the salvage commit on the
+  registered commit by a three-way merge. A box whose changes cannot be joined is superseded: it
+  stays Kept and ages out.
 - **A name computed from the round token.** Unique between rounds, repeated when one commit needs
   a box twice; the choice is then to reattach or to fail on a taken name.
 - **The sweep keeps a remembered listing, made fresher.** Two readers of one memory remain, and a

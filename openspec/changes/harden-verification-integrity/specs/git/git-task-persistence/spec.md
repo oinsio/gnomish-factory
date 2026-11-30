@@ -43,6 +43,7 @@ Uncommitted leftovers of an interrupted round SHALL be salvaged by default, thro
 **Implements**: FR10 of add-git-workflow; FR6 of add-sandbox-core; FR5 of harden-task-branch-contract; FR9 of harden-verification-integrity
 **Notes**: Which files are gnome-owned is the shared factory-owned-paths policy (see execution-environment).
 **Notes**: A kept box is never started again, so its volume is reached through a salvage helper (`sandbox/execution-environment`, "A box is never entered again"; design D20).
+**Notes**: How a container salvage lands on the branch is the requirement "A container salvage lands as a commit the factory writes".
 
 #### Scenario: Salvage feeds the QC loop
 - **WHEN** resume finds uncommitted changes from a dead process
@@ -114,6 +115,23 @@ In sandboxed mode a round SHALL close in two steps: a snapshot commit of the who
 #### Scenario: A pending round's own commit is made in its running box
 - **WHEN** the stage executor of a sandboxed round answers `pending`
 - **THEN** the round's pending commit is made in the round's box, which keeps running, so the round's closing snapshot descends from it
+
+### Requirement: A container salvage lands as a commit the factory writes
+In container mode the salvage commit on the task branch SHALL be written by the factory on the registered commit, merged from the content harvested from the box, whether or not the branch moved since the box's last commit. No commit made in a box by a salvage SHALL enter the branch. A box whose changes the merge cannot join with the branch SHALL be kept, and nothing of it admitted.
+**Implements**: FR17, NFR-R6 of harden-verification-integrity
+**Notes**: The merge is three-way, from the commit the box and the branch share; the commit made in the box is named by a trailer of the salvage commit and never becomes branch history (design D21).
+
+#### Scenario: A box behind the branch is salvaged onto it
+- **WHEN** a kept box holds leftovers and the branch carries factory commits made since the box's last commit
+- **THEN** the salvage commit's only parent is the registered commit, its tree holds the leftovers and the registered commit's factory-owned files, and the resume continues
+
+#### Scenario: A superseded box is kept and nothing of it is admitted
+- **WHEN** a kept box changed a path the branch also changed since the commit they share
+- **THEN** the branch and its register do not move, one warning names the task, the box and the paths, the box is kept until its retention age, and the resume continues from the branch
+
+#### Scenario: A salvage killed before it landed is finished by the next resume
+- **WHEN** a resume is killed after the leftovers were committed in the helper and before the salvage commit landed
+- **THEN** the next resume lands the same content, and a further resume changes nothing
 
 ## REMOVED Requirements
 
