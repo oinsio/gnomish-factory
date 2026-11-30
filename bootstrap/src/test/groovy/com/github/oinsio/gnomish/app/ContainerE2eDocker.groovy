@@ -117,6 +117,11 @@ class ContainerE2eDocker {
         ])
     }
 
+    /** Runs {@code docker stop} on a container, as the owner stops a round box after its harvest. */
+    static void stop(String containerName) {
+        run(['stop', containerName])
+    }
+
     /** Runs {@code docker start} on a container. */
     static void start(String containerName) {
         run(['start', containerName])

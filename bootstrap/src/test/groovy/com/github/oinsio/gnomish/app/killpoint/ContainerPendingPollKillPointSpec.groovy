@@ -12,7 +12,6 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import java.time.Instant
-import spock.lang.PendingFeature
 
 /**
  * Task 4.3b of migrate-verify-to-executor-contract (design D21, D22; NFR-R1, NFR-R4), the container
@@ -28,7 +27,6 @@ class ContainerPendingPollKillPointSpec extends ContainerPendingPollSpecBase {
 
     // Scenario: verification/pending-poll / Key lands before polling
     // Scenario: verification/pending-poll / Kill between start and persist re-drives start
-    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "#window on this clone: the round is re-verified without its agent, the check starts and its key lands before the poll"() {
         given:
         def check = gate(server)
@@ -65,7 +63,6 @@ class ContainerPendingPollKillPointSpec extends ContainerPendingPollSpecBase {
     }
 
     // Scenario: verification/pending-poll / Kill after persist resumes the poll
-    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "W1′ on this clone: the local pending commit whose push was refused is polled as W2, and reaches origin"() {
         given:
         def check = gate(server)
@@ -97,7 +94,6 @@ class ContainerPendingPollKillPointSpec extends ContainerPendingPollSpecBase {
     }
 
     // Scenario: verification/pending-poll / A pending entry names no outcome
-    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "#window on a second stage's first round: the pending commit carries the first stage's pass, and the resume #does"() {
         given: 'the build stage passed in its box; the test stage\'s round registered its snapshot'
         def check = gate(server)
@@ -143,7 +139,6 @@ class ContainerPendingPollKillPointSpec extends ContainerPendingPollSpecBase {
         'W2' | true | 'polls its entry and starts nothing'
     }
 
-    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "a recorded key of a check whose executor cannot poll is infrastructure, and the check is not started"() {
         given: 'the round\'s one check is a shell command, which is never pending'
         def world = world(pipeline('build'))

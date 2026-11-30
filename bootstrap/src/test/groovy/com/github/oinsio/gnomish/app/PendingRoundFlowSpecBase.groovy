@@ -24,6 +24,7 @@ import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Optional
 
 /**
  * The fixture of the pending-round flow specs (FR10, FR12, NFR-R4 of extract-agent-round-runner; design
@@ -91,7 +92,9 @@ abstract class PendingRoundFlowSpecBase extends RoundFlowSpecBase {
                 null, null, objects(), new RemoteAttemptDelivery(runner, clone, TASK), rounds, null)
         def assembly = newAssembly(FakeAgentSupport.propertiesFor('plain-round'), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
         def persistence = new PushBestEffortAttemptPersistence(
-                new EnvironmentAttemptPersistence(box, runner, clone, objects(), rounds, git.epochs()),
+                new EnvironmentAttemptPersistence({
+                    -> Optional.of(box)
+                }, runner, clone, objects(), rounds, git.epochs(), new VirtualClock()),
                 new BestEffortClosingPush(runner), clone)
         flow(assembly, clone, persistence, new RecordedAttemptCommitWorkspace(rounds))
     }

@@ -133,11 +133,15 @@ final class ContainerRunSupport implements SandboxRunSupport {
         return roundBox.current().flatMap(TaskExecutionEnvironment::denialCursor);
     }
 
-    /** The strict sandboxed persistence with the best-effort post-round push (FR5, FR21, FR22). */
+    /**
+     * The strict sandboxed persistence with the best-effort post-round push (FR5, FR21, FR22): the
+     * round's record is built from objects in the factory clone, and only a round's own pending
+     * commit is made in its running box (design D19 of harden-verification-integrity).
+     */
     @Override
     public AttemptPersistence persistence() {
-        var strict = new EnvironmentAttemptPersistence(
-                new LeasedEnvironment(roundBox::requireCurrent), runner, cloneDir, gitObjects, rounds, epochs);
+        var strict =
+                new EnvironmentAttemptPersistence(roundBox, runner, cloneDir, gitObjects, rounds, epochs, time.clock());
         return new PushBestEffortAttemptPersistence(strict, push, cloneDir);
     }
 

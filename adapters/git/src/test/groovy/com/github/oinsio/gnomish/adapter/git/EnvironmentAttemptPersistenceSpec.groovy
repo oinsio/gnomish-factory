@@ -8,9 +8,11 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Optional
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -49,7 +51,9 @@ class EnvironmentAttemptPersistenceSpec extends Specification implements BareGit
     }
 
     private EnvironmentAttemptPersistence persistence(LocalBoxEnvironment box, CurrentRound rounds, GitProcessRunner git = runner) {
-        new EnvironmentAttemptPersistence(box, git, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE)
+        new EnvironmentAttemptPersistence({
+            -> Optional.of(box)
+        }, git, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE, new VirtualClock())
     }
 
     private String tip() {

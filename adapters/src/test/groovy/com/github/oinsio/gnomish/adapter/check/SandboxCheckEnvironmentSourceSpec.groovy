@@ -41,8 +41,8 @@ class SandboxCheckEnvironmentSourceSpec extends Specification {
         } as Function<String, TaskExecutionEnvironment>), NO_REQUEST_BOX, 'gnomish/t')
     }
 
-    private static final BiFunction<String, List<String>, TaskExecutionEnvironment> NO_REQUEST_BOX = {
-        String commit, List<String> grant -> throw new IllegalStateException('no request box expected')
+    private static final BiFunction<String, List<String>, TaskExecutionEnvironment> NO_REQUEST_BOX = { String commit, List<String> grant ->
+        throw new IllegalStateException('no request box expected')
     } as BiFunction<String, List<String>, TaskExecutionEnvironment>
 
     private static Workspace attemptWorkspace(String sha = SHA) {

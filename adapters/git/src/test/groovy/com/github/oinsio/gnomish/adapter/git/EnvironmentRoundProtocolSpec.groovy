@@ -11,27 +11,27 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.sandbox.DenialCursor
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
+import java.util.Optional
 import spock.lang.Specification
 import spock.lang.TempDir
 
 /**
- * FR21, FR22, FR23 of add-sandbox-core (design D15, D16, D17): the
- * snapshot-first sandboxed round protocol on local repositories — snapshot
- * commit then state commit, the parent-check against daemon-inserted commits
- * and against a second parent an in-box {@code MERGE_HEAD} could attach,
- * the byte-exact read-back against in-box tampering — including the
- * cannot-read-back outcome when the harvested blob no longer fits the cap —
- * the decision-file carve-out with stale-name exclusion, and the
- * snapshot-without-state resume classification that re-verifies without
- * burning an attempt.
+ * FR21, FR22, FR23 of add-sandbox-core (design D15, D16, D17); FR8 of
+ * harden-verification-integrity (design D19): the snapshot-first sandboxed round
+ * protocol on local repositories — the snapshot harvested from the box, then the
+ * state commit built from objects in the factory clone, which nothing done in the
+ * box after the snapshot reaches; the second-parent rule of a harvested pending
+ * commit; the decision-file carve-out with stale-name exclusion; and the
+ * snapshot-without-state resume classification that re-verifies without burning
+ * an attempt.
  */
 class EnvironmentRoundProtocolSpec extends Specification implements BareGitRepoFixture, RegisteredBranchFixture {
 
@@ -62,7 +62,9 @@ class EnvironmentRoundProtocolSpec extends Specification implements BareGitRepoF
         box.materialize(BRANCH, null)
         def gitObjects = GitObjects.open(cloneDir.resolve('.git'), Files.createDirectories(tempDir.resolve('tmp')))
         snapshotStep = new EnvironmentRoundSnapshot(box, runner, cloneDir, OpenedRound.reopen(rounds, cloneDir, BRANCH))
-        persistence = new EnvironmentAttemptPersistence(box, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE)
+        persistence = new EnvironmentAttemptPersistence({
+            -> Optional.of(box)
+        }, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE, new VirtualClock())
     }
 
     private void gnomeWork(String file = 'work.txt', String content = 'gnome work') {
@@ -173,161 +175,60 @@ class EnvironmentRoundProtocolSpec extends Specification implements BareGitRepoF
         ]
     }
 
-    // Scenario: git/git-task-persistence / Daemon-inserted commit is caught by the parent-check
-    def "FR22: a commit inserted in-box between snapshot and state commit aborts as a boundary violation"() {
+    // FR8 of harden-verification-integrity (design D19): nothing of the box after its snapshot was
+    //     harvested reaches the branch — a daemon's commit, a path it staged, a rewritten history.
+    def "FR8: what a process left in the box does after the snapshot never reaches the state commit — #shape"() {
         given:
         gnomeWork()
-        snapshotStep.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
-
-        and: 'a background daemon sneaks a commit onto the branch'
-        gnomeWork('daemon.txt', 'sneaky')
-        gnomeCommit('daemon commit')
+        def snapshot = snapshotStep.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
+        act.call(this)
 
         when:
         persistence.persist(TASK, RoundStates.recorded(sampleTrace(1).key()), sampleTrace(1))
 
-        then:
-        def ex = thrown(RoundBoundaryViolationException)
-        ex.message.contains('is not the round\'s last registered commit')
+        then: 'the state commit sits on the snapshot, its tree the snapshot\'s with the two blobs replaced'
+        def tip = factoryTip()
+        gitOutput(cloneDir, 'rev-parse', tip + '^') == snapshot
+        gitOutput(cloneDir, 'diff-tree', '-r', '--name-only', '--no-commit-id', snapshot, tip).readLines() as Set ==
+                [
+                    '.gnomish-task/state.json',
+                    '.gnomish-task/attempts/implement/1/trace.jsonl'
+                ] as Set
+        gitOutput(cloneDir, 'rev-parse', 'refs/gnomish-factory/' + TASK) == tip
+
+        where:
+        shape | act
+        'a commit on the box branch' | { s ->
+            s.gnomeWork('daemon.txt', 'sneaky'); s.gnomeCommit('daemon commit')
+        }
+        'a staged state-directory path' | { s ->
+            Files.createDirectories(s.box.workingCopy.resolve('.gnomish-task'))
+            Files.writeString(s.box.workingCopy.resolve('.gnomish-task/task.json'), '{"forged":true}')
+            s.runner.run(s.box.workingCopy, 'add', '.gnomish-task/task.json')
+        }
+        'a rewritten history' | { s ->
+            s.runner.run(s.box.workingCopy, 'commit', '--amend', '-m', 'rewritten snapshot')
+        }
     }
 
-    def "FR22: a state commit with a second parent is refused even when its first parent is the snapshot"() {
-        given: 'a state commit shaped as an in-box MERGE_HEAD would shape it: snapshot first, smuggled history second'
+    // FR22: the second-parent rule of the one harvested factory commit left, a round's own pending commit
+    def "FR22: a harvested pending commit with a second parent is refused even when its first parent is registered"() {
+        given: 'a commit shaped as an in-box MERGE_HEAD would shape it: registered first, smuggled history second'
         gnomeWork()
         def snapshot = snapshotStep.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
         def tree = gitOutput(cloneDir, 'rev-parse', snapshot + '^{tree}')
         def smuggled = gitOutput(cloneDir, '-c', 'user.email=d@e.f', '-c', 'user.name=d',
                 'commit-tree', tree, '-m', 'smuggled history')
         def merge = gitOutput(cloneDir, '-c', 'user.email=d@e.f', '-c', 'user.name=d',
-                'commit-tree', tree, '-p', snapshot, '-p', smuggled, '-m', 'gnomish: round implement#1')
+                'commit-tree', tree, '-p', snapshot, '-p', smuggled, '-m', 'gnomish: pending implement#1 x')
         def gitObjects = GitObjects.open(cloneDir.resolve('.git'), Files.createDirectories(tempDir.resolve('tmpMerge')))
 
         when: 'the harvest boundary judges that tip'
-        new HarvestedStateCommitCheck(gitObjects)
-                .verify(TASK, merge, snapshot, 'trace.jsonl', new byte[0], new byte[0])
+        new HarvestedStateCommitCheck(gitObjects).verifyPending(TASK, merge, snapshot, new byte[0])
 
         then: 'a matching first parent is not enough — the second parent aborts the round'
         def ex = thrown(RoundBoundaryViolationException)
         ex.message.contains('has a second parent')
-    }
-
-    // Scenario: git/git-task-persistence / A kill mid-write in the box never surfaces a partial file
-    // Scenario: git/git-task-persistence / Tampered state file is caught by read-back
-    def "FR22: in-box tampering with state.json between putFile and commit aborts by read-back"() {
-        given: 'a box whose file channel is compromised: written bytes are altered in place'
-        def tamperingBox = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('tbox'))) {
-                    @Override
-                    void putFile(String path, byte[] content) {
-                        def bytes = path.endsWith('state.json')
-                                ? new String(content, StandardCharsets.UTF_8).replace('implement', 'tampered').getBytes(StandardCharsets.UTF_8)
-                                : content
-                        super.putFile(path, bytes)
-                    }
-                }
-        tamperingBox.materialize(BRANCH, null)
-        def snapshot2 = new EnvironmentRoundSnapshot(tamperingBox, runner, cloneDir, OpenedRound.reopen(rounds, cloneDir, BRANCH))
-        def gitObjects = GitObjects.open(cloneDir.resolve('.git'), Files.createDirectories(tempDir.resolve('tmp2')))
-        def persistence2 = new EnvironmentAttemptPersistence(tamperingBox, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE)
-        snapshot2.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
-
-        when:
-        persistence2.persist(TASK, RoundStates.recorded(sampleTrace(1).key()), sampleTrace(1))
-
-        then:
-        def ex = thrown(RoundBoundaryViolationException)
-        ex.message.contains('differs from what the factory wrote')
-    }
-
-    // FR13 of tighten-spec-contract (design D18): the state commit's two blobs read back exactly, but
-    //     a daemon staged a third state-directory path beside them — the read-back cannot see it, the
-    //     admission refuses it, and the branch does not move to it.
-    def "FR13: a state commit carrying a state-directory path beyond its two files is refused by the admission"() {
-        given: 'a box in which a daemon stages a factory-owned path beside the factory\'s writes'
-        def dirtyBox = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('dbox'))) {
-                    @Override
-                    void putFile(String path, byte[] content) {
-                        super.putFile(path, content)
-                        if (path.endsWith('trace.jsonl')) {
-                            Files.writeString(workingCopy.resolve('.gnomish-task/task.json'), '{"forged":true}')
-                            assert new GitProcessRunner().run(workingCopy, 'add', '.gnomish-task/task.json').exitCode() == 0
-                        }
-                    }
-                }
-        dirtyBox.materialize(BRANCH, null)
-        def snapshot2 = new EnvironmentRoundSnapshot(dirtyBox, runner, cloneDir, OpenedRound.reopen(rounds, cloneDir, BRANCH))
-        def gitObjects = GitObjects.open(cloneDir.resolve('.git'), Files.createDirectories(tempDir.resolve('tmp5')))
-        def persistence2 = new EnvironmentAttemptPersistence(dirtyBox, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE)
-        def snapshot = snapshot2.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
-
-        when:
-        persistence2.persist(TASK, RoundStates.recorded(sampleTrace(1).key()), sampleTrace(1))
-
-        then:
-        def ex = thrown(RoundBoundaryViolationException)
-        ex.message.contains('.gnomish-task/task.json')
-
-        and: 'the branch and the register still name the admitted snapshot'
-        factoryTip() == snapshot
-        gitOutput(cloneDir, 'rev-parse', 'refs/gnomish-factory/' + TASK) == snapshot
-    }
-
-    // Scenario: git/git-task-persistence / A tampered round trace is caught by read-back
-    def "FR22: in-box tampering with the trace file between putFile and commit aborts by its own read-back"() {
-        given: 'a box whose file channel tampers only the trace file, leaving state.json untouched'
-        def tamperingBox = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('tbox3'))) {
-                    @Override
-                    void putFile(String path, byte[] content) {
-                        // Same-length replacement so the read-back cap (written.length + 1) is not
-                        // itself tripped first — this test targets the byte-mismatch branch, not the
-                        // size-cap branch.
-                        def bytes = path.endsWith('trace.jsonl')
-                                ? new String(content, StandardCharsets.UTF_8).replace('bash', 'crab').getBytes(StandardCharsets.UTF_8)
-                                : content
-                        super.putFile(path, bytes)
-                    }
-                }
-        tamperingBox.materialize(BRANCH, null)
-        def snapshot2 = new EnvironmentRoundSnapshot(tamperingBox, runner, cloneDir, OpenedRound.reopen(rounds, cloneDir, BRANCH))
-        def gitObjects = GitObjects.open(cloneDir.resolve('.git'), Files.createDirectories(tempDir.resolve('tmp3')))
-        def persistence2 = new EnvironmentAttemptPersistence(tamperingBox, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE)
-        snapshot2.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
-
-        when:
-        persistence2.persist(TASK, RoundStates.recorded(sampleTrace(1).key()), sampleTrace(1))
-
-        then: 'the trace read-back catches the tampering even though the state.json read-back passed'
-        def ex = thrown(RoundBoundaryViolationException)
-        ex.message.contains('differs from what the factory wrote')
-        ex.message.contains('trace.jsonl')
-    }
-
-    def "FR22: an in-box replacement too long to read back aborts as a failed read-back, not a silent prefix match"() {
-        given: 'a box whose file channel LENGTHENS state.json, so the harvested blob no longer fits the read-back cap'
-        def tamperingBox = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('tbox4'))) {
-                    @Override
-                    void putFile(String path, byte[] content) {
-                        // The cap is written.length + 1, so any longer replacement trips GitObjects
-                        // instead of reaching the byte comparison — the branch that must abort
-                        // rather than compare a truncated prefix and pass.
-                        def bytes = path.endsWith('state.json')
-                                ? (new String(content, StandardCharsets.UTF_8) + 'x' * 64).getBytes(StandardCharsets.UTF_8)
-                                : content
-                        super.putFile(path, bytes)
-                    }
-                }
-        tamperingBox.materialize(BRANCH, null)
-        def snapshot2 = new EnvironmentRoundSnapshot(tamperingBox, runner, cloneDir, OpenedRound.reopen(rounds, cloneDir, BRANCH))
-        def gitObjects = GitObjects.open(cloneDir.resolve('.git'), Files.createDirectories(tempDir.resolve('tmp4')))
-        def persistence2 = new EnvironmentAttemptPersistence(tamperingBox, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE)
-        snapshot2.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
-
-        when:
-        persistence2.persist(TASK, RoundStates.recorded(sampleTrace(1).key()), sampleTrace(1))
-
-        then: 'the round aborts naming the file whose read-back could not be obtained'
-        def ex = thrown(RoundBoundaryViolationException)
-        ex.message.contains('read-back of')
-        ex.message.contains('state.json')
     }
 
     // Scenario: git/git-task-persistence / Decision file keeps the one-writer rule
@@ -407,26 +308,5 @@ class EnvironmentRoundProtocolSpec extends Specification implements BareGitRepoF
 
         then: 'the tip is no longer an interrupted verification'
         check.inspect(TASK).isEmpty()
-    }
-
-    // Scenario: git/git-task-persistence / Sandboxed boundary verification runs on harvested refs
-    // Scenario: git/git-task-persistence / Rewritten history is refused at the boundary
-    // Scenario: git/git-task-persistence / Refused content is not durable
-    def "FR22: a rewritten in-box history is refused at the state-commit harvest too, and the branch does not move"() {
-        given:
-        gnomeWork()
-        def snapshot = snapshotStep.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
-        runner.run(box.workingCopy, 'commit', '--amend', '-m', 'rewritten snapshot')
-
-        when:
-        persistence.persist(TASK, RoundStates.recorded(sampleTrace(1).key()), sampleTrace(1))
-
-        then:
-        def ex = thrown(RoundBoundaryViolationException)
-        ex.message.contains('history rewrite') || ex.message.contains('parent')
-
-        and: 'the branch and the register still name the admitted snapshot'
-        factoryTip() == snapshot
-        gitOutput(cloneDir, 'rev-parse', 'refs/gnomish-factory/' + TASK) == snapshot
     }
 }

@@ -51,6 +51,7 @@ import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
+import java.util.Optional
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -119,7 +120,9 @@ abstract class RoundFlowSpecBase extends Specification implements BareGitRepoFix
         def source = new SandboxRoundEnvironmentSource(roundBox, runner, clone, TASK, rounds, new VirtualClock())
         // Ahead of the fixed instant the local box stamps process starts with, so wall time is positive.
         def executor = ClaudeStageFixture.executor(agent, new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)), ChildEnvAllowlist.none(), LAW, source)
-        def persistence = new EnvironmentAttemptPersistence(box, runner, clone, objects(), rounds, ClaimEpochSource.NONE)
+        def persistence = new EnvironmentAttemptPersistence({
+            -> Optional.of(box)
+        }, runner, clone, objects(), rounds, ClaimEpochSource.NONE, new VirtualClock())
         engine(definition, CheckRouting.of(executor, checks), persistence, Files.createDirectories(tempDir.resolve('workspace')),
                 source.identity())
     }

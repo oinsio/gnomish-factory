@@ -28,6 +28,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -39,6 +40,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
+import java.util.Optional
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -97,7 +99,9 @@ class PendingCommitResumeSpec extends Specification implements BareGitRepoFixtur
     }
 
     private EnvironmentAttemptPersistence persistence(CurrentRound rounds) {
-        new EnvironmentAttemptPersistence(box, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE)
+        new EnvironmentAttemptPersistence({
+            -> Optional.of(box)
+        }, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE, new VirtualClock())
     }
 
     /** The state at {@code commit}, through the parse the live path's write and every resume use. */

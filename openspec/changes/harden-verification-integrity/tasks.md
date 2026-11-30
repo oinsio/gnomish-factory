@@ -206,7 +206,7 @@ names where "this instance" is read.
   guard, its seed helper and a probe asked for it carry the `RoundToken` the box was created
   for, taken from the live box's key; `LabelStampIdentitySpec` asserts it equals the token the
   round holds (FR8, FR11, D11, D14)
-- [ ] 4.2 `SandboxCheckEnvironmentSource` holds one verification box per attempt for the `shell`
+- [x] 4.2 `SandboxCheckEnvironmentSource` holds one verification box per attempt for the `shell`
   and `command` checks, in declaration order — a new holder, not a key change: today the source
   creates and disposes a box per acquire. A command check's `Acquired.close()` leaves the box;
   the check-environment port gains the call by which the engine reports that the attempt's chain

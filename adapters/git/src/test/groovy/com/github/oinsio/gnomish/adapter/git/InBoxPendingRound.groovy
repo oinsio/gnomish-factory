@@ -11,12 +11,14 @@ import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
+import java.util.Optional
 
 /**
  * The open sandboxed round both in-box pending commit specs drive (design D21 of
@@ -65,7 +67,9 @@ trait InBoxPendingRound implements BareGitRepoFixture {
 
     EnvironmentAttemptPersistence persistence(LocalBoxEnvironment environment = box) {
         def gitObjects = GitObjects.open(cloneDir.resolve('.git'), Files.createDirectories(tempDir.resolve('tmp')))
-        new EnvironmentAttemptPersistence(environment, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE)
+        new EnvironmentAttemptPersistence({
+            -> Optional.of(environment)
+        }, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE, new VirtualClock())
     }
 
     TaskState pendingState(String... keys) {

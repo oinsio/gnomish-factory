@@ -21,8 +21,9 @@ import org.slf4j.LoggerFactory;
  * check updates no ref.
  *
  * <p>Callers: the mid-round harvest ({@link MidRoundHarvestListener}, which then pushes what was
- * admitted through {@link #pushAdmitted}), the snapshot ({@link EnvironmentRoundSnapshot}), the
- * state harvest ({@link EnvironmentAttemptPersistence}) and the salvage ({@link EnvironmentSalvage}),
+ * admitted through {@link #pushAdmitted}), the snapshot ({@link EnvironmentRoundSnapshot}) and its
+ * re-judgement before the state commit ({@link SnapshotJudgement}), a round's own pending commit
+ * ({@link InBoxPendingCommit}) and the salvage ({@link EnvironmentSalvage}),
  * whose closing pushes carry branch and register to origin together. A range already on the branch
  * is admitted again without a move — a re-harvest of an admitted range, or the persist's re-judgment
  * of an admitted snapshot — so running an admission twice equals running it once.

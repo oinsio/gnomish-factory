@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.adapter.git
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.RoundToken
-import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -20,6 +19,7 @@ class GnomeRangeInspectionSpec extends Specification implements BareGitRepoFixtu
     static final String BRANCH = 'gnomish/PROJ-1'
     static final AttemptKey KEY = new AttemptKey('PROJ-1', 'implement', 0)
     static final RoundToken OTHER = RoundToken.of('f' * 40)
+    static final String PENDING_SUBJECT = 'gnomish: pending implement#0 ' + 'e' * 40
 
     @TempDir
     Path tempDir
@@ -174,18 +174,13 @@ class GnomeRangeInspectionSpec extends Specification implements BareGitRepoFixtu
     }
 
     def "FR13: the factory's own closing commit at the top is judged by its own rule"() {
-        given: 'a gnome commit, then the factory\'s in-box state commit writing the two files it owns'
+        given: 'a gnome commit, then the factory\'s in-box pending commit writing the one file it owns'
         gnomeCommits('src/App.java')
-        def token = RoundToken.of(base)
-        def trace = '.gnomish-task/attempts/implement/0/trace.jsonl'
-        new File(repo.toFile(), trace).with {
-            parentFile.mkdirs()
-            text = '{}'
-        }
-        def top = gnomeCommits('.gnomish-task/state.json', '{"round":0}', ServiceCommitMessages.round(RoundStates.roundOf(new AttemptKey('T-1', 'implement', 0))))
+        def subject = PENDING_SUBJECT
+        def top = gnomeCommits('.gnomish-task/state.json', '{"round":0}', subject)
 
         expect:
-        inspect(top, AdmissionRule.state(KEY, RoundStates.roundOf(KEY), token, trace)) instanceof RangeVerdict.Clean
+        inspect(top, AdmissionRule.pending(subject)) instanceof RangeVerdict.Clean
     }
 
     def "FR13: a closing top that is not the factory's commit, or writes beyond its files, is refused — #shape"() {
@@ -193,7 +188,7 @@ class GnomeRangeInspectionSpec extends Specification implements BareGitRepoFixtu
         def top = gnomeCommits(path, '{"round":0}', subject)
 
         when:
-        def verdict = inspect(top, AdmissionRule.state(KEY, RoundStates.roundOf(KEY), RoundToken.of(base), '.gnomish-task/attempts/implement/0/trace.jsonl'))
+        def verdict = inspect(top, AdmissionRule.pending(PENDING_SUBJECT))
 
         then:
         verdict instanceof RangeVerdict.Violated
@@ -202,7 +197,7 @@ class GnomeRangeInspectionSpec extends Specification implements BareGitRepoFixtu
         where:
         shape | path | subject
         'another subject' | '.gnomish-task/state.json' | 'gnome round'
-        'a path beyond the two' | '.gnomish-task/task.json' | ServiceCommitMessages.round(RoundStates.roundOf(new AttemptKey('T-1', 'implement', 0)))
+        'a path beyond its one' | '.gnomish-task/task.json' | PENDING_SUBJECT
     }
 
     // Scenario: git/git-task-persistence / A failed boundary probe never passes as clean

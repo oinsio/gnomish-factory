@@ -18,12 +18,14 @@ import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.fake.*
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Optional
 
 /**
  * The container medium's round writer of a {@link TakeKillPointWorld}: the whole production round,
@@ -70,7 +72,9 @@ final class ContainerRoundWriter {
         // Behind the closing push, as ContainerRunSupport#persistence assembles it: the state commit
         // becomes the factory register (design D13 of tighten-spec-contract).
         def persistence = new PushBestEffortAttemptPersistence(
-                new EnvironmentAttemptPersistence(box, new GitProcessRunner(), world.repoDir, objects, rounds, world.epochs),
+                new EnvironmentAttemptPersistence({
+                    -> Optional.of(box)
+                }, new GitProcessRunner(), world.repoDir, objects, rounds, world.epochs, new VirtualClock()),
                 new BestEffortClosingPush(new GitProcessRunner()), world.repoDir)
         def clock = new VirtualClock()
         // The engine's check rounds through the run's check dispatch, as the run assembly routes them

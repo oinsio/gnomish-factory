@@ -22,8 +22,8 @@ class SandboxCheckBoxMaterializeFailureSpec extends Specification {
 
     private static final String SHA = 'a'.repeat(40)
     private static final AttemptKey KEY = new AttemptKey('T-1', 'build', 0)
-    private static final BiFunction<String, List<String>, TaskExecutionEnvironment> NO_REQUEST_BOX = {
-        String commit, List<String> grant -> throw new IllegalStateException('no request box expected')
+    private static final BiFunction<String, List<String>, TaskExecutionEnvironment> NO_REQUEST_BOX = { String commit, List<String> grant ->
+        throw new IllegalStateException('no request box expected')
     } as BiFunction<String, List<String>, TaskExecutionEnvironment>
 
     List<TaskExecutionEnvironment> boxes = []

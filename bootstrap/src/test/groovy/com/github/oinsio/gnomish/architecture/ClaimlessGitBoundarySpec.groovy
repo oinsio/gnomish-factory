@@ -128,7 +128,9 @@ class ClaimlessGitBoundarySpec extends Specification {
      *       of harden-verification-integrity, task 4.2). {@code RoundTokenIdentitySpec} belongs here too: it
      *       drives the container-mode round adapters (round source, snapshot, persistence, resume
      *       re-verification) as a {@code run} wires them, and asserts the round's identity, not a
-     *       claim's; so does {@code PendingCommitResumeSpec}, over the same adapters and a pending
+     *       claim's; so does {@code StateCommitStoppedBoxE2ESpec}, over the same persistence on a
+     *       real daemon, which asserts the round's record (design D19 of
+     *       harden-verification-integrity, task 4.2a), and {@code PendingCommitResumeSpec}, over the same adapters and a pending
      *       commit (design D21 of migrate-verify-to-executor-contract), and {@code AnswerReadIdentitySpec}, over the
      *       same adapters and a snapshot's answer file, which asserts the round's outcome (FR21, NFR-R5
      *       of extract-agent-round-runner). {@code ContainerContinuationMedium} too: the container medium of the identity
@@ -159,6 +161,7 @@ class ClaimlessGitBoundarySpec extends Specification {
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ManualRunRunnerSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/PendingCommitResumeSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/RoundTokenIdentitySpec.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/StateCommitStoppedBoxE2ESpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/RoundFlowSpecBase.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/SandboxTransientFilesE2ESpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/CredentialDeliverySpecBase.groovy',

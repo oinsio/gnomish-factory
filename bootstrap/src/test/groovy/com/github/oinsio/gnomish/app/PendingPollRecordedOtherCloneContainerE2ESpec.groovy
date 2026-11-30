@@ -8,7 +8,6 @@ import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import spock.lang.IgnoreIf
-import spock.lang.PendingFeature
 import spock.lang.Timeout
 /**
  * Task 4.3b of migrate-verify-to-executor-contract (design D21, D22; NFR-R1, NFR-R4), the container
@@ -31,7 +30,6 @@ class PendingPollRecordedOtherCloneContainerE2ESpec extends PendingPollOtherClon
     // Scenario: verification/pending-poll / A pending entry names no outcome
     // Scenario: verification/pending-poll / Second recovery is a no-op
     // Scenario: lifecycle/task-branch-contract / The round close drops the pending entries
-    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "#window on another clone: the recorded key is polled, nothing is started, and the round closes on the pending commit"() {
         given:
         taskId = "PEND-B-${System.nanoTime() % 100000}"

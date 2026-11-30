@@ -188,7 +188,14 @@ class LabelStampIdentitySpec extends Specification implements BareGitRepoFixture
         verification.box.name != requested.box.name
         [verification, requested].every { Map<String, Map<String, String>> objects ->
             objects.values()*.get(LABEL + 'serves').toSet() == [world.tip()] as Set &&
-            objects.collect { it.value[LABEL + 'role'] } == ['verification', 'guard', 'verification', 'verification'] &&
+            objects.collect {
+                it.value[LABEL + 'role']
+            } == [
+                'verification',
+                'guard',
+                'verification',
+                'verification'
+            ] &&
             objects.values()*.get(LABEL + 'mode').toSet() == ['manual'] as Set &&
             objects.values()*.get(LABEL + 'instance').toSet().size() == 1
         }

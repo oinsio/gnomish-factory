@@ -26,7 +26,7 @@ import java.util.function.Function;
  *
  * <p>Implements FR8, FR11 of harden-verification-integrity.
  */
-public final class RoundBox {
+public final class RoundBox implements RoundBoxView {
 
     private final LiveBox<RoundToken> box;
     private final GitRunner runner;
@@ -76,17 +76,9 @@ public final class RoundBox {
     }
 
     /** The recorded box, without waiting for a build in flight; empty before the first one. */
+    @Override
     public Optional<TaskExecutionEnvironment> current() {
         return box.current();
-    }
-
-    /**
-     * The recorded box, for a collaborator that acts on the round in flight.
-     *
-     * @throws IllegalStateException if no round box exists yet
-     */
-    public TaskExecutionEnvironment requireCurrent() {
-        return current().orElseThrow(() -> new IllegalStateException("no round box yet: no round has opened"));
     }
 
     /** Disposes the recorded box, if any; idempotent. */

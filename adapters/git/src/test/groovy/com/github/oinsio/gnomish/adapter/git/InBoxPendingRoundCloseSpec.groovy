@@ -21,8 +21,9 @@ import spock.lang.TempDir
 
 /**
  * FR20 of migrate-verify-to-executor-contract (design D21, "The parent of the round's close"): a
- * sandboxed round with pending commits closes on its last pending commit — the state commit's
- * parent-check is against the round's last registered commit, not the snapshot below it.
+ * sandboxed round with pending commits closes on its last pending commit — the state commit is built
+ * on the round's last registered commit, not the snapshot below it (design D19 of
+ * harden-verification-integrity).
  */
 class InBoxPendingRoundCloseSpec extends Specification implements InBoxPendingRound {
 
@@ -33,8 +34,9 @@ class InBoxPendingRoundCloseSpec extends Specification implements InBoxPendingRo
         setupPendingRound()
     }
 
-    // Scenario: git/git-task-persistence / Daemon-inserted commit is caught by the parent-check
-    def "FR20: a commit inserted in the box above the round's pending commit is caught against the last registered commit"() {
+    // FR8 of harden-verification-integrity (design D19): the state commit's parent is chosen in the
+    //     factory clone, so a commit a daemon made in the box never becomes part of the round
+    def "FR20: a commit made in the box above the round's pending commit never reaches the branch"() {
         given:
         persistence().persistPending(TASK, pendingState('run-1'))
         def pending = tip()
@@ -47,9 +49,9 @@ class InBoxPendingRoundCloseSpec extends Specification implements InBoxPendingRo
         persistence().persist(TASK, RoundStates.recorded(key), new ToolTrace(key, []))
 
         then:
-        def refused = thrown(RoundBoundaryViolationException)
-        refused.message.contains("is not the round's last registered commit " + pending)
-        registered() == pending
+        parentsOf(tip()) == pending
+        registered() == tip()
+        runner.run(cloneDir, 'rev-parse', '--verify', '--quiet', tip() + ':daemon.txt').exitCode() != 0
     }
 
     // Scenario: git/git-task-persistence / The state commit sits on the round's last pending commit

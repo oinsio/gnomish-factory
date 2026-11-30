@@ -21,6 +21,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
+import java.util.Optional
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -180,7 +181,9 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
         def rounds = OpenedRound.reopen(new CurrentRound(), cloneDir, BRANCH)
         def push = new BestEffortClosingPush(git)
         def persistence = new PushBestEffortAttemptPersistence(
-                new EnvironmentAttemptPersistence(box, git, cloneDir, objects(), rounds, ClaimEpochSource.NONE), push, cloneDir)
+                new EnvironmentAttemptPersistence({
+                    -> Optional.of(box)
+                }, git, cloneDir, objects(), rounds, ClaimEpochSource.NONE, new VirtualClock()), push, cloneDir)
 
         when: 'the gnome half of the round closes: the snapshot is admitted and registered in the clone, not yet pushed'
         box.workingCopy.resolve('work.txt').toFile().text = 'gnome work'
@@ -192,9 +195,11 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
         persistence.persist(TASK_ID, RoundStates.recorded(new ToolTrace(new AttemptKey(TASK_ID, 'implement', 0), []).key()), new ToolTrace(new AttemptKey(TASK_ID, 'implement', 0), []))
         def afterState = registeredEverywhere()
 
-        and: 'an interrupted round is salvaged in-box and pushed, as the container revocation does'
-        box.workingCopy.resolve('leftover.txt').toFile().text = 'half-done'
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, git, cloneDir).salvage(TASK_ID)
+        and: 'the next round, in a box of its own at the tip (D11), is interrupted and salvaged in-box and pushed'
+        def next = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('next-box')))
+        next.materialize(BRANCH, null)
+        next.workingCopy.resolve('leftover.txt').toFile().text = 'half-done'
+        new EnvironmentSalvage(next, ClaimEpochSource.NONE, git, cloneDir).salvage(TASK_ID)
         push.pushBestEffort(cloneDir, TASK_ID)
 
         then:

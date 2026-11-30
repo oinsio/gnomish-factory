@@ -37,6 +37,7 @@ import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
+import java.util.Optional
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -175,8 +176,10 @@ class RoundTokenIdentitySpec extends Specification implements BareGitRepoFixture
     }
 
     private void persistRound(LocalBoxEnvironment box, Path factoryClone, CurrentRound rounds) {
-        new EnvironmentAttemptPersistence(box, runner, factoryClone, objectsOf(factoryClone), rounds, ClaimEpochSource.NONE)
-                .persist(TASK, RoundStates.recorded(new ToolTrace(new AttemptKey(TASK, 'build', 0), []).key()), new ToolTrace(new AttemptKey(TASK, 'build', 0), []))
+        new EnvironmentAttemptPersistence({
+            -> Optional.of(box)
+        }, runner, factoryClone, objectsOf(factoryClone), rounds, ClaimEpochSource.NONE, new VirtualClock())
+        .persist(TASK, RoundStates.recorded(new ToolTrace(new AttemptKey(TASK, 'build', 0), []).key()), new ToolTrace(new AttemptKey(TASK, 'build', 0), []))
     }
 
     private GitObjectsTaskRepository repositoryOver(Path factoryClone) {

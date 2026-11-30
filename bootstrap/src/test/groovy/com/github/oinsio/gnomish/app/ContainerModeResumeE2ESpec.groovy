@@ -41,7 +41,6 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 import spock.lang.AutoCleanup
 import spock.lang.IgnoreIf
-import spock.lang.PendingFeature
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -230,7 +229,6 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
     // (the baked scenario would poison the run if the agent executed), and burns no attempt.
     // Scenario: git/git-task-persistence / Interrupted verification resumes without burning an attempt
     // Scenario: executor/agent-executor / Pending decision survives factory death
-    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "a task killed between snapshot and state commit re-verifies without an agent re-run"() {
         given: 'a created task whose round completed in-box up to the snapshot, but never recorded state'
         taskId = "CTN-SNAP-${System.nanoTime() % 100000}"

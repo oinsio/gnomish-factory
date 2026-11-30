@@ -21,7 +21,6 @@ import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.sandbox.*
-import com.github.oinsio.gnomish.sandbox.environment.LeasedEnvironment
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import java.nio.file.Files
 import java.nio.file.Path
@@ -81,9 +80,7 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
                 null, null, objects(), new RemoteAttemptDelivery(git, clone, TASK), cell, pending)
         def assembly = newAssembly(FakeAgentSupport.propertiesFor('plain-round'), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
         def persistence = new PushBestEffortAttemptPersistence(
-                new EnvironmentAttemptPersistence(new LeasedEnvironment({
-                    -> roundBox.requireCurrent()
-                }), git, clone, objects(), cell, this.git.epochs()),
+                new EnvironmentAttemptPersistence(roundBox, git, clone, objects(), cell, this.git.epochs(), new VirtualClock()),
                 new BestEffortClosingPush(git), clone)
         resumed(assembly, clone, kill.persistence(persistence), new RecordedAttemptCommitWorkspace(cell), listener, kill)
     }

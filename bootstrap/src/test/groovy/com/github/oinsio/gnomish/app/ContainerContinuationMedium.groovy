@@ -49,6 +49,7 @@ import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
+import java.util.Optional
 
 /**
  * The container medium of the identity specs (task 5.3 of make-checkpoint-gate-durable): a factory
@@ -132,7 +133,9 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
         def executor = ClaudeStageFixture.executor(agent, new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)), ChildEnvAllowlist.none(), LAW, source)
         // Behind the closing push, as ContainerRunSupport#persistence assembles it (design D13).
         def persistence = new PushBestEffortAttemptPersistence(
-                new EnvironmentAttemptPersistence(box, runner, cloneDir, objects, rounds, ClaimEpochSource.NONE),
+                new EnvironmentAttemptPersistence({
+                    -> Optional.of(box)
+                }, runner, cloneDir, objects, rounds, ClaimEpochSource.NONE, new VirtualClock()),
                 new BestEffortClosingPush(runner), cloneDir)
         def clock = new VirtualClock()
         // The engine's check rounds through the run's check dispatch, as the run assembly routes them

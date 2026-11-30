@@ -12,7 +12,6 @@ import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
-import spock.lang.PendingFeature
 
 /**
  * Kill windows K3, K4 and K5 of a pending {@code transform} round (NFR-R3, NFR-C2 of
@@ -98,7 +97,6 @@ class PendingRoundKillAfterCommitSpec extends PendingRoundResumeSpecBase {
 
     // Scenario: pipeline/stage-engine / Kill after the terminal snapshot re-verifies without a poll
     // Scenario: lifecycle/task-branch-contract / A closing snapshot above pending round commits is an interrupted verification
-    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "NFR-R3: in #mode mode, killed with the terminal snapshot registered and no round close (K5), the snapshot is re-verified with no poll and no start"() {
         given:
         script([

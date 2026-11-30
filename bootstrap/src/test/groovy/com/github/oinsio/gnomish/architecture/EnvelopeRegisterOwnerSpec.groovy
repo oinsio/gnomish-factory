@@ -19,7 +19,7 @@ import spock.lang.Specification
  *       ({@code RegisterBase}, design D18) or the clone's branch tip (the container writer, whose
  *       branch carries the register's envelope: only the admission moves it above the register,
  *       and it refuses an owned path) — and decide no pickup;
- *   <li><b>the admission rule</b> names the files the factory's own in-box state commit may change.
+ *   <li><b>the admission rule</b> names the files the factory's own in-box closing commits may change.
  * </ul>
  *
  * <p>The scan covers {@code adapters/git/src/main} and {@code application/src/main}, with comments
@@ -51,19 +51,19 @@ class EnvelopeRegisterOwnerSpec extends Specification {
         'TaskHistory.java': 'register reader: baseCommit and taskId from task.json, recorded totals from state.json, at the register\'s envelope revision',
         'FactoryRegisterRead.java': 'register reader: the envelope revision, the registered commit or the Completed commit under a registered cleanup',
         'GitAttemptPersistence.java': 'writer: the round commit\'s state.json',
-        'EnvironmentAttemptPersistence.java': 'writer: the in-box state commit\'s state.json',
+        'EnvironmentAttemptPersistence.java': 'writer: the state commit\'s state.json, built from objects in the factory clone on the round\'s last registered commit (D19 of harden-verification-integrity)',
         'GitTaskRepository.java': 'writer: the lifecycle commit\'s task.json',
         'TerminalWriteMarker.java': 'writer: the receipt\'s task.json rewrite',
         'StateFileWrite.java': 'writer, and its cursor carry-forward base at the register (RegisterBase)',
         'RequiredTaskJson.java': 'writer base: task.json at the register for the lifecycle rewrite (RegisterBase)',
         'RequiredTaskState.java': 'writer base: state.json at the register for the lifecycle rewrite (RegisterBase)',
-        'AdmissionRule.java': 'admission rule: the files the factory\'s own in-box state commit may change',
+        'AdmissionRule.java': 'admission rule: the files the factory\'s own in-box closing commits (a round\'s own pending commit) may change',
         'TaskLifecycleCommitWriter.java': 'writer and writer base of the container medium, at the clone\'s branch',
         'GitObjectsTerminalCommits.java': 'writer guard of the bare-object tail commits: is the envelope still there to clear',
-        'HarvestedStateCommitCheck.java': 'writer self-check: the harvested state commit carries what was written',
+        'HarvestedStateCommitCheck.java': 'writer self-check: a round\'s harvested pending commit carries what was written',
         // FR20 of migrate-verify-to-executor-contract (design D21): the pending commit's two writers and
         // the host round close's reader of its lag, which reads the round's own registered commits.
-        'HostPendingCommit.java': 'writer: the host pending commit\'s state.json, on the round\'s last registered commit',
+        'HostPendingCommit.java': 'writer: a check\'s pending commit (both media) and the host round\'s, state.json on the round\'s last registered commit',
         'InBoxPendingCommit.java': 'writer: the in-box pending commit\'s state.json, on the round\'s last registered commit',
         'PendingStateLag.java': 'register reader: state.json at the round\'s registered commits, restored from the register',
     ].collectEntries { k, v -> [(GIT + k): v] }

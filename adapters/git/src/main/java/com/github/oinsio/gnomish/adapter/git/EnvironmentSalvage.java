@@ -88,7 +88,7 @@ public record EnvironmentSalvage(
 
     // The state directory, the pathspec and the commit message travel as positional args ($1-$3),
     // never string-interpolated into the script, so none of them can carry a shell metacharacter
-    // that alters the command — the same defense-in-depth pattern EnvironmentAttemptPersistence
+    // that alters the command — the same defense-in-depth pattern InBoxPendingCommit
     // and EnvironmentRoundSnapshot use for factory-authored content. It also removes the last
     // place a claim-epoch trailer's embedded newline had to survive shell quoting: a positional
     // argument carries it verbatim with no quoting rule to get right.
