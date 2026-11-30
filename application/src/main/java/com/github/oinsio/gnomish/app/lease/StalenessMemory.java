@@ -7,8 +7,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * The core timing policy of the sweep (design D2, generalized by D16): a per-task observation
@@ -35,9 +33,9 @@ import java.util.stream.Collectors;
  * bounded by the non-steady set. Emission is once per shape, so the reaper does not re-fire at the
  * same frozen state every interval; {@link #retryEmission} re-arms one entry whose repair failed.
  *
- * <p><b>Threading.</b> Mutated by exactly one writer — the standing reaper's own thread — and read
- * from a second, the daemon's sandbox-lifecycle tick through {@link LivenessOracle}; every method
- * touching the map is therefore {@code synchronized}, and none performs I/O under the lock.
+ * <p><b>Threading.</b> One reader and one writer, the standing reaper's own thread: the sweep's
+ * ownership verdict reads no memory of the reaper's (design D15 of harden-verification-integrity), so
+ * the map is confined to that thread and carries no lock.
  *
  * <p>Implements FR2, NFR-R1 of add-claim-heartbeat; FR19, FR12 of harden-task-branch-contract.
  */
@@ -80,7 +78,7 @@ public final class StalenessMemory {
      * @param sweep this tick's classified observations; never null
      * @return the repairs released on this tick; never null, possibly empty
      */
-    public synchronized List<TrackerRepair> observe(List<TrackerObservation> sweep) {
+    public List<TrackerRepair> observe(List<TrackerObservation> sweep) {
         long now = time.nanoTime();
         Map<TaskRef, TrackerObservation> timed = timedShapes(sweep);
         observations.keySet().retainAll(timed.keySet());
@@ -109,7 +107,7 @@ public final class StalenessMemory {
      * claim then costs one fresh TTL after recovery; safety outranks that promptness. Implements
      * FR9 of add-claim-heartbeat.
      */
-    public synchronized void forgetAll() {
+    public void forgetAll() {
         observations.clear();
     }
 
@@ -121,26 +119,11 @@ public final class StalenessMemory {
      *
      * @param repair the repair (ref + the exact shape) that failed; never null
      */
-    public synchronized void retryEmission(TrackerRepair repair) {
+    public void retryEmission(TrackerRepair repair) {
         Observation observation = observations.get(repair.ref());
         if (observation != null && observation.seen.shape().equals(repair.shape())) {
             observation.emitted = false;
         }
-    }
-
-    /**
-     * The refs currently latched for repair — every remembered task whose emission has fired and has
-     * not since been superseded or forgotten. The liveness oracle's "unowned" verdict reuses this
-     * exact latch, so a task whose repair is still pending classifies unowned too. Implements FR3
-     * of add-serve-sandbox-lifecycle.
-     *
-     * @return the currently-latched refs; never null, possibly empty
-     */
-    public synchronized Set<TaskRef> staleRefs() {
-        return observations.entrySet().stream()
-                .filter(entry -> entry.getValue().emitted)
-                .map(Map.Entry::getKey)
-                .collect(Collectors.toUnmodifiableSet());
     }
 
     /** The observations worth timing, in sweep order: the non-steady shapes plus held tenures. */
@@ -161,8 +144,7 @@ public final class StalenessMemory {
      * an allowlist of {@code instanceof} tests: the owner mapping is an exhaustive switch over the
      * sealed set, so a new shape has to name its owner there, and naming {@code REAPER} makes it
      * timed here with no second place to remember. A shape no owner repairs — {@code Foreign} — is
-     * deliberately NOT timed: latching it would enter it into {@link #staleRefs()}, which the
-     * liveness oracle reads as "unowned", for a task no repair will ever converge.
+     * deliberately NOT timed: a latch would release a repair no owner will ever converge.
      */
     private static boolean isTimed(TrackerShape shape) {
         return shape.recoveryOwner() == TrackerRecoveryOwner.REAPER || shape instanceof TrackerShape.Claimed;

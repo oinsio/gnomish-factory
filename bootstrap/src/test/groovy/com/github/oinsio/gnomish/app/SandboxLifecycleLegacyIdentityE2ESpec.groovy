@@ -6,7 +6,8 @@ import com.github.oinsio.gnomish.adapter.git.FixtureGitConfig
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.git.ProjectIdentity
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
@@ -119,7 +120,7 @@ class SandboxLifecycleLegacyIdentityE2ESpec extends Specification implements Bar
         boxName
     }
 
-    private static List<SweepVerdict> sweep(Path cloneDir, SandboxProperties sandboxProps, LivenessVerdict liveness) {
+    private static List<SweepVerdict> sweep(Path cloneDir, SandboxProperties sandboxProps, SweepOwnership liveness) {
         def collected = []
         SweepVerdictListener sink = { SweepVerdict v -> collected << v }
         // real-time-wiring: a real Docker daemon stamps the boxes' creation on the wall clock, and the
@@ -148,7 +149,7 @@ class SandboxLifecycleLegacyIdentityE2ESpec extends Specification implements Bar
         def box = materializeRunningBox(clone, taskId, props(image, scope.legacyIdentity().get()))
 
         when: 'a sweep runs under the normalized identity, its oracle owning nothing'
-        def verdicts = sweep(clone, props(image), new LivenessVerdict.Live(Set.of()))
+        def verdicts = sweep(clone, props(image), OwnershipFixture.holding())
 
         then: 'the legacy-labelled box is in scope — it is judged an orphan and stopped'
         verdicts*.objectName().contains(box)
@@ -174,7 +175,11 @@ class SandboxLifecycleLegacyIdentityE2ESpec extends Specification implements Bar
         def clone = cloneWithOrigin('project-rotate', before)
         def taskId = "CTN-ROTATE-${System.nanoTime() % 100000}"
         def box = materializeRunningBox(clone, taskId, props(image))
-        def liveness = new LivenessVerdict.Live(Set.of(TaskIdSanitizer.sanitize(taskId)))
+        // The fixture's box is stamped by an instance of its own scope; a listed claim of its epoch keeps it
+        // owned (row 9 of ADR 0021's table), the same verdict both passes.
+        def liveness = OwnershipFixture.asOther([
+            OwnershipFixture.claimed(taskId, StampFixture.EPOCH.token())
+        ])
 
         when: 'a pass runs, the credential is rotated in place, and a second pass runs'
         def first = sweep(clone, props(image), liveness)

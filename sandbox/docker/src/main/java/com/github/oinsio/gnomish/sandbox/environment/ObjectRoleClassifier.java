@@ -37,7 +37,7 @@ final class ObjectRoleClassifier {
 
     /**
      * Strips a {@code -j}/{@code -v} suffix so a judge/verification environment's key resolves
-     * to the base task the liveness oracle's live-key set is keyed by.
+     * to the base task the ownership verdict matches the tenure book and the listing by.
      *
      * @param environmentKey the object's own environment key (label value); never null
      * @return the base task key; never null

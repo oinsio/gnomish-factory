@@ -82,10 +82,15 @@ class ClaimlessGitBoundarySpec extends Specification {
         'test-fixtures/src/main/groovy/com/github/oinsio/gnomish/app/FixedTrackerAdapterContext.groovy',
     ]
 
-    /** Where the process's one tenure record is built: the Spring bean, and the fixture's stand-in for it. */
+    /**
+     * Where the process's one tenure record is built: the Spring bean, and the fixtures' stand-ins for
+     * it — the bundle's, and the sweep ownership's (task 3.2 of harden-verification-integrity), which
+     * builds no git layer and fills its book through the claim writer.
+     */
     private static final List<String> BOOK_OWNERS = [
         'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ManualRunConfiguration.java',
         'test-fixtures/src/main/groovy/com/github/oinsio/gnomish/app/TaskGitFixture.groovy',
+        'test-fixtures/src/main/groovy/com/github/oinsio/gnomish/app/sandboxlifecycle/OwnershipFixture.groovy',
     ]
 
     /**

@@ -68,26 +68,14 @@ public final class Reaper implements ReaperDuty {
 
     private final Tracker tracker;
     private final StalenessMemory memory;
-    private final OpenTaskListingSink listingSink;
 
     /**
      * @param tracker the port the reaper sweeps and repairs through; never null
      * @param memory the per-run observation memory fed each successful sweep; never null
      */
     public Reaper(Tracker tracker, StalenessMemory memory) {
-        this(tracker, memory, OpenTaskListingSink.NONE);
-    }
-
-    /**
-     * @param tracker the port the reaper sweeps and repairs through; never null
-     * @param memory the per-run observation memory fed each successful sweep; never null
-     * @param listingSink taps this tick's {@code listOpen} result (or failure) so the liveness
-     *     oracle can reuse it without a second tracker call; never null
-     */
-    public Reaper(Tracker tracker, StalenessMemory memory, OpenTaskListingSink listingSink) {
         this.tracker = tracker;
         this.memory = memory;
-        this.listingSink = listingSink;
     }
 
     /**
@@ -123,13 +111,8 @@ public final class Reaper implements ReaperDuty {
                             + "sweep listing failed; forgetting observation windows, recovery restarts them",
                     e);
             memory.forgetAll();
-            listingSink.onListingFailed();
             return;
         }
-        // Publish the full open listing (own claims still included) BEFORE the exclusion below, so
-        // a consumer of the sink sees the same tick's result the reaper itself acted on — no second
-        // tracker call (design D1, NFR-C2 of add-serve-sandbox-lifecycle).
-        listingSink.onListed(openTasks);
         if (readyTasks.size() == READY_SWEEP_LIMIT) {
             // FR12 of harden-logging-observability: a full sweep page is the normal shape of a
             // busy backlog, not a state change — every tick of a healthy busy factory would say

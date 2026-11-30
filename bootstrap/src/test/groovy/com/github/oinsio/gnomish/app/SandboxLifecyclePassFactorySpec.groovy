@@ -1,7 +1,7 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.FactoryProperties
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -48,10 +48,10 @@ class SandboxLifecyclePassFactorySpec extends Specification {
         def pass = SandboxLifecyclePassFactory.create(sandbox(), new FactoryProperties(null, null, null, null), clock)
 
         expect: 'the exact line, which keeps both overloads\' return values inside the mutation gate'
-        pass.run(tempDir, new LivenessVerdict.NoVerdict()) == 'sweep: nothing to report'
+        pass.run(tempDir, SweepOwnership.NONE) == 'sweep: nothing to report'
 
         and: 'the three-argument overload, with an extra verdict sink, reports the same'
-        pass.run(tempDir, new LivenessVerdict.NoVerdict(), SweepVerdictListener.IGNORE) == 'sweep: nothing to report'
+        pass.run(tempDir, SweepOwnership.NONE, SweepVerdictListener.IGNORE) == 'sweep: nothing to report'
     }
 
     /**

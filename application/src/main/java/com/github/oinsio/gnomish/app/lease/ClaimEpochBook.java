@@ -48,13 +48,19 @@ public final class ClaimEpochBook implements ClaimEpochSource {
     }
 
     /**
-     * Forgets {@code taskId}'s tenure, called when the claim is released, lost, or the run ends.
-     * Idempotent: forgetting a tenure that was never recorded changes nothing.
+     * Forgets the tenure of {@code taskId} issued {@code epoch}, called when the claim is released,
+     * lost, or the run ends — and only that tenure: if the book holds another epoch for the task by
+     * now (a re-claim of the same task by this instance), the later tenure stays. Each caller names
+     * the tenure it read before it acted, so a late answer about a former tenure cannot end the
+     * present one (crash-consistency item 13: liveness by identity, design D16 of
+     * harden-verification-integrity). One atomic compare-and-remove, no lock. Idempotent:
+     * forgetting a tenure that is not recorded changes nothing.
      *
      * @param taskId the tracker's original task id; never null
+     * @param epoch the epoch of the tenure that ended; never null
      */
-    public void ended(String taskId) {
-        tenures.remove(taskId);
+    public void ended(String taskId, ClaimEpoch epoch) {
+        tenures.remove(taskId, epoch);
     }
 
     @Override

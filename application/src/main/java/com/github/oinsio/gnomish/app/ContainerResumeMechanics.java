@@ -7,9 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import java.nio.file.Path;
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,16 +23,14 @@ import org.jspecify.annotations.Nullable;
  * go through the bare-object lifecycle repository, before any environment is materialized).
  *
  * @param resumeRunner the sandbox-backed resume machinery; never null
- * @param segments this run's container-bound segment plan; never null
  * @param definition the pipeline this resume advances through; never null
  */
-record ContainerResumeMechanics(
-        TakeContainerResumeRunner resumeRunner, List<Segment> segments, PipelineDefinition definition)
+record ContainerResumeMechanics(TakeContainerResumeRunner resumeRunner, PipelineDefinition definition)
         implements ResumeMechanics<ContainerResumeBootstrap> {
 
     @Override
     public @Nullable ContainerResumeBootstrap loadBranch(Path cloneDir, String taskId) {
-        return resumeRunner.bootstrap(cloneDir, taskId, segments, definition);
+        return resumeRunner.bootstrap(cloneDir, taskId, definition);
     }
 
     @Override

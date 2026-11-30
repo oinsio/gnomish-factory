@@ -131,6 +131,10 @@ class UntrustedTextGateSpec extends Specification {
         //     executor's describe version verbatim into the JSONL ledger — split out of
         //     LedgerJsonMapper, whose every other field the factory minted.
         'com.github.oinsio.gnomish.serveobservability.json.RoundOutcomeLineMapper',
+        // Joined at task 3.4 of harden-verification-integrity: the ledger's sweepAction line writes the
+        //     stamped instance — an object label's value, captured from the runtime's listing —
+        //     verbatim into the JSONL ledger; split out of LedgerJsonMapper as RoundOutcomeLineMapper was.
+        'com.github.oinsio.gnomish.serveobservability.json.SweepActionLineMapper',
         'com.github.oinsio.gnomish.status.json.AttemptMapper',
         'com.github.oinsio.gnomish.status.json.EscalationMapper',
         'com.github.oinsio.gnomish.status.json.StatusReportJsonMapper',

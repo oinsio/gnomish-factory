@@ -15,7 +15,7 @@ class SandboxHygieneViewSpec extends Specification {
 
     private static SweepActionRow row() {
         new SweepActionRow(
-                NOW, 'box', 'main-box', 'tracked', 'task-1', SweepVerdictCategory.STOPPED_ORPHAN, 'reason', null)
+                NOW, 'box', 'main-box', 'tracked', 'task-1', SweepVerdictCategory.STOPPED_ORPHAN, 'reason', null, null, null)
     }
 
     def "absent carries neither half"() {

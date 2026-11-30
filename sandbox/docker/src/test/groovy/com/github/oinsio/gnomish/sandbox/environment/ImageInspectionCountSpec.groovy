@@ -77,7 +77,7 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
         where:
         role | suffix | pick
         'round' | '' | { ContainerEnvironments e ->
-            e.roundEnvironment()
+            e.roundEnvironment(RoundToken.of('c0ffee'))
         }
         'judge' | '-j' | { ContainerEnvironments e ->
             e.judgeEnvironment()
@@ -89,7 +89,7 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
 
     def "FR5: a guard that does not come up is recreated from the facts its first creation read"() {
         given: 'a guard that never reports running'
-        def environment = environmentsFor(KEY).roundEnvironment()
+        def environment = environmentsFor(KEY).roundEnvironment(RoundToken.of('c0ffee'))
         def script = docker.onRun
         docker.onRun = { List<String> args ->
             args == GuardCommands.inspectGuardRunning(BoxNames.name(KEY)) ? DockerResult.of(1, '', 'No such object') : script.call(args)

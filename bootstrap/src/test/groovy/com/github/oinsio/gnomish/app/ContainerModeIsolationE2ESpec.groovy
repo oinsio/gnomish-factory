@@ -98,7 +98,7 @@ class ContainerModeIsolationE2ESpec extends Specification implements BareGitRepo
                 "gnomish-net-${taskKey}-s1".toString()).start().waitFor()
 
         when: 'the environment materializes (create() reuses the surviving network)'
-        environments(taskKey).roundEnvironment().materialize('gnomish/iso-task', null)
+        environments(taskKey).roundEnvironment(RoundToken.of('c0ffee')).materialize('gnomish/iso-task', null)
 
         then: 'the self-check rejects the environment, naming the failed probe (UX2)'
         def failure = thrown(SelfCheckFailedException)
@@ -111,7 +111,7 @@ class ContainerModeIsolationE2ESpec extends Specification implements BareGitRepo
     def "the in-box environment contains no tracker token and no host-inherited variables"() {
         given: 'a healthy materialized guarded environment'
         def taskKey = "iso-env-${System.nanoTime()}"
-        def environment = environments(taskKey).roundEnvironment()
+        def environment = environments(taskKey).roundEnvironment(RoundToken.of('c0ffee'))
         environment.materialize('gnomish/iso-task', null)
 
         when: 'the full environment is dumped from inside the box'

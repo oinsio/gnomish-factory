@@ -1,6 +1,6 @@
 package com.github.oinsio.gnomish.app.serve;
 
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener;
 import java.nio.file.Path;
 
@@ -21,17 +21,18 @@ import java.nio.file.Path;
 public interface SandboxLifecyclePass {
 
     /** No container objects to sweep (host-only install). */
-    SandboxLifecyclePass NONE = (cloneDir, liveness) -> "";
+    SandboxLifecyclePass NONE = (cloneDir, ownership) -> "";
 
     /**
      * Evaluates the sweep-lifecycle policy once for this project.
      *
      * @param cloneDir the factory clone the project identity is resolved from; never null
-     * @param liveness the current tracked-object liveness verdict; never null
+     * @param ownership where the pass gets its tracked objects' ownership, after it listed them
+     *     (design D15 of harden-verification-integrity); never null
      * @return a one-line per-category summary ({@code take}'s finish-report line, NFR-O4); blank
      *     when nothing was evaluated (including {@link #NONE})
      */
-    String run(Path cloneDir, LivenessVerdict liveness);
+    String run(Path cloneDir, SweepOwnership ownership);
 
     /**
      * Evaluates the policy once, with {@code extraSink} receiving every verdict beside the
@@ -41,11 +42,11 @@ public interface SandboxLifecyclePass {
      * host-only and test passes, which have no verdicts to deliver anywhere.
      *
      * @param cloneDir the factory clone the project identity is resolved from; never null
-     * @param liveness the current tracked-object liveness verdict; never null
+     * @param ownership where the pass gets its tracked objects' ownership; never null
      * @param extraSink an additional verdict sink; never null
-     * @return the same one-line summary as {@link #run(Path, LivenessVerdict)}
+     * @return the same one-line summary as {@link #run(Path, SweepOwnership)}
      */
-    default String run(Path cloneDir, LivenessVerdict liveness, SweepVerdictListener extraSink) {
-        return run(cloneDir, liveness);
+    default String run(Path cloneDir, SweepOwnership ownership, SweepVerdictListener extraSink) {
+        return run(cloneDir, ownership);
     }
 }

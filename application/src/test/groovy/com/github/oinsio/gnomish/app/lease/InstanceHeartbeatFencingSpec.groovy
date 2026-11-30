@@ -37,7 +37,7 @@ class InstanceHeartbeatFencingSpec extends Specification {
     private final List<TaskRef> confirmed = []
 
     private final ClaimLostSink sink = new ClaimLostSink() {
-        void claimLost(TaskRef ref) {
+        void claimLost(TaskRef ref, ClaimEpoch epoch) {
             lost << ref
         }
         void claimUnconfirmed(TaskRef ref) {
@@ -63,7 +63,7 @@ class InstanceHeartbeatFencingSpec extends Specification {
         tracker.heartbeat(A, _) >> {
             throw new TrackerUnavailableException('5xx')
         }
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
 
         when:
         clock.advance(Duration.ofMinutes(9))
@@ -82,7 +82,7 @@ class InstanceHeartbeatFencingSpec extends Specification {
         tracker.heartbeat(A, _) >> {
             throw new TrackerUnavailableException('5xx')
         }
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
         def logs = LogCaptureSupport.attach(InstanceHeartbeat)
 
         when:
@@ -110,7 +110,7 @@ class InstanceHeartbeatFencingSpec extends Specification {
     // Scenario: lifecycle/claim-heartbeat / Holder recovers within the grace window
     def "a beat that lands again confirms the claim"() {
         given:
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
         tracker.heartbeat(A, _) >>> [
             {
                 throw new TrackerUnavailableException('5xx')
@@ -132,7 +132,7 @@ class InstanceHeartbeatFencingSpec extends Specification {
     //     a claim beaten happily for hours is fenced only after the threshold passes since that beat
     def "the threshold is measured from the last confirmed beat"() {
         given:
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
         tracker.heartbeat(A, _) >>> [
             BEATEN,
             {
@@ -155,7 +155,7 @@ class InstanceHeartbeatFencingSpec extends Specification {
     def "a claim reported gone is lost rather than fenced"() {
         given:
         tracker.heartbeat(A, _) >> new HeartbeatResult.ClaimGone()
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
 
         when:
         clock.advance(LOST_DETECTION)

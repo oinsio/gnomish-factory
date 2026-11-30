@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.lease
 
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import spock.lang.Specification
 
 /**
@@ -39,7 +40,7 @@ class HeldClaimsSpec extends Specification {
     def "stopIfEmpty stops a running worker and flips the state to IDLE"() {
         given: 'a worker started for one claim, then that claim removed'
         def held = new HeldClaims()
-        held.registerAndMaybeStart(A, NO_OP_LOOP, NO_OP_DEATH)
+        held.registerAndMaybeStart(new HeldClaim(A, new ClaimEpoch(1)), NO_OP_LOOP, NO_OP_DEATH)
         assert held.state() == HeartbeatWorkerState.RUNNING
         held.remove(A)
 
@@ -59,14 +60,14 @@ class HeldClaimsSpec extends Specification {
         def held = new HeldClaims()
 
         when: 'the first register starts the worker'
-        def started = held.registerAndMaybeStart(A, NO_OP_LOOP, NO_OP_DEATH)
+        def started = held.registerAndMaybeStart(new HeldClaim(A, new ClaimEpoch(1)), NO_OP_LOOP, NO_OP_DEATH)
 
         then:
         started
         held.state() == HeartbeatWorkerState.RUNNING
 
         when: 'a second register arrives while the worker is already running'
-        def secondStarted = held.registerAndMaybeStart(new TaskRef('github:o/r#2'), NO_OP_LOOP, NO_OP_DEATH)
+        def secondStarted = held.registerAndMaybeStart(new HeldClaim(new TaskRef('github:o/r#2'), new ClaimEpoch(1)), NO_OP_LOOP, NO_OP_DEATH)
 
         then:
         !secondStarted
@@ -79,7 +80,7 @@ class HeldClaimsSpec extends Specification {
     def "stopIfEmpty returns false and keeps the claim while any remains"() {
         given:
         def held = new HeldClaims()
-        held.seed(A)
+        held.seed(new HeldClaim(A, new ClaimEpoch(1)))
 
         when:
         def stopped = held.stopIfEmpty()
@@ -87,5 +88,48 @@ class HeldClaimsSpec extends Specification {
         then:
         !stopped
         held.count() == 1
+    }
+
+    // FR13 of harden-verification-integrity (D16): a claim keeps the epoch it was registered under;
+    // a re-registration replaces it, and a drop names the epoch it was beaten under, so a former
+    // tenure's drop leaves the re-claim held.
+    def "drops a claim only while it is still held under the beaten epoch"() {
+        given:
+        def held = new HeldClaims()
+        held.seed(new HeldClaim(A, new ClaimEpoch(1)))
+
+        when: 'the task is registered again under a later tenure'
+        held.seed(new HeldClaim(A, new ClaimEpoch(2)))
+
+        then:
+        held.epochOf(A) == Optional.of(new ClaimEpoch(2))
+        held.snapshot() == [
+            new HeldClaim(A, new ClaimEpoch(2))
+        ]
+
+        when: 'the former tenure\'s beat asks to drop it'
+        def droppedFormer = held.removeIfHeldUnder(new HeldClaim(A, new ClaimEpoch(1)))
+
+        then:
+        !droppedFormer
+        held.count() == 1
+
+        when: 'the present tenure\'s beat asks to drop it'
+        def droppedPresent = held.removeIfHeldUnder(new HeldClaim(A, new ClaimEpoch(2)))
+
+        then:
+        droppedPresent
+        held.count() == 0
+        held.epochOf(A).isEmpty()
+    }
+
+    // FR2 of fix-reaper-idle-liveness: the live snapshot names the held tasks while running.
+    def "the live snapshot names the held tasks while the worker runs"() {
+        given:
+        def held = new HeldClaims()
+        held.registerAndMaybeStart(new HeldClaim(A, new ClaimEpoch(1)), NO_OP_LOOP, NO_OP_DEATH)
+
+        expect:
+        held.liveSnapshot() == [A] as Set
     }
 }

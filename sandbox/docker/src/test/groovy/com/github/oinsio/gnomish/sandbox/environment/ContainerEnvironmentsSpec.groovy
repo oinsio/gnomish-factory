@@ -67,7 +67,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
     // FR3, FR8: the round role gets a real self-checked container environment, never a null seam
     def "roundEnvironment builds a self-checked container environment"() {
         when:
-        def round = materialized(environments(KEY).roundEnvironment())
+        def round = materialized(environments(KEY).roundEnvironment(RoundToken.of('c0ffee')))
 
         then:
         round != null
@@ -112,13 +112,13 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         })
 
         when: 'the first round box reads its denials'
-        materialized(seam.roundEnvironment()).readDenials()
+        materialized(seam.roundEnvironment(RoundToken.of('c0ffee'))).readDenials()
 
         then: 'it reads its guard log from the committed position, not from the start'
         docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY), 1000, '2026-08-19T10:00:00.000000001Z')
 
         when: 'a second round box is built — a segment boundary, a resume reattach'
-        materialized(seam.roundEnvironment()).readDenials()
+        materialized(seam.roundEnvironment(RoundToken.of('c0ffee'))).readDenials()
 
         then: 'it was offered the position too: its own box, named anew, whose guard the fake gives the same id'
         docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY, ObjectRole.MAIN_BOX, 2), 1000, '2026-08-19T10:00:00.000000001Z')
@@ -146,9 +146,9 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         })
 
         when:
-        materialized(seam.roundEnvironment()).readDenials()
+        materialized(seam.roundEnvironment(RoundToken.of('c0ffee'))).readDenials()
         def first = docker.runs.last()
-        materialized(seam.roundEnvironment()).readDenials()
+        materialized(seam.roundEnvironment(RoundToken.of('c0ffee'))).readDenials()
 
         then: 'each box starts from the position the tip recorded when it was built'
         first == GuardCommands.guardLogs(BoxNames.name(KEY), 1000, '2026-08-19T10:00:00Z')
@@ -274,7 +274,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
             args.take(2) == ['volume', 'rm'] && failing ? DockerResult.of(1, '', 'volume is in use') : null
         }
         def seam = environments(KEY)
-        def first = materialized(seam.roundEnvironment())
+        def first = materialized(seam.roundEnvironment(RoundToken.of('c0ffee')))
         first.dispose()
         def scripted = docker as ScriptedSandboxDocker
 
@@ -283,7 +283,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
 
         when: 'the task needs a box again'
         docker.runs.clear()
-        materialized(seam.roundEnvironment())
+        materialized(seam.roundEnvironment(RoundToken.of('c0ffee')))
 
         then: 'the new box creates and mounts a volume of its own'
         docker.runs.contains(DockerCommands.createVolume(BoxNames.name(KEY, ObjectRole.MAIN_BOX, 2),

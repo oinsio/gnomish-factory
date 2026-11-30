@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
@@ -77,7 +78,7 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
                 assembly,
                 branches,
                 new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3)),
-                [], new ClaimLossFlag(), LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
+                [], new ClaimLossFlag(), new ClaimEpochBook(), LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
     }
 
     // FR18, D19: a fresh Completed outcome disposes the environment and finishes the tracker for

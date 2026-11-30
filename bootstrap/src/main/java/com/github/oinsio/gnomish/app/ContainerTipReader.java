@@ -87,7 +87,7 @@ final class ContainerTipReader {
     /**
      * The supplier a task's round environments are built with (FR17, design D11 of
      * make-checkpoint-gate-durable): each evaluation is a fresh {@link #restorable} read of the
-     * branch tip, so every box — first open, segment boundary, resume reattach — is born with
+     * branch tip, so every box — the first box, each round's own, a restored round's — is born with
      * the position the tip records at the moment it is built, never a value read earlier.
      */
     static Supplier<DenialRestoration> restorations(GitProcessRunner runner, Path cloneDir, String taskId) {

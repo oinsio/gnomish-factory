@@ -13,7 +13,7 @@ class SweepActionRowSpec extends Specification {
 
     private static SweepActionRow row(SweepVerdictCategory category, String mode) {
         new SweepActionRow(
-                Instant.parse('2026-08-06T09:00:00Z'), 'box', 'main-box', mode, 'task-1', category, 'reason', null)
+                Instant.parse('2026-08-06T09:00:00Z'), 'box', 'main-box', mode, 'task-1', category, 'reason', null, null, null)
     }
 
     def "only a tracked stopped-orphan is a dead-instance symptom"() {

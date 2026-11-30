@@ -2,7 +2,7 @@ package com.github.oinsio.gnomish.architecture
 
 import static com.github.oinsio.gnomish.architecture.DelegatingDecoratorRule.unforwardedDefaults
 
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import java.nio.file.Path
 import spock.lang.Specification
@@ -29,7 +29,7 @@ class DelegatingDecoratorLeafSpec extends Specification {
     static class LeafPass implements SandboxLifecyclePass {
 
         @Override
-        String run(Path cloneDir, LivenessVerdict liveness) {
+        String run(Path cloneDir, SweepOwnership liveness) {
             'leaf'
         }
     }
@@ -44,7 +44,7 @@ class DelegatingDecoratorLeafSpec extends Specification {
         }
 
         @Override
-        String run(Path cloneDir, LivenessVerdict liveness) {
+        String run(Path cloneDir, SweepOwnership liveness) {
             delegate.run(cloneDir, liveness)
         }
     }

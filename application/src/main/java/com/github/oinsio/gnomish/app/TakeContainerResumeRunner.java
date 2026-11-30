@@ -4,17 +4,14 @@ import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import java.nio.file.Path;
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The container-mode counterpart of {@link TakeResumeRunner} (FR1, NFR-R4 of add-serve-sandbox-
  * lifecycle): resumes a sandboxed {@code take} from the branch alone — the boxes an earlier tenure
- * left salvaged through a helper and disposed, then a first box created from the branch ({@link
- * com.github.oinsio.gnomish.app.port.run.SandboxRunSupport#reattachFor}; design D20 of
- * harden-verification-integrity) — in place of {@link TakeResumeRunner}'s worktree materialize, then driving {@link TakeContainerEngineExecution}
+ * left salvaged through a helper and disposed, the resumed round then given a box created for it
+ * from the branch (design D11, D20 of harden-verification-integrity) — in place of {@link TakeResumeRunner}'s worktree materialize, then driving {@link TakeContainerEngineExecution}
  * instead of {@link RunnerOutcomeLoop} ({@code take} never opens a console dialog, design D12).
  *
  * <p>Two resume entry points mirror {@link TakeResumeRunner}'s own two shapes (design D3): {@link
@@ -58,9 +55,8 @@ final class TakeContainerResumeRunner {
      *     TakeContainerResumeBootstrap#bootstrap})
      */
     @Nullable
-    ContainerResumeBootstrap bootstrap(
-            Path cloneDir, String taskId, List<Segment> segments, PipelineDefinition definition) {
-        return resumeBootstrap.bootstrap(cloneDir, taskId, segments, definition);
+    ContainerResumeBootstrap bootstrap(Path cloneDir, String taskId, PipelineDefinition definition) {
+        return resumeBootstrap.bootstrap(cloneDir, taskId, definition);
     }
 
     /**
@@ -147,6 +143,7 @@ final class TakeContainerResumeRunner {
                 wiring.outcomeDispatch(),
                 wiring.credentialEnvVarsToScrub(),
                 wiring.tenure().lossFlag(),
+                wiring.git().epochs(),
                 lawBinding);
     }
 }

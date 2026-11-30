@@ -21,8 +21,10 @@ import org.jspecify.annotations.Nullable;
  * project identity, a role word, the instance id, a counter — never a path, a host name or a
  * credential (NFR-S1 of add-serve-sandbox-lifecycle).
  *
- * <p>The descriptive served label (the round token or attempt commit) is not part of this stamp
- * yet: it arrives with tasks 4.1 and 4.2, where a box is created for the value it names.
+ * <p>Beside the decision fields a stamp may carry a descriptive served value — the round token a
+ * round box was created for, on the box, its guard, its seed helper and a probe asked for it (task
+ * 4.1); the verification, judge and {@code program} boxes' attempt commit arrives with task 4.2. No
+ * decision reads it; it saves an operator the lookup of a kept box's round.
  *
  * <p>Implements FR11 of harden-verification-integrity.
  */
@@ -33,13 +35,15 @@ public final class BoxStamp {
     private final ObjectRole role;
     private final InstanceId instance;
     private final @Nullable ClaimEpoch epoch;
+    private final @Nullable String served;
 
     private BoxStamp(
             String environmentKey,
             ObjectOwnership ownership,
             ObjectRole role,
             InstanceId instance,
-            @Nullable ClaimEpoch epoch) {
+            @Nullable ClaimEpoch epoch,
+            @Nullable String served) {
         // The key is a BoxName's environment key or the readiness probe's fixed one: never blank.
         if (!role.stampable()) {
             throw new IllegalArgumentException("the unrecognized role is never stamped");
@@ -49,18 +53,20 @@ public final class BoxStamp {
         this.role = role;
         this.instance = instance;
         this.epoch = epoch;
+        this.served = served;
     }
 
     /** A {@code tracked} object's stamp: the epoch of the tenure it was created under is required. */
     static BoxStamp tracked(
             String environmentKey, String projectId, ObjectRole role, InstanceId instance, ClaimEpoch epoch) {
         return new BoxStamp(
-                environmentKey, new ObjectOwnership(OwnershipMode.TRACKED, projectId), role, instance, epoch);
+                environmentKey, new ObjectOwnership(OwnershipMode.TRACKED, projectId), role, instance, epoch, null);
     }
 
     /** A {@code manual} object's stamp ({@code gnomish run}): role and instance, no epoch by its mode. */
     static BoxStamp manual(String environmentKey, String projectId, ObjectRole role, InstanceId instance) {
-        return new BoxStamp(environmentKey, new ObjectOwnership(OwnershipMode.MANUAL, projectId), role, instance, null);
+        return new BoxStamp(
+                environmentKey, new ObjectOwnership(OwnershipMode.MANUAL, projectId), role, instance, null, null);
     }
 
     /**
@@ -78,7 +84,20 @@ public final class BoxStamp {
                 new ObjectOwnership(OwnershipMode.TRACKED, projectId),
                 ObjectRole.PROBE,
                 instance,
+                null,
                 null);
+    }
+
+    /**
+     * This stamp with {@code value} as its served label, or unchanged for none. The salvage helper
+     * carries none: it is stamped through the run's own ownership, which serves nothing (design D14
+     * as amended).
+     */
+    BoxStamp serving(@Nullable String value) {
+        if (value == null) {
+            return this;
+        }
+        return new BoxStamp(environmentKey, ownership, role, instance, epoch, value);
     }
 
     /** The environment key the task label carries: the key of the box the object belongs to. */
@@ -104,5 +123,10 @@ public final class BoxStamp {
     /** The epoch of the tenure a {@code tracked} object was created under; empty for the other forms. */
     Optional<ClaimEpoch> epoch() {
         return Optional.ofNullable(epoch);
+    }
+
+    /** What the object's box was created for (descriptive); empty when it was created for no value. */
+    Optional<String> serves() {
+        return Optional.ofNullable(served);
     }
 }

@@ -80,14 +80,26 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
         List<String> events = []
 
         @Override
-        void register(TaskRef ref) {
-            events << "register:${ref.id()}".toString()
+        void register(TaskRef ref, ClaimEpoch epoch) {
+            events << "register:${ref.id()}@${epoch.token()}".toString()
         }
 
         @Override
         void unregister(TaskRef ref) {
             events << "unregister:${ref.id()}".toString()
         }
+
+        @Override
+        Optional<ClaimEpoch> epochOf(TaskRef ref) {
+            Optional.empty()
+        }
+    }
+
+    /** The book a wrapped tracker leaves after claiming {@code REF} under epoch 1. */
+    private static ClaimEpochBook heldBook() {
+        def book = new ClaimEpochBook()
+        book.issued(REF.id(), new ClaimEpoch(1))
+        book
     }
 
     private TakeResult claim(TakeClaimAndWork subject, Tracker tracker) {
@@ -128,7 +140,7 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
         def beat = new RecordingBeat()
 
         when:
-        def result = claim(claimAndWork(new TaskGit(Stub(TaskStoreGit), branches, Stub(TaskWorktreeGit), new ClaimEpochBook()),
+        def result = claim(claimAndWork(new TaskGit(Stub(TaskStoreGit), branches, Stub(TaskWorktreeGit), heldBook()),
                 tracker, Stub(RunAssembly) {
                     timeEquipment() >> VirtualTimeEquipment.create()
                 }, beat), tracker)
@@ -261,6 +273,35 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
         def beat = new RecordingBeat()
 
         when:
+        claim(claimAndWork(new TaskGit(Stub(TaskStoreGit), branches, Stub(TaskWorktreeGit), heldBook()),
+                tracker, Stub(RunAssembly) {
+                    timeEquipment() >> VirtualTimeEquipment.create()
+                }, beat), tracker)
+
+        then: 'FR13 of harden-verification-integrity: registered under the epoch the book recorded'
+        thrown(UsageException)
+        beat.events == [
+            "register:${REF.id()}@1".toString(),
+            "unregister:${REF.id()}".toString()
+        ]
+    }
+
+    // FR13 of harden-verification-integrity (D16): the epoch a beat writes under is the book's,
+    // read at the claim. A book with no entry (a tracker not wrapped by EpochRecordingTracker, a
+    // claimless fixture) leaves the claim with no tenure to beat under, so nothing is registered.
+    def "registers no beat for a claim whose tenure the book never recorded"() {
+        given:
+        def tracker = Stub(Tracker) {
+            claim(_, _) >> new ClaimResult.Acquired(new ClaimEpoch(1))
+        }
+        def branches = Stub(TaskBranchGit) {
+            classifyShape(_, _) >> {
+                throw new UsageException('stopped right after the claim')
+            }
+        }
+        def beat = new RecordingBeat()
+
+        when:
         claim(claimAndWork(new TaskGit(Stub(TaskStoreGit), branches, Stub(TaskWorktreeGit), new ClaimEpochBook()),
                 tracker, Stub(RunAssembly) {
                     timeEquipment() >> VirtualTimeEquipment.create()
@@ -269,7 +310,6 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
         then:
         thrown(UsageException)
         beat.events == [
-            "register:${REF.id()}".toString(),
             "unregister:${REF.id()}".toString()
         ]
     }
@@ -302,6 +342,33 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
         book.epochFor(REF.id()).isEmpty()
     }
 
+    // FR13, D16 of harden-verification-integrity: the run ends its own tenure, by the epoch it read
+    //     at the claim — a later tenure of the same task the book holds by the finally stays.
+    def "ends only its own tenure, leaving a later tenure of the same task recorded"() {
+        given:
+        def tracker = Stub(Tracker) {
+            claim(_, _) >> new ClaimResult.Acquired(new ClaimEpoch(1))
+        }
+        def book = new ClaimEpochBook()
+        book.issued(REF.id(), new ClaimEpoch(1))
+        def branches = Stub(TaskBranchGit) {
+            classifyShape(_, _) >> {
+                book.issued(REF.id(), new ClaimEpoch(2))
+                throw new UsageException('a later tenure was issued while this run was live')
+            }
+        }
+
+        when:
+        claim(claimAndWork(new TaskGit(Stub(TaskStoreGit), branches, Stub(TaskWorktreeGit), book),
+                tracker, Stub(RunAssembly) {
+                    timeEquipment() >> VirtualTimeEquipment.create()
+                }, ClaimBeat.NONE, new ClaimLossFlag(), CLONE), tracker)
+
+        then:
+        thrown(UsageException)
+        book.epochFor(REF.id()) == Optional.of(new ClaimEpoch(2))
+    }
+
     // FR14, D16 "Runner crash is an abort": an uncaught RuntimeException of a run whose claim we
     // HOLD is not a bare failure — it runs the best-effort abort protocol against the tracker, so
     // the task never stays stuck Working behind a dead runner.
@@ -317,7 +384,7 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
         def beat = new RecordingBeat()
 
         when:
-        def result = claim(claimAndWork(new TaskGit(Stub(TaskStoreGit), branches, Stub(TaskWorktreeGit), new ClaimEpochBook()),
+        def result = claim(claimAndWork(new TaskGit(Stub(TaskStoreGit), branches, Stub(TaskWorktreeGit), heldBook()),
                 tracker, Stub(RunAssembly) {
                     timeEquipment() >> VirtualTimeEquipment.create()
                 }, beat), tracker)
@@ -528,7 +595,7 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
         def branches = freshBranches()
         def beat = new RecordingBeat()
         def git = new TaskGit(
-                store, branches, Stub(TaskWorktreeGit), HostGitRounds.NONE, refreshingBaseRefGit(), new ClaimEpochBook())
+                store, branches, Stub(TaskWorktreeGit), HostGitRounds.NONE, refreshingBaseRefGit(), heldBook())
 
         when:
         def result = claimAndRun(claimAndWork(git,
@@ -545,7 +612,7 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
 
         and: 'and the beat framed the whole run'
         beat.events == [
-            "register:${REF.id()}".toString(),
+            "register:${REF.id()}@1".toString(),
             "unregister:${REF.id()}".toString()
         ]
     }

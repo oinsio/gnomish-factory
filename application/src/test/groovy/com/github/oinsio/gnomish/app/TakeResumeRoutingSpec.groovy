@@ -25,6 +25,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
@@ -526,14 +527,17 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     def "hands a run whose claim was revoked mid-flight to the revocation handler"() {
         given:
         def lostFlag = new ClaimLossFlag()
-        lostFlag.claimLost(REF, 'taken over')
+        def book = new ClaimEpochBook()
+        book.issued(REF.id(), new ClaimEpoch(1))
+        lostFlag.claimLost(REF, new ClaimEpoch(1), 'taken over')
+        def held = new TaskGit(store, branches, worktrees, HostGitRounds.NONE, baseRefGit, book)
         store.readTaskRecord(_, _) >> Optional.of(recordWith(null, null, false))
         tracker.fetchTask(_) >> heldByUs()
         def runner = new TakeResumeRunner(slotWiring(assemblyRunning(new ScriptedExecutor([completedRound()])),
-        git(), tracker, registeredClone, ContainerTakeSupportFixture.hostOnly(), new ClaimTenure(ClaimBeat.NONE, lostFlag)))
+        held, tracker, registeredClone, ContainerTakeSupportFixture.hostOnly(), new ClaimTenure(ClaimBeat.NONE, lostFlag)))
 
         when:
-        def result = resume(chainOver(runner, git()))
+        def result = resume(chainOver(runner, held))
 
         then: 'the task is never finished on a claim we lost'
         0 * tracker.finish(_, _)

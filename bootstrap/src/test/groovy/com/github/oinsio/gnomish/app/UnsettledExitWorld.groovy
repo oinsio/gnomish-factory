@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTrackerHarness
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.lease.ClaimBeat
+import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.lease.EpochRecordingTracker
 import com.github.oinsio.gnomish.app.port.git.TaskGit
@@ -35,6 +36,7 @@ import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
 import com.github.oinsio.gnomish.sandbox.environment.FactoryDockerLabels
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.RunOwnership
+import com.github.oinsio.gnomish.sandbox.environment.ScriptedDockerObjects
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -74,6 +76,12 @@ final class UnsettledExitWorld {
     /** The run's task-git bundle: the real one, or a row's copy with one capability replaced. */
     Closure<TaskGit> gitFault = { TaskGit real -> real }
 
+    /**
+     * A first take that leaves the branch a resume starts from — its faults set by this closure, its
+     * task returned to ready after it — run before the row's own take; or none.
+     */
+    Closure<?> prior = null
+
     UnsettledExitWorld(TaskGit git, RunAssembly assembly, Path cloneDir, String baseBranch, Path scratch) {
         this.git = git
         this.assembly = assembly
@@ -88,6 +96,19 @@ final class UnsettledExitWorld {
 
     /** One claimed take of the task through the production claim chain; its result, or its throw. */
     Object take(PipelineDefinition pipeline) {
+        if (prior != null) {
+            def rowGit = gitFault
+            gitFault = { TaskGit real -> real }
+            prior()
+            once(pipeline)
+            gitFault = rowGit
+            supportFault = { SandboxRunSupport real -> real }
+            new InMemoryTrackerHarness(inMemory).returnToReady(REF)
+        }
+        once(pipeline)
+    }
+
+    private Object once(PipelineDefinition pipeline) {
         try {
             new TakeClaimAndWorkFactory(wiring()).forSlot().claimAndWork(
                     new TakeOrder(new RunOrder(cloneDir, null, pipeline, false), tracker.fetchTask(REF), tracker, INSTANCE))
@@ -98,15 +119,33 @@ final class UnsettledExitWorld {
 
     /** The objects of the task's boxes the scripted daemon holds now, with the labels they carry. */
     Map<String, Map<String, String>> objects() {
-        docker.objects.stampsOf(KEY)
+        [KEY, KEY + '-j', KEY + '-v'].collectEntries {
+            docker.objects.stampsOf(it)
+        }
     }
 
-    /** The listed objects no live tenure of this instance holds: by task and epoch label, never a name. */
+    /** The listed objects no live tenure of the run's book holds: by base task key and epoch label, never a name. */
     Set<String> unheld(Map<String, Map<String, String>> listed) {
-        def tenures = git.epochs().liveTenures()
+        unheldBy(listed, git.epochs())
+    }
+
+    /** The same question asked of the book a restarted process holds: empty, as after a kill. */
+    Set<String> unheldAfterKill(Map<String, Map<String, String>> listed) {
+        unheldBy(listed, new ClaimEpochBook())
+    }
+
+    private static Set<String> unheldBy(Map<String, Map<String, String>> listed, ClaimEpochBook book) {
+        def tenures = book.liveTenures()
         listed.findAll { name, labels ->
-            !tenures.holds(labels[FactoryDockerLabels.TASK_LABEL], new ClaimEpoch(labels[FactoryDockerLabels.EPOCH_LABEL] as long))
+            !tenures.holds(ScriptedDockerObjects.taskKeyOf(labels), new ClaimEpoch(labels[FactoryDockerLabels.EPOCH_LABEL] as long))
         }.keySet()
+    }
+
+    private Object registeredClone
+
+    /** The clone registered once for the world: a second take runs over the same registration. */
+    private Object registered() {
+        registeredClone = registeredClone ?: RegisteredCloneFixture.registered(scratch.resolve('home'), cloneDir)
     }
 
     private SlotWiring wiring() {
@@ -121,10 +160,9 @@ final class UnsettledExitWorld {
             new ContainerBindingProvider()
         ], BindingTrustTable.firstParty()),
         { true } as ContainerRuntimeProbe)
-        new SlotWiring(assembly, gitFault(git), RegisteredCloneFixture.registered(scratch.resolve('home'), cloneDir),
+        new SlotWiring(assembly, gitFault(git), registered(),
                 'taskId', new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [],
                 new ContainerTakeSupport(selector, factory), new ClaimTenure(ClaimBeat.NONE, lossFlag),
                 new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(baseBranch)))
     }
-
 }

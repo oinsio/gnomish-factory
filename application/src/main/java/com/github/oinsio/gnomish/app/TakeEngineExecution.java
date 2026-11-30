@@ -132,7 +132,7 @@ record TakeEngineExecution(
         var run = RunRound.of(pending);
         var delegate = git.store().attemptPersistence(worktree, taskId, run.rounds());
         var persistence = new RevocationCheckingAttemptPersistence(
-                delegate, order.tracker(), order.ref(), order.instanceId(), claimLossFlag);
+                delegate, order.tracker(), order.ref(), order.instanceId(), claimLossFlag, git.epochs());
         var workspace = assembly.workspaceAt(worktree);
         // D5 of define-executor-contract: the describe preflight, on the host, over the worktree
         // the rounds run in, after the law is bound and before the engine. Fresh and resume both

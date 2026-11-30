@@ -38,7 +38,7 @@ class RoleBoxDeclaredVolumesSpec extends Specification implements ContainerEnvir
         def environments = environments(KEY)
 
         when: 'the round box and the role box are materialized from an image declaring /cache and the working copy'
-        materialize(environments.roundEnvironment())
+        materialize(environments.roundEnvironment(RoundToken.of('c0ffee')))
         materialize(pick(environments))
 
         then: 'both task containers carry the override for /cache, and none for the explicitly mounted working copy'

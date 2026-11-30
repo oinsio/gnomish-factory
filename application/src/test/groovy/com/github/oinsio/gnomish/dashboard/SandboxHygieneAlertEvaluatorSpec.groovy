@@ -22,7 +22,7 @@ class SandboxHygieneAlertEvaluatorSpec extends Specification {
     }
 
     private static SweepActionRow row(SweepVerdictCategory category, String mode, String object = 'box') {
-        new SweepActionRow(TICK_AT, object, 'main-box', mode, 'task-1', category, 'unowned running', null)
+        new SweepActionRow(TICK_AT, object, 'main-box', mode, 'task-1', category, 'unowned running', null, null, null)
     }
 
     // NFR-O3: no sweep data is not evidence of a stall — an older snapshot or a daemon whose first

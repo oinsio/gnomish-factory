@@ -4,6 +4,8 @@ import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The factory-owned labels and object names stamped on every Docker object the
@@ -17,7 +19,8 @@ import java.util.List;
  * #PROJECT_LABEL} (design D5, FR2 of add-serve-sandbox-lifecycle) carry the
  * ownership mode and project identity the sweep-lifecycle policy classifies
  * objects by. {@link #ROLE_LABEL}, {@link #INSTANCE_LABEL} and {@link #EPOCH_LABEL} carry the
- * decision fields of the object's {@link BoxStamp} (design D14 of harden-verification-integrity).
+ * decision fields of the object's {@link BoxStamp} (design D14 of harden-verification-integrity);
+ * {@link #SERVES_LABEL} its descriptive served value, the commit a box was created for.
  *
  * <p>Object names are built from a {@link BoxName} — the task key, the box's role and a suffix
  * minted once at the box's creation (design D12 of harden-verification-integrity) — so no caller
@@ -50,6 +53,9 @@ final class FactoryDockerLabels {
 
     /** Carries the claim epoch of the tenure a {@code tracked} object was created under (design D14). */
     static final String EPOCH_LABEL = "com.github.oinsio.gnomish.epoch";
+
+    /** Carries what a box was created for — a round's token (design D14 as amended); descriptive. */
+    static final String SERVES_LABEL = "com.github.oinsio.gnomish.serves";
 
     private static final String PREFIX = "gnomish";
 
@@ -139,6 +145,27 @@ final class FactoryDockerLabels {
         return INSTANCE_LABEL + "=" + instance.value();
     }
 
+    /**
+     * The claim epoch an object's {@link #EPOCH_LABEL} names, read back by the sweep (design D14,
+     * D15 of harden-verification-integrity), or null for an absent label or one that names no epoch
+     * (not a non-negative decimal): an object whose epoch cannot be read is judged unstamped and left
+     * to the retention age, never taken for another tenure's.
+     *
+     * @param labels the object's own labels; never null
+     */
+    static @Nullable ClaimEpoch epochOf(Map<String, String> labels) {
+        String token = labels.get(EPOCH_LABEL);
+        if (token == null) {
+            return null;
+        }
+        try {
+            return new ClaimEpoch(Long.parseLong(token));
+        } catch (IllegalArgumentException unreadable) {
+            // NumberFormatException is one; so is the negative token ClaimEpoch refuses.
+            return null;
+        }
+    }
+
     /** The {@code key=value} form binding {@link #EPOCH_LABEL} to {@code epoch}. */
     static String epochLabelAssignment(ClaimEpoch epoch) {
         return EPOCH_LABEL + "=" + epoch.token();
@@ -148,7 +175,7 @@ final class FactoryDockerLabels {
      * The {@code --label key=value} argv pairs of one object's whole stamp, which every creation
      * command splices in verbatim (FR2 of add-serve-sandbox-lifecycle; design D14 of
      * harden-verification-integrity): factory, task, mode, project, role and instance, and the claim
-     * epoch when the stamp carries one. The single seam that makes a partially-labelled factory object
+     * epoch and the served value when the stamp carries them. The single seam that makes a partially-labelled factory object
      * impossible by construction: it takes the stamp and nothing else, and no create command builds
      * its own label flags any other way.
      */
@@ -167,6 +194,7 @@ final class FactoryDockerLabels {
                 "--label",
                 instanceLabelAssignment(stamp.instance())));
         stamp.epoch().ifPresent(epoch -> argv.addAll(List.of("--label", epochLabelAssignment(epoch))));
+        stamp.serves().ifPresent(served -> argv.addAll(List.of("--label", SERVES_LABEL + "=" + served)));
         return List.copyOf(argv);
     }
 }

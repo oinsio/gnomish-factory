@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTrackerHarness
 import com.github.oinsio.gnomish.app.TaskGitFixture
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
+import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
@@ -62,16 +63,17 @@ class ServeShutdownGracefulReleaseSpec extends ServeShutdownSpecBase implements 
     /** A slot between rounds: its next round boundary meets the flag, and the stop releases the claim. */
     private Runnable slot(TaskRef ref, Path worktree) {
         def persistence = new RevocationCheckingAttemptPersistence(
-                taskGit.store().attemptPersistence(worktree, ref.id(), HostRoundPersistence.openedAtHead(new GitProcessRunner(), worktree)), tracker, ref, INSTANCE, flag)
+                taskGit.store().attemptPersistence(worktree, ref.id(), HostRoundPersistence.openedAtHead(new GitProcessRunner(), worktree)), tracker, ref, INSTANCE, flag,
+                { String taskId -> Optional.of(EPOCH) } as ClaimEpochSource)
         def handler = new RevocationHandler(tracker, taskGit.worktrees(), taskGit.branches())
         return {
-            while (!flag.isLost(ref)) {
+            while (!flag.isLost(ref, EPOCH)) {
                 Thread.sleep(5)
             }
             try {
                 persistence.persist(ref.id(), STATE, new ToolTrace(new AttemptKey(ref.id(), 'implement', 1), []))
             } catch (RevocationDetectedException ignored) {
-                handler.handle(ref, ref.id(), STATE, worktree, flag.reason(ref))
+                handler.handle(ref, ref.id(), STATE, worktree, flag.reason(ref, EPOCH))
             } finally {
                 ledger.release(ref)
             }
@@ -90,7 +92,7 @@ class ServeShutdownGracefulReleaseSpec extends ServeShutdownSpecBase implements 
             def worktree = worktreeFor(ref)
             [ref: ref, worktree: worktree, thread: Thread.ofVirtual().start(slot(ref, worktree))]
         }
-        def shutdown = new ServeShutdown(ledger, flag, Duration.ofSeconds(20), new RecordingKiller(), inertLoops())
+        def shutdown = new ServeShutdown(ledger, tenureOf(flag), NO_BOOK, Duration.ofSeconds(20), new RecordingKiller(), inertLoops())
 
         when: 'the signal arrives'
         List<ILoggingEvent> events = capture { shutdown.shutdown(null) }

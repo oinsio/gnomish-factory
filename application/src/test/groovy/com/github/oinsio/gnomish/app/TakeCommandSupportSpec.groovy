@@ -1,7 +1,8 @@
 package com.github.oinsio.gnomish.app
 
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
 import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.domain.pipeline.LoadOutcome
@@ -30,7 +31,7 @@ class TakeCommandSupportSpec extends Specification {
             }
         }
         def dir = Path.of('/projects/widgets')
-        def liveness = new LivenessVerdict.NoVerdict()
+        def liveness = SweepOwnership.NONE
 
         when: 'a pass reporting work done'
         TakeCommandSupport.sweepSandboxLifecycle({ d, l ->
@@ -60,7 +61,7 @@ class TakeCommandSupportSpec extends Specification {
     def "sweepSandboxLifecycle hands the pass this invocation's own directory and liveness verdict"() {
         given:
         def seen = []
-        def liveness = new LivenessVerdict.Live(['k1'] as Set)
+        def liveness = OwnershipFixture.holding()
 
         when:
         TakeCommandSupport.sweepSandboxLifecycle({ d, l ->

@@ -1,7 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.app.git.ProjectScope
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import java.time.Duration
 
@@ -28,7 +29,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         docker.onRun = { List<String> args -> ok('') }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live([] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
 
         then:
         docker.runs.contains(DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT))
@@ -43,10 +44,10 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
                 return gone()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
-                return ok("gnomish-box-alive\tcom.github.oinsio.gnomish.task=alive,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-box-alive\tcom.github.oinsio.gnomish.task=alive,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n")
             }
             if (args == DockerLifecycleCommands.listFactoryVolumesWithLabels(PROJECT)) {
-                return ok("gnomish-vol-alive\tcom.github.oinsio.gnomish.task=alive,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-vol-alive\tcom.github.oinsio.gnomish.task=alive,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n")
             }
             if (args == DockerLifecycleCommands.listFactoryNetworksWithLabels(PROJECT)) {
                 return ok('')
@@ -58,7 +59,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live(['alive'] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding([alive: 7L]), NOW, THRESHOLDS)
 
         then: 'only the container is evaluated — its volume is never independently inspected or touched'
         verdicts.size() == 1
@@ -76,7 +77,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
                 return ok('')
             }
             if (args == DockerLifecycleCommands.listFactoryVolumesWithLabels(PROJECT)) {
-                return ok("gnomish-vol-orphan\tcom.github.oinsio.gnomish.task=orphan,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-vol-orphan\tcom.github.oinsio.gnomish.task=orphan,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n")
             }
             if (args == DockerLifecycleCommands.listFactoryNetworksWithLabels(PROJECT)) {
                 return ok('')
@@ -88,7 +89,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live([] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
 
         then:
         verdicts.size() == 1
@@ -109,7 +110,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
                 return ok('')
             }
             if (args == DockerLifecycleCommands.listFactoryNetworksWithLabels(PROJECT)) {
-                return ok("gnomish-net-orphan\tcom.github.oinsio.gnomish.task=orphan,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-net-orphan\tcom.github.oinsio.gnomish.task=orphan,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n")
             }
             if (args == DockerLifecycleCommands.inspectNetworkCreatedAt('gnomish-net-orphan')) {
                 return ok(OLD.toString())
@@ -118,7 +119,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live([] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
 
         then:
         verdicts.size() == 1
@@ -133,10 +134,10 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
                 return gone()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
-                return ok("gnomish-guard-k1\tcom.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.role=guard,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-guard-k1\tcom.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.role=guard,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n")
             }
             if (args == DockerLifecycleCommands.listFactoryVolumesWithLabels(PROJECT)) {
-                return ok("gnomish-vol-k1\tcom.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-vol-k1\tcom.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n")
             }
             if (args == DockerLifecycleCommands.listFactoryNetworksWithLabels(PROJECT)) {
                 return ok('')
@@ -151,7 +152,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live([] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
 
         then: 'both the guard and the main-box volume are independently evaluated and emit a verdict'
         verdicts.size() == 2
@@ -183,7 +184,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live([] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
 
         then: 'nothing is judged and nothing is removed; the pass is retried on the next tick'
         thrown(DockerUnavailableException)
@@ -203,7 +204,7 @@ class SandboxLifecycleSweepSpec extends SandboxLifecycleSweepSpecBase {
         } as Closure<DockerResult>
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live([] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
 
         then:
         thrown(DockerUnavailableException)

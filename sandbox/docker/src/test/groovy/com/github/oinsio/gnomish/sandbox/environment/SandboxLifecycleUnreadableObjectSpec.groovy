@@ -1,8 +1,9 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.app.git.ProjectScope
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SkippedVerdictSource
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 
 /**
@@ -20,7 +21,7 @@ class SandboxLifecycleUnreadableObjectSpec extends SandboxLifecycleSweepSpecBase
 
     static final String PROJECT = 'proj-1'
     static final def SCOPE = new ProjectScope(PROJECT, Optional.empty())
-    static final String LABELS = 'com.github.oinsio.gnomish.task=t1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked'
+    static final String LABELS = 'com.github.oinsio.gnomish.task=t1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7'
 
     // Scenario: sandbox/sandbox-lifecycle / Unreadable object still gets a verdict
     def "an enumerated container whose inspect fails leaves the pass with skipped-no-verdict"() {
@@ -39,7 +40,7 @@ class SandboxLifecycleUnreadableObjectSpec extends SandboxLifecycleSweepSpecBase
         }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live([] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
 
         then: 'the object is accounted for, naming the read failure, and nothing was disposed'
         verdicts.size() == 1
@@ -71,7 +72,7 @@ class SandboxLifecycleUnreadableObjectSpec extends SandboxLifecycleSweepSpecBase
         }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live([] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
 
         then:
         verdicts.size() == 1
@@ -94,7 +95,7 @@ class SandboxLifecycleUnreadableObjectSpec extends SandboxLifecycleSweepSpecBase
         }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live([] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
 
         then: 'nothing is reported: an object that is gone is not an object left in an unknown state'
         verdicts.isEmpty()
@@ -116,7 +117,7 @@ class SandboxLifecycleUnreadableObjectSpec extends SandboxLifecycleSweepSpecBase
         }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live([] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
 
         then:
         verdicts.size() == 1

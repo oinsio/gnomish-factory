@@ -6,7 +6,6 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.gitobjects.MissingObjectException;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import java.nio.file.Path;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -43,7 +42,6 @@ record TakeContainerResumeBootstrap(TaskGit git, ContainerTakeSupport containerT
     /**
      * @param cloneDir the project clone; never mutated
      * @param taskId the tracker's original taskId
-     * @param segments the run's container-bound segment plan; never empty
      * @param definition the loaded pipeline the run advances through; never null
      * @return the loaded bundle, or {@code null} when the reconciled branch tip carries no {@code
      *     .gnomish-task/} at all — the delivered-and-cleaned shape {@link
@@ -51,8 +49,7 @@ record TakeContainerResumeBootstrap(TaskGit git, ContainerTakeSupport containerT
      * @throws UsageException if no branch for {@code taskId} is found
      */
     @Nullable
-    ContainerResumeBootstrap bootstrap(
-            Path cloneDir, String taskId, List<Segment> segments, PipelineDefinition definition) {
+    ContainerResumeBootstrap bootstrap(Path cloneDir, String taskId, PipelineDefinition definition) {
         // The ref-backend check first, ahead of the first write: a refused clone gets no branch,
         // ref or worktree-registry write (design D4 of own-git-invocation-policy).
         git.branches().requireRefFormat(cloneDir);
@@ -66,9 +63,7 @@ record TakeContainerResumeBootstrap(TaskGit git, ContainerTakeSupport containerT
         // commit an earlier instance recorded but never got pushed. Best-effort, never blocking.
         git.branches().reconcileRemote(cloneDir, taskId, "resume-start");
 
-        var support = containerTakeSupport
-                .containerSupportFactory()
-                .create(cloneDir, taskId, segments, definition, List.of());
+        var support = containerTakeSupport.containerSupportFactory().create(cloneDir, taskId, definition, List.of());
         TaskRecord content;
         try {
             content = support.readTaskJson();

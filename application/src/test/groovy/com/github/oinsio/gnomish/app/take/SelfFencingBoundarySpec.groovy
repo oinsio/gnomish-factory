@@ -2,10 +2,12 @@ package com.github.oinsio.gnomish.app.take
 
 import com.github.oinsio.gnomish.app.TrackerTaskFixtures
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
+import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
@@ -27,9 +29,11 @@ class SelfFencingBoundarySpec extends Specification {
 
     private AttemptPersistence delegate = Mock()
     private Tracker tracker = Mock()
+    private static final ClaimEpoch EPOCH = new ClaimEpoch(1)
     private ClaimLossFlag flag = new ClaimLossFlag()
     private RevocationCheckingAttemptPersistence persistence =
-    new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE, flag)
+    new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE, flag,
+    { String taskId -> Optional.of(EPOCH) } as ClaimEpochSource)
 
     // FR13: an unfenced boundary costs no extra read — the freeze is the exception, not the rule
     def "a confirmed claim makes no re-verification read of its own"() {
@@ -106,7 +110,7 @@ class SelfFencingBoundarySpec extends Specification {
     def "a claim both unconfirmed and gone writes nothing"() {
         given:
         flag.claimUnconfirmed(REF)
-        flag.claimLost(REF)
+        flag.claimLost(REF, EPOCH)
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Ready())
 
         when:

@@ -11,8 +11,9 @@ import org.jspecify.annotations.Nullable;
  * sandboxed resume does to the task's box before the engine continues from a recorded position.
  * Used by both commands — {@code run --resume} ({@link ContainerResumeOutcomes#resumeFromRecordedPosition})
  * and {@code take} ({@link TakeContainerResumeRunner#resumeWithoutDecision}) — each of which then
- * drives the run its own way. The other caller of {@link SandboxRunSupport#reattachFor}, the first
- * box, is the fresh paths' {@link FirstBoxStep} (D22 of add-sandbox-base-image).
+ * drives the run its own way. It asks for no box (design D11, D20 of harden-verification-integrity):
+ * the resumed round gets a box created for it when it opens, an interrupted verification none; the
+ * one first box before the engine is the fresh paths' {@link FirstBoxStep}.
  *
  * <p>Stateless, like its neighbours {@link CheckpointApproval} and {@link ContainerResumeOutcomes}:
  * the support it acts on is the per-run bundle of the task being resumed, so it is a per-call
@@ -26,15 +27,15 @@ final class ContainerResumePreparation {
     private ContainerResumePreparation() {}
 
     /**
-     * Prepares the resume in three steps, in order. First the snapshot check: a registered snapshot
+     * Prepares the resume in two steps, in order. First the snapshot check: a registered snapshot
      * or pending commit is an interrupted verification (FR21 of add-sandbox-core) — the round is
      * complete on the branch. Then, under {@code --discard-work}, every box of the task is disposed
-     * so the next box seeds a fresh clone at the recorded tip; otherwise the boxes an earlier tenure
-     * left are settled by {@link NoSalvageOverVerification#overKeptBoxes} — their leftovers salvaged
-     * through a helper over each volume only when the register names no interrupted verification —
-     * with no live box asked for (design D20 of harden-verification-integrity). Last, the first box
-     * for the stage of the position is made live, created at a tip that already carries the salvage,
-     * so an operator precondition refusal ends the resume with its typed result.
+     * so the next box seeds a fresh clone at the recorded tip; otherwise, unless the position is past
+     * the pipeline's end, the boxes an earlier tenure left are settled by {@link
+     * NoSalvageOverVerification#overKeptBoxes} — their leftovers salvaged through a helper over each
+     * volume only when the register names no interrupted verification — with no live box asked for
+     * (design D20 of harden-verification-integrity). The next box is created by the round that
+     * opens, at a tip that already carries the salvage (design D11).
      *
      * @param support the sandbox run support bound to the task's branch; never null
      * @param discardWork {@code true} for {@code --discard-work}
@@ -50,20 +51,17 @@ final class ContainerResumePreparation {
             support.disposeExistingEnvironment();
             return registered.orElse(null);
         }
-        String stage = stageToReattach(position);
-        if (stage == null) {
+        if (stageToReattach(position) == null) {
             return registered.orElse(null);
         }
-        PendingVerification pending = NoSalvageOverVerification.overKeptBoxes(support, registered, taskId);
-        support.reattachFor(stage);
-        return pending;
+        return NoSalvageOverVerification.overKeptBoxes(support, registered, taskId);
     }
 
     /**
-     * The stage whose first box a resume makes live: the stage the position names, and at a gate the
-     * {@code manual} stage that passed — the box of the stage whose round the gate's commit
-     * recorded (FR1 of make-checkpoint-gate-durable). Past the pipeline's end there is no stage, no
-     * box to make and no round whose leftovers a salvage would commit.
+     * The stage a resume continues from: the stage the position names, and at a gate the {@code
+     * manual} stage that passed — the stage whose round the gate's commit recorded (FR1 of
+     * make-checkpoint-gate-durable). Past the pipeline's end there is no stage, no box to make and
+     * no round whose leftovers a salvage would commit.
      */
     static @Nullable String stageToReattach(Position position) {
         return switch (position) {

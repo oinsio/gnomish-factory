@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.app.sandboxlifecycle;
 
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
@@ -17,11 +19,17 @@ import org.slf4j.event.Level;
  * {@link SweepVerdictCategory#SKIPPED_NO_VERDICT} — the sweep failing to reach a verdict at all —
  * is WARN, because it is the one category that leaves work undone.
  *
- * <p>Implements FR12 of harden-logging-observability.
+ * <p>The line names the stamp the verdict judged — the instance and the claim epoch the object was
+ * stamped with, beside its role (`sandbox-lifecycle`, "A sweep action names the stamp it judged").
+ *
+ * <p>Implements FR12 of harden-logging-observability; UX4 of harden-verification-integrity.
  */
 public final class Slf4jSweepVerdictListener implements SweepVerdictListener {
 
     private static final Logger log = LoggerFactory.getLogger("gnomish.sandbox.lifecycle");
+
+    /** How the line spells a stamp field the object does not carry. */
+    private static final String NONE = "none";
 
     @Override
     public void onVerdict(SweepVerdict verdict) {
@@ -34,14 +42,32 @@ public final class Slf4jSweepVerdictListener implements SweepVerdictListener {
         // is pinned behaviorally instead, by Slf4jSweepVerdictListenerSpec's level table.
         log.atLevel(levelOf(verdict.category()))
                 .log(
-                        "sweep {} object={} role={} mode={} task={} reason=\"{}\" age={}",
+                        "sweep {} object={} role={} mode={} instance={} epoch={} task={} reason=\"{}\" age={}",
                         verdict.category(),
                         verdict.objectName(),
                         verdict.role(),
                         verdict.mode(),
+                        instanceOf(verdict.stamp()),
+                        epochOf(verdict.stamp()),
                         verdict.taskKey(),
                         verdict.reason(),
                         verdict.age());
+    }
+
+    /**
+     * The stamped instance on the log plane (UX4 of harden-verification-integrity): the label's
+     * value leaves its carrier through {@code forLog()}, so a forged label cannot break the line;
+     * {@code none} for an object that carries no instance label.
+     */
+    private static String instanceOf(SweepStamp stamp) {
+        UntrustedText instance = stamp.instance();
+        return instance == null ? NONE : instance.forLog();
+    }
+
+    /** The stamped claim epoch's token; {@code none} for an object that carries no readable epoch. */
+    private static String epochOf(SweepStamp stamp) {
+        ClaimEpoch epoch = stamp.epoch();
+        return epoch == null ? NONE : Long.toString(epoch.token());
     }
 
     /**

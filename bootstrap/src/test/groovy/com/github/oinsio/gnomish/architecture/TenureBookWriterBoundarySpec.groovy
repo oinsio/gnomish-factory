@@ -32,9 +32,14 @@ class TenureBookWriterBoundarySpec extends Specification {
     private static final def REACHES_BOOK = /\bClaimEpochBook\b|\.epochs\s*\(\s*\)/
 
     private static final Map<String, List<String>> ALLOWED = [
-        // one book per process: the bean
+        // one book per process: the bean; and the test-fixture bundle, which stands in for one
+        // process per spec world and is not shipped
         (/\bnew\s+ClaimEpochBook\s*\(/): [
-            'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ManualRunConfiguration.java'
+            'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ManualRunConfiguration.java',
+            'test-fixtures/src/main/groovy/com/github/oinsio/gnomish/app/TaskGitFixture.groovy',
+            // the sweep's ownership fixture: one process's book per spec world, filled through the
+            // claim writer, never shipped
+            'test-fixtures/src/main/groovy/com/github/oinsio/gnomish/app/sandboxlifecycle/OwnershipFixture.groovy'
         ],
         // a tenure begins at the claim
         (/\.issued\s*\(/): [RECORDER],

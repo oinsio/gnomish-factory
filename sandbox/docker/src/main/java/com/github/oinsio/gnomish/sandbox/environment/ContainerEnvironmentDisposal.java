@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
  * (which delegates here): an already-gone object, or a runtime that is itself
  * down, is a no-op rather than an error, since a repeated or racing disposal for
  * the same key is expected. This is the single home of the three-object teardown
- * for both the between-segment {@code dispose()} and the aged-environment sweep.
+ * for both a box's own {@code dispose()} and the aged-environment sweep.
  *
  * <p>Implements FR11, NFR-R2 of add-sandbox-core; FR9 of harden-verification-integrity.
  */

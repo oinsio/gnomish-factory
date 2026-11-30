@@ -66,6 +66,11 @@ enum ObjectRole {
         return UNRECOGNIZED;
     }
 
+    /** Whether this is the probe, which the ownership verdict judges by its role (row 4, design D14). */
+    boolean probe() {
+        return this == PROBE;
+    }
+
     /** Guard, judge, verification and the three helpers hold no durable work (design D2, D14). */
     boolean disposableOnSight() {
         return this != MAIN_BOX && this != UNRECOGNIZED;

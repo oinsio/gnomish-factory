@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
 import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import java.util.List;
@@ -92,10 +93,8 @@ public final class ContainerEnvironments {
 
     /**
      * The ownership mode stamped on every Docker object this seam creates (FR2 of
-     * add-serve-sandbox-lifecycle) — {@code TRACKED} for the claim-backed entry points ({@code
-     * take}, {@code serve}), {@code MANUAL} for {@code gnomish run}. Exposed so a daemon-free spec
-     * can assert which label a composition root's wiring actually carries, without materializing
-     * an object to read it back off a live daemon.
+     * add-serve-sandbox-lifecycle) — {@code TRACKED} for {@code take}/{@code serve}, {@code MANUAL}
+     * for {@code gnomish run} — for a daemon-free spec of a composition root's wiring.
      *
      * @return the ownership mode every object of this task is labelled with; never null
      */
@@ -118,9 +117,11 @@ public final class ContainerEnvironments {
      *
      * <p>Offered to the round environment alone: the committed position and identities name a round
      * box's guard, so a judge or verification box consuming it would only report a foreign source.
+     * The box is created for the round {@code served} names (design D11 of harden-verification-integrity), whose
+     * token its objects carry as the served label (D14 as amended).
      */
-    public SelfCheckedEnvironment roundEnvironment() {
-        SelfCheckedEnvironment round = builder.build(baseKey, ObjectRole.MAIN_BOX);
+    public SelfCheckedEnvironment roundEnvironment(RoundToken served) {
+        SelfCheckedEnvironment round = builder.buildServing(baseKey, ObjectRole.MAIN_BOX, served.commit());
         round.restoreDenials(settlement.offer(restoration.get()));
         return round;
     }
@@ -138,8 +139,7 @@ public final class ContainerEnvironments {
     /**
      * A fresh verification-box environment ({@code <key>-v}) for one request of a {@code program}
      * verdict check (design D6, D11 as amended 2026-11-14 of migrate-verify-to-executor-contract):
-     * its guard admits the operator's {@code factory.egress.sandbox} and {@code grant}, the hosts the
-     * law grants that one executor, and no other executor's.
+     * its guard admits the operator's {@code factory.egress.sandbox} and that executor's {@code grant}.
      *
      * @param grant the executor's granted hosts, in the guard's spelling; never null, may be empty
      * @return the environment, pinned by its caller at the attempt commit; never null

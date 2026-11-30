@@ -8,7 +8,9 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.take.TakeCrashAbort;
 import com.github.oinsio.gnomish.app.take.TakeResult;
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.util.Optional;
 
 /**
  * The shared "claim, then either create or resume the branch" logic behind both take entry points
@@ -127,11 +129,18 @@ public final class TakeClaimAndWork {
      * {@code release}, and a beat reporting the claim gone.
      *
      * <p>Implements FR9, FR10, FR14, D3, D16 of add-tracker-port; FR1 of add-claim-heartbeat; FR1
-     * of add-factory-serve; FR15 of harden-task-branch-contract; FR9 of add-base-ref-resolution.
+     * of add-factory-serve; FR15 of harden-task-branch-contract; FR9 of add-base-ref-resolution;
+     * FR13, D16 of harden-verification-integrity.
      */
     TakeResult dispatchAfterClaim(TakeOrder order) {
         TaskRef ref = order.ref();
-        heartbeat.register(ref);
+        // D16 of harden-verification-integrity: the beat is registered under the epoch the book
+        // recorded for this claim, read once here, so a lost claim is written under this tenure
+        // whatever the book holds later. Every claiming command's tracker records the epoch before
+        // the claim returns (TrackerWiring.resolveTracker); a book with no entry is a claimless
+        // fixture's, whose claim has no tenure to beat under.
+        Optional<ClaimEpoch> tenure = git.epochs().epochFor(ref.id());
+        tenure.ifPresent(epoch -> heartbeat.register(ref, epoch));
         try {
             return router.locateAndWork(order);
         } catch (RuntimeException failure) {
@@ -142,8 +151,10 @@ public final class TakeClaimAndWork {
             // tracker write, because the receipt and cleanup commits of park/finish run after that
             // write and still belong to this tenure — forgetting the epoch earlier left the last
             // commit of every tenure without the provenance naming who wrote it. Beats and tenure
-            // end together: past this point nothing more is written under this claim.
-            git.epochs().ended(ref.id());
+            // end together: past this point nothing more is written under this claim. The tenure
+            // ended is this run's, by its epoch (D16 of harden-verification-integrity): a later
+            // tenure of the same task the book may hold by now stays.
+            tenure.ifPresent(epoch -> git.epochs().ended(ref.id(), epoch));
         }
     }
 

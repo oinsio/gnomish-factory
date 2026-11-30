@@ -77,7 +77,7 @@ final class TakeWorkRouter {
         var plan = plan(order.run().definition());
         return switch (plan.mode()) {
             case HOST -> hostFreshClaim.claim(order);
-            case CONTAINER -> containerFreshClaim.claim(order, plan.segments());
+            case CONTAINER -> containerFreshClaim.claim(order);
         };
     }
 
@@ -93,7 +93,7 @@ final class TakeWorkRouter {
                 switch (plan.mode()) {
                     case HOST ->
                         new HostResumeMechanics(resumeRunner, wiring.git(), wiring.registeredClone(), definition);
-                    case CONTAINER -> new ContainerResumeMechanics(containerResumeRunner, plan.segments(), definition);
+                    case CONTAINER -> new ContainerResumeMechanics(containerResumeRunner, definition);
                 };
         return routingTable(mechanics, wiring.git(), wiring.terminalWriteRetry())
                 .resumeExisting(order, shape);

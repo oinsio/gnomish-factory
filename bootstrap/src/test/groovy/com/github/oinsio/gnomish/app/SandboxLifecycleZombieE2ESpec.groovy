@@ -2,7 +2,8 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -40,12 +41,13 @@ import spock.lang.Timeout
  * disposes it: volume and network survive), and a later resume salvages the un-harvested work
  * from the surviving volume exactly as after an ordinary keep.
  *
- * <p>The claim-staleness half of "sibling seizes after TTL" ({@code StalenessMemory}/{@code
- * LivenessOracle} judging a claim's own version stale over two observations spanning the TTL) is
- * already proven by that component's own specs (task 2.x) and {@code
+ * <p>The claim-staleness half of "sibling seizes after TTL" (the claim reaper's {@code
+ * StalenessMemory} judging a claim's own version stale over two observations spanning the TTL, and
+ * removing it) is already proven by that component's own specs and {@code
  * TakeDeathAndRecoverySpecBase} at the host level; duplicating that dance here over real Docker
- * would only slow this spec down without adding coverage. This spec starts from the oracle's
- * OUTPUT — a {@link LivenessVerdict.Live} that omits the zombie's task — and proves the Docker
+ * would only slow this spec down without adding coverage. This spec starts from the ownership
+ * verdict's input after the removal — no live tenure of the zombie's task, no listed claim of its
+ * epoch (design D15 of harden-verification-integrity) — and proves the Docker
  * side of the mechanism the design promises from that verdict onward: stop, not dispose; resume
  * salvages.
  *
@@ -175,7 +177,7 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         // real-time-wiring: a real Docker daemon stamps the boxes' creation on the wall clock, and the
         //     pass ages them against its clock; the end-to-end layer needs the same time.
         def pass = SandboxLifecyclePassFactory.create(sandboxProps, new FactoryProperties(null, null, null, null), InstantSource.system())
-        def summary = pass.run(cloneDir, new LivenessVerdict.Live(Set.of()))
+        def summary = pass.run(cloneDir, OwnershipFixture.holding())
 
         then: 'the zombie box was stopped — not disposed — volume and network retained'
         summary.contains('stopped')

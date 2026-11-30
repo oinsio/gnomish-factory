@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.serve
 
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import java.time.Duration
 import java.util.concurrent.TimeUnit
@@ -23,7 +24,7 @@ class ServeShutdownSpec extends ServeShutdownSpecBase {
         def ledger = new SlotLedger(1, new VirtualClock())
         def flag = new ClaimLossFlag()
         def killer = new RecordingKiller()
-        def shutdown = new ServeShutdown(ledger, flag, Duration.ofMillis(200), killer, inertLoops())
+        def shutdown = new ServeShutdown(ledger, tenureOf(flag), NO_BOOK, Duration.ofMillis(200), killer, inertLoops())
         def feedThread = Thread.ofVirtual().unstarted({
             try {
                 Thread.sleep(5000)
@@ -48,7 +49,7 @@ class ServeShutdownSpec extends ServeShutdownSpecBase {
         def ledger = new SlotLedger(1, new VirtualClock())
         def flag = new ClaimLossFlag()
         def killer = new RecordingKiller()
-        def shutdown = new ServeShutdown(ledger, flag, Duration.ofMillis(50), killer, inertLoops())
+        def shutdown = new ServeShutdown(ledger, tenureOf(flag), NO_BOOK, Duration.ofMillis(50), killer, inertLoops())
 
         when:
         shutdown.shutdown(null)
@@ -70,20 +71,43 @@ class ServeShutdownSpec extends ServeShutdownSpecBase {
         ledger.assign(B)
         def flag = new ClaimLossFlag()
         def killer = new RecordingKiller()
-        def shutdown = new ServeShutdown(ledger, flag, Duration.ofMillis(50), killer, inertLoops())
+        def shutdown = new ServeShutdown(ledger, tenureOf(flag), NO_BOOK, Duration.ofMillis(50), killer, inertLoops())
 
         when:
         shutdown.shutdown(null)
 
         then:
-        flag.isLost(A)
-        flag.isLost(B)
-        flag.reason(A) == ServeShutdown.SHUTDOWN_REASON
-        flag.reason(B) == ServeShutdown.SHUTDOWN_REASON
+        flag.isLost(A, EPOCH)
+        flag.isLost(B, EPOCH)
+        flag.reason(A, EPOCH) == ServeShutdown.SHUTDOWN_REASON
+        flag.reason(B, EPOCH) == ServeShutdown.SHUTDOWN_REASON
 
         cleanup:
         ledger.release(A)
         ledger.release(B)
+    }
+
+    // FR13 of harden-verification-integrity (D16): the stop is written under the epoch the beat
+    //     captured for the slot's claim, so only that tenure reads it.
+    def "writes each occupied slot's stop under the epoch its beat captured"() {
+        given:
+        def ledger = new SlotLedger(1, new VirtualClock())
+        ledger.acquire()
+        ledger.assign(A)
+        def flag = new ClaimLossFlag()
+        def shutdown = new ServeShutdown(
+                ledger, tenureOf(flag, new ClaimEpoch(7)), NO_BOOK, Duration.ofMillis(50), new RecordingKiller(), inertLoops())
+
+        when:
+        shutdown.shutdown(null)
+
+        then:
+        flag.isLost(A, new ClaimEpoch(7))
+        flag.reason(A, new ClaimEpoch(7)) == ServeShutdown.SHUTDOWN_REASON
+        !flag.isLost(A, EPOCH)
+
+        cleanup:
+        ledger.release(A)
     }
 
     // FR11: an already-empty ledger (nothing occupied) must not consume the whole grace window —
@@ -93,7 +117,7 @@ class ServeShutdownSpec extends ServeShutdownSpecBase {
         def ledger = new SlotLedger(2, new VirtualClock())
         def flag = new ClaimLossFlag()
         def killer = new RecordingKiller()
-        def shutdown = new ServeShutdown(ledger, flag, Duration.ofSeconds(30), killer, inertLoops())
+        def shutdown = new ServeShutdown(ledger, tenureOf(flag), NO_BOOK, Duration.ofSeconds(30), killer, inertLoops())
 
         when:
         long startNanos = System.nanoTime()
@@ -115,7 +139,7 @@ class ServeShutdownSpec extends ServeShutdownSpecBase {
         ledger.assign(A)
         def flag = new ClaimLossFlag()
         def killer = new RecordingKiller()
-        def shutdown = new ServeShutdown(ledger, flag, Duration.ofMillis(100), killer, inertLoops())
+        def shutdown = new ServeShutdown(ledger, tenureOf(flag), NO_BOOK, Duration.ofMillis(100), killer, inertLoops())
 
         when:
         shutdown.shutdown(null)

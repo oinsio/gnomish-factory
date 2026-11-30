@@ -56,26 +56,21 @@ public interface SandboxRunSupport {
     Optional<PendingVerification> pendingVerification();
 
     /**
-     * Makes the task's first box for {@code stage} live (FR6): a box created at the branch tip —
-     * never one entered again (design D12 of harden-verification-integrity). A fresh run asks for it
-     * before the engine ({@code FirstBoxStep}); a resume asks for it after the boxes an earlier
-     * tenure left were settled ({@link #salvageLeftovers}, {@link #releaseLeftovers}), so it is
-     * created at a tip that already carries the salvage (design D20).
-     */
-    void reattachFor(String stage);
-
-    /**
-     * The task's live box for {@code stage}, made live as {@link #reattachFor} makes it: the
-     * environment the describe preflight runs a declared program executor in, after the box is live
-     * and before the engine (design D5 of define-executor-contract). The first round of the same
-     * stage then gets the same box, so nothing is materialized twice.
+     * The task's first box, made live before the engine (FR6; design D22 of add-sandbox-base-image):
+     * the round box of the round about to open, created at the branch tip — the token that round
+     * will hold — and never one entered again (design D11, D12 of harden-verification-integrity).
+     * A fresh run asks for it before the engine ({@code FirstBoxStep}), so an operator precondition
+     * refusal ends the run with its typed result; the describe preflight runs a declared program
+     * executor in it (design D5 of define-executor-contract). The first round then gets the same
+     * box, so nothing is materialized twice; should the tip move before the round opens, the round
+     * gets a box of its own and this one, which ran no round, is disposed.
      *
-     * <p>Implements FR4, FR13 of define-executor-contract.
+     * <p>Implements FR6 of add-sandbox-core; FR4, FR13 of define-executor-contract; FR8 of
+     * harden-verification-integrity.
      *
-     * @param stage the stage the engine runs first; never blank
      * @return the live environment; never null
      */
-    TaskExecutionEnvironment liveEnvironment(String stage);
+    TaskExecutionEnvironment firstBox();
 
     /**
      * Settles the round boxes an earlier tenure of the task left, each found by its stamp (design D20
@@ -105,8 +100,8 @@ public interface SandboxRunSupport {
      * pruning this method carried before (FR11, NFR-R2 of add-sandbox-core, removed with the
      * {@code sweep(liveKeys)} contract).
      *
-     * <p>A one-shot run holds no project-wide claim listing, so the pass evaluates with no
-     * liveness verdict: {@code tracked} objects of other tasks degrade to skipped-no-verdict and
+     * <p>A one-shot run holds no claim and no tracker, so the pass evaluates with no ownership
+     * verdict: {@code tracked} objects of other tasks degrade to skipped-no-verdict and
      * are never touched, while this run's own {@code mode=manual} objects are governed by age
      * alone. Hygiene, not the task — a missing Docker runtime or any other failure of the pass is
      * logged and swallowed, never a failed run.

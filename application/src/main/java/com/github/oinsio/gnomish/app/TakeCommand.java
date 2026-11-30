@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.ServeProperties;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.BoxOwnership;
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig;
@@ -148,14 +149,16 @@ final class TakeCommand {
                 heartbeat.standingReaper().start();
                 try {
                     // FR6, NFR-O4 of add-serve-sandbox-lifecycle: one startup sweep pass before
-                    // dispatch, sharing the heartbeat's own liveness oracle (no second tracker
-                    // listing, NFR-C2). Inside the try: the reaper is already running, so a pass that
-                    // throws (a Docker outage aborts it, NFR-R1) must still stop the reaper thread —
-                    // and must never fail the take, since the sweep is hygiene, not the task.
+                    // dispatch. Its ownership is derived by the pass after its object listing, from
+                    // the process's tenure book, the stamps and at most one listing it makes itself;
+                    // the instance is read when the pass runs (FR12, D15, D18 of
+                    // harden-verification-integrity). Inside the try: the reaper is already running,
+                    // so a pass that throws (a Docker outage aborts it, NFR-R1) must still stop the
+                    // reaper thread — and must never fail the take, since the sweep is hygiene.
                     TakeCommandSupport.sweepSandboxLifecycle(
                             sandboxLifecyclePass,
                             takeArguments.dir(),
-                            heartbeat.livenessOracle().evaluate(),
+                            new BoxOwnership(git.epochs(), tracker::listOpen, scope::instanceId),
                             log);
                     var dispatcher =
                             new TakeDispatcher(wiring, factoryProperties, trackerWiring, seams.takeoverConfirmation());

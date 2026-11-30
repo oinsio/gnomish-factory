@@ -42,7 +42,7 @@ class InstanceHeartbeatSpec extends Specification {
     progress,
     VirtualTimeEquipment.on(clock, new BlockingSleeper()),
     INTERVAL,
-    { TaskRef ref -> lost << ref } as ClaimLostSink)
+    { TaskRef ref, ClaimEpoch epoch -> lost << ref } as ClaimLostSink)
 
     private static final HeartbeatResult BEATEN = new HeartbeatResult.Beaten(new ClaimVersion('m', Instant.EPOCH, new ClaimEpoch(1)))
 
@@ -63,8 +63,8 @@ class InstanceHeartbeatSpec extends Specification {
         given:
         progressAt(A, 'plan', 0)
         progressAt(B, 'review', 1)
-        hb.register(A)
-        hb.register(B)
+        hb.register(A, new ClaimEpoch(1))
+        hb.register(B, new ClaimEpoch(1))
 
         when:
         hb.tick()
@@ -78,9 +78,9 @@ class InstanceHeartbeatSpec extends Specification {
     //     a second beat thread.
     def "a single instance-level thread serves all claims"() {
         when:
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
         def worker = hb.worker()
-        hb.register(B)
+        hb.register(B, new ClaimEpoch(1))
 
         then:
         worker != null
@@ -91,7 +91,7 @@ class InstanceHeartbeatSpec extends Specification {
     //     beats changes the next payload.
     def "the payload reflects the latest engine event"() {
         given:
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
 
         when:
         progressAt(A, 'plan', 0)
@@ -112,7 +112,7 @@ class InstanceHeartbeatSpec extends Specification {
     def "alive-at comes from the injected clock and advances"() {
         given:
         progressAt(A, 'plan', 0)
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
 
         when:
         hb.tick()
@@ -133,8 +133,8 @@ class InstanceHeartbeatSpec extends Specification {
         given:
         progressAt(A, 'plan', 0)
         progressAt(B, 'review', 1)
-        hb.register(A)
-        hb.register(B)
+        hb.register(A, new ClaimEpoch(1))
+        hb.register(B, new ClaimEpoch(1))
 
         when: 'both are held'
         hb.tick()
@@ -158,8 +158,8 @@ class InstanceHeartbeatSpec extends Specification {
         given:
         progressAt(A, 'plan', 0)
         progressAt(B, 'review', 1)
-        hb.register(A)
-        hb.register(B)
+        hb.register(A, new ClaimEpoch(1))
+        hb.register(B, new ClaimEpoch(1))
 
         when: 'A throws a 5xx-style exception; the tick must not propagate it'
         hb.tick()
@@ -183,8 +183,8 @@ class InstanceHeartbeatSpec extends Specification {
         given:
         progressAt(A, 'plan', 0)
         progressAt(B, 'review', 1)
-        hb.register(A)
-        hb.register(B)
+        hb.register(A, new ClaimEpoch(1))
+        hb.register(B, new ClaimEpoch(1))
 
         when:
         hb.tick()
@@ -228,7 +228,7 @@ class InstanceHeartbeatSpec extends Specification {
         def loopHb = new InstanceHeartbeat(
                 gone, progress, VirtualTimeEquipment.on(clock, recordingSleeper), INTERVAL, ClaimLostSink.IGNORE)
         progressAt(A, 'plan', 0)
-        loopHb.seedHeldForTest(A)
+        loopHb.seedHeldForTest(A, new ClaimEpoch(1))
 
         when: 'the loop runs to completion on this thread'
         loopHb.loop()
@@ -245,7 +245,7 @@ class InstanceHeartbeatSpec extends Specification {
         given: 'a sink whose confirmation callback throws until it is switched off'
         def throwing = new AtomicBoolean(true)
         ClaimLostSink toggleSink = new ClaimLostSink() {
-                    void claimLost(TaskRef ref) {}
+                    void claimLost(TaskRef ref, ClaimEpoch epoch) {}
                     void claimConfirmed(TaskRef ref) {
                         if (throwing.get()) {
                             throw new IllegalStateException('sink boom')
@@ -254,7 +254,7 @@ class InstanceHeartbeatSpec extends Specification {
                 }
         def guarded = new InstanceHeartbeat(
                 tracker, progress, VirtualTimeEquipment.on(clock, new BlockingSleeper()), INTERVAL, toggleSink)
-        guarded.seedHeldForTest(A)
+        guarded.seedHeldForTest(A, new ClaimEpoch(1))
         progressAt(A, 'plan', 0)
         def logs = LogCaptureSupport.attach(HeartbeatTickLog)
 

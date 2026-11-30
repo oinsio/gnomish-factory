@@ -4,7 +4,8 @@ import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.FixtureGitConfig
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -123,7 +124,7 @@ class SandboxLifecycleRemnantReapE2ESpec extends Specification implements BareGi
         // real-time-wiring: a real Docker daemon stamps the boxes' creation on the wall clock, and the
         //     pass ages them against its clock; the end-to-end layer needs the same time.
         def summary = SandboxLifecyclePassFactory.create(tinyAges, new FactoryProperties(null, null, null, null), InstantSource.system())
-                .run(project, new LivenessVerdict.Live(Set.of()))
+                .run(project, OwnershipFixture.holding())
 
         then: 'the network is gone, and the pass reported the verdict that removed it'
         summary == 'sweep: 1 disposed-aged'

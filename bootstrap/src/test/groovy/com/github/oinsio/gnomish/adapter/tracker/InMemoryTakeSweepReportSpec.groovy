@@ -6,12 +6,13 @@ import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTrackerHarness
 import com.github.oinsio.gnomish.app.AbortLifecycleFixture
 import com.github.oinsio.gnomish.app.TakeCommandFixture
 import com.github.oinsio.gnomish.app.TakeExitCodeException
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.TaskSnapshot
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.sandboxlifecycle.Slf4jSweepVerdictListener
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepStamp
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepSummaryListener
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
@@ -52,13 +53,13 @@ class InMemoryTakeSweepReportSpec extends Specification implements AbortLifecycl
     }
 
     /** One stopped abandoned box and two disposed aged remnants, through the production sinks. */
-    private static final SandboxLifecyclePass ONE_STOPPED_TWO_DISPOSED = { Path dir, LivenessVerdict liveness ->
+    private static final SandboxLifecyclePass ONE_STOPPED_TWO_DISPOSED = { Path dir, SweepOwnership liveness ->
         def summary = new SweepSummaryListener(new Slf4jSweepVerdictListener())
         summary.onVerdict(new SweepVerdict(SweepVerdictCategory.STOPPED_ORPHAN, 'gnomish-box-t1', 'main-box', 'tracked', 't1',
-                'unowned running main box', Duration.ofHours(3), null))
+                'unowned running main box', Duration.ofHours(3), null, SweepStamp.NONE))
         ['t2', 't3'].each {
             summary.onVerdict(new SweepVerdict(SweepVerdictCategory.DISPOSED_AGED, "gnomish-vol-${it}".toString(), 'volume',
-            'tracked', it, 'unowned remnant past the reap age', Duration.ofDays(9), null))
+            'tracked', it, 'unowned remnant past the reap age', Duration.ofDays(9), null, SweepStamp.NONE))
         }
         summary.summaryLine()
     } as SandboxLifecyclePass

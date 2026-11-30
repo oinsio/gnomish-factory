@@ -1,15 +1,15 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.app.git.ProjectScope
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SkippedVerdictSource
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 
 /**
  * `tracker-take` "Startup sweep pass with a reported summary": a tracker read that fails during
  * the pass costs the objects it was needed for their verdict, and nothing else. A take's startup
  * pass reads tracker liveness once, through the claims listing behind the liveness oracle; when
- * that read fails the pass is handed {@link LivenessVerdict.NoVerdict} (the take side of the
+ * that read fails the pass is handed {@link SweepOwnership} (the take side of the
  * hand-off is pinned by {@code TakeCommandSweepSpec}). This spec drives the real sweep over that
  * verdict: the tracked object is skipped with no verdict, and the pass still reaches and acts on
  * an object whose decision needs no tracker read, then returns normally so the take proceeds.
@@ -29,7 +29,7 @@ class SandboxLifecycleNoVerdictPassSpec extends SandboxLifecycleSweepSpecBase {
                 return ok('present')
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
-                return ok('gnomish-box-t1\tcom.github.oinsio.gnomish.task=t1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n'
+                return ok('gnomish-box-t1\tcom.github.oinsio.gnomish.task=t1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n'
                         + 'gnomish-box-m1\tcom.github.oinsio.gnomish.task=m1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=manual\n')
             }
             if (args == DockerLifecycleCommands.inspectContainerTiming('gnomish-box-t1')
@@ -40,7 +40,7 @@ class SandboxLifecycleNoVerdictPassSpec extends SandboxLifecycleSweepSpecBase {
         }
 
         when: 'the pass runs on the verdict a failed tracker read leaves it'
-        sweep.evaluate(SCOPE, new LivenessVerdict.NoVerdict(), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, SweepOwnership.NONE, NOW, THRESHOLDS)
 
         then: 'the pass returned normally, so the take that started it proceeds'
         noExceptionThrown()

@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.app.daemon.LoopWait;
 import com.github.oinsio.gnomish.app.daemon.RestartBackoff;
 import com.github.oinsio.gnomish.app.daemon.RestartPolicy;
 import com.github.oinsio.gnomish.app.daemon.SupervisedLoop;
-import com.github.oinsio.gnomish.app.lease.LivenessOracle;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.BoxOwnership;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.status.DaemonComponent;
 import java.nio.file.Path;
@@ -30,12 +30,12 @@ import java.time.InstantSource;
  * {@code DAEMON_LOOP_TICK_FAILED} with {@code component=sweep}, and the next tick tries again.
  *
  * <p>Implements FR6, NFR-P1, NFR-R3 of add-serve-sandbox-lifecycle; FR6 of
- * supervise-daemon-loops-and-embed-dashboard.
+ * supervise-daemon-loops-and-embed-dashboard; FR12 of harden-verification-integrity.
  */
 public final class SandboxLifecycleTick {
 
     private final SandboxLifecyclePass pass;
-    private final LivenessOracle livenessOracle;
+    private final BoxOwnership ownership;
     private final Path cloneDir;
     private final InstantSource clock;
     private final SupervisedLoop loop;
@@ -43,7 +43,8 @@ public final class SandboxLifecycleTick {
 
     /**
      * @param pass the sweep-lifecycle evaluation seam; never null
-     * @param livenessOracle recomputed fresh every tick (task 2.1); never null
+     * @param ownership the ownership verdict every tick's pass derives afresh after its object
+     *     listing (design D15 of harden-verification-integrity); never null
      * @param cloneDir the {@code --dir} project clone the project identity is resolved from
      * @param interval the tick cadence ({@code factory.serve.sandbox-sweep-interval}); never null
      * @param time the time equipment (virtual under test): its clock stamps {@code lastRunAt} after
@@ -52,13 +53,9 @@ public final class SandboxLifecycleTick {
      *     supervise-daemon-loops-and-embed-dashboard); never null
      */
     public SandboxLifecycleTick(
-            SandboxLifecyclePass pass,
-            LivenessOracle livenessOracle,
-            Path cloneDir,
-            Duration interval,
-            TimeEquipment time) {
+            SandboxLifecyclePass pass, BoxOwnership ownership, Path cloneDir, Duration interval, TimeEquipment time) {
         this.pass = pass;
-        this.livenessOracle = livenessOracle;
+        this.ownership = ownership;
         this.cloneDir = cloneDir;
         this.clock = time.clock();
         this.lastRunAt = clock.instant();
@@ -90,7 +87,7 @@ public final class SandboxLifecycleTick {
 
     // Package-private: the policy spec drives this directly, with no thread and no real sleeping.
     void tick() {
-        pass.run(cloneDir, livenessOracle.evaluate());
+        pass.run(cloneDir, ownership);
         lastRunAt = clock.instant();
     }
 

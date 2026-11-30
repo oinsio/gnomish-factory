@@ -229,8 +229,7 @@ class StalenessMemorySpec extends Specification {
     }
 
     // FR19: a Foreign shape is not steady, but no owner repairs it either, so the memory does not
-    //     time it: latching it would enter it into staleRefs — which the liveness oracle reads as
-    //     "unowned" — for a task no repair will ever converge.
+    //     time it: a latch would release a repair no owner will ever converge.
     def "a foreign shape is never timed, however long it stands"() {
         given: 'an open task wearing no gnomish state label at all'
         def entries = [foreign('T-alien')]
@@ -241,9 +240,8 @@ class StalenessMemorySpec extends Specification {
         when:
         time.advance(TTL.multipliedBy(10))
 
-        then: 'nothing is released and nothing is latched'
+        then: 'nothing is released'
         memory.observe(entries) == []
-        memory.staleRefs().isEmpty()
     }
 
     // FR2, FR4: eligible claims are judged even when mixed with ineligible entries, and
@@ -353,56 +351,6 @@ class StalenessMemorySpec extends Specification {
 
         then: 'the unchanged version is emitted afresh so the reaper can retry the removal'
         memory.observe([working('T-1', v)]) == [stale('T-1', v)]
-    }
-
-    // FR3 of add-serve-sandbox-lifecycle: staleRefs reflects the current latch state, not just
-    //     this call's newly-emitted claims — a claim already latched stale on an earlier tick
-    //     stays in staleRefs until its version changes or it disappears from listOpen.
-    def "staleRefs reflects every currently-latched-stale claim, not only the newest emission"() {
-        given:
-        def v1 = version()
-        memory.observe([working('T-1', v1)])
-
-        expect: 'nothing latched yet'
-        memory.staleRefs() == [] as Set
-
-        when: 'T-1 crosses TTL and is emitted'
-        time.advance(TTL)
-        memory.observe([working('T-1', v1)])
-
-        then:
-        memory.staleRefs() == [new TaskRef('T-1')] as Set
-
-        when: 'a later tick still sees the same stale version (no re-emission) plus a fresh T-2'
-        def v2 = version()
-        time.advance(Duration.ofMinutes(1))
-        memory.observe([
-            working('T-1', v1),
-            working('T-2', v2)
-        ])
-
-        then: 'T-1 stays in staleRefs even though it was not re-emitted this tick; T-2 is not stale yet'
-        memory.staleRefs() == [new TaskRef('T-1')] as Set
-    }
-
-    // FR3 of add-serve-sandbox-lifecycle: a version change (a beat) clears the latch — staleRefs
-    //     no longer reports the ref once it has been superseded.
-    def "staleRefs drops a ref once its stale version is superseded by a fresh beat"() {
-        given:
-        def v1 = version()
-        memory.observe([working('T-1', v1)])
-        time.advance(TTL)
-        memory.observe([working('T-1', v1)])
-
-        expect:
-        memory.staleRefs() == [new TaskRef('T-1')] as Set
-
-        when: 'a fresh beat lands with a new version'
-        def v2 = new ClaimVersion('marker-1', ANCIENT.plusSeconds(1), new ClaimEpoch(1))
-        memory.observe([working('T-1', v2)])
-
-        then:
-        memory.staleRefs() == [] as Set
     }
 
     // FR4, D14: retryEmission is guarded by the observed version — it re-arms only when the

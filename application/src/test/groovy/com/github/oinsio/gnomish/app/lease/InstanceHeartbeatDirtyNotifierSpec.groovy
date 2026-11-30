@@ -74,7 +74,7 @@ class InstanceHeartbeatDirtyNotifierSpec extends Specification {
         started << dying
 
         when: 'the claim registers, the worker parks, then dies on its second sleep'
-        dying.register(A)
+        dying.register(A, new ClaimEpoch(1))
         def deadWorker = dying.worker()
         base.awaitEntered()
         fired.set(0)
@@ -90,7 +90,7 @@ class InstanceHeartbeatDirtyNotifierSpec extends Specification {
     // FR1, FR7: the first claim starting the worker (IDLE → RUNNING) fires the trigger.
     def "the first claim starting the worker fires the state listener"() {
         when:
-        hbWith(new BlockingSleeper()).register(A)
+        hbWith(new BlockingSleeper()).register(A, new ClaimEpoch(1))
 
         then:
         fired.get() == 1
@@ -102,12 +102,12 @@ class InstanceHeartbeatDirtyNotifierSpec extends Specification {
         given:
         def sleeper = new BlockingSleeper()
         def hb = hbWith(sleeper)
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
         sleeper.awaitEntered()
         fired.set(0)
 
         when: 'a second claim joins the same running worker'
-        hb.register(B)
+        hb.register(B, new ClaimEpoch(1))
 
         then:
         fired.get() == 0
@@ -119,7 +119,7 @@ class InstanceHeartbeatDirtyNotifierSpec extends Specification {
         given:
         def sleeper = new BlockingSleeper()
         def hb = hbWith(sleeper)
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
         def worker = hb.worker()
         sleeper.awaitEntered()
         fired.set(0)
@@ -147,7 +147,7 @@ class InstanceHeartbeatDirtyNotifierSpec extends Specification {
         def logs = LogCaptureSupport.attach(InstanceHeartbeat)
 
         when:
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
         sleeper.awaitEntered()
 
         then:
@@ -178,7 +178,7 @@ class InstanceHeartbeatDirtyNotifierSpec extends Specification {
         started << hb
 
         when:
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
         sleeper.awaitEntered()
         hb.unregister(A)
         sleeper.releaseOne()

@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Whose a run's Docker objects are (design D14 as amended, D18 of harden-verification-integrity):
@@ -19,6 +20,10 @@ import java.util.List;
  * state (the claimless delivered cleanup creates no box), so the refusal is a wiring defect made
  * loud instead of an object no sweep could judge. A {@code manual} run reads no book.
  *
+ * <p>A box created for one value — a round's token — takes the run's ownership {@linkplain #serving
+ * serving} that value, so the box, its guard, its seed helper and a probe asked for it carry it as
+ * their descriptive served label (design D14 as amended); no decision reads it.
+ *
  * <p>Implements FR11 of harden-verification-integrity.
  */
 public final class RunOwnership {
@@ -28,9 +33,15 @@ public final class RunOwnership {
     private final InstanceId instance;
     private final String taskId;
     private final ClaimEpochSource epochs;
+    private final @Nullable String served;
 
     private RunOwnership(
-            OwnershipMode mode, String projectId, InstanceId instance, String taskId, ClaimEpochSource epochs) {
+            OwnershipMode mode,
+            String projectId,
+            InstanceId instance,
+            String taskId,
+            ClaimEpochSource epochs,
+            @Nullable String served) {
         if (projectId.isBlank()) {
             throw new IllegalArgumentException("projectId must not be blank");
         }
@@ -39,6 +50,7 @@ public final class RunOwnership {
         this.instance = instance;
         this.taskId = taskId;
         this.epochs = epochs;
+        this.served = served;
     }
 
     /**
@@ -54,7 +66,18 @@ public final class RunOwnership {
      */
     public static RunOwnership of(
             OwnershipMode mode, String projectId, InstanceId instance, String taskId, ClaimEpochSource epochs) {
-        return new RunOwnership(mode, projectId, instance, taskId, epochs);
+        return new RunOwnership(mode, projectId, instance, taskId, epochs, null);
+    }
+
+    /**
+     * This run's ownership for the objects of one box created for {@code commit} — a round's token
+     * (design D11, D14 as amended of harden-verification-integrity): every stamp it gives carries the
+     * value as the served label.
+     *
+     * @param commit the commit id the box serves, as git prints it; never blank
+     */
+    RunOwnership serving(String commit) {
+        return new RunOwnership(mode, projectId, instance, taskId, epochs, commit);
     }
 
     /** The tracker's task id the run's tenure book is keyed by, for a failure that names the task. */
@@ -102,11 +125,11 @@ public final class RunOwnership {
     BoxStamp stampFor(BoxName box, ObjectRole role) {
         String key = box.environmentKey();
         if (mode == OwnershipMode.MANUAL) {
-            return BoxStamp.manual(key, projectId, role, instance);
+            return BoxStamp.manual(key, projectId, role, instance).serving(served);
         }
         ClaimEpoch epoch = epochs.epochFor(taskId)
                 .orElseThrow(() -> new IllegalStateException("refusing to create a tracked " + role.label()
                         + " object for task " + taskId + ": this instance holds no claim epoch for it"));
-        return BoxStamp.tracked(key, projectId, role, instance, epoch);
+        return BoxStamp.tracked(key, projectId, role, instance, epoch).serving(served);
     }
 }

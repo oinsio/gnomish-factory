@@ -275,8 +275,8 @@ class HeartbeatOutageSuppressionSpec extends Specification {
             new HeartbeatResult.Beaten(new ClaimVersion('m', Instant.EPOCH, new ClaimEpoch(1)))
         }
         def heartbeat = new InstanceHeartbeat(tracker, new HeartbeatProgress(), VirtualTimeEquipment.on(clock, { ignored -> } as Sleeper),
-        new BeatTiming(BEAT, BEAT.multipliedBy(100)), { ignored -> } as ClaimLostSink, HeartbeatStateListener.IGNORE)
-        heartbeat.seedHeldForTest(A)
+        new BeatTiming(BEAT, BEAT.multipliedBy(100)), { ignored, epoch -> } as ClaimLostSink, HeartbeatStateListener.IGNORE)
+        heartbeat.seedHeldForTest(A, new ClaimEpoch(1))
         def logs = LogCaptureSupport.attach(HeartbeatBeater, Level.DEBUG)
 
         when: 'twelve failing beats, one beat interval apart on the virtual source, then one that lands'

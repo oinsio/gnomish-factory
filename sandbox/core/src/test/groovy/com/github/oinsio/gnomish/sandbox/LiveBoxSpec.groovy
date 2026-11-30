@@ -143,20 +143,18 @@ class LiveBoxSpec extends Specification {
         events == ['materialize-1:a']
     }
 
-    def "FR21: current() is empty before the first build and retiredBy names only a box under another key"() {
+    def "FR21: current() is empty before the first build and names the recorded box after it"() {
         given:
         def live = liveBox()
 
         expect:
         live.current().isEmpty()
-        live.retiredBy('a').isEmpty()
 
         when:
         def box = promptly { live.environmentFor('a') }
 
         then:
-        live.retiredBy('a').isEmpty()
-        live.retiredBy('b').get().is(box)
+        live.current().get().is(box)
         events == ['materialize-1:a']
     }
 
@@ -175,6 +173,5 @@ class LiveBoxSpec extends Specification {
             'dispose-1'
         ]
         live.current().isEmpty()
-        live.retiredBy('b').isEmpty()
     }
 }

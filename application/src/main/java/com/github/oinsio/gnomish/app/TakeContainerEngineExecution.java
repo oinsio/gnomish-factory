@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
+import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.app.take.FinishTransition;
 import com.github.oinsio.gnomish.app.take.ParkTransition;
 import com.github.oinsio.gnomish.app.take.RevocationCheckingAttemptPersistence;
@@ -45,10 +46,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>No sweep-lifecycle pass runs here, unlike {@link ContainerTerminalDrive}'s {@code run} path
  * (FR6, NFR-P1 of add-serve-sandbox-lifecycle). The tracked entry points own their own pass: {@code
- * take} sweeps once at startup with the heartbeat's real liveness verdict ({@link
+ * take} sweeps once at startup with the ownership verdict of its tenure book and tracker ({@link
  * TakeCommandSupport#sweepSandboxLifecycle}), and {@code serve} sweeps on its periodic tick, off
  * the slot path by requirement. A pass here would be a third one — on the slot thread, and blind:
- * a claim-time pass carries no liveness verdict, and a no-verdict pass skips every {@code tracked}
+ * a claim-time pass carries no ownership verdict, and a no-verdict pass skips every {@code tracked}
  * object by construction, so the only objects it could ever act on are the {@code manual} ones of
  * somebody else's {@code gnomish run} session — acted on outside the daemon's ledger and vitals.
  *
@@ -91,6 +92,8 @@ import org.jspecify.annotations.Nullable;
  *     environments; never null
  * @param claimLossFlag the per-run heartbeat claim-loss flag consulted at each round boundary;
  *     never null
+ * @param epochs the run's tenure book, under whose epoch for the task the flag is consulted (design
+ *     D16 of harden-verification-integrity); never null
  * @param lawBinding which repository and tree this task's pipeline law and external-check pin are
  *     read from (design D12 of add-base-ref-resolution); never null
  */
@@ -100,6 +103,7 @@ record TakeContainerEngineExecution(
         TakeOutcomeDispatch dispatch,
         List<String> credentialEnvVarsToScrub,
         ClaimLossFlag claimLossFlag,
+        ClaimEpochSource epochs,
         LawBinding lawBinding) {
 
     /**
@@ -125,7 +129,7 @@ record TakeContainerEngineExecution(
             @Nullable PendingVerification pending) {
         PipelineDefinition definition = order.run().definition();
         var persistence = new RevocationCheckingAttemptPersistence(
-                support.persistence(), order.tracker(), order.ref(), order.instanceId(), claimLossFlag);
+                support.persistence(), order.tracker(), order.ref(), order.instanceId(), claimLossFlag, epochs);
         // D5 of define-executor-contract: the describe preflight in the task's box, live since the
         // first-box step (fresh) or the reattach (resume), before the engine; every failure parks
         // the task as an invalid law does, the box kept stopped as every park keeps it.

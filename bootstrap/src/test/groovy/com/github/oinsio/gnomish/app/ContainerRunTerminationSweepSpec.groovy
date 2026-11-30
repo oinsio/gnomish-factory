@@ -4,8 +4,8 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
@@ -17,7 +17,7 @@ import spock.lang.TempDir
 /**
  * `run`'s startup sweep (FR6, FR7 of add-serve-sandbox-lifecycle): {@link
  * ContainerRunTermination#sweepOrphans} evaluates through the injected {@link
- * SandboxLifecyclePass} with a {@link LivenessVerdict.NoVerdict} — `run` holds no project-wide
+ * SandboxLifecyclePass} with a {@link SweepOwnership} — `run` holds no project-wide
  * claim listing — never through the retired name-snapshot sweeper.
  */
 class ContainerRunTerminationSweepSpec extends Specification {
@@ -46,7 +46,7 @@ class ContainerRunTerminationSweepSpec extends Specification {
         calls.size() == 1
         def (calledDir, verdict) = calls[0]
         calledDir == tempDir
-        verdict instanceof LivenessVerdict.NoVerdict
+        verdict.is(SweepOwnership.NONE)
     }
 
     def "sweepOrphans is a no-op through SandboxLifecyclePass.NONE"() {

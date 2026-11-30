@@ -10,7 +10,6 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import java.nio.file.Path;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -90,12 +89,11 @@ final class ContainerResumeRunner {
      * @param taskId the {@code --resume} taskId, as supplied by the operator
      * @param decision the operator's {@code --decision}, or {@code null} when none was given (design
      *     D2 of make-run-headless)
-     * @param segments the run's container-bound segment plan; never empty
      *
      * @throws UsageException if no branch for {@code taskId} is found, its last recorded outcome is
      *     Aborted, or a {@code decision} was given over an outcome that is not escalated (FR9)
      */
-    void run(RunOrder order, String taskId, @Nullable String decision, List<Segment> segments) {
+    void run(RunOrder order, String taskId, @Nullable String decision) {
         Path cloneDir = order.cloneDir();
         PipelineDefinition definition = order.definition();
         // The ref-backend check first, ahead of the first write: a refused clone gets no branch,
@@ -122,7 +120,7 @@ final class ContainerResumeRunner {
             return;
         }
 
-        var support = supportFactory.create(cloneDir, taskId, segments, definition, List.of());
+        var support = supportFactory.create(cloneDir, taskId, definition, List.of());
         TaskRecord taskJson = support.readTaskJson();
         String recordedTaskId = taskJson.context().taskId();
         MDC.put(taskIdMdcKey, recordedTaskId);

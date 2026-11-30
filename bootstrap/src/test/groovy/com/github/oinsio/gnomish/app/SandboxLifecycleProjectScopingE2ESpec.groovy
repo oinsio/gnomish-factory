@@ -4,7 +4,8 @@ import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.FixtureGitConfig
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -138,7 +139,7 @@ class SandboxLifecycleProjectScopingE2ESpec extends Specification implements Bar
         // real-time-wiring: a real Docker daemon stamps the boxes' creation on the wall clock, and the
         //     pass ages them against its clock; the end-to-end layer needs the same time.
         def pass = SandboxLifecyclePassFactory.create(tinyMinAge, new FactoryProperties(null, null, null, null), InstantSource.system())
-        pass.run(projectA, new LivenessVerdict.Live(Set.of()))
+        pass.run(projectA, OwnershipFixture.holding())
 
         then: 'A stopped its own unowned running box'
         !ContainerE2eDocker.containerRunning(boxA)
@@ -165,7 +166,7 @@ class SandboxLifecycleProjectScopingE2ESpec extends Specification implements Bar
         // real-time-wiring: a real Docker daemon stamps the boxes' creation on the wall clock, and the
         //     pass ages them against its clock; the end-to-end layer needs the same time.
         def pass = SandboxLifecyclePassFactory.create(tinyMinAge, new FactoryProperties(null, null, null, null), InstantSource.system())
-        pass.run(project, new LivenessVerdict.Live(Set.of()))
+        pass.run(project, OwnershipFixture.holding())
 
         then: 'the manual box is untouched — its own 24h age threshold governs it, not the oracle'
         ContainerE2eDocker.containerRunning(box)

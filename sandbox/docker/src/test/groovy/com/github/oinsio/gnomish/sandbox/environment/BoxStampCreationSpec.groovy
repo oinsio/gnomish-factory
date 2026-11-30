@@ -62,7 +62,7 @@ class BoxStampCreationSpec extends Specification {
     // Scenario: sandbox/sandbox-lifecycle / Every object of a box carries the same stamp
     def "FR11: every object a round box creates carries the run's instance and epoch, each under its own role"() {
         when:
-        seam(StampFixture.tracked('proj-1', 'TASK-7')).roundEnvironment().materialize('task/x', null)
+        seam(StampFixture.tracked('proj-1', 'TASK-7')).roundEnvironment(RoundToken.of('c0ffee')).materialize('task/x', null)
 
         then: 'the probe, the network, the volume, the seed helper, the container and the guard'
         def stamped = creations().collect { labels(it) }
@@ -84,7 +84,7 @@ class BoxStampCreationSpec extends Specification {
 
     def "FR11: a manual run's objects carry role and instance and no epoch"() {
         when:
-        seam(StampFixture.manual('proj-1')).roundEnvironment().materialize('task/x', null)
+        seam(StampFixture.manual('proj-1')).roundEnvironment(RoundToken.of('c0ffee')).materialize('task/x', null)
 
         then:
         def stamped = creations().collect { labels(it) }
@@ -101,7 +101,7 @@ class BoxStampCreationSpec extends Specification {
         def claimless = RunOwnership.of(OwnershipMode.TRACKED, 'proj-1', StampFixture.INSTANCE, 'TASK-7', ClaimEpochSource.NONE)
 
         when:
-        seam(claimless).roundEnvironment().materialize('task/x', null)
+        seam(claimless).roundEnvironment(RoundToken.of('c0ffee')).materialize('task/x', null)
 
         then:
         def e = thrown(IllegalStateException)

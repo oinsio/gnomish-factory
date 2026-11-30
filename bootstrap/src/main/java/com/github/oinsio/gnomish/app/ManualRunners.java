@@ -46,7 +46,7 @@ final class ManualRunners {
         var plan = containerSupports.plan(order.definition(), registeredClone);
         switch (plan.mode()) {
             case HOST -> gitModeRunner.run(order, context, initialState);
-            case CONTAINER -> containerGitModeRunner.run(order, plan.segments(), context, initialState);
+            case CONTAINER -> containerGitModeRunner.run(order, context, initialState);
         }
     }
 
@@ -62,7 +62,7 @@ final class ManualRunners {
         var plan = containerSupports.plan(order.definition(), registeredClone);
         switch (plan.mode()) {
             case HOST -> gitResumeRunner.run(order, resume, decision);
-            case CONTAINER -> containerResumeRunner.run(order, resume, decision, plan.segments());
+            case CONTAINER -> containerResumeRunner.run(order, resume, decision);
         }
     }
 }

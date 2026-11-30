@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.adapter.git.GitProcessRunner;
 import com.github.oinsio.gnomish.adapter.git.PushBestEffortAttemptPersistence;
 import com.github.oinsio.gnomish.adapter.git.PushBestEffortTaskLifecycleStore;
 import com.github.oinsio.gnomish.adapter.git.RemoteAttemptDelivery;
+import com.github.oinsio.gnomish.adapter.git.RoundBox;
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource;
 import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
@@ -30,21 +31,19 @@ import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.sandbox.DenialCursor;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.sandbox.environment.ContainerEnvironments;
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease;
 import com.github.oinsio.gnomish.sandbox.environment.LeasedEnvironment;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The per-run bundle of container-mode collaborators (the integration pass of
- * add-sandbox-core): one place that assembles the environment lease over the
- * segment plan, the round cell, the sandboxed persistence with
+ * add-sandbox-core): one place that assembles the run's round box — one box per
+ * round, keyed by its token (design D11 of harden-verification-integrity) — the
+ * round cell, the sandboxed persistence with
  * best-effort push, the factory-side lifecycle repository over bare git
  * objects (D19), salvage, and the {@link SandboxRunPieces} handed to {@link
  * RunAssembly#withSandbox}. Both the fresh container run and the
@@ -64,11 +63,14 @@ final class ContainerRunSupport implements SandboxRunSupport {
     final String taskId;
     final String branch;
     final ContainerEnvironments environments;
-    final EnvironmentLease lease;
     // The run's one round cell (design D10 of make-checkpoint-gate-durable): the round source
     // opens each round in it, the snapshot closes it, the run's assembly restores an interrupted
     // one; the persistence and the check workspace read the closed round from it.
     final CurrentRound rounds = new CurrentRound();
+    // The round role's live box, keyed by the round's token, in the deleted segment lease's place
+    // (design D11 of harden-verification-integrity); the round box reads where to create a box
+    // from the cell above.
+    final RoundBox roundBox;
     final GitObjects gitObjects;
     final TaskLifecycleStore taskRepository;
     final BestEffortClosingPush push;
@@ -87,7 +89,6 @@ final class ContainerRunSupport implements SandboxRunSupport {
             Path cloneDir,
             String taskId,
             ContainerEnvironments environments,
-            List<Segment> segments,
             SandboxLifecyclePass sandboxLifecyclePass,
             ClaimEpochSource epochs) {
         this.runner = runner;
@@ -96,7 +97,7 @@ final class ContainerRunSupport implements SandboxRunSupport {
         this.branch = TaskIdSanitizer.branchName(taskId);
         this.environments = environments;
         this.epochs = epochs;
-        this.lease = new EnvironmentLease(environments::roundEnvironment, branch, segments);
+        this.roundBox = new RoundBox(environments::roundEnvironment, runner, cloneDir, taskId, rounds);
         this.gitObjects = GitObjects.open(
                 cloneDir.resolve(".git"), Path.of(Objects.requireNonNull(System.getProperty("java.io.tmpdir"))));
         // The lifecycle push belongs to the adapter, not to this bundle's terminal boundaries
@@ -121,22 +122,22 @@ final class ContainerRunSupport implements SandboxRunSupport {
     /**
      * The position the run's live environment last read its denial source up to — what a {@code
      * cannotExecute} park commits beside the escalation carrying the denials that read drained
-     * (FR3 of fix-denial-attribution-durability). Asked through the same leased view every other
-     * collaborator uses, so it follows the stage in flight across segment boundaries.
+     * (FR3 of fix-denial-attribution-durability), read from the round box the live box records now
+     * (design D11 of harden-verification-integrity).
      *
-     * <p>Empty whenever no environment is currently leased: a park recorded after disposal, or
-     * before the first stage started, has no source to ask and records no position — the resumed
+     * <p>Empty whenever no round box is recorded: a park recorded after disposal, or before the
+     * first round's box was built, has no source to ask and records no position — the resumed
      * run then re-reads the guard's log tail, which duplicates a denial rather than losing one.
      */
     private Optional<DenialCursor> currentDenialPosition() {
-        return lease.currentIfLeased().flatMap(TaskExecutionEnvironment::denialCursor);
+        return roundBox.current().flatMap(TaskExecutionEnvironment::denialCursor);
     }
 
     /** The strict sandboxed persistence with the best-effort post-round push (FR5, FR21, FR22). */
     @Override
     public AttemptPersistence persistence() {
         var strict = new EnvironmentAttemptPersistence(
-                new LeasedEnvironment(lease::current), runner, cloneDir, gitObjects, rounds, epochs);
+                new LeasedEnvironment(roundBox::requireCurrent), runner, cloneDir, gitObjects, rounds, epochs);
         return new PushBestEffortAttemptPersistence(strict, push, cloneDir);
     }
 
@@ -144,9 +145,9 @@ final class ContainerRunSupport implements SandboxRunSupport {
     @Override
     public SandboxRunPieces pieces(@Nullable PendingVerification pendingVerification) {
         // One source serves a command check's box and each request's box of a program check.
-        var checkEnvironments = new SandboxCheckEnvironmentSource(lease, environments, branch);
+        var checkEnvironments = new SandboxCheckEnvironmentSource(roundBox::requireCurrent, environments, branch);
         return new SandboxRunPieces(
-                new SandboxRoundEnvironmentSource(lease, runner, cloneDir, taskId, rounds, time.clock()),
+                new SandboxRoundEnvironmentSource(roundBox, runner, cloneDir, taskId, rounds, time.clock()),
                 checkEnvironments,
                 checkEnvironments,
                 gitObjects,
@@ -171,47 +172,41 @@ final class ContainerRunSupport implements SandboxRunSupport {
     }
 
     /**
-     * The run's environment lease, for the first box and the revocation salvage. Not on {@link
-     * SandboxRunSupport}: the port exposes the operations the use cases perform, not the docker-side
-     * lease they perform them through.
+     * The run's round box, for specs that drive a box directly. Not on {@link SandboxRunSupport}:
+     * the port exposes the operations the use cases perform, not the live box they perform them
+     * through.
      */
-    EnvironmentLease lease() {
-        return lease;
+    RoundBox roundBox() {
+        return roundBox;
     }
 
     /**
      * The salvage in the run's own live box, the one this tenure created and still holds — the
      * revocation stop's (FR15 of add-tracker-port), never a resume's: a resume reaches an earlier
      * tenure's box only through a salvage helper ({@link #salvageLeftovers}, design D20 of
-     * harden-verification-integrity). See {@link #lease()} on visibility.
+     * harden-verification-integrity). See {@link #roundBox()} on visibility.
      */
     EnvironmentSalvage salvage() {
-        return new EnvironmentSalvage(new LeasedEnvironment(lease::current), epochs, runner, cloneDir);
+        return new EnvironmentSalvage(new LeasedEnvironment(roundBox::requireCurrent), epochs, runner, cloneDir);
     }
 
-    /** The snapshot-without-state classifier of resume (FR21, D15); see {@link #lease()} on visibility. */
+    /** The snapshot-without-state classifier of resume (FR21, D15); see {@link #roundBox()} on visibility. */
     SnapshotTipCheck snapshotTipCheck() {
         return new SnapshotTipCheck(runner, cloneDir);
     }
 
-    /** The task branch name, {@code gnomish/<sanitized taskId>}; see {@link #lease()} on visibility. */
+    /** The task branch name, {@code gnomish/<sanitized taskId>}; see {@link #roundBox()} on visibility. */
     String branch() {
         return branch;
     }
 
     /**
-     * Makes the task's first box for {@code stage} live (FR6) through the run's environment lease: a
-     * box created at the branch tip — a box is never entered again (design D12 of
-     * harden-verification-integrity).
+     * The task's first box (FR6): the round box of the round about to open on the branch tip — a box
+     * is never entered again (design D11, D12 of harden-verification-integrity).
      */
     @Override
-    public void reattachFor(String stage) {
-        lease.environmentFor(stage);
-    }
-
-    @Override
-    public TaskExecutionEnvironment liveEnvironment(String stage) {
-        return lease.environmentFor(stage);
+    public TaskExecutionEnvironment firstBox() {
+        return roundBox.first();
     }
 
     /**

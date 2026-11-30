@@ -97,7 +97,7 @@ class BoxNameMintingSpec extends Specification {
 
         where:
         role | key | create
-        'round' | KEY | { ContainerEnvironments e -> e.roundEnvironment() }
+        'round' | KEY | { ContainerEnvironments e -> e.roundEnvironment(RoundToken.of('c0ffee')) }
         'judge' | KEY + '-j' | { ContainerEnvironments e ->
             e.judgeEnvironment()
         }

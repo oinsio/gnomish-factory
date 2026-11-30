@@ -116,7 +116,7 @@ class TakeTerminalBoundaryGateParkSpec extends Specification implements RunChain
             workspace() >> new FakeWorkspace()
             pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
         }
-        def execution = new TakeContainerEngineExecution(assemblyRunning(executor), Stub(TaskBranchGit), dispatch(), [], new ClaimLossFlag(),
+        def execution = new TakeContainerEngineExecution(assemblyRunning(executor), Stub(TaskBranchGit), dispatch(), [], new ClaimLossFlag(), new ClaimEpochBook(),
         LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
 
         when:

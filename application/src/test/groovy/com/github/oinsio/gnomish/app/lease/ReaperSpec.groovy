@@ -363,45 +363,17 @@ class ReaperSpec extends Specification {
         1 * tracker.removeStaleClaim(new TaskRef('T-1'), claimOf(v)) >> new RemoveStaleClaimResult.Removed()
     }
 
-    // FR3, NFR-C2 of add-serve-sandbox-lifecycle: a successful listOpen is published to the
-    //     sink verbatim, INCLUDING the instance's own claims — the exclusion below is only for
-    //     staleness observation, not for what the sink sees (the liveness oracle needs the own
-    //     task's key in the live set too).
-    def "publishes a successful listing to the sink, own claims included"() {
+    // FR9 of add-claim-heartbeat: a listOpen outage reaps nothing and says so.
+    def "a listOpen outage reaps nothing and is a coded warning"() {
         given:
-        def sink = Mock(OpenTaskListingSink)
-        def reaperWithSink = new Reaper(tracker, memory, sink)
-        def ownRef = new TaskRef('T-own')
-        def open = [
-            working('T-own', version('m1')),
-            working('T-foreign', version('m2'))
-        ]
-
-        when:
-        reaperWithSink.reapOnce([ownRef])
-
-        then:
-        1 * tracker.listOpen() >> open
-        1 * sink.onListed(open)
-        0 * sink.onListingFailed()
-    }
-
-    // FR3, NFR-R1 of add-serve-sandbox-lifecycle: a listOpen outage notifies the sink's failure
-    //     path, never onListed — so a consumer never mistakes stale cached data for a fresh
-    //     empty listing.
-    def "notifies the sink of a listOpen outage instead of publishing a listing"() {
-        given:
-        def sink = Mock(OpenTaskListingSink)
-        def reaperWithSink = new Reaper(tracker, memory, sink)
         def logs = LogCaptureSupport.attach(Reaper)
 
         when:
-        reaperWithSink.reapOnce([])
+        reaper.reapOnce([])
 
         then:
         1 * tracker.listOpen() >> { throw new RuntimeException('tracker down') }
-        1 * sink.onListingFailed()
-        0 * sink.onListed(_)
+        0 * tracker.removeStaleClaim(_, _)
 
         and: 'FR15 of harden-logging-observability: a reaper tick that reaped nothing because it could not look is a coded WARN'
         def event = logs.list.find {
@@ -412,15 +384,5 @@ class ReaperSpec extends Specification {
 
         cleanup:
         logs.detach()
-    }
-
-    // The 2-arg constructor keeps every pre-existing call site working unchanged (NONE sink).
-    def "the 2-arg constructor uses the no-op sink"() {
-        when:
-        reaper.reapOnce([])
-
-        then:
-        1 * tracker.listOpen() >> [working('T-1', version())]
-        noExceptionThrown()
     }
 }

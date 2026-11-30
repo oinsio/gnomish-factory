@@ -1,14 +1,12 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.lease.BeatTiming;
-import com.github.oinsio.gnomish.app.lease.CachedOpenTaskListing;
 import com.github.oinsio.gnomish.app.lease.ClaimBeat;
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag;
 import com.github.oinsio.gnomish.app.lease.HeartbeatProgress;
 import com.github.oinsio.gnomish.app.lease.HeartbeatStateListener;
 import com.github.oinsio.gnomish.app.lease.InstanceHeartbeat;
 import com.github.oinsio.gnomish.app.lease.LeaseThresholds;
-import com.github.oinsio.gnomish.app.lease.LivenessOracle;
 import com.github.oinsio.gnomish.app.lease.MonotonicTime;
 import com.github.oinsio.gnomish.app.lease.Reaper;
 import com.github.oinsio.gnomish.app.lease.StalenessMemory;
@@ -32,7 +30,9 @@ import java.time.Duration;
  * <p><b>What it constructs.</b> A single {@link HeartbeatProgress} (also the extra engine
  * listener); a {@link ClaimLossFlag} wired as the beat's lost-claim sink so a {@code ClaimGone}
  * answer is recorded AND retained here, so the take flow can thread it to the round-boundary
- * consult (task 6.3, FR8): the flag is now live, not write-only; a {@link Reaper} over a per-run
+ * consult (task 6.3, FR8): the flag is now live, not write-only, and keyed by tenure — the beat
+ * writes under the epoch it captured at registration, a run reads under its book's epoch (design
+ * D16 of harden-verification-integrity); a {@link Reaper} over a per-run
  * {@link StalenessMemory} on the production {@link SystemMonotonicTime}, with {@code ttl = interval
  * × multiplier} (design D8, task 5.1's derivation); and the {@link InstanceHeartbeat} tying them
  * together on the configured beat interval. The real-run beat interval sleeper is injected ({@code
@@ -48,15 +48,9 @@ import java.time.Duration;
  *     each round boundary (task 6.3, FR8); the SAME instance wired as the beat's sink; never null
  * @param standingReaper the standing reaper thread ticking on the same beat interval, independent
  *     of held-claim count (task 3.1, fix-reaper-idle-liveness FR5, design D2); never null
- * @param livenessOracle the tracked-object liveness oracle sharing the reaper's own listing and
- *     staleness memory (task 2.1 of add-serve-sandbox-lifecycle, NFR-C2); never null
  */
 record TakeHeartbeat(
-        ClaimBeat instance,
-        HeartbeatProgress progress,
-        ClaimLossFlag flag,
-        StandingReaper standingReaper,
-        LivenessOracle livenessOracle) {
+        ClaimBeat instance, HeartbeatProgress progress, ClaimLossFlag flag, StandingReaper standingReaper) {
 
     /**
      * The claim tenure a slot works with: this heartbeat's beat lifecycle and its claim-loss flag,
@@ -200,13 +194,11 @@ record TakeHeartbeat(
         var progress = new HeartbeatProgress();
         var flag = new ClaimLossFlag();
         var staleness = new StalenessMemory(monotonicTime, ttl, windowGrace);
-        var listing = new CachedOpenTaskListing();
-        var reaper = new Reaper(tracker, staleness, listing);
+        var reaper = new Reaper(tracker, staleness);
         var heartbeat = new InstanceHeartbeat(tracker, progress, time, timing, flag, stateListener);
         // The reaper's own sleeper over the beat's clock: one time source for the whole heartbeat.
         var reaperTime = new TimeEquipment(time.clock(), reaperSleeper);
         var standingReaper = new StandingReaper(reaper, timing.interval(), heartbeat::liveClaimsSnapshot, reaperTime);
-        var livenessOracle = new LivenessOracle(listing, staleness);
-        return new TakeHeartbeat(heartbeat, progress, flag, standingReaper, livenessOracle);
+        return new TakeHeartbeat(heartbeat, progress, flag, standingReaper);
     }
 }

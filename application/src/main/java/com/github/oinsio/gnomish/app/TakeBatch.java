@@ -98,7 +98,9 @@ final class TakeBatch {
      * Wires {@link TakeDispatcher#runOneRef} as the {@link #run} loop's {@code perRef} function for
      * one {@code take} batch invocation, then delegates: shares the dispatcher's one slot wiring,
      * and with it the heartbeat's tenure (so one {@link
-     * com.github.oinsio.gnomish.app.lease.ClaimLossFlag} and one beat cover the whole run, exactly
+     * com.github.oinsio.gnomish.app.lease.ClaimLossFlag} and one beat cover the whole run — each
+     * ref's loss recorded and read under its own tenure's epoch (design D16 of
+     * harden-verification-integrity) — exactly
      * as {@link com.github.oinsio.gnomish.app.serve.TakeSlotRunner} shares them across serve's
      * slots) and {@code takeArguments.takeover()} across every ref (design D6: batch {@code
      * --takeover} is whole-run, not per-ref), and forces {@link TakeoverConfirmation#UNAVAILABLE}

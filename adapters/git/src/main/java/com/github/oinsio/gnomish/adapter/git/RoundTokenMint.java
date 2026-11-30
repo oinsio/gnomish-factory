@@ -43,8 +43,20 @@ final class RoundTokenMint {
      *     cannot be resolved; no round is opened then
      */
     RoundToken open(Path repository, String revision) {
-        String tip = VerifiedTip.required(revision, "rev-parse", runner.run(repository, "rev-parse", revision));
-        rounds.open(RoundToken.of(tip));
+        rounds.open(tip(runner, repository, revision));
         return rounds.opened();
+    }
+
+    /**
+     * The token a round opening now on the tip {@code revision} names would hold, read and parsed as
+     * {@link #open} reads it, opening nothing — the key of the first box, made live for the round
+     * about to open (design D11 of harden-verification-integrity, {@link RoundBox#first}).
+     *
+     * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if the tip
+     *     cannot be resolved
+     */
+    static RoundToken tip(GitRunner runner, Path repository, String revision) {
+        String tip = VerifiedTip.required(revision, "rev-parse", runner.run(repository, "rev-parse", revision));
+        return RoundToken.of(tip);
     }
 }

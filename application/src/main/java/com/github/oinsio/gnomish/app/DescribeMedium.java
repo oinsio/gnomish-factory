@@ -22,7 +22,7 @@ public sealed interface DescribeMedium {
     record Host(Path root) implements DescribeMedium {}
 
     /**
-     * The task's box, live for the stage the engine runs first.
+     * The task's first box, live for the round about to open on the stage the engine runs first.
      *
      * @param support the run's sandbox support, bound to the task branch; never null
      * @param stage the stage the engine runs first; never blank
@@ -36,8 +36,9 @@ public sealed interface DescribeMedium {
     record NoStageRuns() implements DescribeMedium {}
 
     /**
-     * The task's box for the stage {@code position} runs first — the first box a resume makes live (at
-     * a gate, the {@code manual} stage that passed), so the preflight and the first round share it.
+     * The task's first box, when {@code position} names a stage to run (at a gate, the {@code manual}
+     * stage that passed): the box of the round about to open, so the preflight and that round share
+     * it (design D11 of harden-verification-integrity).
      *
      * @param support the run's sandbox support; never null
      * @param position the position the engine starts from; never null

@@ -53,7 +53,7 @@ class ExecutorEgressGuardSpec extends Specification implements ContainerEnvironm
         where:
         role | suffix | pick
         'round' | '' | { ContainerEnvironments e ->
-            e.roundEnvironment()
+            e.roundEnvironment(RoundToken.of('c0ffee'))
         }
         'verification' | '-v' | { ContainerEnvironments e ->
             e.verificationEnvironment()

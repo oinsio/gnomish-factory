@@ -15,11 +15,12 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A {@link TaskExecutionEnvironment} view that forwards every call to the
- * environment currently held by a supplier (in practice {@link
- * EnvironmentLease#current()}): collaborators constructed once per run —
- * sandboxed attempt persistence, salvage — always act on the environment of the
- * stage in flight, across segment boundaries, without re-wiring. Lifecycle
- * operations are deliberately unsupported: the lease owns materialize/dispose.
+ * environment currently held by a supplier (in practice the run's round box, the
+ * round role's live box keyed by the round — design D11 of
+ * harden-verification-integrity): collaborators constructed once per run —
+ * sandboxed attempt persistence, the revocation salvage — always act on the box
+ * of the round in flight, each round's own, without re-wiring. Lifecycle
+ * operations are deliberately unsupported: the live box owns materialize/dispose.
  *
  * <p>Every method of the port is forwarded, the interface's default methods
  * included: for a leaf a constant default is a truthful "I have no denial
@@ -44,7 +45,7 @@ public final class LeasedEnvironment implements TaskExecutionEnvironment {
 
     @Override
     public void materialize(String branch, @Nullable String commitPin) {
-        throw new UnsupportedOperationException("the environment lease owns materialization");
+        throw new UnsupportedOperationException("the round box owns materialization");
     }
 
     @Override
@@ -74,7 +75,7 @@ public final class LeasedEnvironment implements TaskExecutionEnvironment {
 
     @Override
     public void dispose() {
-        throw new UnsupportedOperationException("the environment lease owns disposal");
+        throw new UnsupportedOperationException("the round box owns disposal");
     }
 
     @Override

@@ -2,8 +2,8 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.adapter.git.OriginReconciliation;
 import com.github.oinsio.gnomish.adapter.git.TaskBranchRefs;
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict;
 import com.github.oinsio.gnomish.app.port.TrackerWrite;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import org.slf4j.Logger;
@@ -23,14 +23,15 @@ final class ContainerRunTermination {
 
     /**
      * Runs the startup sweep-lifecycle pass (FR6, FR7 of add-serve-sandbox-lifecycle): {@code run}
-     * holds no project-wide claim listing, so tracked objects of OTHER tasks degrade to
-     * skipped-no-verdict (never touched) while this run's own {@code mode=manual} objects are
+     * holds no claim and no tracker, so it passes no ownership verdict ({@link SweepOwnership#NONE},
+     * FR12 of harden-verification-integrity) — tracked objects degrade to skipped-no-verdict (never
+     * touched) while this run's own {@code mode=manual} objects are
      * governed by age alone. A missing Docker runtime — or any other failure of the pass — is
      * logged and swallowed here, never a failed run: the sweep is hygiene, not the task.
      */
     static void sweepOrphans(ContainerRunSupport support) {
         try {
-            String summary = support.sandboxLifecyclePass.run(support.cloneDir, new LivenessVerdict.NoVerdict());
+            String summary = support.sandboxLifecyclePass.run(support.cloneDir, SweepOwnership.NONE);
             if (!summary.isBlank()) {
                 log.info("gnomish run: {}", summary);
             }
@@ -40,7 +41,7 @@ final class ContainerRunTermination {
     }
 
     /**
-     * Completed terminal boundary (D19 ordering): dispose the environment first — the last in-box
+     * Completed terminal boundary (D19 ordering): dispose the round box first — the last in-box
      * commit was the state commit — then record the {@code Completed} outcome commit factory-side.
      * That commit is the completion's durable intent and nothing more: the cleanup commit is the
      * destructive last step and runs through {@code finishCleanup} once the terminal tracker write
@@ -48,7 +49,7 @@ final class ContainerRunTermination {
      * repository decorator's (FR1, FR6 of fix-lifecycle-push), not this boundary's.
      */
     static void completeAndDispose(ContainerRunSupport support, TaskState finalState) {
-        support.lease.dispose();
+        support.roundBox.dispose();
         // The completion's marker is owed on both paths: take's finish clears it on receipt, and a
         // manual run's cleanup commit removes it with the whole envelope at once.
         support.taskRepository.recordOutcome(support.taskId, new TaskOutcome.Completed(finalState), TrackerWrite.OWED);

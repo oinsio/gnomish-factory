@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.app.serve.BranchPass
 import com.github.oinsio.gnomish.app.serve.OccupiedSlots
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import com.github.oinsio.gnomish.app.serve.WorktreeJanitor
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -80,7 +81,7 @@ class VitalsSnapshotAssemblerSpec extends Specification {
         given:
         def heartbeat = newHeartbeat()
         def ref = new TaskRef('github:o/r#1')
-        heartbeat.register(ref)
+        heartbeat.register(ref, new ClaimEpoch(1))
         def reaper = newReaper()
         def janitor = newJanitor()
 

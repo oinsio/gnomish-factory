@@ -10,7 +10,7 @@ package com.github.oinsio.gnomish.app.sandboxlifecycle;
  * <p>Implements NFR-O3 of add-serve-sandbox-lifecycle; D17 (F90) of tighten-spec-contract.
  */
 public enum SkippedVerdictSource {
-    /** The liveness oracle reached no verdict: a tracker outage left the object's ownership unknown. */
+    /** The ownership verdict was not reached: no tracker listing left the object's ownership unknown. */
     TRACKER,
     /**
      * The container runtime failed the sweep: it refused the stop or dispose the matrix decided

@@ -38,7 +38,11 @@ final class ScriptedDockerObjects {
      * detached from later creations and removals.
      */
     Map<String, Map<String, String>> stampsOf(String environmentKey) {
-        labelled.findAll { it.value[TASK] == environmentKey }.collectEntries { [(it.key): new LinkedHashMap<>(it.value)] }
+        labelled.findAll {
+            it.value[TASK] == environmentKey
+        }.collectEntries {
+            [(it.key): new LinkedHashMap<>(it.value)]
+        }
     }
 
     /**
@@ -78,6 +82,15 @@ final class ScriptedDockerObjects {
     }
 
     /** The {@code --label k=v} pairs of a creation, the stamp it carries. */
+    /**
+     * The base task key an object's labels name — its task label with a judge or verification box's
+     * role suffix removed, through the production classification — the key the tenure book's read
+     * side is asked by (design D15 of harden-verification-integrity).
+     */
+    static String taskKeyOf(Map<String, String> labels) {
+        ObjectRoleClassifier.baseTaskKey(labels[TASK])
+    }
+
     static Map<String, String> labels(List<String> args) {
         Map<String, String> found = [:]
         args.eachWithIndex { String arg, int i ->

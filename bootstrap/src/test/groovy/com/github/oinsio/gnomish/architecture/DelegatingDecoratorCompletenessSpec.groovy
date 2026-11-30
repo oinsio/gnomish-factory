@@ -3,7 +3,7 @@ package com.github.oinsio.gnomish.architecture
 import static com.github.oinsio.gnomish.architecture.DelegatingDecoratorRule.params
 import static com.github.oinsio.gnomish.architecture.DelegatingDecoratorRule.unforwardedDefaults
 
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.tngtech.archunit.core.domain.JavaClasses
@@ -82,7 +82,7 @@ class DelegatingDecoratorCompletenessSpec extends Specification {
         expect:
         unforwardedDefaults([ForgetfulDelegator], EXEMPT).size() == 1
         unforwardedDefaults([ForgetfulDelegator], EXEMPT)[0]
-        .endsWith('SandboxLifecyclePass.run(Path,LivenessVerdict,SweepVerdictListener)')
+        .endsWith('SandboxLifecyclePass.run(Path,SweepOwnership,SweepVerdictListener)')
 
         and: 'the same shape with the default forwarded is clean'
         unforwardedDefaults([CompleteDelegator], EXEMPT) == []
@@ -130,7 +130,7 @@ class DelegatingDecoratorCompletenessSpec extends Specification {
             [
                 type: ForgetfulDelegator.name,
                 method: 'run',
-                params: 'Path,LivenessVerdict',
+                params: 'Path,SweepOwnership',
                 reason: 'seeded: names the abstract sibling, not the default'
             ]
         ]
@@ -140,7 +140,7 @@ class DelegatingDecoratorCompletenessSpec extends Specification {
 
         and: 'the same entry carrying the default\'s own signature exempts it'
         unforwardedDefaults([ForgetfulDelegator], [
-            nearMiss[0] + [params: 'Path,LivenessVerdict,SweepVerdictListener']
+            nearMiss[0] + [params: 'Path,SweepOwnership,SweepVerdictListener']
         ]) == []
     }
 
@@ -158,7 +158,7 @@ class DelegatingDecoratorCompletenessSpec extends Specification {
         }
 
         @Override
-        String run(Path cloneDir, LivenessVerdict liveness) {
+        String run(Path cloneDir, SweepOwnership liveness) {
             delegate.run(cloneDir, liveness)
         }
     }
@@ -173,12 +173,12 @@ class DelegatingDecoratorCompletenessSpec extends Specification {
         }
 
         @Override
-        String run(Path cloneDir, LivenessVerdict liveness) {
+        String run(Path cloneDir, SweepOwnership liveness) {
             delegate.run(cloneDir, liveness)
         }
 
         @Override
-        String run(Path cloneDir, LivenessVerdict liveness, SweepVerdictListener extraSink) {
+        String run(Path cloneDir, SweepOwnership liveness, SweepVerdictListener extraSink) {
             delegate.run(cloneDir, liveness, extraSink)
         }
     }
@@ -193,7 +193,7 @@ class DelegatingDecoratorCompletenessSpec extends Specification {
         }
 
         @Override
-        String run(Path cloneDir, LivenessVerdict liveness) {
+        String run(Path cloneDir, SweepOwnership liveness) {
             current.get().run(cloneDir, liveness)
         }
     }
@@ -208,7 +208,7 @@ class DelegatingDecoratorCompletenessSpec extends Specification {
         }
 
         @Override
-        String run(Path cloneDir, LivenessVerdict liveness) {
+        String run(Path cloneDir, SweepOwnership liveness) {
             passes.collect { it.run(cloneDir, liveness) }.last()
         }
     }
@@ -223,7 +223,7 @@ class DelegatingDecoratorCompletenessSpec extends Specification {
         }
 
         @Override
-        String run(Path cloneDir, LivenessVerdict liveness) {
+        String run(Path cloneDir, SweepOwnership liveness) {
             delegate.map { it.run(cloneDir, liveness) }.orElse('none')
         }
     }
@@ -232,7 +232,7 @@ class DelegatingDecoratorCompletenessSpec extends Specification {
     static class Leaf implements SandboxLifecyclePass {
 
         @Override
-        String run(Path cloneDir, LivenessVerdict liveness) {
+        String run(Path cloneDir, SweepOwnership liveness) {
             'mine'
         }
     }

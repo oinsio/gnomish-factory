@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.serveobservability.writer
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SkippedVerdictSource
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepStamp
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepTickRecord
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
@@ -50,7 +51,7 @@ class SweepLedgerWriterSpec extends Specification implements RotatingLedgerAppen
 
     private static SweepVerdict verdict(SweepVerdictCategory category, Duration age = Duration.ofMinutes(15)) {
         new SweepVerdict(category, 'gnomish-task-1-box', 'main-box', 'tracked', 'task-1', 'unowned running', age,
-                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null)
+                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE)
     }
 
     // NFR-O2: every stop and dispose becomes one line carrying object, role, task, reason, age.

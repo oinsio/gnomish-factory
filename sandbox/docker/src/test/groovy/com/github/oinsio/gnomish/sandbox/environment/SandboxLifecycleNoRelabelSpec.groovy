@@ -1,7 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.app.git.ProjectScope
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 
 /**
@@ -24,7 +25,7 @@ class SandboxLifecycleNoRelabelSpec extends SandboxLifecycleSweepSpecBase {
                 return gone()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels('legacy-1')) {
-                return ok("gnomish-box-old\tcom.github.oinsio.gnomish.task=old,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n")
+                return ok("gnomish-box-old\tcom.github.oinsio.gnomish.task=old,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n")
             }
             if (args == DockerLifecycleCommands.inspectContainerTiming('gnomish-box-old')) {
                 return ok("true 0001-01-01T00:00:00Z ${OLD} ${OLD}")
@@ -33,7 +34,7 @@ class SandboxLifecycleNoRelabelSpec extends SandboxLifecycleSweepSpecBase {
         }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live([] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
 
         then: 'the pass acted on it'
         verdicts*.category() == [

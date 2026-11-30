@@ -1,7 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.app.git.ProjectScope
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
@@ -28,7 +29,7 @@ class SandboxLifecycleConvergenceSpec extends Specification {
     static final Instant OLD = NOW - Duration.ofDays(30)
     static final def THRESHOLDS = new SandboxLifecycleThresholds(
     Duration.ofMinutes(5), Duration.ofDays(7), Duration.ofHours(24))
-    static final def UNOWNED = new LivenessVerdict.Live([] as Set)
+    static final def UNOWNED = OwnershipFixture.holding()
 
     def host = new FakeDockerHost()
     def docker = new RecordingDockerCli(onRun: host.commands())
@@ -42,7 +43,9 @@ class SandboxLifecycleConvergenceSpec extends Specification {
             (FactoryDockerLabels.ROLE_LABEL): 'main',
             (FactoryDockerLabels.TASK_LABEL): key,
             (FactoryDockerLabels.MODE_LABEL): mode,
-            (FactoryDockerLabels.PROJECT_LABEL): FakeDockerHost.PROJECT
+            (FactoryDockerLabels.PROJECT_LABEL): FakeDockerHost.PROJECT,
+            (FactoryDockerLabels.INSTANCE_LABEL): StampFixture.INSTANCE.value(),
+            (FactoryDockerLabels.EPOCH_LABEL): StampFixture.EPOCH.token() as String
         ]
     }
 

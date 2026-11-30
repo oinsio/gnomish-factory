@@ -3,7 +3,8 @@ package com.github.oinsio.gnomish.sandbox.environment
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
 import com.github.oinsio.gnomish.app.git.ProjectScope
 import com.github.oinsio.gnomish.app.lease.BlockingSleeper
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
@@ -58,7 +59,9 @@ class AgedContainerEnvironmentReapSpec extends Specification {
             (FactoryDockerLabels.ROLE_LABEL): 'main',
             (FactoryDockerLabels.TASK_LABEL): KEY,
             (FactoryDockerLabels.MODE_LABEL): 'tracked',
-            (FactoryDockerLabels.PROJECT_LABEL): FakeDockerHost.PROJECT
+            (FactoryDockerLabels.PROJECT_LABEL): FakeDockerHost.PROJECT,
+            (FactoryDockerLabels.INSTANCE_LABEL): StampFixture.INSTANCE.value(),
+            (FactoryDockerLabels.EPOCH_LABEL): StampFixture.EPOCH.token() as String
         ]
     }
 
@@ -99,7 +102,7 @@ class AgedContainerEnvironmentReapSpec extends Specification {
         when: 'the sandbox sweep judges the host, with no live claim on the task'
         new SandboxLifecycleSweep(new RecordingDockerCli(onRun: host.commands()), host.disposal(),
         { SweepVerdict v -> verdicts << v } as SweepVerdictListener)
-        .evaluate(new ProjectScope(FakeDockerHost.PROJECT, Optional.empty()), new LivenessVerdict.Live([] as Set), NOW,
+        .evaluate(new ProjectScope(FakeDockerHost.PROJECT, Optional.empty()), OwnershipFixture.holding(), NOW,
         new SandboxLifecycleThresholds(Duration.ofMinutes(5), Duration.ofDays(7), Duration.ofHours(24)))
 
         then: 'the aged reaper disposed the whole key triple, by the age the runtime reported'

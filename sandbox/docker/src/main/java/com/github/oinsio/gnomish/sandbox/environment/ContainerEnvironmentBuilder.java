@@ -70,7 +70,17 @@ final class ContainerEnvironmentBuilder {
      * harden-verification-integrity).
      */
     SelfCheckedEnvironment build(String taskKey, ObjectRole role) {
-        return build(new BoxNameCell(taskKey, role), guardAllowlist);
+        return build(new BoxNameCell(taskKey, role), guardAllowlist, ownership);
+    }
+
+    /**
+     * Builds the self-checked environment of one round box of {@code taskKey} created for the round
+     * {@code served} names (design D11, D14 as amended of harden-verification-integrity): every
+     * object it creates — box, guard, seed helper, probe — carries the round's token as its served
+     * label.
+     */
+    SelfCheckedEnvironment buildServing(String taskKey, ObjectRole role, String served) {
+        return build(new BoxNameCell(taskKey, role), guardAllowlist, ownership.serving(served));
     }
 
     /**
@@ -79,7 +89,7 @@ final class ContainerEnvironmentBuilder {
      * (design D6 of migrate-verify-to-executor-contract), never the other executors' grants.
      */
     SelfCheckedEnvironment buildGranted(String taskKey, ObjectRole role, List<String> grant) {
-        return build(new BoxNameCell(taskKey, role), withOperator(grant));
+        return build(new BoxNameCell(taskKey, role), withOperator(grant), ownership);
     }
 
     private List<String> withOperator(List<String> hosts) {
@@ -88,12 +98,17 @@ final class ContainerEnvironmentBuilder {
         return List.copyOf(union);
     }
 
-    private SelfCheckedEnvironment build(BoxNameCell name, List<String> admitted) {
+    private SelfCheckedEnvironment build(BoxNameCell name, List<String> admitted, RunOwnership boxOwnership) {
         var docker = equipment.docker();
         var sandbox = equipment.sandbox();
-        var environment = new ContainerTaskExecutionEnvironment(equipment, name, link, allowlist, ownership);
+        var environment = new ContainerTaskExecutionEnvironment(equipment, name, link, allowlist, boxOwnership);
         var guard = new EgressGuard(
-                docker, name, sandbox.guardImage(), admitted, equipment.guardConfig(name.environmentKey()), ownership);
+                docker,
+                name,
+                sandbox.guardImage(),
+                admitted,
+                equipment.guardConfig(name.environmentKey()),
+                boxOwnership);
         var selfCheck = new EnvironmentSelfCheck(
                 environment,
                 guard,

@@ -2,14 +2,14 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.FactoryProperties;
 import com.github.oinsio.gnomish.ServeProperties;
-import com.github.oinsio.gnomish.app.lease.ClaimLossFlag;
-import com.github.oinsio.gnomish.app.lease.LivenessOracle;
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
+import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerHealthTracker;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.BoxOwnership;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.ObservedSandboxLifecyclePass;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepTickListener;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepTickLog;
@@ -154,14 +154,15 @@ final class ServeAssembly {
     }
 
     /**
-     * FR11, D9: the SIGTERM shutdown coordinator, sharing {@code slotLedger} and {@code
-     * claimLossFlag} with the {@link FeedAutomaton}/{@link TakeSlotRunner}, so flagging a slot's
-     * claim here reacts at the SAME round-boundary check every other claim-loss reaches; it stops
-     * {@code daemonLoops} before its grace wait (D9 of supervise-daemon-loops-and-embed-dashboard).
+     * FR11, D9: the SIGTERM shutdown, sharing {@code slotLedger} and the heartbeat's {@code tenure}
+     * (captured epochs, claim-loss flag; the book {@code epochs} for a slot not yet beating, D16 of
+     * harden-verification-integrity) with the slots, so a flag here reacts at the SAME round-boundary
+     * check every claim-loss reaches; stops {@code daemonLoops} before the grace wait (D9 of
+     * supervise-daemon-loops-and-embed-dashboard).
      */
-    ServeShutdown shutdown(SlotLedger slotLedger, ClaimLossFlag claimLossFlag, DaemonLoops daemonLoops) {
+    ServeShutdown shutdown(SlotLedger slotLedger, ClaimTenure tenure, ClaimEpochSource epochs, DaemonLoops loops) {
         return new ServeShutdown(
-                slotLedger, claimLossFlag, serveProperties.sigtermGrace(), new RealProcessTreeKiller(), daemonLoops);
+                slotLedger, tenure, epochs, serveProperties.sigtermGrace(), new RealProcessTreeKiller(), loops);
     }
 
     /**
@@ -194,7 +195,7 @@ final class ServeAssembly {
     SandboxLifecycleTick sandboxLifecycleTick(
             ServeArguments serveArguments,
             SandboxLifecyclePass sandboxLifecyclePass,
-            LivenessOracle livenessOracle,
+            BoxOwnership ownership,
             SweepTickLog sweepTickLog,
             SweepVerdictListener sweepVerdictSink,
             SweepTickListener sweepTickSink) {
@@ -202,6 +203,6 @@ final class ServeAssembly {
                 ? sandboxLifecyclePass
                 : new ObservedSandboxLifecyclePass(sandboxLifecyclePass, sweepTickLog, sweepVerdictSink, sweepTickSink);
         return new SandboxLifecycleTick(
-                observed, livenessOracle, serveArguments.dir(), serveProperties.sandboxSweepInterval(), time);
+                observed, ownership, serveArguments.dir(), serveProperties.sandboxSweepInterval(), time);
     }
 }

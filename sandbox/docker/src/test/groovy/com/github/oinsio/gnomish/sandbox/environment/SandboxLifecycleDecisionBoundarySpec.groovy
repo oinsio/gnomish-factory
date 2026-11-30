@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 
 /**
@@ -13,7 +14,7 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 class SandboxLifecycleDecisionBoundarySpec extends SandboxLifecycleDecisionSpecBase {
 
     def "the container minimum-age boundary: exactly at the threshold proceeds, one nanosecond under does not"() {
-        when: 'exactly at the minimum age — proceeds to the fresh-claim check'
+        when: 'exactly at the minimum age — proceeds to the ownership verdict'
         decision.decideContainer(
                 obj(),
                 cls('alive', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED),
@@ -23,7 +24,7 @@ class SandboxLifecycleDecisionBoundarySpec extends SandboxLifecycleDecisionSpecB
                 THRESHOLDS)
 
         then:
-        verdicts[0].reason() == 'fresh claim'
+        verdicts[0].reason() == OwnershipVerdict.OWNED_BY_TENURE.reason()
 
         when: 'one nanosecond under the minimum age — untouched for that reason instead'
         decision.decideContainer(
@@ -42,13 +43,13 @@ class SandboxLifecycleDecisionBoundarySpec extends SandboxLifecycleDecisionSpecB
         given:
         def net = network('gnomish-net-alive')
 
-        when: 'exactly at the minimum age — proceeds to the fresh-claim check'
+        when: 'exactly at the minimum age — proceeds to the ownership verdict'
         decision.decideRemnant(
                 net, cls('alive', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED), NOW - MIN_AGE, LIVE, NOW,
                 THRESHOLDS)
 
         then:
-        verdicts[0].reason() == 'fresh claim'
+        verdicts[0].reason() == OwnershipVerdict.OWNED_BY_TENURE.reason()
 
         when: 'one nanosecond under the minimum age — untouched for that reason instead'
         decision.decideRemnant(

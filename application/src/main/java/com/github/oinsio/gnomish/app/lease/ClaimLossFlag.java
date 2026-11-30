@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.lease;
 
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -8,125 +9,110 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The cross-thread hand-off for a lost claim (design D7, FR8): the {@link ClaimLostSink}
  * implementation the beat thread writes and the engine thread reads. When a beat answers
- * {@link com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult.ClaimGone} the
- * heartbeat calls {@link #claimLost(TaskRef)} on THIS instance, which records the ref; the
- * take run polls {@link #isLost(TaskRef)} at each round boundary — the two touch the flag
- * from different threads, so its state is held in a thread-safe set (a beat may set it at
- * any instant while the engine thread reads it).
+ * {@link com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult.ClaimGone} the heartbeat calls
+ * {@link #claimLost(TaskRef, ClaimEpoch)} on THIS instance; the take run polls {@link
+ * #isLost(TaskRef, ClaimEpoch)} at each round boundary — the two touch the record from different
+ * threads, so it is held in a concurrent map.
  *
- * <p>Keyed by {@link TaskRef} so the general case — an instance holding several claims —
- * is modelled cleanly, even though a single {@code take} run holds exactly one claim; a
- * lost claim for one task never marks another. Recording is idempotent (a claim is either
- * lost or not) and one-way: the flag latches, because a claim once gone does not come back
- * within a run.
+ * <p><b>Keyed by tenure</b> (design D16 of harden-verification-integrity): a record names the task
+ * and the claim epoch of the tenure it was observed for. The beat writes under the epoch captured
+ * when the claim was registered for beating ({@link ClaimBeat#register}), the {@code serve} shutdown
+ * under the same captured epoch, and a run reads under the epoch its tenure book recorded for it. A
+ * task claimed again by this instance therefore reads nothing its former tenure wrote, and a former
+ * tenure's late answer lands under the former epoch. Recording is idempotent and one-way within a
+ * tenure: a claim once gone does not come back.
  *
- * <p><b>How task 6.1/6.3 wires the reaction.</b> A set flag means the claim is lost, and
- * the run reacts at its NEAREST round boundary exactly as it reacts to a revocation (design
- * D7 — "comment gone → claim lost, react at the nearest boundary exactly like a
- * revocation"). Concretely, the take run consults {@link #isLost(TaskRef)} at each round
- * boundary — alongside or as a sibling of the existing {@code
- * RevocationCheckingAttemptPersistence} check that already runs there — and a set flag
- * triggers the SAME handling as {@code RevocationDetectedException}: hand off to {@code
- * RevocationHandler}, which salvages the interrupted round, best-effort pushes the branch
- * (the git non-fast-forward fence arbitrates), posts a "work stopped" note, and {@code
- * release}s the claim. It NEVER calls {@code park}, {@code finish}, or {@code recordAbort} —
- * no tracker state is written for the task that is no longer ours (FR8): the claim was lost
- * because a human or another instance moved the task, and the run must get out of the way,
- * not fight that move. This core component provides the flag and the sink only; task 6.1/6.3
- * wires the boundary consult and the {@code RevocationHandler} hand-off in the take command,
- * leaving {@code RevocationCheckingAttemptPersistence} and {@code TakeCommand} untouched here.
+ * <p><b>The reaction.</b> A recorded loss means the run stops at its NEAREST round boundary exactly
+ * as it reacts to a revocation (design D7 of add-claim-heartbeat): {@code ClaimBoundaryCheck}
+ * consults the record after each durable write and a hit throws the same {@code
+ * RevocationDetectedException}, handled by {@code RevocationHandler} — salvage, best-effort push, a
+ * "work stopped" note, {@code release}; never {@code park}, {@code finish} or {@code recordAbort}
+ * (FR8).
  *
  * <p><b>The second, weaker state: unconfirmed (FR13 of harden-task-branch-contract).</b> A claim
- * whose beats have been failing past the lost-detection threshold is not known to be lost — the
- * tracker may simply be unreachable — but it is no longer known to be held either. That claim is
- * marked <i>unconfirmed</i> here, and the run freezes its writes at the next boundary until it
- * re-verifies the claim: no round commit, no push, no tracker write. Unlike a lost claim this state
- * is reversible in both directions — a beat that lands clears it, and a boundary re-verification
- * that finds the claim still ours clears it too — so it is held in its own set rather than in the
- * latching map above. The two never contradict each other: a claim proved gone is lost, and the
- * lost path already ends the run at the same boundary the freeze would have held it at.
- *
- * <p>Freezing before the reaper can reassign is what makes the fence useful: the lost-detection
- * threshold that sets this state is strictly earlier than the reaper's reassignment threshold
- * (claim-heartbeat "Lost-detection strictly precedes reassignment"), so a holder has already
- * stopped writing by the time any other instance could be handed the task.
+ * whose beats have been failing past the lost-detection threshold is not known to be lost, but no
+ * longer known to be held either: the run freezes its writes at the next boundary until it
+ * re-verifies. Unlike a loss it is reversible in both directions — a beat that lands clears it, and
+ * a boundary re-verification that finds the claim still ours clears it too — so it is held in its
+ * own set, keyed by task alone: clearing is its own way out, so it carries nothing from one tenure
+ * into the next (design D16). The freeze threshold is strictly earlier than the reaper's
+ * reassignment threshold, so a holder stops writing before another instance can be handed the task.
  *
  * <p>Implements FR8 of add-claim-heartbeat. Implements FR13 of harden-task-branch-contract.
+ * Implements FR13 of harden-verification-integrity.
  */
 public final class ClaimLossFlag implements ClaimLostSink {
 
     /**
-     * The message {@code RevocationCheckingAttemptPersistence} has always folded into the
-     * revocation it throws for a heartbeat-detected loss; kept as the default reason so {@link
-     * #claimLost(TaskRef)} (no explicit reason) reads exactly as before (add-claim-heartbeat, FR8).
+     * The message the boundary folds into the revocation it throws for a heartbeat-detected loss;
+     * the reason {@link #claimLost(TaskRef, ClaimEpoch)} (no explicit reason) records
+     * (add-claim-heartbeat, FR8).
      */
     static final String DEFAULT_REASON = "claim marker gone (heartbeat reported loss)";
 
-    private final Map<TaskRef, String> lost = new ConcurrentHashMap<>();
+    private final Map<Tenure, String> lost = new ConcurrentHashMap<>();
     private final Set<TaskRef> unconfirmed = ConcurrentHashMap.newKeySet();
 
     /**
-     * Records that {@code ref}'s claim is lost, called by the beat thread when a beat
-     * answered {@code ClaimGone}. Idempotent: a second call for an already-lost claim
-     * leaves the flag set. Equivalent to {@link #claimLost(TaskRef, String)} with {@link
-     * #DEFAULT_REASON}.
+     * Records that {@code ref}'s claim is lost for the tenure {@code epoch} names, called by the
+     * beat thread when a beat answered {@code ClaimGone}. Equivalent to {@link #claimLost(TaskRef,
+     * ClaimEpoch, String)} with {@link #DEFAULT_REASON}.
      *
-     * <p>Implements FR8 of add-claim-heartbeat.
+     * <p>Implements FR8 of add-claim-heartbeat; FR13 of harden-verification-integrity.
      *
      * @param ref the task whose claim was lost; never null
+     * @param epoch the epoch of the tenure the beat was made for; never null
      */
     @Override
-    public void claimLost(TaskRef ref) {
-        claimLost(ref, DEFAULT_REASON);
+    public void claimLost(TaskRef ref, ClaimEpoch epoch) {
+        claimLost(ref, epoch, DEFAULT_REASON);
     }
 
     /**
-     * Records that {@code ref}'s claim is lost for a caller-supplied {@code reason} — used by the
-     * {@code serve} SIGTERM shutdown sequence (FR11, D9 of add-factory-serve) to flag an
-     * in-flight slot's claim as gracefully stopped rather than lost, so the round-boundary
-     * reaction posts an accurate note instead of the heartbeat's generic wording. Latches like
-     * {@link #claimLost(TaskRef)}: only the FIRST reason recorded for a ref sticks, since a claim
-     * once flagged never un-flags or changes cause within a run.
+     * Records that {@code ref}'s claim is lost for the tenure {@code epoch} names, for a
+     * caller-supplied {@code reason} — used by the {@code serve} shutdown (FR11, D9 of
+     * add-factory-serve) to word a graceful stop rather than a loss. Only the FIRST reason recorded
+     * for a tenure sticks.
      *
-     * <p>Implements FR8 of add-claim-heartbeat. Implements FR11, D9 of add-factory-serve.
+     * <p>Implements FR8 of add-claim-heartbeat; FR11, D9 of add-factory-serve; FR13 of
+     * harden-verification-integrity.
      *
      * @param ref the task whose claim was lost; never null
-     * @param reason the human-readable cause folded into the round-boundary revocation message;
-     *     never null
+     * @param epoch the epoch of the tenure the observation was made for; never null
+     * @param reason the cause folded into the round-boundary revocation message; never null
      */
-    public void claimLost(TaskRef ref, String reason) {
-        lost.putIfAbsent(ref, reason);
+    public void claimLost(TaskRef ref, ClaimEpoch epoch, String reason) {
+        lost.putIfAbsent(new Tenure(ref, epoch), reason);
     }
 
     /**
-     * Reports whether {@code ref}'s claim has been flagged lost, for the take run to poll at
-     * each round boundary. A {@code true} answer means the run must stop at that boundary and
-     * take the revocation-identical reaction (see the class doc); {@code false} means the
-     * claim is still believed held and the run proceeds.
+     * Reports whether the claim of {@code ref}'s tenure {@code epoch} has been recorded lost, for the
+     * take run to poll at each round boundary under the epoch its tenure book recorded for it.
      *
-     * <p>Implements FR8 of add-claim-heartbeat.
+     * <p>Implements FR8 of add-claim-heartbeat; FR13 of harden-verification-integrity.
      *
      * @param ref the task to test; never null
-     * @return {@code true} if a beat has flagged this claim lost, {@code false} otherwise
+     * @param epoch the epoch of the tenure the run holds; never null
+     * @return {@code true} if a loss was recorded for this tenure, {@code false} otherwise
      */
-    public boolean isLost(TaskRef ref) {
-        return lost.containsKey(ref);
+    public boolean isLost(TaskRef ref, ClaimEpoch epoch) {
+        return lost.containsKey(new Tenure(ref, epoch));
     }
 
     /**
-     * The reason recorded for {@code ref}'s loss — whatever {@link #claimLost(TaskRef, String)}
-     * (or the default from {@link #claimLost(TaskRef)}) first recorded — for {@code
-     * RevocationCheckingAttemptPersistence} to fold into the revocation it throws at the round
-     * boundary. Unflagged refs answer {@link #DEFAULT_REASON}, which never actually surfaces since
-     * callers only consult this after {@link #isLost(TaskRef)} has already answered {@code true}.
+     * The reason recorded for the loss of {@code ref}'s tenure {@code epoch}, for the boundary to
+     * fold into its revocation; {@link #DEFAULT_REASON} for a tenure with no record, which never
+     * surfaces since callers consult this only after {@link #isLost} answered {@code true}.
      *
-     * <p>Implements FR8 of add-claim-heartbeat. Implements FR11, D9 of add-factory-serve.
+     * <p>Implements FR8 of add-claim-heartbeat; FR11, D9 of add-factory-serve; FR13 of
+     * harden-verification-integrity.
      *
      * @param ref the task to look up; never null
-     * @return the recorded reason, or {@link #DEFAULT_REASON} if {@code ref} is not flagged lost
+     * @param epoch the epoch of the tenure the run holds; never null
+     * @return the recorded reason, or {@link #DEFAULT_REASON}
      */
-    public String reason(TaskRef ref) {
-        return lost.getOrDefault(ref, DEFAULT_REASON);
+    public String reason(TaskRef ref, ClaimEpoch epoch) {
+        return lost.getOrDefault(new Tenure(ref, epoch), DEFAULT_REASON);
     }
 
     /**
@@ -182,4 +168,7 @@ public final class ClaimLossFlag implements ClaimLostSink {
     public boolean isUnconfirmed(TaskRef ref) {
         return unconfirmed.contains(ref);
     }
+
+    /** The key of a loss record: one task's one tenure (design D16). */
+    private record Tenure(TaskRef ref, ClaimEpoch epoch) {}
 }

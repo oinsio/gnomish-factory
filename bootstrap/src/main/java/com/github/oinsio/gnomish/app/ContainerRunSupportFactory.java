@@ -14,7 +14,6 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
 import com.github.oinsio.gnomish.sandbox.SandboxEgress;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import com.github.oinsio.gnomish.sandbox.environment.BoxGitLink;
 import com.github.oinsio.gnomish.sandbox.environment.BoxTiming;
 import com.github.oinsio.gnomish.sandbox.environment.ContainerEnvironmentFactory;
@@ -133,11 +132,7 @@ record ContainerRunSupportFactory(
      */
     @Override
     public ContainerRunSupport create(
-            Path cloneDir,
-            String taskId,
-            List<Segment> segments,
-            PipelineDefinition definition,
-            List<String> credentialEnvVarsToScrub) {
+            Path cloneDir, String taskId, PipelineDefinition definition, List<String> credentialEnvVarsToScrub) {
         // Per run, not a component: the runner holds no state, only the property-bounded deadline.
         var runner = new GitProcessRunner(factoryProperties.gitNetworkTimeout());
         List<String> credentials = new ArrayList<>(credentialEnvVarsToScrub);
@@ -162,7 +157,6 @@ record ContainerRunSupportFactory(
                 // The hosts the law grants its program executors, which describe then confirms
                 // before the first round (design D10 of define-executor-contract).
                 ExecutorEgress.union(definition));
-        return new ContainerRunSupport(
-                runner, cloneDir, taskId, taskEnvironments, segments, sandboxLifecyclePass, epochs);
+        return new ContainerRunSupport(runner, cloneDir, taskId, taskEnvironments, sandboxLifecyclePass, epochs);
     }
 }

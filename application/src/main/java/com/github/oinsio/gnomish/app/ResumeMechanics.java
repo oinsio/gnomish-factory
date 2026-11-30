@@ -16,8 +16,8 @@ import org.jspecify.annotations.Nullable;
  * creates a new box from the branch (design D20 of harden-verification-integrity) — the routing decision above is identical either way, and the two implementations exist so it
  * stays that way by construction rather than by two javadocs promising to mirror each other.
  *
- * <p>An implementation is bound to ONE resume: it carries the pipeline (and, in container mode, the
- * segment plan) the run advances through, which is why those are absent from every method below.
+ * <p>An implementation is bound to ONE resume: it carries the pipeline the run advances through,
+ * which is why it is absent from every method below.
  *
  * <p>Implements FR1, NFR-R4 of add-serve-sandbox-lifecycle; FR9, FR12, D3 of add-tracker-port.
  *

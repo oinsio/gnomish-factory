@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.lease.ClaimBeat
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import spock.lang.Specification
 
 /**
@@ -25,6 +26,6 @@ class ClaimTenureSpec extends Specification {
         then:
         tenure.beat().is(ClaimBeat.NONE)
         tenure.lossFlag().is(flag)
-        !tenure.lossFlag().isLost(new TaskRef('PROJ-1'))
+        !tenure.lossFlag().isLost(new TaskRef('PROJ-1'), new ClaimEpoch(1))
     }
 }

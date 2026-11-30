@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -34,9 +33,5 @@ interface ContainerSupportFactory {
      * make-checkpoint-gate-durable).
      */
     SandboxRunSupport create(
-            Path cloneDir,
-            String taskId,
-            List<Segment> segments,
-            PipelineDefinition definition,
-            List<String> credentialEnvVarsToScrub);
+            Path cloneDir, String taskId, PipelineDefinition definition, List<String> credentialEnvVarsToScrub);
 }

@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.take;
 
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag;
+import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
@@ -34,7 +35,7 @@ import java.util.Optional;
  * <p>Implements FR15, D2 of add-tracker-port. Implements FR2, NFR-R1, NFR-O1 of
  * fix-abort-progress-reset. Implements FR8, D7 of add-claim-heartbeat. Implements FR11, D9 of
  * add-factory-serve. Implements FR13 of harden-task-branch-contract; FR20 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR13 of harden-verification-integrity.
  */
 public final class RevocationCheckingAttemptPersistence implements AttemptPersistence {
 
@@ -51,25 +52,19 @@ public final class RevocationCheckingAttemptPersistence implements AttemptPersis
      * @param claimLossFlag the per-run heartbeat claim-loss flag (design D7, FR8 of
      *     add-claim-heartbeat), consulted at each boundary beside the {@code fetchTask} check; never
      *     null
+     * @param epochs the run's tenure book, the epoch's one owner: the flag is consulted under the
+     *     epoch it records for {@code ref} when this persistence is built (design D16 of
+     *     harden-verification-integrity); never null
      */
     public RevocationCheckingAttemptPersistence(
             AttemptPersistence delegate,
             Tracker tracker,
             TaskRef ref,
             InstanceId instanceId,
-            ClaimLossFlag claimLossFlag) {
+            ClaimLossFlag claimLossFlag,
+            ClaimEpochSource epochs) {
         this.delegate = delegate;
-        this.boundary = new ClaimBoundaryCheck(tracker, ref, instanceId, claimLossFlag);
-    }
-
-    /**
-     * The heartbeat-flag-free construction used by the revocation and lifecycle specs that predate
-     * the claim-loss flag: delegates with a fresh empty {@link ClaimLossFlag} that never trips, so
-     * the boundary decision reduces to the {@code fetchTask} check exactly as before.
-     */
-    public RevocationCheckingAttemptPersistence(
-            AttemptPersistence delegate, Tracker tracker, TaskRef ref, InstanceId instanceId) {
-        this(delegate, tracker, ref, instanceId, new ClaimLossFlag());
+        this.boundary = new ClaimBoundaryCheck(tracker, ref, instanceId, claimLossFlag, epochs);
     }
 
     /**

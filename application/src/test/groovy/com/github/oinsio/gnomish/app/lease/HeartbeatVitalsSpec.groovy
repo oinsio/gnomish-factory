@@ -55,7 +55,7 @@ class HeartbeatVitalsSpec extends Specification {
     // FR7: once a claim starts the worker, the heartbeat reports RUNNING.
     def "reports RUNNING once a claim starts the worker"() {
         when:
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
 
         then:
         hb.state() == HeartbeatWorkerState.RUNNING
@@ -66,7 +66,7 @@ class HeartbeatVitalsSpec extends Specification {
     def "lastTickAt starts at construction time and advances with every tick"() {
         given:
         def constructedAt = hb.lastTickAt()
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
 
         when:
         clock.advance(Duration.ofMinutes(5))
@@ -79,8 +79,8 @@ class HeartbeatVitalsSpec extends Specification {
     // FR7: heldClaims counts every registered claim regardless of worker state.
     def "heldClaims counts every currently held claim"() {
         when:
-        hb.register(A)
-        hb.register(B)
+        hb.register(A, new ClaimEpoch(1))
+        hb.register(B, new ClaimEpoch(1))
 
         then:
         hb.heldClaims() == 2
@@ -108,7 +108,7 @@ class HeartbeatVitalsSpec extends Specification {
         def dying = new InstanceHeartbeat(tracker, progress, VirtualTimeEquipment.on(clock, dyingSleeper), INTERVAL, ClaimLostSink.IGNORE)
 
         when: 'the claim registers and the worker dies on its second sleep'
-        dying.register(A)
+        dying.register(A, new ClaimEpoch(1))
         def deadWorker = dying.worker()
         base.awaitEntered()
         base.releaseOne()
@@ -118,7 +118,7 @@ class HeartbeatVitalsSpec extends Specification {
         dying.state() == HeartbeatWorkerState.DIED
 
         when: 'a later claim of the same run restarts the worker'
-        dying.register(A)
+        dying.register(A, new ClaimEpoch(1))
         base.awaitEntered()
 
         then:
@@ -138,7 +138,7 @@ class HeartbeatVitalsSpec extends Specification {
         def normal = new InstanceHeartbeat(tracker, progress, VirtualTimeEquipment.on(clock, sleeper), INTERVAL, ClaimLostSink.IGNORE)
 
         when: 'the only claim is dropped and the loop finds the held set empty'
-        normal.register(A)
+        normal.register(A, new ClaimEpoch(1))
         def worker = normal.worker()
         sleeper.awaitEntered()
         normal.unregister(A)

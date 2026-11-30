@@ -5,7 +5,8 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.github.oinsio.gnomish.app.git.ProjectScope
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import org.slf4j.LoggerFactory
 
@@ -24,10 +25,10 @@ class SandboxLifecycleLegacyScopeSpec extends SandboxLifecycleSweepSpecBase {
     static final String LEGACY = 'legacy-1'
     static final def SCOPE = new ProjectScope(NORMALIZED, Optional.of(LEGACY))
     static final def NO_LEGACY = new ProjectScope(NORMALIZED, Optional.empty())
-    static final def UNOWNED = new LivenessVerdict.Live([] as Set)
+    static final def UNOWNED = OwnershipFixture.holding()
 
     private static String volumeLine(String key) {
-        "gnomish-vol-${key}\tcom.github.oinsio.gnomish.task=${key},com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n"
+        "gnomish-vol-${key}\tcom.github.oinsio.gnomish.task=${key},com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n"
     }
 
     /** Answers every listing empty except the ones the spec scripts by argv. */
@@ -162,7 +163,7 @@ class SandboxLifecycleLegacyScopeSpec extends SandboxLifecycleSweepSpecBase {
         listings(Map.of(
                         DockerLifecycleCommands.listFactoryVolumesWithLabels(LEGACY), volumeLine('old'),
                         DockerLifecycleCommands.listFactoryNetworksWithLabels(LEGACY),
-                        "gnomish-net-old\tcom.github.oinsio.gnomish.task=old,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked\n"
+                        "gnomish-net-old\tcom.github.oinsio.gnomish.task=old,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n"
                         ))
 
         when:

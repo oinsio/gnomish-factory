@@ -27,6 +27,9 @@ import org.jspecify.annotations.Nullable;
  * @param skipSource where the evaluation failed — present exactly when {@code category} is
  *     {@link SweepVerdictCategory#SKIPPED_NO_VERDICT}, null for every verdict that was reached
  *     (D17, F90 of tighten-spec-contract: the dashboard's stall alarm names it)
+ * @param stamp the instance and claim epoch the object was stamped with, {@link SweepStamp#NONE}
+ *     for an object that carries neither (UX4 of harden-verification-integrity: a stop or dispose
+ *     names the stamp it judged); never null
  */
 public record SweepVerdict(
         SweepVerdictCategory category,
@@ -36,7 +39,8 @@ public record SweepVerdict(
         String taskKey,
         String reason,
         @Nullable Duration age,
-        @Nullable SkippedVerdictSource skipSource) {
+        @Nullable SkippedVerdictSource skipSource,
+        SweepStamp stamp) {
 
     public SweepVerdict {
         requireSourceOnSkipOnly(category, skipSource);

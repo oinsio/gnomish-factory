@@ -26,9 +26,11 @@ import org.slf4j.LoggerFactory;
  * <p>Degradation matches {@link LedgerAggregator}'s exactly: a day with no ledger file is skipped,
  * a torn last line is tolerated by {@link LedgerLineReader}, and a well-formed line whose {@code
  * category} is missing or unrecognized (a newer factory version's vocabulary) is skipped rather
- * than raised — the render must survive it.
+ * than raised — the render must survive it. The stamp fields (UX4 of harden-verification-integrity)
+ * are optional: a line written before them, or naming an unstamped object, reads as null.
  *
  * <p>Implements NFR-O3, UX1 of add-serve-sandbox-lifecycle. Implements FR10 of add-project-registry.
+ * Implements UX4 of harden-verification-integrity.
  */
 public final class SweepActionAggregator {
 
@@ -87,6 +89,7 @@ public final class SweepActionAggregator {
             return null;
         }
         JsonNode age = line.path("ageSeconds");
+        JsonNode stampEpoch = line.path("stampEpoch");
         return new SweepActionRow(
                 at,
                 line.path("objectName").asText(""),
@@ -95,7 +98,9 @@ public final class SweepActionAggregator {
                 line.path("taskKey").asText(""),
                 category,
                 line.path("reason").asText(""),
-                age.isIntegralNumber() ? age.longValue() : null);
+                age.isIntegralNumber() ? age.longValue() : null,
+                line.path("stampInstance").asText(null),
+                stampEpoch.isIntegralNumber() ? stampEpoch.longValue() : null);
     }
 
     /**

@@ -81,6 +81,10 @@ class FieldInventorySpec extends Specification {
         disposedAged : FieldCategory.COUNTER,
         disposedReconstructible: FieldCategory.COUNTER,
         skippedNoVerdict : FieldCategory.COUNTER,
+        // the stamp a sweepAction judged (harden-verification-integrity, UX4): the instance label's
+        // value and the claim epoch's token
+        stampInstance : FieldCategory.IDENTIFIER,
+        stampEpoch : FieldCategory.COUNTER,
         // counters
         intervalSeconds : FieldCategory.COUNTER,
         openFronts : FieldCategory.COUNTER,

@@ -7,7 +7,6 @@ import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.sandbox.environment.ContainerEnvironments;
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease;
 import com.github.oinsio.gnomish.sandbox.environment.SelfCheckFailedException;
 import java.util.List;
 import java.util.function.Function;
@@ -16,7 +15,8 @@ import java.util.function.Supplier;
 /**
  * The sandboxed {@link CheckEnvironmentSource} (FR13, the integration pass of
  * add-sandbox-core): {@code verify-in: same-box} checks (the default) run in
- * the round's leased environment — released as a no-op, the lease owns it;
+ * the round's box — released as a no-op, the run's round box owns it, and task
+ * 4.4 of harden-verification-integrity deletes the arm (design D11);
  * {@code verify-in: fresh-box} checks run in a fresh environment materialized
  * (and self-checked, FR8) from the attempt commit carried by the {@link
  * RecordedAttemptCommitWorkspace}, proving branch self-sufficiency — disposed on
@@ -40,18 +40,19 @@ import java.util.function.Supplier;
  */
 public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSource, FreshBoxSource {
 
-    private final EnvironmentLease lease;
+    private final Supplier<TaskExecutionEnvironment> roundBox;
     private final Supplier<TaskExecutionEnvironment> freshEnvironments;
     private final Function<List<String>, TaskExecutionEnvironment> grantedEnvironments;
     private final String branch;
 
     /**
-     * @param lease the run's environment lease, serving same-box checks; never null
+     * @param roundBox the box of the round in flight, serving same-box checks; never null
      * @param environments the per-task environment construction seam for fresh boxes; never null
      * @param branch the task branch fresh boxes materialize from; never blank
      */
-    public SandboxCheckEnvironmentSource(EnvironmentLease lease, ContainerEnvironments environments, String branch) {
-        this(lease, environments::verificationEnvironment, environments::verificationEnvironment, branch);
+    public SandboxCheckEnvironmentSource(
+            Supplier<TaskExecutionEnvironment> roundBox, ContainerEnvironments environments, String branch) {
+        this(roundBox, environments::verificationEnvironment, environments::verificationEnvironment, branch);
     }
 
     /**
@@ -65,11 +66,11 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
      * @param grantedEnvironments the fresh box of a {@code program} check, by the executor's grant
      */
     SandboxCheckEnvironmentSource(
-            EnvironmentLease lease,
+            Supplier<TaskExecutionEnvironment> roundBox,
             Supplier<TaskExecutionEnvironment> freshEnvironments,
             Function<List<String>, TaskExecutionEnvironment> grantedEnvironments,
             String branch) {
-        this.lease = lease;
+        this.roundBox = roundBox;
         this.freshEnvironments = freshEnvironments;
         this.grantedEnvironments = grantedEnvironments;
         this.branch = branch;
@@ -84,7 +85,7 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
     }
 
     private Acquired leased() {
-        TaskExecutionEnvironment environment = lease.current();
+        TaskExecutionEnvironment environment = roundBox.get();
         return new Acquired() {
 
             @Override
@@ -94,7 +95,7 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
 
             @Override
             public void close() {
-                // The lease owns the round environment's lifecycle (FR12); nothing to release.
+                // The run's round box owns the round environment's lifecycle; nothing to release.
             }
         };
     }

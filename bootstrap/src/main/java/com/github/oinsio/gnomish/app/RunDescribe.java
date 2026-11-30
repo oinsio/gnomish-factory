@@ -89,8 +89,7 @@ final class RunDescribe {
         var preflight = new DescribePreflight(assembly.time.clock(), ProgramBounds.DEFAULTS, allowlist.programGrant());
         return switch (medium) {
             case DescribeMedium.NoStageRuns ignored -> new DescribeOutcome.Described(Map.of());
-            case DescribeMedium.Box(var support, var stage) ->
-                preflight.describe(support.liveEnvironment(stage), definition);
+            case DescribeMedium.Box(var support, var stage) -> preflight.describe(support.firstBox(), definition);
             case DescribeMedium.Host(var root) -> {
                 TaskExecutionEnvironment environment = new HostTaskExecutionEnvironment(
                         root, assembly.time.clock(), allowlist, ProcessLaunch.grouped());

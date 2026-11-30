@@ -4,7 +4,8 @@ import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.FixtureGitConfig
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -36,9 +37,9 @@ import spock.lang.Timeout
  * Task 7.4 of add-serve-sandbox-lifecycle (M3, FR8), the second-instance leg: two serve instances
  * working the SAME project share one project identity, so — unlike two different projects, which
  * {@code SandboxLifecycleProjectScopingE2ESpec} proves never see each other at listing time — each
- * instance's sweep DOES list the other's boxes. What keeps them apart is the claim oracle alone:
- * instance A's tick receives a {@link LivenessVerdict.Live} naming instance B's claimed task, and
- * must leave B's still-running box alone.
+ * instance's sweep DOES list the other's boxes. What keeps them apart is the ownership verdict alone
+ * (design D15 of harden-verification-integrity, row 9): instance A's tick lists instance B's claim of
+ * the very epoch B's box is stamped with, and must leave B's still-running box alone.
  *
  * <p>The minimum-age guard is deliberately taken out of the picture (thresholds set to 1&nbsp;ms
  * and a real sleep past them), so the box's survival can only be the oracle's doing — the same
@@ -126,7 +127,9 @@ class SandboxLifecycleCrossInstanceE2ESpec extends Specification implements Bare
         def pass = SandboxLifecyclePassFactory.create(tinyAges, new FactoryProperties(null, null, null, null), InstantSource.system())
 
         when: "instance A's tick runs with a verdict naming the sibling's claim as fresh"
-        def spared = pass.run(project, new LivenessVerdict.Live(Set.of(taskId)))
+        def spared = pass.run(project, OwnershipFixture.asOther([
+            OwnershipFixture.claimed(taskId, StampFixture.EPOCH.token())
+        ]))
 
         then: "B's box is untouched — running, with its whole object set intact"
         ContainerE2eDocker.containerRunning(boxName)
@@ -134,7 +137,7 @@ class SandboxLifecycleCrossInstanceE2ESpec extends Specification implements Bare
         spared.contains('checked-alive')
 
         when: 'the sibling dies and the next tick sees a verdict that no longer names its claim'
-        def swept = pass.run(project, new LivenessVerdict.Live(Set.of()))
+        def swept = pass.run(project, OwnershipFixture.asOther([]))
 
         then: 'the very same box, at the very same age, is now stopped — the oracle was the guard'
         !ContainerE2eDocker.containerRunning(boxName)

@@ -3,7 +3,8 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -109,7 +110,7 @@ class SandboxLifecycleLaunchRaceE2ESpec extends Specification implements BareGit
         // real-time-wiring: a real Docker daemon stamps the boxes' creation on the wall clock, and the
         //     pass ages them against its clock; the end-to-end layer needs the same time.
         def pass = SandboxLifecyclePassFactory.create(sandboxProps, new FactoryProperties(null, null, null, null), InstantSource.system())
-        pass.run(cloneDir, new LivenessVerdict.Live(Set.of()))
+        pass.run(cloneDir, OwnershipFixture.holding())
 
         then: 'the launching box is untouched — still running, nothing stopped or disposed'
         ContainerE2eDocker.containerRunning(boxName)

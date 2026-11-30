@@ -42,7 +42,7 @@ class SweepActionAggregatorSpec extends Specification {
         window.rows() == [
             new SweepActionRow(
             Instant.parse('2026-08-06T09:00:00Z'), 'box-1', 'main-box', 'tracked', 'task-1',
-            SweepVerdictCategory.STOPPED_ORPHAN, 'unowned running', 900L)
+            SweepVerdictCategory.STOPPED_ORPHAN, 'unowned running', 900L, 'gnomish-a-ab12cd', 4L)
         ]
     }
 
@@ -225,6 +225,6 @@ class SweepActionAggregatorSpec extends Specification {
     private static String actionLine(String category, String object, String mode, String taskKey, long ageSeconds) {
         return """{"version":1,"type":"sweepAction","at":"2026-08-06T09:00:00Z","objectName":"${object}",\
 "role":"main-box","mode":"${mode}","taskKey":"${taskKey}","category":"${category}",\
-"reason":"unowned running","ageSeconds":${ageSeconds}}"""
+"reason":"unowned running","ageSeconds":${ageSeconds},"stampInstance":"gnomish-a-ab12cd","stampEpoch":4}"""
     }
 }

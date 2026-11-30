@@ -10,7 +10,7 @@ class SweepSummaryListenerSpec extends Specification {
 
     private static SweepVerdict verdict(SweepVerdictCategory category) {
         new SweepVerdict(category, 'n', 'main-box', 'tracked', 'k1', 'reason', null,
-                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null)
+                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE)
     }
 
     def "forwards every verdict to the delegate"() {

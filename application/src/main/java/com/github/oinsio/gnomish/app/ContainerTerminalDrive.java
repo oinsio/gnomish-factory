@@ -47,7 +47,7 @@ final class ContainerTerminalDrive {
     /**
      * The fresh run's drive (design D22 of add-sandbox-base-image): the runner-start sweep, then the
      * first stage's box made live through {@link FirstBoxStep}, then the engine. The box comes after
-     * the sweep, as the lazily made box did: with no liveness verdict the sweep judges this run's
+     * the sweep, as the lazily made box did: with no ownership verdict the sweep judges this run's
      * own {@code manual} objects by their age alone, so a box made before it would be judged too.
      */
     static void runFresh(

@@ -119,7 +119,7 @@ names where "this instance" is read.
   releases it after the box is disposed or kept; no lock spans a Docker call; `LiveBoxOrderSpec`
   on real threads: a pass that lists between reserve and create never judges the object (NFR-R3,
   D10, D15). *Superseded by 3.1a* (D15 as amended 2026-11-30): the set is deleted there.
-- [ ] 3.1a The tenure book is the owner's lease; `LiveBoxes` goes (D15 as amended 2026-11-30, ADR
+- [x] 3.1a The tenure book is the owner's lease; `LiveBoxes` goes (D15 as amended 2026-11-30, ADR
   0021 decision 7). Premises to re-check first, each with `file:line` in the implement record:
   every `tracked` creation (container, volume, network, guard, seed helper, salvage helper,
   judge and verification boxes) reads its epoch from the book through `RunOwnership.stampFor`;
@@ -143,7 +143,7 @@ names where "this instance" is read.
   a keep whose Docker listing failed. A seed helper older than the minimum age under a live
   tenure is owned (scenario "A seed helper of a live tenure is owned"). No code change names the
   seed helper (NFR-R3, NFR-C2, G6, D9, D10, D15, D18)
-- [ ] 3.2 `BoxOwnership` replaces `LivenessOracle`: per pass, after the object listing — the
+- [x] 3.2 `BoxOwnership` replaces `LivenessOracle`: per pass, after the object listing — the
   tenure book's live tenures (task 3.1a), then stamp, then one `listOpen` made by the pass, and
   only when a tracked object that is no probe carries no epoch of a live tenure of this instance
   (another instance's, or a leftover of this one); rows 2 and 8 compare the object's task label
@@ -159,20 +159,20 @@ names where "this instance" is read.
   `LivenessOracle`; grep gate `staleRefs(` → no hit; `SweepOwnershipBoundarySpec`;
   `SweepOwnershipRaceSpec` on virtual time: a task claimed at every offset between two passes of
   both loops keeps its box (FR12, NFR-C2, G6, M5, D15, D18)
-- [ ] 3.3 Sweep matrix over the new verdict: an unowned running round box is stopped, a stopped
+- [x] 3.3 Sweep matrix over the new verdict: an unowned running round box is stopped, a stopped
   one kept, guard, judge, verification box and the three helpers (seed helper, salvage helper,
   probe — with a volume a probe mounted for itself) disposed at once; a round box its owner
   holds stopped while the attempt is verified is untouched; the objects of a task awaiting a
   human are neither aged nor disposed, whoever stamped them, and only a container of theirs
   still running under no live tenure is stopped; an unstamped object is left to the retention age
   (FR12, NFR-R5, D13, D14, D15)
-- [ ] 3.4 The sweep's verdict line carries the stamp (role, instance, epoch) in the log and in
+- [x] 3.4 The sweep's verdict line carries the stamp (role, instance, epoch) in the log and in
   the ledger (scenario "A sweep action names the stamp it judged"): both ends of the declared pair `LedgerJsonMapper` ↔ `LedgerAggregator` +
   `SweepActionAggregator` change together, the round-trip spec covers the new fields. The registry
   row in `.claude/rules/manual-sync-pairs.md` is NOT edited on this branch — the implement stage
   may not touch `.claude/`; the task's report states the sentence the operator adds to that row
   after the merge (UX4, D7)
-- [ ] 3.5 `ClaimLossFlag` keyed by task and `ClaimEpoch`: `claimLost`, `isLost`, `reason` take the
+- [x] 3.5 `ClaimLossFlag` keyed by task and `ClaimEpoch`: `claimLost`, `isLost`, `reason` take the
   epoch; the `unconfirmed` methods stay keyed by task. A run reads its epoch from its tenure
   book. The beat does not read the book: the epoch is captured when the claim is registered for
   beating (`ClaimBeat.register`, called by `TakeClaimAndWork` after the claim is issued), kept

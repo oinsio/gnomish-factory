@@ -180,7 +180,7 @@ public final class ClaimlessDeliveredCleanup {
                         git.branches(),
                         containers
                                 .containerSupportFactory()
-                                .create(cloneDir, taskId, plan.segments(), definition, credentialEnvVarsToScrub));
+                                .create(cloneDir, taskId, definition, credentialEnvVarsToScrub));
         };
     }
 }

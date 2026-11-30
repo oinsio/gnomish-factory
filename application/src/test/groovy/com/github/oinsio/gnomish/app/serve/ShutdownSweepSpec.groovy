@@ -96,7 +96,7 @@ class ShutdownSweepSpec extends ServeShutdownSpecBase {
         and: 'the daemon\'s own shutdown, over the production step'
         ServeShutdown shutdown = new ServeShutdown(
                 new SlotLedger(1, new VirtualClock()),
-                new ClaimLossFlag(),
+                tenureOf(new ClaimLossFlag()), NO_BOOK,
                 Duration.ofMillis(50),
                 new RealProcessTreeKiller(),
                 inertLoops())

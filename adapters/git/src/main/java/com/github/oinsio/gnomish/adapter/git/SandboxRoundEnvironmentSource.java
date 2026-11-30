@@ -12,14 +12,14 @@ import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.logtext.RepeatSuppressor;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.InstantSource;
 
 /**
- * The sandboxed {@link RoundEnvironmentSource} (the integration pass of add-sandbox-core): rounds
- * run in the task's leased container environment ({@link EnvironmentLease}, FR12), the answer file
+ * The sandboxed {@link RoundEnvironmentSource} (the integration pass of add-sandbox-core): each
+ * round runs in a box created for it, the run's {@link RoundBox} keyed by the round's token (design
+ * D11 of harden-verification-integrity), the answer file
  * lives in the branch at {@code EnvelopePaths.answerFile} ({@link BranchDecisionFile}; FR23, D17;
  * FR9 of extract-agent-round-runner) named by the round's {@link RoundToken} — the task branch's
  * tip when the round opened, minted for a fresh round and opened in the run's {@link CurrentRound}
@@ -34,7 +34,8 @@ import java.time.InstantSource;
  * start} that went pending registers the pending-round snapshot ({@link RoundClose#PENDING}) and
  * keeps its box, token, answer path and listener, which {@link #continueRound} hands a poll with no
  * mint; with none held, a poll continues the pending round the run's cell was restored with ({@link
- * RestoredPendingRound}), in the stage's leased box over the cell's token, or is refused.
+ * RestoredPendingRound}), in a box created for that round at its last registered commit, or is
+ * refused.
  *
  * <p>Kept in sync with {@code com.github.oinsio.gnomish.adapter.agent.HostRoundEnvironmentSource}
  * (no shared classpath between {@code adapters/git} and {@code adapters/agent}). What the two hold
@@ -62,7 +63,7 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
     /** The factory-side rate limit of the mid-round tip poll (design D3). */
     private static final Duration MID_ROUND_MIN_INTERVAL = Duration.ofSeconds(30);
 
-    private final EnvironmentLease lease;
+    private final RoundBox box;
     private final GitRunner runner;
     private final Path cloneDir;
     private final String taskId;
@@ -75,7 +76,7 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
     private final RoundHold<SandboxRound> hold = new RoundHold<>();
 
     /**
-     * @param lease the run's environment lease; rounds run in the stage's leased environment
+     * @param box the run's round box; each round runs in the box created for its token
      * @param runner the git subprocess runner for factory-side tip reads
      * @param cloneDir the factory clone harvest lands in
      * @param taskId the tracker's original taskId; sanitized into the task branch name
@@ -84,13 +85,8 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
      * @param clock the mid-round poll rate-limit time source
      */
     public SandboxRoundEnvironmentSource(
-            EnvironmentLease lease,
-            GitRunner runner,
-            Path cloneDir,
-            String taskId,
-            CurrentRound rounds,
-            InstantSource clock) {
-        this.lease = lease;
+            RoundBox box, GitRunner runner, Path cloneDir, String taskId, CurrentRound rounds, InstantSource clock) {
+        this.box = box;
         this.runner = runner;
         this.cloneDir = cloneDir;
         this.taskId = taskId;
@@ -112,16 +108,15 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
     @Override
     public Round openRound(StageExecutor.Request request) {
         hold.refuseOpenWhileHeld();
-        TaskExecutionEnvironment environment =
-                lease.environmentFor(request.stage().name());
         // The container minting of a round's identity (design D10 of make-checkpoint-gate-durable): the
         // task branch's tip in the factory clone as the round opens — a failed resolution fails the
-        // round's open rather than naming a decision path after nothing.
+        // round's open rather than naming a decision path after nothing. The token keys the round's
+        // box, so it is minted first (design D11 of harden-verification-integrity).
         RoundToken token = mint.open(cloneDir, TaskBranchRefs.head(taskId));
-        return hold.hold(round(request, environment, token));
+        return hold.hold(round(request, box.forRound(token), token));
     }
 
-    /** The held round; else the restored pending round in the stage's box, none minted; else refused. */
+    /** The held round; else the restored pending round in a box created for it, none minted; else refused. */
     @Override
     public Round continueRound(StageExecutor.Request request) {
         var held = hold.held();
@@ -130,7 +125,7 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
         }
         RoundToken restored = RestoredPendingRound.token(hold, rounds)
                 .orElseThrow(() -> new NoOpenRoundException(request.stage().name(), request.attempt()));
-        return hold.hold(round(request, lease.environmentFor(request.stage().name()), restored));
+        return hold.hold(round(request, box.forRound(restored), restored));
     }
 
     private SandboxRound round(StageExecutor.Request request, TaskExecutionEnvironment environment, RoundToken token) {

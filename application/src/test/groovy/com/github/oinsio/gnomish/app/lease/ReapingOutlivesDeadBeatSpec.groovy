@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult
 import com.github.oinsio.gnomish.app.port.tracker.RemoveStaleClaimResult
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -62,7 +63,7 @@ class ReapingOutlivesDeadBeatSpec extends Specification {
     // Scenario: tracker/tracker-take / Reaping outlives the beat thread
     def "the standing reaper still removes a stale foreign claim after the beat thread died abnormally"() {
         given: 'the run holds its own claim and the real beat thread beats it once'
-        heartbeat.register(OWN)
+        heartbeat.register(OWN, new ClaimEpoch(1))
         def worker = heartbeat.worker()
         def foreignVersion = version('foreign-m1')
         base.awaitEntered()

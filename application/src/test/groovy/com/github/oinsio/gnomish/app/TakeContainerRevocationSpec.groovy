@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
@@ -51,7 +52,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
                 assemblyRunning(new ScriptedExecutor([completedRound()])),
                 Stub(TaskBranchGit),
                 new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3)),
-                [], new ClaimLossFlag(), LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
+                [], new ClaimLossFlag(), new ClaimEpochBook(), LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
 
         when:
         def result = execution.run(
@@ -87,7 +88,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
                 assemblyRunning(new ScriptedExecutor([completedRound()])),
                 Stub(TaskBranchGit),
                 new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3)),
-                [], new ClaimLossFlag(), LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
+                [], new ClaimLossFlag(), new ClaimEpochBook(), LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
 
         when:
         def result = execution.run(

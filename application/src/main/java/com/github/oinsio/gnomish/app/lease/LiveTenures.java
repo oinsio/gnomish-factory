@@ -16,9 +16,11 @@ import java.util.Set;
  * <p>The claim's tenure is the owner's lease: an object this instance stamped is its own for exactly
  * as long as the tenure whose epoch it carries is live, so {@link #holds} is the whole question rows
  * 2 and 8 of ADR 0021's verdict table ask of the book. The task is matched through the task label an
- * object carries, the environment key, the way the claim-based verdict matched it (design D15) — so
- * the pairs are kept by the key {@link TaskIdSanitizer} derives from the task id; never by a name,
- * so the unnamed seed helper needs no case of its own. A task id that does not sanitize names no box
+ * object carries, the way the claim-based verdict matched it (design D15): by the base task key — the
+ * label with the {@code -j}/{@code -v} suffix of a judge or verification box removed, which the
+ * sweep's classification already derives — so the pairs are kept by the key {@link TaskIdSanitizer}
+ * derives from the task id. Never by a name, so the unnamed seed helper needs no case of its own, and
+ * never by the raw label, which would leave a live tenure's judge and verification boxes unheld. A task id that does not sanitize names no box
  * at all (no object of it can exist), so it is left out of the read rather than failing a pass.
  *
  * <p>Immutable: a snapshot detached from later writes of the book. Every tenure issued before the
@@ -49,16 +51,17 @@ public final class LiveTenures {
     }
 
     /**
-     * Whether a tenure of this instance on the task whose objects carry {@code environmentKey} is
-     * live under {@code epoch} — the object stamped with them is this instance's own (ADR 0021 row 2)
-     * or, stamped by this instance and not held, a leftover (row 8).
+     * Whether a tenure of this instance on the task {@code taskKey} names is live under {@code epoch}
+     * — the object stamped with them is this instance's own (ADR 0021 row 2) or, stamped by this
+     * instance and not held, a leftover (row 8).
      *
-     * @param environmentKey the task label the object carries; never null
+     * @param taskKey the object's base task key: its task label with a judge or verification box's
+     *     role suffix removed; never null
      * @param epoch the epoch label the object carries; never null
      * @return true when the book held exactly that tenure at the read
      */
-    public boolean holds(String environmentKey, ClaimEpoch epoch) {
-        return tenures.contains(new Tenure(environmentKey, epoch));
+    public boolean holds(String taskKey, ClaimEpoch epoch) {
+        return tenures.contains(new Tenure(taskKey, epoch));
     }
 
     /** Whether no tenure was live at the read: then no tracked object is this instance's own. */
@@ -66,5 +69,5 @@ public final class LiveTenures {
         return tenures.isEmpty();
     }
 
-    private record Tenure(String environmentKey, ClaimEpoch epoch) {}
+    private record Tenure(String taskKey, ClaimEpoch epoch) {}
 }

@@ -12,7 +12,7 @@ import spock.lang.Specification
 class SweepVerdictSpec extends Specification {
 
     private static SweepVerdict verdict(SweepVerdictCategory category, SkippedVerdictSource source) {
-        new SweepVerdict(category, 'obj', 'main-box', 'tracked', 'task-1', 'reason', null, source)
+        new SweepVerdict(category, 'obj', 'main-box', 'tracked', 'task-1', 'reason', null, source, SweepStamp.NONE)
     }
 
     def "a skipped verdict carries its source and a reached verdict carries none"() {

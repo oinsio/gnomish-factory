@@ -81,7 +81,7 @@ class InstanceHeartbeatLifecycleSpec extends Specification {
     // Scenario: tracker/tracker-take / Beat starts with the claim
     def "the beat thread starts with the first claim and beats on the interval"() {
         when: 'the first claim registers'
-        hb.register(REF)
+        hb.register(REF, new ClaimEpoch(1))
         def slept = sleeper.awaitEntered()
 
         then: 'the worker sleeps the configured interval and has not beaten yet'
@@ -99,7 +99,7 @@ class InstanceHeartbeatLifecycleSpec extends Specification {
     // FR1: N intervals produce N beats.
     def "N intervals produce N beats"() {
         given:
-        hb.register(REF)
+        hb.register(REF, new ClaimEpoch(1))
         sleeper.awaitEntered()
 
         when:
@@ -116,7 +116,7 @@ class InstanceHeartbeatLifecycleSpec extends Specification {
     //     the loop finds the held set empty and terminates, having beaten nothing.
     def "the thread stops when no claim is held"() {
         given:
-        hb.register(REF)
+        hb.register(REF, new ClaimEpoch(1))
         sleeper.awaitEntered()
 
         when: 'the only claim is dropped and the sleep returns'
@@ -133,14 +133,14 @@ class InstanceHeartbeatLifecycleSpec extends Specification {
     //     ended the thread and the running flag was reset.
     def "a new claim after a stop restarts beating"() {
         given: 'a first claim that is dropped so the thread stops'
-        hb.register(REF)
+        hb.register(REF, new ClaimEpoch(1))
         sleeper.awaitEntered()
         hb.unregister(REF)
         sleeper.releaseOne()
         hb.worker().join()
 
         when: 'a new claim registers and one interval elapses'
-        hb.register(REF)
+        hb.register(REF, new ClaimEpoch(1))
         sleeper.awaitEntered()
         sleeper.releaseOne()
         sleeper.awaitEntered()
@@ -168,7 +168,7 @@ class InstanceHeartbeatLifecycleSpec extends Specification {
         def logs = LogCaptureSupport.attach(InstanceHeartbeat)
 
         when: 'the claim registers and the worker beats once, then dies on the second sleep'
-        dying.register(REF)
+        dying.register(REF, new ClaimEpoch(1))
         def deadWorker = dying.worker()
         base.awaitEntered()
         base.releaseOne()
@@ -183,7 +183,7 @@ class InstanceHeartbeatLifecycleSpec extends Specification {
         }
 
         when: 'a later claim of the same run registers'
-        dying.register(REF)
+        dying.register(REF, new ClaimEpoch(1))
         def restarted = dying.worker()
         base.awaitEntered()
 
@@ -202,7 +202,7 @@ class InstanceHeartbeatLifecycleSpec extends Specification {
     //     a StandingReaper reads this to exclude actively-beaten claims from staleness checks.
     def "liveClaimsSnapshot returns the held claims while the worker is running"() {
         when: 'the claim registers and the worker is running'
-        hb.register(REF)
+        hb.register(REF, new ClaimEpoch(1))
         sleeper.awaitEntered()
 
         then: 'the snapshot reports the held claim'
@@ -221,7 +221,7 @@ class InstanceHeartbeatLifecycleSpec extends Specification {
         started << dying
 
         when: 'the claim registers and the worker beats once, then dies on the second sleep'
-        dying.register(REF)
+        dying.register(REF, new ClaimEpoch(1))
         def deadWorker = dying.worker()
         base.awaitEntered()
         base.releaseOne()
@@ -239,7 +239,7 @@ class InstanceHeartbeatLifecycleSpec extends Specification {
     def "a tick that throws is logged at WARN and the thread beats again on the next interval"() {
         given: 'a claim-lost sink whose confirmation callback throws on every beat'
         ClaimLostSink throwingSink = new ClaimLostSink() {
-                    void claimLost(TaskRef ref) {}
+                    void claimLost(TaskRef ref, ClaimEpoch epoch) {}
                     void claimConfirmed(TaskRef ref) {
                         throw new IllegalStateException('sink boom')
                     }
@@ -253,7 +253,7 @@ class InstanceHeartbeatLifecycleSpec extends Specification {
         def logs = LogCaptureSupport.attach(HeartbeatTickLog)
 
         when: 'the claim registers, the first tick blows up, and the loop reaches its next sleep'
-        guarded.register(REF)
+        guarded.register(REF, new ClaimEpoch(1))
         sleeper.awaitEntered()
         sleeper.releaseOne()
         sleeper.awaitEntered()
