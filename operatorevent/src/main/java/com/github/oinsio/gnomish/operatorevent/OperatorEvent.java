@@ -356,7 +356,12 @@ public enum OperatorEvent {
     // Claude dialect (extract-agent-round-runner, FR3, FR4): a verdict or decision round's result
     // event carried no structured output for the --json-schema it was handed, so its answer is read
     // from the final text instead; one WARN per round.
-    AGENT_ANSWER_FROM_FINAL_TEXT("GF191");
+    AGENT_ANSWER_FROM_FINAL_TEXT("GF191"),
+    // salvage import (harden-verification-integrity, FR17, NFR-R6, design D21): a kept box's content
+    // cannot be merged with the branch — the branch changed a path the box also changed — so the box
+    // is superseded: nothing of it is admitted, it is kept until its retention age, and the resume
+    // continues from the branch; one WARN naming the task, the box's HEAD and the paths.
+    SALVAGE_SUPERSEDED("GF192");
 
     private final String code;
     private final String head;

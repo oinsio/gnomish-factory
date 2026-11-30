@@ -254,6 +254,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         def seam = environments(KEY)
         salvage ? seam.salvageKept('gnomish/' + KEY, {
             handed << it
+            true
         } as KeptWorkSalvage) : seam.releaseKept()
 
         then: 'a helper ran the salvage only when asked, and the kept volume is gone either way'

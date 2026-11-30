@@ -69,15 +69,6 @@ record AdmissionRule(PathPermit gnome, Optional<FactoryTop> top) {
         return closing(PathPermit.none(), subject, PathPermit.only(EnvelopePaths.STATE_JSON_PATH));
     }
 
-    /**
-     * An in-box salvage ({@link EnvironmentSalvage}): no round owns it, so the gnome-writable
-     * subtree is what its commits may change — the salvage restored every factory-owned path from
-     * the box's {@code HEAD} before it staged ({@link FactoryOwnedPaths}).
-     */
-    static AdmissionRule salvage() {
-        return closing(PathPermit.decisionsSubtree(), ServiceCommitMessages.salvage(), PathPermit.decisionsSubtree());
-    }
-
     private static AdmissionRule closing(PathPermit gnome, String subject, PathPermit permit) {
         return new AdmissionRule(gnome, Optional.of(new FactoryTop(subject, permit)));
     }

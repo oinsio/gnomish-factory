@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.ContainerHarvestFetch
 import com.github.oinsio.gnomish.adapter.git.EnvironmentSalvage
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
+import com.github.oinsio.gnomish.adapter.git.SalvageImports
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -219,7 +220,7 @@ class ContainerGitMechanicsSpec extends Specification implements BareGitRepoFixt
                 new BoxGitLink(source, new ContainerHarvestFetch(runner, source)), ChildEnvAllowlist.none(), resumed,
                 { -> DenialRestoration.none() }, [])
                 .salvageKept(BRANCH, { TaskExecutionEnvironment helper ->
-                    new EnvironmentSalvage(helper, ClaimEpochSource.NONE, new GitProcessRunner(), source).salvage(TASK)
+                    new EnvironmentSalvage(helper, ClaimEpochSource.NONE, SalvageImports.over(source)).salvageHarvested(TASK).settled()
                 } as KeptWorkSalvage)
 
         then: 'the salvage commit reached the factory branch with the interrupted tail'
@@ -244,7 +245,7 @@ class ContainerGitMechanicsSpec extends Specification implements BareGitRepoFixt
         assert new ProcessBuilder('docker', 'rm', '-f', 'gnomish-box-' + key + '-s1').start().waitFor() == 0
 
         when: 'salvage runs against the dead box'
-        new EnvironmentSalvage(e1, ClaimEpochSource.NONE, new GitProcessRunner(), source).salvage(TASK)
+        new EnvironmentSalvage(e1, ClaimEpochSource.NONE, SalvageImports.over(source)).salvage(TASK)
 
         then: 'nothing thrown, at most the uncommitted tail is lost, recorded rounds intact'
         noExceptionThrown()

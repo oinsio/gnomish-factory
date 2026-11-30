@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.adapter.git.PushBestEffortAttemptPersistence;
 import com.github.oinsio.gnomish.adapter.git.PushBestEffortTaskLifecycleStore;
 import com.github.oinsio.gnomish.adapter.git.RemoteAttemptDelivery;
 import com.github.oinsio.gnomish.adapter.git.RoundBox;
+import com.github.oinsio.gnomish.adapter.git.SalvageImport;
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource;
 import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
@@ -192,7 +193,16 @@ final class ContainerRunSupport implements SandboxRunSupport {
      * harden-verification-integrity). See {@link #roundBox()} on visibility.
      */
     EnvironmentSalvage salvage() {
-        return new EnvironmentSalvage(new LeasedEnvironment(roundBox::requireCurrent), epochs, runner, cloneDir);
+        return new EnvironmentSalvage(new LeasedEnvironment(roundBox::requireCurrent), epochs, salvageImport());
+    }
+
+    /**
+     * The one landing of a box's salvage, for both environments a salvage runs in: the factory
+     * writes the salvage commit from the box's harvested content (design D21 of
+     * harden-verification-integrity).
+     */
+    private SalvageImport salvageImport() {
+        return new SalvageImport(runner, cloneDir, gitObjects, epochs, time.clock());
     }
 
     /** The snapshot-without-state classifier of resume (FR21, D15); see {@link #roundBox()} on visibility. */
@@ -215,16 +225,21 @@ final class ContainerRunSupport implements SandboxRunSupport {
     }
 
     /**
-     * The resume's salvage (FR6; design D20 of harden-verification-integrity): every round box an
-     * earlier tenure left has its leftovers committed by the unchanged salvage script and harvested
-     * in a salvage helper over its volume, then helper and box are disposed — no live box asked for.
+     * The resume's salvage (FR6; design D20, D21 of harden-verification-integrity): every round box
+     * an earlier tenure left has its leftovers committed by the unchanged salvage script and its
+     * {@code HEAD} harvested in a salvage helper over its volume, the factory writes the salvage
+     * commit from that content, then the helper is disposed, and the box with it only when its
+     * content is on the branch — no live box asked for.
      */
     @Override
     public void salvageLeftovers(String taskId) {
         environments.salvageKept(
-                branch, helper -> new EnvironmentSalvage(helper, epochs, runner, cloneDir).salvage(taskId));
-        // An admitted salvage commit is a closing commit, already landed with its register (design
-        // D13, D18 of tighten-spec-contract); either way the clone's two refs go as they are.
+                branch,
+                helper -> new EnvironmentSalvage(helper, epochs, salvageImport())
+                        .salvageHarvested(taskId)
+                        .settled());
+        // A landed salvage commit is a closing commit, already landed with its register (design
+        // D13 of tighten-spec-contract, D21); either way the clone's two refs go as they are.
         push.pushBestEffort(cloneDir, taskId);
     }
 

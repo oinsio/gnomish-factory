@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The plumbing chain behind {@link GitObjects#commit}: verify the compare-and-swap precondition,
- * read the parent tree into a private temporary index, apply the tree edits, {@code write-tree} +
+ * read the parent tree (or the request's own starting tree) into a private temporary index, apply the tree edits, {@code write-tree} +
  * {@code commit-tree}, then advance the ref with git's atomic {@code update-ref} (design D19) —
  * together with the request's {@code alongside} ref in one {@code update-ref --stdin} transaction
  * when it names one (design D13 of tighten-spec-contract, amended 2026-10-13). The
@@ -46,7 +46,8 @@ final class CommitBuilder {
         Path index = allocateIndex();
         try {
             Map<String, String> indexEnv = Map.of("GIT_INDEX_FILE", index.toString());
-            check(exec.run(List.of("read-tree", request.parent().hex()), null, indexEnv, -1), "read-tree");
+            String start = request.tree().orElse(request.parent()).hex();
+            check(exec.run(List.of("read-tree", start), null, indexEnv, -1), "read-tree");
             int oidLength = request.parent().hex().length();
             for (TreeEdit edit : request.edits()) {
                 applyEdit(edit, indexEnv, oidLength);

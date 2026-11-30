@@ -199,7 +199,7 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
         def next = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('next-box')))
         next.materialize(BRANCH, null)
         next.workingCopy.resolve('leftover.txt').toFile().text = 'half-done'
-        new EnvironmentSalvage(next, ClaimEpochSource.NONE, git, cloneDir).salvage(TASK_ID)
+        new EnvironmentSalvage(next, ClaimEpochSource.NONE, SalvageImports.over(cloneDir, git)).salvage(TASK_ID)
         push.pushBestEffort(cloneDir, TASK_ID)
 
         then:

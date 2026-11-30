@@ -3,10 +3,12 @@ package com.github.oinsio.gnomish.app
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
+import com.github.oinsio.gnomish.adapter.git.EnvironmentSalvage
 import com.github.oinsio.gnomish.adapter.git.FixtureGitConfig
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.PushBestEffortAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.RegisteredBranchFixture
+import com.github.oinsio.gnomish.adapter.git.ServiceCommitMessages
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.adapter.git.state.EgressCursorDto
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
@@ -42,11 +44,13 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
+import com.github.oinsio.gnomish.sandbox.environment.DockerCommands
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
@@ -982,7 +986,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         then: 'the salvage ran in the helper'
         def execs = docker.starts.findAll { it.first() == 'exec' }
-        execs.any { it.contains('git status --porcelain') }
+        execs.any { it.contains(ServiceCommitMessages.salvage()) }
         execs.every { it.contains('gnomish-salvage-' + KEY + '-s1') }
 
         and: 'no box was created, and nothing of the kept box or the helper is left'
@@ -990,6 +994,30 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
             it.take(2) == ['run', '-d'] && it.contains('gnomish-box-' + KEY + '-s1')
         }
         docker.objects.of(KEY).isEmpty()
+    }
+
+    // D21: a box is disposed only when its content is on the branch
+    def "D21: a kept box whose salvage did not reach the branch is kept, only its helper disposed"() {
+        given: 'the volume of a box an earlier run left, over which git in the helper answers nothing'
+        docker.execExit = { List<String> args ->
+            args.contains('git status --porcelain') ? 128 : null
+        }
+        docker.objects.plant(KEY, 'gnomish-vol-t-1-old1')
+        def support = support()
+        createTask(support)
+
+        when:
+        def warnings = LogCaptureSupport.capture(EnvironmentSalvage, Level.WARN) {
+            support.salvageLeftovers('T-1')
+        }
+
+        then: 'the environment is reported lost, and the kept volume stays for the next resume'
+        warnings*.formattedMessage.every {
+            it.startsWith(OperatorEvent.SALVAGE_SKIPPED_ENVIRONMENT_LOST.head())
+        }
+        warnings.size() == 1
+        docker.objects.of(KEY) == ['gnomish-vol-t-1-old1']
+        docker.runs.contains(DockerCommands.removeContainer('gnomish-salvage-' + KEY + '-s1'))
     }
 
     // D20, D22: over an interrupted verification the kept boxes are released unsalvaged

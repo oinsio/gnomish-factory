@@ -204,6 +204,14 @@ class UntrustedTextGateSpec extends Specification {
         'an ls-remote line into origin\'s tip commit id for the branch',
         'com.github.oinsio.gnomish.adapter.git.RemoteDefaultBranch':
         'an ls-remote --symref answer into the default branch name, gated by DefaultBranch\'s rules',
+        // FR17 of harden-verification-integrity (design D21): the factory writes a box's salvage commit
+        // from its content.
+        'com.github.oinsio.gnomish.adapter.git.SalvageImport':
+        'log subjects of the commits whose trailer names the box HEAD into whether one is the salvage' +
+        ' commit (a boolean), compared whole with the factory\'s own subject, never shown',
+        'com.github.oinsio.gnomish.adapter.git.SalvageMerge':
+        'hash-object and merge-tree output into the empty tree\'s and the merged tree\'s object ids,' +
+        ' handed back to git, and the conflicted paths, which go back into a carrier through the log exit',
         'com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck':
         'a registered commit\'s subject into the snapshot\'s or pending commit\'s stage, round and round token; the answer' +
         ' file it reads at the token path is the document itself, handed raw to the one answer read that mints it',

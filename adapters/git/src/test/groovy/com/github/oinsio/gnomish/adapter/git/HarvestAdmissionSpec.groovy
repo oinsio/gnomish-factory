@@ -227,11 +227,11 @@ class HarvestAdmissionSpec extends Specification {
                 'log',
                 '--no-color',
                 '--format=*'
-            ], 0, "${TOP}${SEP}${TIP}${SEP}${ServiceCommitMessages.salvage()}\n")
+            ], 0, "${TOP}${SEP}${TIP}${SEP}gnomish: pending work#0\n")
         }
 
         when:
-        def admitted = admit(git, AdmissionRule.salvage())
+        def admitted = admit(git, AdmissionRule.pending('gnomish: pending work#0'))
 
         then:
         admitted instanceof AdmittedRange.Admitted

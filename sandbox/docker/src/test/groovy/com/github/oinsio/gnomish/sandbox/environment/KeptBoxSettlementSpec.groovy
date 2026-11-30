@@ -72,6 +72,7 @@ class KeptBoxSettlementSpec extends Specification {
         when:
         settlement.salvage('gnomish/k1', {
             order << ['salvage']
+            true
         } as KeptWorkSalvage)
 
         then:

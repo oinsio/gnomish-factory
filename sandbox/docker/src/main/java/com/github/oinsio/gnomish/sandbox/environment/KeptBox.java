@@ -144,23 +144,32 @@ public final class KeptBox {
 
     /**
      * Salvages the box's un-harvested work through a salvage helper over its volume, then disposes
-     * the helper and the box, constructive before destructive (design D20); a box with no volume is
-     * only disposed. The caller stopped a container still running first. A salvage that throws —
+     * the helper, and the box only when its content is on the branch — constructive before
+     * destructive (design D20, D21); a box with no volume is only disposed. A box whose salvage did not
+     * settle (superseded by the branch, or not read) is kept, stopped, for the next resume or until
+     * its retention age. The caller stopped a container still running first. A salvage that throws —
      * the helper refused included — leaves the box as it is, with its work, for the next resume.
      *
      * @param helpers the creation of the helper, stamped by the present tenure; never null
      * @param work what runs in the helper: the salvage script and the harvest's fetch; never null
      */
     void salvage(SalvageHelpers helpers, KeptWorkSalvage work) {
+        boolean settled = true;
         if ((objects & VOLUME) != 0) {
             SalvageHelper helper = helpers.over(name);
             try {
-                work.salvage(helper);
+                settled = work.salvage(helper);
             } finally {
                 helper.dispose();
             }
         }
-        dispose();
+        if (settled) {
+            dispose();
+        } else {
+            log.info(
+                    "kept box {} is kept: its salvage did not reach the branch",
+                    FactoryDockerLabels.containerName(name));
+        }
     }
 
     /** Removes the box's container, guard, volume and network by their names (best-effort, idempotent). */

@@ -55,6 +55,13 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
     Closure<String> boxFile = { String path -> null }
 
     /**
+     * The exit code an exec answers with, empty output, or {@code null} — the default — for the
+     * answers below. A scenario about a working copy git cannot read answers its command here
+     * (design D21 of harden-verification-integrity: a salvage that read nothing keeps its box).
+     */
+    Closure<Integer> execExit = { List<String> args -> null }
+
+    /**
      * What the image inspection answers with (its {@code .Config} JSON), or {@code null} — the
      * default — for an image declaring no volume and carrying this factory's contract label
      * ({@link RecordingDockerCli#answerDeclaredVolumes}). A scenario about the image-contract
@@ -117,6 +124,10 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
     Process start(DockerExecLaunch launch, StderrPolicy stderr, StdinSource stdin) {
         List<String> args = launch.argv()
         starts << args
+        Integer scripted = execExit(args)
+        if (scripted != null) {
+            return new FakeExecProcess(scripted, '')
+        }
         // The agent CLI's own exec: every round and vote asks for stream-json output.
         if (args.contains('stream-json')) {
             return new FakeExecProcess(0, agentRound)

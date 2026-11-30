@@ -9,9 +9,9 @@ import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.sandbox.environment.DockerUnavailableException;
 import com.github.oinsio.gnomish.subprocess.Termination;
 import java.io.UncheckedIOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -23,6 +23,9 @@ import org.slf4j.LoggerFactory;
  * environment is a salvage helper over the kept box's volume, never the old box, which is not
  * started again (design D20 of harden-verification-integrity); on a revocation it is the run's
  * own live box. The script is the same in both.
+ * What reaches the branch is not that commit: the box's {@code HEAD} is harvested to the task's
+ * quarantine and the factory writes the salvage commit from its content ({@link SalvageImport},
+ * design D21 of harden-verification-integrity), so a box behind the register is salvaged onto it.
  * Factory-invoked in-box git always runs with hooks disabled at argv level
  * ({@code -c core.hooksPath=}), so a gnome-planted hook cannot ride the salvage
  * (D16); the commit identity was set at seed time.
@@ -35,15 +38,13 @@ import org.slf4j.LoggerFactory;
  * degrade: {@link DockerUnavailableException} (the runtime itself is down — an
  * infrastructure failure that must retry or escalate cannot-execute, not
  * silently drop work) and a refused harvest — an object git's validation
- * refused ({@link HarvestRefusedException}), or a range the admission refuses
+ * refused ({@link HarvestRefusedException}), or a box range that changed a factory-owned path
  * ({@link RoundBoundaryViolationException}): the existing violation, never a loss.
  *
- * <p>The harvest lands in the task's quarantine, and the salvage commit enters the
- * branch only through the admission ({@link HarvestAdmission}, design D18 of
- * tighten-spec-contract): the gnome's commits below it and the salvage commit
- * itself may change nothing under the state directory but the gnome-writable
- * {@code decisions/} subtree, and the commit at the top must be the salvage the
- * factory asked for. Admitted, the branch and the register move to it together.
+ * <p>What is owed is read from the box's {@code HEAD} against the branch, never from whether its
+ * working copy is dirty: the script runs and the {@code HEAD} is harvested on every pass, so a pass
+ * killed between the helper's commit and the landing is finished by the next one, and a landed
+ * salvage owes nothing (design D9, D21 of harden-verification-integrity).
  *
  * <p>{@code --discard-work} ({@link #discard}) instead resets the working copy
  * to the last recorded round: the caller disposes this environment and
@@ -57,25 +58,32 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Kept in sync with {@link WorktreeSalvage}: both must produce a salvage commit carrying the
  * claim-epoch trailer, restore the factory-owned paths before staging — here from the {@code HEAD}
- * of the working copy the script runs over (a kept box's volume, mounted in a salvage helper), with the admission refusing any owned path the gnome's commits changed above the
- * register; there from the registered commit itself — and, past the guard that tolerates a base
- * with no state directory, FAIL the salvage when that restore fails, rather than letting the
- * working copy's factory files ride into the commit. Their degrade paths are symmetric too: a
- * discard that cannot reach or reset its working copy leaves the leftovers in place, and both ends
- * say so at WARN (FR5 of harden-logging-observability). And the salvage commit is a closing commit
- * in both media, landed with its register in one ref transaction only when it was made (design
- * D13 of tighten-spec-contract): the host end through {@link WorktreeClosingCommit}, this end
- * through the admission's transaction. A salvage that made no commit registers nothing at either
- * end, so a tip the gnome wrote is never registered in its place. Where each script runs is not part
- * of the pair: there in the task worktree on the host; here in the environment handed in — a
- * salvage helper on a resume (design D20 of harden-verification-integrity), the live box on a
- * revocation — so the host end needs no mirror of that change.
+ * of the working copy the script runs over (a kept box's volume, mounted in a salvage helper), with
+ * the import refusing a box range that changed an owned path and a merge that would; there from the
+ * registered commit itself — and, past the guard that tolerates a base with no state directory, FAIL
+ * the salvage when that restore fails, rather than letting the working copy's factory files ride
+ * into the commit. Their degrade paths are symmetric too: a discard that cannot reach or reset its
+ * working copy leaves the leftovers in place, and both ends say so at WARN (FR5 of
+ * harden-logging-observability). And the salvage commit is a closing commit in both media, landed
+ * with its register in one ref transaction (design D13 of tighten-spec-contract): the host end
+ * through {@link WorktreeClosingCommit}, this end through {@link RegisteredCommitWrite}, the factory
+ * writing it from the box's content ({@link SalvageImport}, design D21 of
+ * harden-verification-integrity). A salvage that owes nothing registers nothing at either end, so a
+ * tip the gnome wrote is never registered in its place. Where each script runs and how its commit
+ * lands are not part of the pair: there in the task worktree on the host, whose {@code HEAD} is the
+ * branch tip by construction, so its commit already stands on the register; here in the environment
+ * handed in — a salvage helper on a resume (design D20), the live box on a revocation — whose
+ * {@code HEAD} may stand behind the register, so its content is merged onto it. The host end needs no
+ * mirror of either change.
  *
  * <p>Implements FR6 of add-sandbox-core; FR5 of harden-task-branch-contract; FR13 of
- * tighten-spec-contract; FR9 of harden-verification-integrity.
+ * tighten-spec-contract; FR9, FR17, NFR-R6 of harden-verification-integrity.
+ *
+ * @param environment where the script runs and the {@code HEAD} is harvested from
+ * @param epochs the tenure the script's commit is stamped with
+ * @param landing the import that writes the salvage commit from the harvested {@code HEAD}
  */
-public record EnvironmentSalvage(
-        TaskExecutionEnvironment environment, ClaimEpochSource epochs, GitRunner runner, Path cloneDir)
+public record EnvironmentSalvage(TaskExecutionEnvironment environment, ClaimEpochSource epochs, SalvageImport landing)
         implements TaskSalvage {
 
     private static final Logger log = LoggerFactory.getLogger(EnvironmentSalvage.class);
@@ -114,8 +122,8 @@ public record EnvironmentSalvage(
      * leftovers are re-probed afterwards, because a working copy whose only dirt WAS a factory file
      * has nothing left to commit — and {@code git commit} with an empty index is a failure, not a
      * no-op. That outcome exits with {@link #NOTHING_LEFT}, so the caller knows no salvage commit
-     * exists: with none made, there is nothing to harvest or admit under the salvage rule, whose
-     * top must be the salvage commit — a gnome commit at the top would be refused as a forgery.
+     * exists — and the {@code HEAD} is still harvested and read, since a commit an earlier, killed
+     * pass made may be all there is to import (design D21 of harden-verification-integrity).
      *
      * <p>The commit message is stamped with the claim epoch trailer (FR13 of
      * harden-task-branch-contract), same as the host {@link WorktreeSalvage}. Script text and data
@@ -158,52 +166,45 @@ public record EnvironmentSalvage(
     }
 
     /**
-     * {@link #salvage}, answering whether a salvage commit reached the task branch — admitted, with
-     * the register moved to it in the same transaction (design D13, D18 of tighten-spec-contract).
+     * {@link #salvage}, answering what it came to: the box's content landed on the branch, owed
+     * nothing, was superseded by the branch, or could not be read from a lost environment (design
+     * D21 of harden-verification-integrity).
      *
      * @param taskId the task whose leftovers are salvaged
-     * @return {@code true} when a salvage commit was made in-box, harvested and admitted; {@code
-     *     false} when there was nothing to salvage — no leftovers, or only factory-owned ones the
-     *     restore put back — or the environment was lost before the commit or its harvest
-     * @throws RoundBoundaryViolationException if the admission refuses the harvested range
-     * @throws GitSalvageFailedException if the admission could not judge it
+     * @return the outcome; {@link SalvageOutcome#settled()} says whether the box may go
+     * @throws RoundBoundaryViolationException if the box's range changed a factory-owned path
+     * @throws GitSalvageFailedException if the script's commit failed, or git could not judge the
+     *     import
      */
-    public boolean salvageHarvested(String taskId) {
+    public SalvageOutcome salvageHarvested(String taskId) {
         try {
-            if (!hasLeftovers()) {
-                return false;
+            // Reachability only: a working copy git cannot even read is an environment gone, while a
+            // clean one still has its HEAD harvested and read, since dirt decides nothing (D21).
+            if (!exec(STATUS).succeeded()) {
+                return lost(taskId, null);
             }
             InBoxGitCommand.Outcome commit = exec(COMMIT_SCRIPT, commitArguments(taskId));
-            if (commit.termination() == Termination.EXITED && commit.exitCode() == NOTHING_LEFT) {
-                return false;
-            }
-            if (!commit.succeeded()) {
+            boolean nothingLeft = commit.termination() == Termination.EXITED && commit.exitCode() == NOTHING_LEFT;
+            if (!nothingLeft && !commit.succeeded()) {
                 throw new GitSalvageFailedException(taskId, "in-box salvage commit", commit.output());
             }
         } catch (ProcessStartException | UncheckedIOException e) {
-            log.warn(
-                    OperatorEvent.SALVAGE_SKIPPED_ENVIRONMENT_LOST.head()
-                            + "salvage skipped for taskId={}: environment lost, continuing from the last harvested state",
-                    taskId,
-                    e);
-            return false;
+            return lost(taskId, e);
         }
         if (!harvestLossTolerant(taskId)) {
-            return false;
+            return SalvageOutcome.ENVIRONMENT_LOST;
         }
-        admit(taskId);
-        return true;
+        return landing.importHarvested(taskId);
     }
 
-    /** Admits the harvested salvage commit, or throws the admission's refusal. */
-    private void admit(String taskId) {
-        HarvestAdmission admission = new HarvestAdmission(runner, cloneDir);
-        switch (admission.admit(taskId, admission.quarantined(taskId), AdmissionRule.salvage())) {
-            case AdmittedRange.Admitted ignored -> {}
-            case AdmittedRange.Refused refused -> throw new RoundBoundaryViolationException(taskId, refused.reason());
-            case AdmittedRange.Unverified unverified ->
-                throw new GitSalvageFailedException(taskId, "harvest admission", unverified.evidence());
-        }
+    /** The environment stopped answering before the commit: one WARN, and nothing read from it. */
+    private SalvageOutcome lost(String taskId, @Nullable Exception cause) {
+        log.warn(
+                OperatorEvent.SALVAGE_SKIPPED_ENVIRONMENT_LOST.head()
+                        + "salvage skipped for taskId={}: environment lost, continuing from the last harvested state",
+                taskId,
+                cause);
+        return SalvageOutcome.ENVIRONMENT_LOST;
     }
 
     /** Resets the in-box working copy to {@code HEAD}, discarding leftovers; degrades like salvage. */

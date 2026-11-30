@@ -66,12 +66,12 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         new File(box.workingCopy.toFile(), 'work.txt').text = 'interrupted round'
 
         expect:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).hasLeftovers()
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).hasLeftovers()
     }
 
     def "FR6: a clean in-box working copy has no leftovers"() {
         expect:
-        !new EnvironmentSalvage(materializedBox(), ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).hasLeftovers()
+        !new EnvironmentSalvage(materializedBox(), ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).hasLeftovers()
     }
 
     // FR5 of harden-logging-observability, the environment half of WorktreeSalvage's degrade
@@ -85,7 +85,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         def logs = LogCaptureSupport.attach(EnvironmentSalvage)
 
         when: 'the probe degrades to false — resume continues from the last harvested state'
-        def leftovers = new EnvironmentSalvage(dead, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).hasLeftovers()
+        def leftovers = new EnvironmentSalvage(dead, ClaimEpochSource.NONE, SalvageImports.over(tempDir)).hasLeftovers()
         def events = List.copyOf(logs.list)
         logs.detach()
 
@@ -125,7 +125,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         def logs = LogCaptureSupport.attach(EnvironmentSalvage)
 
         when:
-        new EnvironmentSalvage(dying, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvage('SALV-1')
+        new EnvironmentSalvage(dying, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvage('SALV-1')
         def events = List.copyOf(logs.list)
         logs.detach()
 
@@ -155,7 +155,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         def logs = LogCaptureSupport.attach(EnvironmentSalvage)
 
         when:
-        new EnvironmentSalvage(dead, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).discard()
+        new EnvironmentSalvage(dead, ClaimEpochSource.NONE, SalvageImports.over(tempDir)).discard()
         def events = List.copyOf(logs.list)
         logs.detach()
 
@@ -178,7 +178,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         def tipBefore = gitOutput(cloneDir, 'rev-parse', 'refs/heads/' + BRANCH)
 
         when:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvage('SALV-1')
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvage('SALV-1')
 
         then: 'the leftover is committed in-box and harvested to the factory clone'
         def tipAfter = gitOutput(cloneDir, 'rev-parse', 'refs/heads/' + BRANCH)
@@ -187,7 +187,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         gitOutput(cloneDir, 'show', tipAfter + ':work.txt') == 'interrupted round'
 
         and: 'the box is clean afterwards'
-        !new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).hasLeftovers()
+        !new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).hasLeftovers()
     }
 
     // FR5, design D11 of harden-task-branch-contract: the in-box salvage applies the SAME
@@ -209,7 +209,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         new File(work.toFile(), 'work.txt').text = 'interrupted round'
 
         when:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvage('SALV-1')
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvage('SALV-1')
 
         then: 'the harvested tip carries the gnome work and the tip\'s state.json, not the dirty one'
         def tip = gitOutput(cloneDir, 'rev-parse', 'refs/heads/' + BRANCH)
@@ -244,7 +244,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
                 stateDir, EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_EXECUTE))
 
         when:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvage('SALV-1')
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvage('SALV-1')
 
         then: 'the failed restore is reported, not absorbed into a salvage commit'
         def ex = thrown(GitSalvageFailedException)
@@ -275,7 +275,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         new File(work.toFile(), 'work.txt').text = 'interrupted round'
 
         when:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvage('SALV-1')
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvage('SALV-1')
 
         then: 'the salvage succeeded without ever running the hook'
         StandInLog.blocks(hook).isEmpty()
@@ -308,7 +308,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         new File(box.workingCopy.toFile(), 'work.txt').text = 'interrupted round'
 
         when:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvage('SALV-1')
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvage('SALV-1')
 
         then: 'the commit ran through sh -c with a script that names none of them'
         ExecCommand commit = seen.find { it.command()[2].contains('commit -m') }
@@ -328,13 +328,13 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         gitOutput(cloneDir, 'log', '-1', '--format=%s', 'refs/heads/' + BRANCH) == 'gnomish: salvage'
     }
 
-    def "FR6: salvage() is a no-op on a clean box — no commit, no harvest"() {
+    def "FR6, D21: salvage() on a clean box whose HEAD is on the branch owes nothing — no commit lands"() {
         given:
         def box = materializedBox()
         def tipBefore = gitOutput(cloneDir, 'rev-parse', 'refs/heads/' + BRANCH)
 
         when:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvage('SALV-1')
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvage('SALV-1')
 
         then:
         gitOutput(cloneDir, 'rev-parse', 'refs/heads/' + BRANCH) == tipBefore
@@ -348,7 +348,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         new File(box.workingCopy.toFile(), '.git/index.lock').text = 'held by another process'
 
         when:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvage('SALV-1')
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvage('SALV-1')
 
         then:
         def ex = thrown(GitSalvageFailedException)
@@ -377,7 +377,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         def logs = LogCaptureSupport.attach(EnvironmentSalvage)
 
         when:
-        new EnvironmentSalvage(flakyBox, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvage('SALV-1')
+        new EnvironmentSalvage(flakyBox, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvage('SALV-1')
         def events = List.copyOf(logs.list)
         logs.detach()
 
@@ -392,7 +392,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         warnings[0].throwableProxy.className == HarvestFailedException.name
 
         and: 'the in-box commit did land even though the harvest afterward failed'
-        !new EnvironmentSalvage(flakyBox, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).hasLeftovers()
+        !new EnvironmentSalvage(flakyBox, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).hasLeftovers()
 
         and: 'but the factory clone never saw it, since the harvest failed'
         gitOutput(cloneDir, 'log', '--format=%s', 'refs/heads/' + BRANCH) == 'init'

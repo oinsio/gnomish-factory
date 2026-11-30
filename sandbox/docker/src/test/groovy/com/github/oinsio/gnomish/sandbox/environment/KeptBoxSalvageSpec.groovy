@@ -52,6 +52,7 @@ class KeptBoxSalvageSpec extends Specification {
         when:
         box.salvage(helpers, { TaskExecutionEnvironment helper ->
             handed << helper
+            true
         } as KeptWorkSalvage)
 
         then: 'the salvage ran in the helper, before any removal'
@@ -64,6 +65,20 @@ class KeptBoxSalvageSpec extends Specification {
 
         where:
         container << ['gnomish-box-k1-old1\n', '']
+    }
+
+    // Scenario: git/git-task-persistence / A superseded box is kept and nothing of it is admitted
+    def "D21: a box whose salvage did not reach the branch keeps everything but its helper"() {
+        given:
+        def box = found((ObjectKind.CONTAINER): 'gnomish-box-k1-old1\n', (ObjectKind.VOLUME): 'gnomish-vol-k1-old1\n')
+
+        when:
+        box.salvage(helpers, { false } as KeptWorkSalvage)
+
+        then: 'only the helper is removed; the box, its volume, guard and network stay until their retention age'
+        docker.runs.drop(1) == [
+            DockerCommands.removeContainer('gnomish-salvage-k1-s1')
+        ]
     }
 
     def "D20: a box with no volume has nothing to salvage and is only disposed"() {

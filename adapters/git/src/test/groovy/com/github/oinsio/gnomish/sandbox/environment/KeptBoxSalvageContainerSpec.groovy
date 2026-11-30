@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.ContainerHarvestFetch
 import com.github.oinsio.gnomish.adapter.git.EnvironmentSalvage
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
+import com.github.oinsio.gnomish.adapter.git.SalvageImports
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -114,7 +115,7 @@ class KeptBoxSalvageContainerSpec extends Specification implements BareGitRepoFi
         { TaskExecutionEnvironment helper ->
             oldRunning << running(box())
             helperProcesses << inBox(helper, 'for p in /proc/[0-9]*; do tr "\\000" " " < $p/cmdline; echo; done')
-            new EnvironmentSalvage(helper, ClaimEpochSource.NONE, runner, source).salvage(TASK)
+            new EnvironmentSalvage(helper, ClaimEpochSource.NONE, SalvageImports.over(source, runner)).salvageHarvested(TASK).settled()
         } as KeptWorkSalvage
     }
 
@@ -220,7 +221,7 @@ class KeptBoxSalvageContainerSpec extends Specification implements BareGitRepoFi
         given: 'a resume killed after its salvage landed, before it disposed the box'
         earlierBox()
         def killed = { TaskExecutionEnvironment helper ->
-            new EnvironmentSalvage(helper, ClaimEpochSource.NONE, runner, source).salvage(TASK)
+            new EnvironmentSalvage(helper, ClaimEpochSource.NONE, SalvageImports.over(source, runner)).salvage(TASK)
             throw new IllegalStateException('killed after the salvage, before the dispose')
         } as KeptWorkSalvage
         try {

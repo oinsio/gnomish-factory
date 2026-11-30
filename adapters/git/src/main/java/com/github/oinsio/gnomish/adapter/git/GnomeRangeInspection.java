@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The one inspection of a range of gnome commits before it may enter the task branch (design D18
@@ -20,10 +21,16 @@ import java.util.List;
  * not run to a zero exit is cannot-verify — the round aborts as infrastructure, no attempt is burned
  * and nothing is attributed to the gnome.
  *
+ * <p>A box's salvage is judged for path ownership only ({@link #paths}; design D21 of
+ * harden-verification-integrity): none of its commits enters the branch — the factory writes the
+ * salvage commit from its content — so their subjects and parents decide nothing, while a factory-owned
+ * path one of them changed is the same boundary violation as in any range.
+ *
  * <p>It replaces the declared pair of the host round-boundary check and the harvested-ref check
  * (deleted by task 9.13c), preference 1 of {@code manual-sync-pairs.md}: one rule, two callers — the harvest
- * admission ({@link HarvestAdmission}) over {@code register..quarantine}, and the host round boundary
- * ({@link HostRoundBoundary}, for the round close and the host snapshot) over {@code base..HEAD}.
+ * admission ({@link HarvestAdmission}) over {@code register..quarantine}, the host round boundary
+ * ({@link HostRoundBoundary}, for the round close and the host snapshot) over {@code base..HEAD}, and
+ * the salvage import ({@link SalvageImport}) over {@code base..HEAD} of a box.
  *
  * <p>Implements FR13, NFR-S2 of tighten-spec-contract; FR21, FR23 of add-sandbox-core; FR12 of
  * add-git-workflow; FR13 of harden-logging-observability; FR13, FR16 of make-checkpoint-gate-durable.
@@ -82,6 +89,20 @@ final class GnomeRangeInspection {
             }
         }
         return judgePaths(base, top, rule);
+    }
+
+    /**
+     * Judges the paths of {@code base..top} alone: which paths under the state directory its commits
+     * changed, against {@code permit}. The base is an ancestor of the top by the caller's
+     * construction (a merge base of it).
+     *
+     * @param base the commit the range starts above
+     * @param top the commit the range ends at
+     * @param permit the paths under the state directory a commit of the range may change
+     * @return clean, the paths refused, or cannot-verify
+     */
+    RangeVerdict paths(String base, String top, PathPermit permit) {
+        return judgePaths(base, top, new AdmissionRule(permit, Optional.empty()));
     }
 
     private static RangeVerdict judgeCommit(

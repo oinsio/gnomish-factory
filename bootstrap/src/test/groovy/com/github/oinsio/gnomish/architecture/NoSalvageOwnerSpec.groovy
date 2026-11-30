@@ -24,13 +24,10 @@ class NoSalvageOwnerSpec extends Specification {
 
     private static final String OWNER = 'application/src/main/java/com/github/oinsio/gnomish/app/NoSalvageOverVerification.java'
 
-    private static final String BOX = 'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerRunSupport.java'
-
     /** Per call shape, the files allowed to make it, each with why. */
     private static final Map<String, Map<String, String>> ALLOWED = [
         salvage: [
             (OWNER): 'the owner: the worktree salvage handle, then its salvage commit; and the revocation salvage in the run\'s own live box',
-            (BOX): 'salvageLeftovers itself, the salvage script run in a helper over each kept box (D20 of harden-verification-integrity)',
         ],
         discard: [
             (OWNER): 'the owner: the host discard over an interrupted verification or under --discard-work',
