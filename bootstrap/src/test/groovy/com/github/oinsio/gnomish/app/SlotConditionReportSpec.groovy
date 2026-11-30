@@ -45,7 +45,6 @@ import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -212,9 +211,9 @@ class SlotConditionReportSpec extends Specification implements BareGitRepoFixtur
     }
 
     private SlotWiring wiring(InMemoryTracker slotTracker) {
-        def factory = { Path c, String t, List<Segment> s, d, List<String> creds ->
+        def factory = { Path c, String t, d, List<String> creds ->
             new ContainerRunSupport(new GitProcessRunner(), c, t,
-            docker.environments(TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard')), s,
+            docker.environments(TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard')),
             SandboxLifecyclePass.NONE, git.epochs())
         } as ContainerSupportFactory
         def selector = new SandboxModeSelector(new BindingProperties(BindingNames.CONTAINER, [:]), sandbox,

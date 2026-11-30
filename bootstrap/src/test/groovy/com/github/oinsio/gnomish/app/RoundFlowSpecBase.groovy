@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.adapter.git.GitAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.LocalBoxEnvironment
+import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
@@ -22,6 +23,7 @@ import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Engine
 import com.github.oinsio.gnomish.domain.engine.EnginePorts
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
@@ -44,9 +46,7 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import java.nio.file.Files
 import java.nio.file.Path
@@ -57,10 +57,10 @@ import spock.lang.TempDir
 /**
  * The shared medium of the round flow specs: the domain {@link Engine} over the real round
  * adapters of a {@code gnomish run}, in either mode. Sandboxed: the {@code claude} entry's stage half ({@link ClaudeStageFixture}) with the
- * fake agent, {@link SandboxRoundEnvironmentSource} over an {@link EnvironmentLease}, {@link
+ * fake agent, {@link SandboxRoundEnvironmentSource} over a {@link RoundBox}, {@link
  * EnvironmentAttemptPersistence}, and a box that is either a {@link LocalBoxEnvironment} (real
  * clone, in-box commits, harvest; no daemon) seen through an {@link ObservedBox}, or whatever a
- * spec hands the lease. Host: the executor's host round source over a git worktree of the factory
+ * spec hands the round box. Host: the executor's host round source over a git worktree of the factory
  * clone, and {@link GitAttemptPersistence}. The model is {@code ContainerContinuationMedium}; the
  * check rounds are the ones a spec hands in — scripted, or the run's check dispatch — the rounds and
  * their commits are real. Claimless, as a {@code run} is.
@@ -111,10 +111,12 @@ abstract class RoundFlowSpecBase extends Specification implements BareGitRepoFix
     /** Runs the pipeline to its outcome, {@code agent}'s binary playing the rounds in {@code box}. */
     TaskOutcome run(PipelineDefinition definition, TaskExecutionEnvironment box, FactoryProperties agent,
             ScriptedCheckRounds checks) {
-        def lease = new EnvironmentLease({ -> box }, BRANCH, [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), definition.stages())
-        ])
-        def source = new SandboxRoundEnvironmentSource(lease, runner, clone, TASK, rounds, new VirtualClock())
+        // The round box keyed by each round's token (design D11 of harden-verification-integrity): the
+        //     spec's one box is handed to every round, and each materialize makes it a box of its own.
+        def roundBox = new RoundBox({ RoundToken served ->
+            box
+        }, runner, clone, TASK, rounds)
+        def source = new SandboxRoundEnvironmentSource(roundBox, runner, clone, TASK, rounds, new VirtualClock())
         // Ahead of the fixed instant the local box stamps process starts with, so wall time is positive.
         def executor = ClaudeStageFixture.executor(agent, new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)), ChildEnvAllowlist.none(), LAW, source)
         def persistence = new EnvironmentAttemptPersistence(box, runner, clone, objects(), rounds, ClaimEpochSource.NONE)

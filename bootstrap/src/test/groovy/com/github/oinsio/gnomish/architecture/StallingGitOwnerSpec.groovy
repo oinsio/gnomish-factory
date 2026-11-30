@@ -48,8 +48,14 @@ class StallingGitOwnerSpec extends Specification {
      * <p>{@code ContainerBoxBoundarySpec} forks short-lived {@code sleep 1} children past the box's
      * PID limit (FR10 of add-sandbox-core, "Runaway build is contained"): the children must outlive
      * the fork loop to exhaust the limit, and must die soon after so the box answers again.
+     *
+     * <p>{@code ContainerAttemptBoxSpec} leaves a {@code sleep} running in a round's box, detached
+     * and on a real daemon (FR8 of harden-verification-integrity, "A process left by a round does
+     * not reach the next attempt"): the process is the subject — it must still run in the earlier
+     * box and be absent from the next attempt's — and it dies with its box.
      */
     private static final List<String> IN_BOX_WORKLOADS = [
+        'adapters/git/src/test/groovy/com/github/oinsio/gnomish/sandbox/environment/ContainerAttemptBoxSpec.groovy',
         'adapters/git/src/test/groovy/com/github/oinsio/gnomish/sandbox/environment/ContainerBoxBoundarySpec.groovy',
     ]
 

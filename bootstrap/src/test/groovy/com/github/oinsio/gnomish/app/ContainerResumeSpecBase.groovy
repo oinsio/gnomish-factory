@@ -40,7 +40,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import java.nio.file.Files
 import java.nio.file.Path
@@ -101,12 +100,6 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
         new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
     }
 
-    protected List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
-    }
-
     /**
      * A resume runner whose per-run support runs over the scripted fake docker (seam ctor), with
      * the fake agent playing {@code plain-round} as the gnome (FR6 of remove-interactive-console).
@@ -114,10 +107,10 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
      * operator's decision arrives as the {@code --decision} argument of {@link #resume}.
      */
     protected ContainerResumeRunner runner(PrintStream output) {
-        def factory = { Path c, String t, List<Segment> s, definition, List<String> creds ->
+        def factory = { Path c, String t, definition, List<String> creds ->
             def environments = docker.environments(
             TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard'))
-            new ContainerRunSupport(new GitProcessRunner(), c, t, environments, s, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
+            new ContainerRunSupport(new GitProcessRunner(), c, t, environments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
         } as ContainerSupportFactory
         new ContainerResumeRunner(
                 newAssembly(new ByteArrayInputStream(new byte[0]), output, FakeAgentSupport.propertiesFor('plain-round')),
@@ -128,7 +121,7 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
     protected void resume(String taskId, String decision, PrintStream output, boolean discardWork = false) {
         runner(output).run(
                 new RunOrder(cloneDir, null, pipeline(), discardWork),
-                taskId, decision, segments())
+                taskId, decision)
     }
 
     protected static PrintStream sink() {

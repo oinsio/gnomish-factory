@@ -69,7 +69,7 @@ class ServeCommandPreconditionsSpec extends ServeCommandSpecBase {
             new ContainerBindingProvider()
         ], BindingTrustTable.firstParty()),
         { runtimeAnswers } as ContainerRuntimeProbe)
-        def support = new ContainerTakeSupport(selector, { a, b, c, d, e ->
+        def support = new ContainerTakeSupport(selector, { a, b, c, d ->
             throw new IllegalStateException('startup builds no container support')
         } as ContainerSupportFactory)
         ServeCommands.of(

@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
@@ -80,10 +81,10 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
             e.roundEnvironment(RoundToken.of('c0ffee'))
         }
         'judge' | '-j' | { ContainerEnvironments e ->
-            e.judgeEnvironment()
+            e.judgeEnvironment('c0ffee')
         }
         'verification' | '-v' | { ContainerEnvironments e ->
-            e.verificationEnvironment()
+            e.verificationEnvironment('c0ffee')
         }
     }
 

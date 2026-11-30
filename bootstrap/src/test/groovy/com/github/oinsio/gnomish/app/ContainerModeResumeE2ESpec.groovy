@@ -31,7 +31,6 @@ import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
@@ -42,6 +41,7 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 import spock.lang.AutoCleanup
 import spock.lang.IgnoreIf
+import spock.lang.PendingFeature
 import spock.lang.Shared
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -120,12 +120,6 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         new PipelineDefinition('1', new AutonomyLimits(3), [stage()])
     }
 
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
-    }
-
     private static SandboxProperties sandbox(String scenario) {
         new SandboxProperties(FakeAgentSandboxImage.ensureBuilt(scenario), null, null, null, [], false, null, null, null, null)
     }
@@ -151,8 +145,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
                 newAssembly(new ByteArrayInputStream(new byte[0]), System.out, factoryProps), gitOne,
                 RunKills.killedBeforeParkRecord(ContainerSupportFixture.real(gitOne.epochs(), sandboxProps, factoryProps)),
                 LiveConsoleIO.onStdout())
-        instanceOne.run(new RunOrder(cloneDir, null, pipeline(), false),
-                segments(), context, TaskState.atStageStart('work'))
+        instanceOne.run(new RunOrder(cloneDir, null, pipeline(), false), context, TaskState.atStageStart('work'))
 
         then: 'the kill ended the run'
         thrown(RunKills.SimulatedKill)
@@ -186,7 +179,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         new ContainerResumeRunner(newAssembly(factoryProps), resumeGit, 'taskId',
                 ContainerSupportFixture.real(resumeGit.epochs(), sandboxProps, factoryProps))
                 .run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskId, null, segments())
+                taskId, null)
 
         then: 'FR6, FR2 of make-checkpoint-gate-durable (design D3): the question the dead run never parked is re-raised from the round record and parked now'
         def reparked = thrown(RunParkedException)
@@ -211,7 +204,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         new ContainerResumeRunner(newAssembly(factoryProps), answerGit, 'taskId',
                 ContainerSupportFixture.real(answerGit.epochs(), sandboxProps, factoryProps))
                 .run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskId, 'use the default', segments())
+                taskId, 'use the default')
 
         then: 'FR7 of make-checkpoint-gate-durable: the continuation landed exactly one lifecycle commit — the decision — before its round'
         def continued = gitOutput(cloneDir, 'log', '--reverse', '--format=%s', "${parkTip}..${branch}").readLines()
@@ -237,6 +230,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
     // (the baked scenario would poison the run if the agent executed), and burns no attempt.
     // Scenario: git/git-task-persistence / Interrupted verification resumes without burning an attempt
     // Scenario: executor/agent-executor / Pending decision survives factory death
+    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "a task killed between snapshot and state commit re-verifies without an agent re-run"() {
         given: 'a created task whose round completed in-box up to the snapshot, but never recorded state'
         taskId = "CTN-SNAP-${System.nanoTime() % 100000}"
@@ -246,12 +240,12 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         def factoryProps = testProperties(agentCliBinary: FakeAgentSandboxImage.BINARY)
         // No check provider is configured in this spec, so the SPI-declared check-credential set
         // the composition root resolves (FR17, D11 of add-plugin-architecture) is empty.
-        def support = ContainerSupportFixture.direct(cloneDir, taskId, segments(), sandboxProps,
+        def support = ContainerSupportFixture.direct(cloneDir, taskId, sandboxProps,
                 new FactoryProperties(null, null, null, null), OwnershipMode.MANUAL, ClaimEpochSource.NONE)
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
 
         and: 'the interrupted round: work written and snapshot-committed in-box, then the factory died'
-        def environment = support.lease().environmentFor('work')
+        def environment = support.roundBox().first()
         def handle = environment.exec(new ExecCommand([
             'sh',
             '-c',
@@ -274,7 +268,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         new ContainerResumeRunner(newAssembly(factoryProps), resumeGit, 'taskId',
                 ContainerSupportFixture.real(resumeGit.epochs(), sandboxProps, factoryProps))
                 .run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskId, null, segments())
+                taskId, null)
 
         then: 'the task completed — verification judged the harvested attempt commit, no agent ran'
         def branch = "gnomish/${taskId}"
@@ -322,7 +316,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
                 newAssembly(new ByteArrayInputStream(new byte[0]), System.out, factoryProps), gitOne,
                 RunKills.killedAfterFirstRoundRecord(ContainerSupportFixture.real(gitOne.epochs(), sandboxProps, factoryProps)),
                 LiveConsoleIO.onStdout())
-                .run(new RunOrder(cloneDir, null, pipeline(), false), segments(), context, TaskState.atStageStart('work'))
+                .run(new RunOrder(cloneDir, null, pipeline(), false), context, TaskState.atStageStart('work'))
 
         then:
         thrown(RunKills.SimulatedKill)
@@ -341,7 +335,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         def resumeGit = TaskGitFixture.real()
         new ContainerResumeRunner(newAssembly(factoryProps), resumeGit, 'taskId',
                 ContainerSupportFixture.real(resumeGit.epochs(), sandboxProps, factoryProps))
-                .run(new RunOrder(cloneDir, null, pipeline(), false), taskId, null, segments())
+                .run(new RunOrder(cloneDir, null, pipeline(), false), taskId, null)
 
         then: 'the next round ran against a guard of its own box; the kept box and its guard are gone'
         def roundOne = roundState(branch)

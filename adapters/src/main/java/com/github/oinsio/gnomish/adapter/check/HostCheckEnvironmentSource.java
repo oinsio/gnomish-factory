@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.check;
 
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace;
+import com.github.oinsio.gnomish.domain.engine.AttemptKey;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
@@ -17,9 +18,9 @@ import java.time.InstantSource;
  * after — exactly the flow {@link ShellCommandCheckRunner} inlined before the
  * seam existed. The freshness knob is host-inapplicable: host mode has no box
  * to be fresh of, so {@code verify-in} is ignored here by design (FR13 applies
- * to sandboxed modes).
+ * to sandboxed modes). Nothing outlives a check, so the end of a chain releases nothing.
  *
- * <p>Implements FR2, FR4 of add-sandbox-core.
+ * <p>Implements FR2, FR4 of add-sandbox-core; FR8 of harden-verification-integrity.
  */
 record HostCheckEnvironmentSource(InstantSource clock, ChildEnvAllowlist childEnv) implements CheckEnvironmentSource {
 
@@ -45,4 +46,8 @@ record HostCheckEnvironmentSource(InstantSource clock, ChildEnvAllowlist childEn
             }
         };
     }
+
+    /** Nothing is held across a chain: each check's environment was disposed at its own close. */
+    @Override
+    public void chainEnded(AttemptKey key) {}
 }

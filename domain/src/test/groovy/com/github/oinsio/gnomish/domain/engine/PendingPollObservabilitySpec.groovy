@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.engine
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
@@ -176,7 +177,8 @@ class PendingPollObservabilitySpec extends PendingPollSpecBase {
         def listener = new RecordingEventListener()
         def throwing = new ScriptedExecutor()
         throwing.toThrow = new IllegalStateException('adapter broke')
-        def chain = new VerifyOrchestrator(checkRounds(throwing), DescribedExecutors.none(), clock, listener)
+        def chain = new VerifyOrchestrator(checkRounds(throwing), DescribedExecutors.none(), clock, listener,
+                VerifyChainEnd.unscoped())
 
         when:
         chain.verify(VerifyingStages.of([ci]), CONTEXT, WORKSPACE, KEY, STATE, TOKEN)
@@ -197,7 +199,8 @@ class PendingPollObservabilitySpec extends PendingPollSpecBase {
         given:
         def listener = new RecordingEventListener()
         def judge = JudgeChecks.agent('criteria.md', 'model')
-        def chain = new VerifyOrchestrator(checkRounds(new ScriptedExecutor()), DescribedExecutors.none(), clock, listener)
+        def chain = new VerifyOrchestrator(checkRounds(new ScriptedExecutor()), DescribedExecutors.none(), clock, listener,
+                VerifyChainEnd.unscoped())
 
         when:
         chain.verify(VerifyingStages.of([judge]), CONTEXT, WORKSPACE, KEY, STATE, TOKEN)

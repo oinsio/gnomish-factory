@@ -68,16 +68,6 @@ final class UnsettledExits {
             { it instanceof TakeResult.Revoked }
         ],
         [
-            'a park of the resume\'s law binding after its first box',
-            { UnsettledExitWorld w -> resumeOver(w, true) },
-            { it instanceof TakeResult.AwaitingHuman }
-        ],
-        [
-            'a release of the resume\'s law binding after its first box',
-            { UnsettledExitWorld w -> resumeOver(w, false) },
-            { it instanceof TakeResult.InfrastructureUnavailable }
-        ],
-        [
             'a keep whose Docker listing failed',
             { UnsettledExitWorld w ->
                 def scripted = w.docker.onRun
@@ -88,6 +78,25 @@ final class UnsettledExits {
             {
                 it instanceof TakeResult.Aborted && !it.cause().contains('uncaught exception')
             }
+        ],
+    ]
+
+    /**
+     * The resume's exits through its law binding, {@code [exit, refused, left]} per row: a resume asks
+     * for no box (design D11 of harden-verification-integrity, task 4.1) — it settles the kept box of
+     * the run before it and leaves the next box to the round that opens — so these leave no box of
+     * their own, which {@code UnsettledRunExitSpec} pins apart from {@link #ROWS}.
+     */
+    static final List<List<Object>> RESUME_ROWS = [
+        [
+            'a park of the resume\'s law binding',
+            true,
+            { it instanceof TakeResult.AwaitingHuman }
+        ],
+        [
+            'a release of the resume\'s law binding',
+            false,
+            { it instanceof TakeResult.InfrastructureUnavailable }
         ],
     ]
 

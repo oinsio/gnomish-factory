@@ -3,12 +3,14 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.check.http.HttpRunContext
 import com.github.oinsio.gnomish.adapter.git.*
+import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.app.port.git.RunRound
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -18,7 +20,6 @@ import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.domain.pipeline.*
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.sandbox.*
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -83,10 +84,10 @@ abstract class PendingRoundFlowSpecBase extends RoundFlowSpecBase {
         def box = new LocalBoxEnvironment(clone, Files.createDirectories(tempDir.resolve('box')))
         // The tenure as ContainerSupports reads it: the bundle's own book, which a run never fills.
         def git = TaskGitFixture.real(runner)
-        def lease = new EnvironmentLease({ -> box }, BRANCH, [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), pipeline().stages())
-        ])
-        def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(lease, runner, clone, TASK, rounds, clock),
+        def roundBox = new RoundBox({ RoundToken served ->
+            box
+        }, runner, clone, TASK, rounds)
+        def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(roundBox, runner, clone, TASK, rounds, clock),
                 null, null, objects(), new RemoteAttemptDelivery(runner, clone, TASK), rounds, null)
         def assembly = newAssembly(FakeAgentSupport.propertiesFor('plain-round'), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
         def persistence = new PushBestEffortAttemptPersistence(

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import java.nio.file.Path
 import spock.lang.Specification
@@ -10,7 +11,8 @@ import spock.lang.TempDir
 /**
  * FR11, design D14 as amended of harden-verification-integrity: every creation command of a box —
  * the git-floor probe, the network, the volume, the seed helper, the container and the guard —
- * carries the stamp the run's {@link RunOwnership} gives it as it is created, driven through the
+ * carries the stamp the run's {@link RunOwnership} gives it as it is created — the served label
+ * included: a round box's round token, a judge or verification box's attempt commit — driven through the
  * per-task seam a run builds its boxes with, materialize and self-check included, over the
  * scripted daemon. The real-daemon twin is {@code LabelStampIdentitySpec} in {@code :bootstrap}.
  */
@@ -80,6 +82,38 @@ class BoxStampCreationSpec extends Specification {
         stamped*.get(FactoryDockerLabels.EPOCH_LABEL).toSet() == ['7'] as Set
         stamped*.get(FactoryDockerLabels.TASK_LABEL).toSet() == [KEY] as Set
         stamped*.get(FactoryDockerLabels.MODE_LABEL).toSet() == ['tracked'] as Set
+
+        and: 'FR8, D14 as amended: each carries the round token the box was created for as its served label'
+        stamped*.get(FactoryDockerLabels.SERVES_LABEL).toSet() == ['c0ffee'] as Set
+    }
+
+    def "FR11, D14 as amended: every object of a #role box carries the attempt commit it is created at as its served label"() {
+        when:
+        build(seam(StampFixture.tracked('proj-1', 'TASK-7'))).materialize('task/x', 'f00d')
+
+        then: 'the probe, the network, the volume, the seed helper, the container and the guard'
+        def stamped = creations().collect { labels(it) }
+        stamped*.get(FactoryDockerLabels.ROLE_LABEL) == [
+            'probe',
+            role,
+            role,
+            'seed-helper',
+            role,
+            'guard'
+        ]
+        stamped*.get(FactoryDockerLabels.SERVES_LABEL).toSet() == ['f00d'] as Set
+
+        where:
+        role | build
+        'judge' | { ContainerEnvironments e ->
+            e.judgeEnvironment('f00d')
+        }
+        'verification' | { ContainerEnvironments e ->
+            e.verificationEnvironment('f00d')
+        }
+        'verification' | { ContainerEnvironments e ->
+            e.verificationEnvironment('f00d', ['api.acme.example'])
+        }
     }
 
     def "FR11: a manual run's objects carry role and instance and no epoch"() {
@@ -121,10 +155,10 @@ class BoxStampCreationSpec extends Specification {
         def environments = seam(RunOwnership.of(OwnershipMode.TRACKED, 'proj-1', StampFixture.INSTANCE, 'TASK-7', book))
 
         when:
-        environments.judgeEnvironment().materialize('task/x', 'abc123')
+        environments.judgeEnvironment('abc123').materialize('task/x', 'abc123')
         int first = creations().size()
         token = 4L
-        environments.judgeEnvironment().materialize('task/x', 'abc123')
+        environments.judgeEnvironment('abc123').materialize('task/x', 'abc123')
 
         then:
         creations().take(first).collect {

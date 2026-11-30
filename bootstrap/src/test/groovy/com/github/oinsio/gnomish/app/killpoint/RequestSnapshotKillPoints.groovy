@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.killpoint
 
 import com.github.oinsio.gnomish.adapter.agent.ResumeVerificationStageExecutor
+import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.adapter.git.RoundSubject
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource
 import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck
@@ -11,6 +12,7 @@ import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -28,8 +30,6 @@ import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -148,15 +148,12 @@ final class RequestSnapshotKillPoints {
     }
 
     private static SandboxRoundEnvironmentSource roundSource(KillPointWorld world, CurrentRound rounds) {
-        def lease = new EnvironmentLease({
-            -> new TipTreeEnvironment(world.repoDir)
+        def roundBox = new RoundBox({ RoundToken served ->
+            new TipTreeEnvironment(world.repoDir)
         },
-        TaskIdSanitizer.branchName(world.taskId),
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ])
+        world.runner, world.repoDir, world.taskId, rounds)
         new SandboxRoundEnvironmentSource(
-                lease, world.runner, world.repoDir, world.taskId, rounds, new VirtualClock())
+                roundBox, world.runner, world.repoDir, world.taskId, rounds, new VirtualClock())
     }
 
     private static StageExecutor.Request request(KillPointWorld world, int attempt) {

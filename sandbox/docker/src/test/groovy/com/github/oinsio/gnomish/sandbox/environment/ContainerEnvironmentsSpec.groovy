@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.DenialCursor
@@ -53,7 +54,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
     // Scenario: sandbox/sandbox-egress / Fresh judge environment is self-checked too
     def "judgeEnvironment builds a self-checked container environment"() {
         when:
-        def judge = materialized(environments(KEY).judgeEnvironment())
+        def judge = materialized(environments(KEY).judgeEnvironment('c0ffee'))
 
         then: 'a non-null decorator over the container adapter, guard attached'
         judge != null
@@ -82,7 +83,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
     // never a null seam
     def "verificationEnvironment builds a self-checked container environment"() {
         when:
-        def verification = materialized(environments(KEY).verificationEnvironment())
+        def verification = materialized(environments(KEY).verificationEnvironment('c0ffee'))
 
         then:
         verification != null
@@ -192,7 +193,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
     }
 
     private static SelfCheckedEnvironment freshBox(ContainerEnvironments seam, String role) {
-        role == 'judge' ? seam.judgeEnvironment() : seam.verificationEnvironment()
+        role == 'judge' ? seam.judgeEnvironment('c0ffee') : seam.verificationEnvironment('c0ffee')
     }
 
     // FR6: the round key is exposed verbatim for keep/dispose bookkeeping
@@ -287,7 +288,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
 
         then: 'the new box creates and mounts a volume of its own'
         docker.runs.contains(DockerCommands.createVolume(BoxNames.name(KEY, ObjectRole.MAIN_BOX, 2),
-                StampFixture.box(BoxNames.name(KEY, ObjectRole.MAIN_BOX, 2))))
+                StampFixture.box(BoxNames.name(KEY, ObjectRole.MAIN_BOX, 2)).serving('c0ffee')))
         !docker.runs.any {
             it.take(2) == ['run', '-d'] && it.contains('gnomish-vol-' + KEY + '-s1:/gnomish/work')
         }

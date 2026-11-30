@@ -50,7 +50,7 @@ class EnvironmentPreparationOwnerSpec extends Specification {
     static final Map<String, String> MATERIALIZE_CALLERS = [
         ('adapters/src/main/java/com/github/oinsio/gnomish/adapter/check/SandboxCheckEnvironmentSource.java'): 'fresh-box verification, pinned at the attempt commit',
         ('adapters/src/main/java/com/github/oinsio/gnomish/adapter/check/HostCheckEnvironmentSource.java') : 'the host check environment over the adopted workspace',
-        (ENV + 'EnvironmentLease.java') : 'the round box — and the box a --discard-work resume rebuilds after its disposal',
+        ('adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/RoundBox.java') : 'the round box, created for each round at its tip or its last registered commit (design D11 of harden-verification-integrity)',
         (ENV + 'SelfCheckedEnvironment.java') : 'decorator: delegates, then self-checks',
         ('bootstrap/src/main/java/com/github/oinsio/gnomish/app/conformance/WireObservation.java'): 'decorator: the conformance kit\'s wire observation delegates (D19 of define-executor-contract)',
         ('bootstrap/src/main/java/com/github/oinsio/gnomish/app/conformance/ProgramCandidate.java'): 'the host environment over a conformance case\'s own scratch working copy (D19 of define-executor-contract), adopted as the host describe environment adopts its directory',

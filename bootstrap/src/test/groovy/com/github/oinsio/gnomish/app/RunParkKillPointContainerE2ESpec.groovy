@@ -143,7 +143,7 @@ class RunParkKillPointContainerE2ESpec extends ContainerParkSpecBase {
      * fix-claim-epoch-fence); on the {@code run} path that record is simply never filled.
      */
     private ContainerRunSupport directSupport(PipelineDefinition pipeline) {
-        ContainerSupportFixture.direct(cloneDir, taskId, segments(pipeline), sandbox(),
+        ContainerSupportFixture.direct(cloneDir, taskId, sandbox(),
                 testProperties(agentCliBinary: FakeAgentSandboxImage.BINARY), OwnershipMode.MANUAL,
                 TaskGitFixture.real().epochs())
     }

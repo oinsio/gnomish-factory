@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 
 /**
@@ -50,6 +51,10 @@ import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
  *     defaults it (D13 of define-executor-contract); never null
  * @param pendingBounds the factory's interval and ceiling of a pending {@code transform} round's wait
  *     (design D11 of extract-agent-round-runner); never null
+ * @param chainEnd the receiver of the report that an attempt's verify chain ended — the run's check
+ *     environment source in container mode, which disposes the attempt's verification box there;
+ *     {@link VerifyChainEnd#unscoped()} where checks hold nothing across a chain (design D11 of
+ *     harden-verification-integrity); never null
  */
 public record EnginePorts(
         StageExecutor executor,
@@ -59,12 +64,39 @@ public record EnginePorts(
         AttemptDelivery attemptDelivery,
         DescribedExecutors describedExecutors,
         RoundIdentity roundIdentity,
-        PendingBounds pendingBounds) {
+        PendingBounds pendingBounds,
+        VerifyChainEnd chainEnd) {
 
     /**
-     * The ports with the factory's own pending bounds, {@link PendingBounds#DEFAULTS} — a value of
-     * this module (a Local Default); the composition root names its bounds through the canonical
-     * constructor.
+     * The ports with checks that hold nothing across a chain, {@link VerifyChainEnd#unscoped()} — a
+     * value of this module (a Local Default), for an engine whose checks run on no box; the
+     * composition root names its receiver through the canonical constructor.
+     */
+    public EnginePorts(
+            StageExecutor executor,
+            EngineEventListener listener,
+            AttemptPersistence persistence,
+            TimeEquipment time,
+            AttemptDelivery attemptDelivery,
+            DescribedExecutors describedExecutors,
+            RoundIdentity roundIdentity,
+            PendingBounds pendingBounds) {
+        this(
+                executor,
+                listener,
+                persistence,
+                time,
+                attemptDelivery,
+                describedExecutors,
+                roundIdentity,
+                pendingBounds,
+                VerifyChainEnd.unscoped());
+    }
+
+    /**
+     * The ports with the factory's own pending bounds, {@link PendingBounds#DEFAULTS}, and checks that
+     * hold nothing across a chain, {@link VerifyChainEnd#unscoped()} — values of this module (Local
+     * Defaults); the composition root names both through the canonical constructor.
      */
     public EnginePorts(
             StageExecutor executor,
@@ -82,7 +114,8 @@ public record EnginePorts(
                 attemptDelivery,
                 describedExecutors,
                 roundIdentity,
-                PendingBounds.DEFAULTS);
+                PendingBounds.DEFAULTS,
+                VerifyChainEnd.unscoped());
     }
 
     /**

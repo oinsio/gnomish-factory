@@ -18,7 +18,6 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
-import com.github.oinsio.gnomish.sandbox.Segment
 import spock.lang.Specification
 
 /**
@@ -44,7 +43,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
             }] as RunAssembly, git, Stub(Tracker)))
         // The mechanics' own bound pipeline is deliberately NOT the gated one: the approval must
         // resolve the gate against the order's pinned definition.
-        new ContainerResumeMechanics(runner, [] as List<Segment>, pipeline())
+        new ContainerResumeMechanics(runner, pipeline())
     }
 
     private TakeOrder order(PipelineDefinition definition = CheckpointMechanicsFixtures.gatedPipeline()) {

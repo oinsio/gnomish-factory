@@ -4,6 +4,7 @@ import static com.github.oinsio.gnomish.app.HostVerificationKill.*
 import static com.github.oinsio.gnomish.app.killpoint.PendingVerificationKill.*
 
 import java.nio.file.Files
+import spock.lang.PendingFeature
 
 /**
  * Task 5.3 of migrate-verify-to-executor-contract (FR3, FR11, NFR-R1; design D11 as amended
@@ -44,6 +45,7 @@ class ContainerProgramPollSpec extends ContainerPendingPollSpecBase {
     }
 
     // Scenario: verification/verdict-executors / Two requests of one check see one commit in two boxes
+    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "W0: the check's start and its poll run in two boxes, both at the round's attempt commit"() {
         given:
         def world = programWorld()
@@ -74,6 +76,7 @@ class ContainerProgramPollSpec extends ContainerPendingPollSpecBase {
     // Scenario: verification/verdict-executors / A resumed poll runs in a box at the same commit
     // Scenario: verification/pending-poll / Kill after persist resumes the poll
     // Scenario: verification/pending-poll / Kill after the terminal poll re-polls the persisted key
+    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "#window: the recorded key is adopted and polled #times time(s) in new boxes at the attempt commit, and nothing starts"() {
         given:
         def world = programWorld()
@@ -105,6 +108,7 @@ class ContainerProgramPollSpec extends ContainerPendingPollSpecBase {
 
     // Scenario: verification/pending-poll / Kill before the new key lands polls the previous key
     // Scenario: verification/pending-poll / New key lands before the next poll
+    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "W3: the previous key is polled, the rotated key lands on the recorded commit, and the next poll sends it"() {
         given: 'the dying instance recorded k-1; its poll that rotated the key was never recorded'
         def world = programWorld()

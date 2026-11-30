@@ -81,7 +81,7 @@ advancement: auto'''))
         [exit, fault, left] << UnsettledExits.ROWS
     }
 
-    def "D15: the check-binding row leaves its fresh verification box behind beside the round box"() {
+    def "D11, D15: the check-binding row leaves no verification box: the chain's end disposed it, and only the round box is left unheld"() {
         given:
         world.supportFault = { new UnsettledExitFaults.CheckBindingThrows(it) }
 
@@ -89,32 +89,45 @@ advancement: auto'''))
         world.take(pipeline())
         def objects = world.objects()
 
-        then: 'the verification box the binding created is still there, under its suffixed task label, and unheld'
-        def verification = objects.findAll {
+        then: 'the verification box the binding created is gone: the engine reported the chain ended whatever it ended on'
+        objects.findAll {
             it.value[FactoryDockerLabels.TASK_LABEL] == UnsettledExitWorld.KEY + '-v'
+        }.isEmpty()
+
+        and: 'the round box is what the run left, unheld'
+        def round = objects.findAll {
+            it.value[FactoryDockerLabels.TASK_LABEL] == UnsettledExitWorld.KEY
         }
-        !verification.isEmpty()
-        world.unheld(verification) == verification.keySet()
+        !round.isEmpty()
+        world.unheld(round) == round.keySet()
     }
 
-    def "D15: the resume rows judge the resume's own box — the first run's box was salvaged and disposed by it"() {
+    // Scenario: sandbox/sandbox-lifecycle / A run that ends without settling its box
+    def "NFR-R3, D11, D15: a resume that leaves through #exit ends its tenure with no box: the first run's box was salvaged and disposed, and the resume created none"() {
         given:
-        UnsettledExits.resumeOver(world, true)
+        UnsettledExits.resumeOver(world, refused)
 
         when:
-        world.take(pipeline())
+        def result = world.take(pipeline())
 
-        then:
+        then: 'the run left through the exit the row names'
+        left(result)
+
+        and: 'the tenure ended with the run'
+        world.git.epochs().epochFor(UnsettledExitWorld.REF.id()).isEmpty()
+
+        and: 'the first run\'s kept box was disposed by the resume\'s settlement'
         world.docker.runs.contains([
             'rm',
             '-f',
             'gnomish-box-' + UnsettledExitWorld.KEY + '-s1'
         ])
-        world.objects().keySet() == [
-            'gnomish-box-' + UnsettledExitWorld.KEY + '-s2',
-            'gnomish-net-' + UnsettledExitWorld.KEY + '-s2',
-            'gnomish-vol-' + UnsettledExitWorld.KEY + '-s2'
-        ] as Set
+
+        and: 'the resume asked for no box, so nothing of the task is left for the sweep to converge'
+        world.objects().isEmpty()
+
+        where:
+        [exit, refused, left] << UnsettledExits.RESUME_ROWS
     }
 
     private static PipelineDefinition pipeline() {

@@ -152,6 +152,26 @@ class ContainerE2eDocker {
         ]).trim()
     }
 
+    /** The runtime's own labels of one factory object, the factory's keys only. */
+    static Map<String, String> factoryLabelsOf(String name) {
+        def field = name.startsWith('gnomish-vol-') || name.startsWith('gnomish-net-') ? '.Labels' : '.Config.Labels'
+        def kind = name.startsWith('gnomish-vol-') ? ['volume'] : name.startsWith('gnomish-net-') ? ['network'] : []
+        def inspect = ['docker'] + kind + [
+            'inspect',
+            '-f',
+            '{{range $k, $v := ' + field + '}}{{$k}}={{$v}}\n{{end}}',
+            name
+        ]
+        def process = inspect.execute()
+        def out = process.text
+        assert process.waitFor() == 0: "${inspect} failed"
+        out.readLines().findAll {
+            it.startsWith('com.github.oinsio.gnomish.')
+        }.collectEntries { String line ->
+            [(line.substring(0, line.indexOf('='))): line.substring(line.indexOf('=') + 1)]
+        }
+    }
+
     private static String run(List<String> args) {
         def process = new ProcessBuilder((['docker'] + args) as String[]).redirectErrorStream(true).start()
         String output = new String(process.inputStream.readAllBytes(), 'UTF-8')

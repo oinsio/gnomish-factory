@@ -188,7 +188,7 @@ names where "this instance" is read.
 
 ## 4. One box per attempt
 
-- [ ] 4.1 The round box is keyed by the round: `SandboxRoundEnvironmentSource` opens each round on
+- [x] 4.1 The round box is keyed by the round: `SandboxRoundEnvironmentSource` opens each round on
   a box created for it, the round role's `LiveBox` keyed by `RoundToken`, held by
   `ContainerRunSupport` in the lease's place. A round that opens gets a box at the branch tip; a
   round restored from its pending record gets one at its last registered commit (the `HEAD` its

@@ -70,8 +70,9 @@ public final class RunOwnership {
     }
 
     /**
-     * This run's ownership for the objects of one box created for {@code commit} — a round's token
-     * (design D11, D14 as amended of harden-verification-integrity): every stamp it gives carries the
+     * This run's ownership for the objects of one box created for {@code commit} — a round's token,
+     * or the attempt commit a judge or verification box is created at (design D11, D14 as amended of
+     * harden-verification-integrity): every stamp it gives carries the
      * value as the served label.
      *
      * @param commit the commit id the box serves, as git prints it; never blank

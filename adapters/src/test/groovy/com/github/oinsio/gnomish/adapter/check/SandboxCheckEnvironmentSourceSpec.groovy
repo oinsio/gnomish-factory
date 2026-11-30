@@ -3,174 +3,146 @@ package com.github.oinsio.gnomish.adapter.check
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
+import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
-import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
-import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
-import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
-import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
-import com.github.oinsio.gnomish.sandbox.AdapterBinding
-import com.github.oinsio.gnomish.sandbox.BindingNames
-import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
-import com.github.oinsio.gnomish.sandbox.environment.SelfCheckFailedException
 import java.nio.file.Path
+import java.util.function.BiFunction
 import java.util.function.Function
-import java.util.function.Supplier
 import spock.lang.Specification
 import spock.lang.TempDir
 
 /**
- * FR13 of add-sandbox-core (the integration pass): {@code same-box} checks run
- * in the round's leased environment and release nothing (the lease owns it);
- * {@code fresh-box} checks run in a fresh environment materialized from the
- * attempt commit — disposed on release, and disposed on a failed
- * materialization too before the failure surfaces as an infrastructure
- * failure (NFR-R1); {@code fresh-box} refuses fail-closed without an
- * attempt-commit workspace — never a silent same-box downgrade.
+ * FR8, design D11 of harden-verification-integrity: every command check of an attempt runs, in
+ * declaration order, in one verification box created from the attempt commit — whatever its
+ * {@code verify-in} key says, the key's removal being task 4.4 — held by the source across the
+ * chain: a check's close leaves it, the engine's report that the chain ended disposes it, and the
+ * next chain gets a new one; a check without an attempt-commit workspace refuses fail-closed. A
+ * failed materialization is {@link SandboxCheckBoxMaterializeFailureSpec}'s.
  */
 class SandboxCheckEnvironmentSourceSpec extends Specification {
 
     private static final String SHA = 'a'.repeat(40)
+    private static final String NEXT_SHA = 'b'.repeat(40)
+    private static final AttemptKey KEY = new AttemptKey('T-1', 'build', 0)
 
     @TempDir
     Path tempDir
 
-    private static Supplier<TaskExecutionEnvironment> noFreshBox() { {
-            -> throw new IllegalStateException('no fresh box expected')
-        } as Supplier<TaskExecutionEnvironment>
+    List<String> createdFor = []
+    List<TaskExecutionEnvironment> boxes = []
+
+    private SandboxCheckEnvironmentSource source() {
+        new SandboxCheckEnvironmentSource(({ String commit ->
+            createdFor << commit
+            boxes.removeFirst()
+        } as Function<String, TaskExecutionEnvironment>), NO_REQUEST_BOX, 'gnomish/t')
     }
 
-    private static Function<List<String>, TaskExecutionEnvironment> noGrantedBox() { {
-            List<String> grant ->
-            throw new IllegalStateException('no granted box expected')
-        } as Function<List<String>, TaskExecutionEnvironment>
+    private static final BiFunction<String, List<String>, TaskExecutionEnvironment> NO_REQUEST_BOX = {
+        String commit, List<String> grant -> throw new IllegalStateException('no request box expected')
+    } as BiFunction<String, List<String>, TaskExecutionEnvironment>
+
+    private static Workspace attemptWorkspace(String sha = SHA) {
+        new RecordedAttemptCommitWorkspace(ClosedRounds.at(sha))
     }
 
-    private static Workspace attemptWorkspace() {
-        def ref = ClosedRounds.at(SHA)
-        new RecordedAttemptCommitWorkspace(ref)
-    }
-
-    private static EnvironmentLease leased(TaskExecutionEnvironment env) {
-        def stage = new StageDefinition(
-                'work', 'p', [], [],
-                new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:]),
-                'i.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
-        def lease = new EnvironmentLease({ env }, 'gnomish/t', [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage])
-        ])
-        lease.environmentFor('work')
-        lease
-    }
-
-    def "same-box checks run in the leased environment and close() releases nothing"() {
-        given:
-        def env = Mock(TaskExecutionEnvironment)
-        def source = new SandboxCheckEnvironmentSource(leased(env), noFreshBox(), noGrantedBox(), 'gnomish/t')
-
-        when:
-        def acquired = source.acquire(VerifyChecks.command('true'), new DirectoryWorkspace(tempDir))
-        acquired.close()
-
-        then:
-        acquired.environment().is(env)
-        0 * env.dispose()
-    }
-
-    def "fresh-box without an attempt-commit workspace refuses fail-closed (never a same-box downgrade)"() {
-        given:
-        def source = new SandboxCheckEnvironmentSource(
-                leased(Mock(TaskExecutionEnvironment)), noFreshBox(), noGrantedBox(), 'gnomish/t')
-
-        when:
-        source.acquire(
-                VerifyChecks.command('true', VerifyCheck.VerifyIn.FRESH_BOX),
-                new DirectoryWorkspace(tempDir))
-
-        then:
-        thrown(CheckEnvironmentUnavailableException)
-    }
-
-    // FR13: the fresh box materializes the attempt commit and is disposed on release.
     // Scenario: git/git-task-persistence / Every check reads the attempt commit its own way
     // Scenario: sandbox/execution-environment / fresh-box verification proves branch self-sufficiency
-    def "fresh-box checks run in a freshly materialized environment, disposed on close()"() {
+    def "FR8: a command check runs in a verification box created and materialized at the attempt commit, whatever its verify-in"() {
         given:
-        def fresh = Mock(TaskExecutionEnvironment)
-        def source = new SandboxCheckEnvironmentSource(
-                leased(Mock(TaskExecutionEnvironment)),
-                ({
-                    -> fresh
-                } as Supplier<TaskExecutionEnvironment>), noGrantedBox(),
-                'gnomish/t')
+        def box = Mock(TaskExecutionEnvironment)
+        boxes << box
 
         when:
-        def acquired = source.acquire(
-                VerifyChecks.command('true', VerifyCheck.VerifyIn.FRESH_BOX), attemptWorkspace())
+        def acquired = source().acquire(VerifyChecks.command('true', verifyIn), attemptWorkspace())
 
         then:
-        1 * fresh.materialize('gnomish/t', SHA)
-        acquired.environment().is(fresh)
+        1 * box.materialize('gnomish/t', SHA)
+        acquired.environment().is(box)
+        createdFor == [SHA]
 
-        when:
-        acquired.close()
-
-        then:
-        1 * fresh.dispose()
+        where:
+        verifyIn << VerifyCheck.VerifyIn.values()
     }
 
-    // FR8, FR13, NFR-R1: a failed materialization disposes the half-built fresh box before it
-    // surfaces as CheckEnvironmentUnavailableException (an infrastructure failure) — a mutant
-    // dropping the dispose() call would leak the container.
-    def "a failed fresh-box materialization disposes the fresh environment and surfaces as unavailable"() {
+    // Scenario: sandbox/execution-environment / Checks of one attempt share one verification box
+    def "FR8: the checks of one chain share the box, a check's close leaves it, and the chain's end disposes it"() {
         given:
-        def fresh = Mock(TaskExecutionEnvironment)
-        def source = new SandboxCheckEnvironmentSource(
-                leased(Mock(TaskExecutionEnvironment)),
-                ({
-                    -> fresh
-                } as Supplier<TaskExecutionEnvironment>), noGrantedBox(),
-                'gnomish/t')
+        def box = Mock(TaskExecutionEnvironment)
+        boxes << box
+        def checks = source()
 
-        when:
-        source.acquire(VerifyChecks.command('true', VerifyCheck.VerifyIn.FRESH_BOX), attemptWorkspace())
+        when: 'two checks of the chain run, each closing its hold'
+        def first = checks.acquire(VerifyChecks.command('npm ci'), attemptWorkspace())
+        first.close()
+        def second = checks.acquire(VerifyChecks.command('npm test'), attemptWorkspace())
+        second.close()
+
+        then: 'one box, created once, never disposed by a check'
+        1 * box.materialize('gnomish/t', SHA)
+        0 * box.dispose()
+        first.environment().is(box)
+        second.environment().is(box)
+        createdFor == [SHA]
+
+        when: 'the engine reports the chain ended'
+        checks.chainEnded(KEY)
 
         then:
-        1 * fresh.materialize('gnomish/t', SHA) >> {
-            throw new RuntimeException('docker died')
-        }
-        1 * fresh.dispose()
-        def e = thrown(CheckEnvironmentUnavailableException)
-        e.message.contains('could not be materialized')
+        1 * box.dispose()
+
+        when: 'the end is reported again'
+        checks.chainEnded(KEY)
+
+        then: 'nothing is held any more'
+        0 * box.dispose()
     }
 
-    // FR3 of polish-sandbox-forensics: the box a self-check rejected IS the evidence — the
-    // container adapter already stopped and kept it, so disposing it here would destroy exactly
-    // what the operator needs to see. The classification is unchanged: still cannot-verify.
-    def "FR3: a fresh box rejected by its own self-check is kept, not disposed"() {
+    // Scenario: sandbox/execution-environment / The verification box ends with the chain
+    def "FR8: a chain run again after the end gets a new box"() {
         given:
-        def fresh = Mock(TaskExecutionEnvironment)
-        def source = new SandboxCheckEnvironmentSource(
-                leased(Mock(TaskExecutionEnvironment)),
-                ({
-                    -> fresh
-                } as Supplier<TaskExecutionEnvironment>), noGrantedBox(),
-                'gnomish/t')
+        def firstBox = Mock(TaskExecutionEnvironment)
+        def nextBox = Mock(TaskExecutionEnvironment)
+        boxes.addAll([firstBox, nextBox])
+        def checks = source()
+        checks.acquire(VerifyChecks.command('true'), attemptWorkspace()).close()
+        checks.chainEnded(KEY)
 
         when:
-        source.acquire(VerifyChecks.command('true', VerifyCheck.VerifyIn.FRESH_BOX), attemptWorkspace())
+        def again = checks.acquire(VerifyChecks.command('true'), attemptWorkspace(NEXT_SHA))
 
         then:
-        1 * fresh.materialize('gnomish/t', SHA) >> {
-            throw new SelfCheckFailedException('non-root', 'the in-box user is root (uid 0)')
-        }
-        0 * fresh.dispose()
+        1 * nextBox.materialize('gnomish/t', NEXT_SHA)
+        again.environment().is(nextBox)
+        createdFor == [SHA, NEXT_SHA]
+    }
+
+    def "FR8: a check of another attempt while a box is held is refused: an end was never reported"() {
+        given:
+        boxes << Mock(TaskExecutionEnvironment)
+        def checks = source()
+        checks.acquire(VerifyChecks.command('true'), attemptWorkspace())
+
+        when:
+        checks.acquire(VerifyChecks.command('true'), attemptWorkspace(NEXT_SHA))
+
+        then:
+        def e = thrown(IllegalStateException)
+        e.message.contains(SHA)
+        e.message.contains(NEXT_SHA)
+        createdFor == [SHA]
+    }
+
+    def "a command check without an attempt-commit workspace refuses fail-closed"() {
+        when:
+        source().acquire(VerifyChecks.command('true'), new DirectoryWorkspace(tempDir))
+
+        then:
         def e = thrown(CheckEnvironmentUnavailableException)
-        e.message.contains('could not be materialized')
-        e.cause instanceof SelfCheckFailedException
+        e.message.contains(DirectoryWorkspace.name)
+        createdFor.isEmpty()
     }
 }

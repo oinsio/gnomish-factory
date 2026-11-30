@@ -50,7 +50,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
 
     private String run(String base = null) {
         def runner = new ContainerGitModeRunner(assemblyRunningLoop(executor),
-                new TaskGit(Stub(TaskStoreGit), branches, Stub(TaskWorktreeGit), new ClaimEpochBook()), { _c, _t, _s, _def, _cred ->
+                new TaskGit(Stub(TaskStoreGit), branches, Stub(TaskWorktreeGit), new ClaimEpochBook()), { _c, _t, _def, _cred ->
                     support
                 } as ContainerSupportFactory,
                 liveConsole())
@@ -58,8 +58,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
         def captured = new ByteArrayOutputStream()
         System.out = new PrintStream(captured, true, 'UTF-8')
         try {
-            runner.run(new RunOrder(CLONE_DIR, base, completingPipeline(), false),
-                    [], CONTEXT, TaskState.atStageStart('build'))
+            runner.run(new RunOrder(CLONE_DIR, base, completingPipeline(), false), CONTEXT, TaskState.atStageStart('build'))
         } finally {
             System.out = originalOut
         }
@@ -129,7 +128,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
         ex.message.contains('--resume')
 
         and: 'and no environment was ever started'
-        0 * support.reattachFor(_)
+        0 * support.firstBox()
         0 * support.sweepOrphans()
     }
 
@@ -150,7 +149,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
         1 * support.sweepOrphans()
 
         then:
-        1 * support.reattachFor('build') >> { throw refusal }
+        1 * support.firstBox() >> { throw refusal }
         def ex = thrown(RuntimeException)
         ex.is(refusal)
         executor.requests.isEmpty()
@@ -165,7 +164,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
         run()
 
         then:
-        1 * support.reattachFor('build') >> {
+        1 * support.firstBox() >> {
             throw new IllegalStateException('create network failed')
         }
         executor.requests.size() == 1

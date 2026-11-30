@@ -14,7 +14,7 @@ import java.util.Map;
  *
  * <p>An instance constructed once per task with the equipment every role shares (design D11 of
  * add-parameter-count-gate — the fields-not-parameters shape of {@code process-invariants.md});
- * {@link #build} takes only the per-call job, the task key and the box's role. It is a relay for the installation's
+ * {@link #buildServing} takes only the per-call job: the task key, the box's role and what it serves. It is a relay for the installation's
  * {@link BoxEquipment} (design D12 of tighten-spec-contract): the value is taken whole and handed
  * whole to the {@link ContainerTaskExecutionEnvironment}, and its members to the leaves that use
  * exactly them ({@link EgressGuard}, {@link EnvironmentSelfCheck}). It is not an assembly object
@@ -65,31 +65,23 @@ final class ContainerEnvironmentBuilder {
     }
 
     /**
-     * Builds the self-checked environment of one box of {@code taskKey} in {@code role} — main box,
-     * judge or verification; the box's name is minted by its materialize (design D12 of
-     * harden-verification-integrity).
-     */
-    SelfCheckedEnvironment build(String taskKey, ObjectRole role) {
-        return build(new BoxNameCell(taskKey, role), guardAllowlist, ownership);
-    }
-
-    /**
-     * Builds the self-checked environment of one round box of {@code taskKey} created for the round
-     * {@code served} names (design D11, D14 as amended of harden-verification-integrity): every
-     * object it creates — box, guard, seed helper, probe — carries the round's token as its served
-     * label.
+     * Builds the self-checked environment of one box of {@code taskKey} in {@code role} created for
+     * the value {@code served} names — a round box for its round's token, a judge or verification
+     * box for the attempt commit it is created at (design D11, D14 as amended of
+     * harden-verification-integrity): every object it creates — box, guard, seed helper, probe —
+     * carries that value as its served label; the box's name is minted by its materialize (D12).
      */
     SelfCheckedEnvironment buildServing(String taskKey, ObjectRole role, String served) {
         return build(new BoxNameCell(taskKey, role), guardAllowlist, ownership.serving(served));
     }
 
     /**
-     * Builds the self-checked environment of one box of {@code taskKey} in {@code role} whose guard admits the operator's {@code
-     * factory.egress.sandbox} and {@code grant} alone — the fresh box of one executor's verdict check
-     * (design D6 of migrate-verify-to-executor-contract), never the other executors' grants.
+     * {@link #buildServing} with a guard that admits the operator's {@code factory.egress.sandbox}
+     * and {@code grant} alone — the fresh box of one executor's verdict check (design D6 of
+     * migrate-verify-to-executor-contract), never the other executors' grants.
      */
-    SelfCheckedEnvironment buildGranted(String taskKey, ObjectRole role, List<String> grant) {
-        return build(new BoxNameCell(taskKey, role), withOperator(grant), ownership);
+    SelfCheckedEnvironment buildGranted(String taskKey, ObjectRole role, String served, List<String> grant) {
+        return build(new BoxNameCell(taskKey, role), withOperator(grant), ownership.serving(served));
     }
 
     private List<String> withOperator(List<String> hosts) {

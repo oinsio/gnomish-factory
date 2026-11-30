@@ -19,7 +19,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -117,12 +116,6 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         new PipelineDefinition('1', new AutonomyLimits(3), [stage()])
     }
 
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
-    }
-
     // A minimum age of 1ms: the zombie box in this spec is only seconds old by the time the sweep
     // runs, and the real operator default (2m) exists to protect a slot still mid-launch — not
     // something this spec is proving (that is SandboxLifecycleLaunchRaceE2ESpec's job, task 7.3).
@@ -153,7 +146,6 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
 
         when:
         instanceOne.run(new RunOrder(cloneDir, null, pipeline(), false),
-                segments(),
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
                 TaskState.atStageStart('work'))
 
@@ -189,7 +181,7 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         new ContainerResumeRunner(newAssembly(factoryProps), TaskGitFixture.real(), 'taskId',
                 trackedContainerSupport(sandboxProps, factoryProps))
                 .run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskId, null, segments())
+                taskId, null)
 
         then: 'FR2 of make-checkpoint-gate-durable (design D3): the question the dead run never parked is re-raised from the round record'
         thrown(RunParkedException)
@@ -210,7 +202,7 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         new ContainerResumeRunner(newAssembly(factoryProps), TaskGitFixture.real(), 'taskId',
                 trackedContainerSupport(sandboxProps, factoryProps))
                 .run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskId, 'use the default', segments())
+                taskId, 'use the default')
 
         then: 'no further stop'
         noExceptionThrown()

@@ -79,7 +79,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         def runner = new ContainerResumeRunner(
                 assemblyRunningLoop(executor, console, new Verdict.Pass(null, []), [], lawBindings),
                 new TaskGit(Stub(TaskStoreGit), branches, Stub(TaskWorktreeGit), new ClaimEpochBook()),
-                'taskId', { _c, _t, _s, _def, _cred ->
+                'taskId', { _c, _t, _def, _cred ->
                     support
                 } as ContainerSupportFactory)
         def originalOut = System.out
@@ -88,7 +88,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         try {
             runner.run(
                     new RunOrder(CLONE_DIR, null, completingPipeline(), discardWork),
-                    'PROJ-1', decision, [])
+                    'PROJ-1', decision)
         } finally {
             System.out = originalOut
         }
@@ -146,18 +146,16 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
 
     // FR8, FR21; FR18 of make-checkpoint-gate-durable: the ordinary interrupted visit. The shared
     // preparation (ContainerResumePreparation, whose own spec covers its branches) salvages the
-    // kept boxes' leftovers through a helper, then makes the first box live for the recorded stage
-    // (design D20 of harden-verification-integrity) — before the run is driven.
-    def "prepares the box — salvage the kept boxes, then the first box — before it drives the run"() {
+    // kept boxes' leftovers through a helper (design D20 of harden-verification-integrity) before the
+    // run is driven; it asks for no box — the round that opens gets one (design D11).
+    def "salvages the kept boxes before it drives the run, asking for no first box"() {
         when:
         resume()
 
         then:
         1 * support.salvageLeftovers('PROJ-1')
         0 * support.disposeExistingEnvironment()
-
-        then:
-        1 * support.reattachFor('build')
+        0 * support.firstBox()
 
         then:
         1 * support.completeAndDispose(_ as TaskState)
@@ -172,7 +170,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
 
         then:
         1 * support.disposeExistingEnvironment()
-        0 * support.reattachFor(_)
+        0 * support.firstBox()
         0 * support.salvageLeftovers(_)
     }
 
@@ -200,7 +198,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         0 * taskRepository.appendDecision(_, _, _)
 
         and: 'no reattach, no salvage, no re-park'
-        0 * support.reattachFor(_)
+        0 * support.firstBox()
         0 * support.salvageLeftovers(_)
         0 * support.recordPark(_, _)
         executor.requests.isEmpty()
@@ -271,7 +269,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         and:
         console.printed.join('').contains('PROJ-1')
         executor.requests.isEmpty()
-        0 * support.reattachFor(_)
+        0 * support.firstBox()
         0 * taskRepository.recordOutcome(_, _, _)
     }
 
@@ -419,7 +417,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         executor.requests.isEmpty()
         0 * taskRepository._
         0 * support.disposeExistingEnvironment()
-        0 * support.reattachFor(_)
+        0 * support.firstBox()
         0 * support.sweepOrphans()
 
         where: 'FR4 of make-checkpoint-gate-durable: a gate refuses whatever its outcome says'

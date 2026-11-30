@@ -24,7 +24,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import java.nio.file.Path
 import java.time.Duration
 import org.slf4j.LoggerFactory
@@ -70,7 +69,7 @@ class TakeRefDispatchContainerBatchSpec extends Specification implements RunChai
         def registry = AdapterBindingRegistry.ratified([containerProvider()], BindingTrustTable.firstParty())
         def bindings = new BindingProperties(null, [:])
         def sandbox = new SandboxProperties('an-image', null, null, null, [], false, null, null, null, null)
-        ContainerSupportFactory containerSupport = { Path clone, String id, List<Segment> segments, PipelineDefinition definition, List<String> creds ->
+        ContainerSupportFactory containerSupport = { Path clone, String id, PipelineDefinition definition, List<String> creds ->
             stubSupport(repositories[id])
         }
         new ContainerTakeSupport(new SandboxModeSelector(bindings, sandbox, registry, {

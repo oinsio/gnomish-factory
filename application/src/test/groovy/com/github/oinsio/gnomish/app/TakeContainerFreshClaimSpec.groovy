@@ -29,7 +29,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import java.nio.file.Path
 import spock.lang.Specification
 
@@ -45,7 +44,7 @@ import spock.lang.Specification
 class TakeContainerFreshClaimSpec extends Specification implements RunChainFakes {
 
     private static ContainerTakeSupport containerTakeSupport(SandboxRunSupport support) {
-        ContainerSupportFactory factory = { cloneDir, taskId, segments, definition, creds ->
+        ContainerSupportFactory factory = { cloneDir, taskId, definition, creds ->
             support
         }
         new ContainerTakeSupport(new SandboxModeSelector(
@@ -78,8 +77,7 @@ class TakeContainerFreshClaimSpec extends Specification implements RunChainFakes
         when:
         def result = new TakeContainerFreshClaim(slotWiring(
                         assemblyRunning(new ScriptedExecutor([completedRound()])), git, tracker, CLONE, containerTakeSupport(support))).claim(
-                takeOrder(readyTask(), tracker, runOrder(completingPipeline())),
-                [] as List<Segment>)
+                takeOrder(readyTask(), tracker, runOrder(completingPipeline())))
 
         then: 'FR6: the clone\'s ref backend is checked before the branch is created (mirrors ContainerGitModeRunner)'
         1 * branches.requireRefFormat(CLONE_DIR)
@@ -124,8 +122,7 @@ class TakeContainerFreshClaimSpec extends Specification implements RunChainFakes
         when:
         def result = new TakeContainerFreshClaim(slotWiring(
                         assemblyRunning(executor), git, tracker, CLONE, containerTakeSupport(support))).claim(
-                takeOrder(readyTask(), tracker, runOrder(startupOnlyPipeline())),
-                [] as List<Segment>)
+                takeOrder(readyTask(), tracker, runOrder(startupOnlyPipeline())))
 
         then:
         executor.requests*.stage()*.name() == ['build']
@@ -161,8 +158,7 @@ class TakeContainerFreshClaimSpec extends Specification implements RunChainFakes
         new TakeContainerFreshClaim(slotWiring(
                         assemblyRunning(new ScriptedExecutor([completedRound()])), git, tracker, CLONE, containerTakeSupport(support))).claim(
                 takeOrder(readyTask('PROJ-9'), tracker,
-                new RunOrder(CLONE_DIR, 'release/1.2', completingPipeline(), false)),
-                [] as List<Segment>)
+                new RunOrder(CLONE_DIR, 'release/1.2', completingPipeline(), false)))
 
         then:
         1 * repository.createTask({
@@ -198,8 +194,7 @@ class TakeContainerFreshClaimSpec extends Specification implements RunChainFakes
         when:
         def result = new TakeContainerFreshClaim(slotWiring(
                         invalidAssembly, git, tracker, CLONE, containerTakeSupport(support))).claim(
-                takeOrder(readyTask(), tracker, runOrder(completingPipeline())),
-                [] as List<Segment>)
+                takeOrder(readyTask(), tracker, runOrder(completingPipeline())))
 
         then: 'parked, never having created the branch or reached the engine'
         0 * repository.createTask(*_)

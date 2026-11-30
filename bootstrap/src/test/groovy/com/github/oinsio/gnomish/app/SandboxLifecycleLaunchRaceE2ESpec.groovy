@@ -17,7 +17,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
@@ -81,12 +80,6 @@ class SandboxLifecycleLaunchRaceE2ESpec extends Specification implements BareGit
                 'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
     }
 
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
-    }
-
     // M2: a slot launch (box materialized, labelled from birth) races a sweep tick whose liveness
     // verdict has not yet observed this task's claim — the real minimum-age default (2m) protects
     // it regardless, so the launching environment is never lost to a concurrent tick.
@@ -99,10 +92,10 @@ class SandboxLifecycleLaunchRaceE2ESpec extends Specification implements BareGit
         // The real, un-overridden minimum-age default (SandboxProperties' own 2 minutes) — the
         // exact protection this spec is proving, not something to bypass.
         def sandboxProps = new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
-        def support = ContainerSupportFixture.direct(cloneDir, taskId, segments(), sandboxProps,
+        def support = ContainerSupportFixture.direct(cloneDir, taskId, sandboxProps,
                 new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, StampFixture.HELD)
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        support.lease().environmentFor('work')
+        support.roundBox().first()
         def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
 

@@ -155,7 +155,7 @@ public interface RunAssembly {
 
     /**
      * Returns a copy of this assembly whose runs execute in container mode through {@code pieces}:
-     * executor rounds in the leased box with snapshot-closed rounds, judge votes in fresh boxes,
+     * executor rounds each in a box created for the round, snapshot-closed, judge votes in fresh boxes,
      * command checks per their freshness knob, builtin checks against the attempt commit, external
      * checks behind the delivery precondition. Host runs never call this and are untouched (G4,
      * D20 of add-sandbox-core).

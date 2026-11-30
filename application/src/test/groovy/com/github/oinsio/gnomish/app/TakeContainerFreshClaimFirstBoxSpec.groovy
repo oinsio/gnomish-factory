@@ -22,7 +22,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import spock.lang.Specification
 
 /**
@@ -63,7 +62,7 @@ class TakeContainerFreshClaimFirstBoxSpec extends Specification implements RunCh
         1 * repository.createTask(*_)
 
         then: 'the first stage\'s box is made live, and its refusal propagates unchanged'
-        1 * support.reattachFor('build') >> { throw refusal }
+        1 * support.firstBox() >> { throw refusal }
         def thrown = thrown(RuntimeException)
         thrown.is(refusal)
 
@@ -79,7 +78,7 @@ class TakeContainerFreshClaimFirstBoxSpec extends Specification implements RunCh
         def result = claim()
 
         then:
-        1 * support.reattachFor('build') >> {
+        1 * support.firstBox() >> {
             throw new IllegalStateException('create network failed')
         }
         1 * tracker.finish(_, _)
@@ -91,7 +90,7 @@ class TakeContainerFreshClaimFirstBoxSpec extends Specification implements RunCh
         def result = claim()
 
         then:
-        1 * support.reattachFor('build')
+        1 * support.firstBox()
 
         then:
         1 * tracker.finish(_, _)
@@ -105,12 +104,11 @@ class TakeContainerFreshClaimFirstBoxSpec extends Specification implements RunCh
         new TakeContainerFreshClaim(slotWiring(
                         assemblyRunning(new ScriptedExecutor([completedRound()])), git, tracker, CLONE,
                         containerTakeSupport())).claim(
-                takeOrder(readyTask(), tracker, runOrder(completingPipeline())),
-                [] as List<Segment>)
+                takeOrder(readyTask(), tracker, runOrder(completingPipeline())))
     }
 
     private ContainerTakeSupport containerTakeSupport() {
-        ContainerSupportFactory factory = { cloneDir, taskId, segments, definition, creds ->
+        ContainerSupportFactory factory = { cloneDir, taskId, definition, creds ->
             support
         }
         new ContainerTakeSupport(new SandboxModeSelector(

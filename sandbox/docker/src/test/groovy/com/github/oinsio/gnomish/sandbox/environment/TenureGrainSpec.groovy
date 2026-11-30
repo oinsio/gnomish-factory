@@ -13,8 +13,8 @@ class TenureGrainSpec extends TenureWorld {
         given: 'a claimed slot creates its judge box and its verification box'
         tracker.claim(REF, StampFixture.INSTANCE.value())
         def boxes = environments()
-        boxes.judgeEnvironment().materialize('gnomish/t', null)
-        boxes.verificationEnvironment().materialize('gnomish/t', null)
+        boxes.judgeEnvironment('c0ffee').materialize('gnomish/t', null)
+        boxes.verificationEnvironment('c0ffee').materialize('gnomish/t', null)
 
         when:
         def during = pass()

@@ -31,7 +31,6 @@ import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
 import com.github.oinsio.gnomish.sandbox.environment.FactoryDockerLabels
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
@@ -149,10 +148,10 @@ final class UnsettledExitWorld {
     }
 
     private SlotWiring wiring() {
-        def factory = { Path c, String t, List<Segment> s, d, List<String> creds ->
+        def factory = { Path c, String t, d, List<String> creds ->
             def ownership = RunOwnership.of(OwnershipMode.TRACKED, ScriptedSandboxDocker.PROJECT, INSTANCE, t, git.epochs())
             supportFault(new ContainerRunSupport(new GitProcessRunner(), c, t,
-                    docker.environments(TaskIdSanitizer.sanitize(t), c, sandbox, scratch.resolve('guard'), ownership), s,
+                    docker.environments(TaskIdSanitizer.sanitize(t), c, sandbox, scratch.resolve('guard'), ownership),
                     SandboxLifecyclePass.NONE, git.epochs()))
         } as ContainerSupportFactory
         def selector = new SandboxModeSelector(new BindingProperties(BindingNames.CONTAINER, [:]), sandbox,

@@ -20,7 +20,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -69,15 +68,12 @@ class ContainerTerminalDriveSpec extends Specification implements BareGitRepoFix
     def "a persistence failure records the aborted outcome, keeps the box stopped, and rethrows"() {
         given: 'a fresh container task whose round the fake agent plays over the scripted docker'
         def definition = new PipelineDefinition('1', new AutonomyLimits(3), [stage()])
-        def segments = [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
         def gitRunner = new GitProcessRunner()
         // The production restoration supplier, as ContainerRunSupportFactory.create wires it (FR17).
         def environments = docker.environments(
                 KEY, cloneDir, sandbox, tempDir.resolve('guard'), StampFixture.manual('test-project'),
                 ContainerTipReader.restorations(gitRunner, cloneDir, 'T-ABORT'))
-        def support = new ContainerRunSupport(gitRunner, cloneDir, 'T-ABORT', environments, segments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
+        def support = new ContainerRunSupport(gitRunner, cloneDir, 'T-ABORT', environments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
         def context = new TaskContext('T-ABORT', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of())
         support.taskRepository().createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         def assembly = newAssembly(FakeAgentSupport.propertiesFor('plain-round'))

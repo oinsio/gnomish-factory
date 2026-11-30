@@ -51,16 +51,25 @@ class LocalBoxEnvironment implements TaskExecutionEnvironment, SeedTransferFixtu
     DenialCursor denialCursor
     private Path scratch
     private String branch
+    /** How many times this double was materialized: each materialize is a box of its own. */
+    private int materialized
 
     LocalBoxEnvironment(Path cloneDir, Path boxRoot) {
         this.cloneDir = cloneDir
         this.boxRoot = boxRoot
     }
 
+    /**
+     * A box created for one round (design D11 of harden-verification-integrity): a fresh clone in a
+     * directory of its own, so a fixture that hands one double to every round of a run — the round
+     * box asks its factory again for each new round token — still gives each round a new box, never
+     * the working copy an earlier round left. The first materialize keeps the {@code work} directory.
+     */
     @Override
     void materialize(String branch, @Nullable String commitPin) {
         this.branch = branch
-        workingCopy = boxRoot.resolve('work')
+        String suffix = materialized++ == 0 ? '' : '-' + materialized
+        workingCopy = boxRoot.resolve('work' + suffix)
         seedClone(boxRoot, cloneDir.toString(), workingCopy, '--no-hardlinks', '--single-branch', '--branch', branch)
         // The box's own configuration, as the seed script writes it in a container (NG6 of
         // own-git-invocation-policy) — a fixture write, so not through the refusing runner.
@@ -71,7 +80,7 @@ class LocalBoxEnvironment implements TaskExecutionEnvironment, SeedTransferFixtu
         if (commitPin != null) {
             runner.run(workingCopy, 'reset', '--hard', commitPin)
         }
-        scratch = Files.createDirectories(boxRoot.resolve('scratch'))
+        scratch = Files.createDirectories(boxRoot.resolve('scratch' + suffix))
     }
 
     @Override

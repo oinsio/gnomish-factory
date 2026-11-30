@@ -40,7 +40,6 @@ import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -116,9 +115,9 @@ class FirstBoxPreconditionFlowSpec extends Specification implements BareGitRepoF
     def "a fresh run refused at its first box exits 8 with no executor line"() {
         given:
         def logs = LogCaptureSupport.attach(RoundFailures)
-        def factory = { Path c, String t, List<Segment> s, definition, List<String> creds ->
+        def factory = { Path c, String t, definition, List<String> creds ->
             new ContainerRunSupport(new GitProcessRunner(), c, t,
-            docker.environments(TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard')), s,
+            docker.environments(TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard')),
             SandboxLifecyclePass.NONE, git.epochs())
         } as ContainerSupportFactory
         def runner = new ContainerGitModeRunner(
@@ -126,7 +125,7 @@ class FirstBoxPreconditionFlowSpec extends Specification implements BareGitRepoF
                 git, factory, LiveConsoleIO.onStdout())
 
         when:
-        runner.run(new RunOrder(cloneDir, null, pipeline(), false), segments(), context('T-FRESH'),
+        runner.run(new RunOrder(cloneDir, null, pipeline(), false), context('T-FRESH'),
                 TaskState.atStageStart('build'))
 
         then:
@@ -144,9 +143,9 @@ class FirstBoxPreconditionFlowSpec extends Specification implements BareGitRepoF
     }
 
     private SlotWiring wiring(InMemoryTracker tracker) {
-        def factory = { Path c, String t, List<Segment> s, d, List<String> creds ->
+        def factory = { Path c, String t, d, List<String> creds ->
             new ContainerRunSupport(new GitProcessRunner(), c, t,
-            docker.environments(TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard')), s,
+            docker.environments(TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard')),
             SandboxLifecyclePass.NONE, git.epochs())
         } as ContainerSupportFactory
         def selector = new SandboxModeSelector(new BindingProperties(BindingNames.CONTAINER, [:]), sandbox,
@@ -168,12 +167,6 @@ class FirstBoxPreconditionFlowSpec extends Specification implements BareGitRepoF
             new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]),
             'stages/build/instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
         ])
-    }
-
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), pipeline().stages())
-        ]
     }
 
     private static PrintStream sink() {

@@ -171,7 +171,7 @@ public final class ManualRunAssembly implements RunAssembly {
     /**
      * Returns a copy of this assembly whose runs execute in container mode through {@code
      * pieces} (the integration pass of add-sandbox-core): the CLI executor rounds run in the
-     * leased box with snapshot-closed rounds, judge checks in a fresh box per request, command checks per
+     * box created for each round, snapshot-closed, judge checks in a fresh box per request, command checks per
      * their freshness knob, builtin checks against the attempt commit, and external checks
      * behind the delivery precondition. Host runs keep the {@code null} default and are
      * untouched (G4, D20).

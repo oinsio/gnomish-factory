@@ -18,7 +18,6 @@ import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
@@ -78,12 +77,6 @@ class ContainerLifecycleCoverageGapsE2ESpec extends Specification implements Bar
         if (taskId != null) {
             ContainerE2eDocker.removeTaskObjects(taskId)
         }
-    }
-
-    private static List<Segment> segments(def stage) {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage])
-        ]
     }
 
     // ManualRunRunner's real container-support lambda: a fresh gnomish run under container
@@ -156,10 +149,10 @@ advancement: auto
                 new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]),
                 'instructions.md', [], new AutonomyLimits(3),
                 AdvancementMode.AUTO)
-        def support = ContainerSupportFixture.direct(cloneDir, taskId, segments(stage), sandboxProps,
+        def support = ContainerSupportFixture.direct(cloneDir, taskId, sandboxProps,
                 new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, StampFixture.HELD)
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def environment = support.lease().environmentFor('work')
+        def environment = support.roundBox().first()
         def handle = environment.exec(new ExecCommand(
                         [
                             'sh',

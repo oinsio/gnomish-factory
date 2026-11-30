@@ -18,7 +18,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import java.nio.file.Path
 import spock.lang.Specification
 
@@ -65,11 +64,10 @@ abstract class ClaimlessDeliveredCleanupWorld extends Specification implements R
                 new SandboxProperties('an-image', null, null, null, [], false, null, null, null, null),
                 AdapterBindingRegistry.ratified([containerProvider()], BindingTrustTable.firstParty()),
                 { -> true } as ContainerRuntimeProbe)
-        def containers = new ContainerTakeSupport(selector, { Path cloneDir, String taskId, List<Segment> segments, definition, List<String> creds ->
+        def containers = new ContainerTakeSupport(selector, { Path cloneDir, String taskId, definition, List<String> creds ->
             supportsBuilt << [
                 cloneDir,
                 taskId,
-                segments.size(),
                 definition,
                 creds
             ]

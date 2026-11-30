@@ -18,7 +18,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
@@ -77,12 +76,6 @@ class SandboxLifecycleCrossInstanceE2ESpec extends Specification implements Bare
                 'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
     }
 
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
-    }
-
     private Path cloneWithOrigin(String name) {
         def dir = initWorkingRepo(tempDir, name)
         Files.createDirectories(dir.resolve('.gnomish'))
@@ -106,7 +99,7 @@ class SandboxLifecycleCrossInstanceE2ESpec extends Specification implements Bare
         Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofHours(24))
         def project = cloneWithOrigin('cross-instance-project')
         taskId = "CTN-SIBLING-${System.nanoTime() % 100000}"
-        def support = ContainerSupportFixture.direct(project, taskId, segments(), tinyAges,
+        def support = ContainerSupportFixture.direct(project, taskId, tinyAges,
                 new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, StampFixture.HELD)
         // These specs point origin at an unreachable host on purpose — the URL is what project
         // identity is derived from, and nothing here pushes. The branch's own first push is
@@ -116,7 +109,7 @@ class SandboxLifecycleCrossInstanceE2ESpec extends Specification implements Bare
         FixtureGitConfig.removeRemote(project, 'origin')
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(project, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         addRemote(project, 'origin', originUrl)
-        support.lease().environmentFor('work')
+        support.roundBox().first()
         def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
         // Docker timestamps have sub-second precision but the host clock may lag; a real sleep puts

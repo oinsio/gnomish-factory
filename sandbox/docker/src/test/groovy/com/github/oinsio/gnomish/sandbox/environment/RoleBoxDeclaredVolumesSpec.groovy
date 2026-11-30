@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import spock.lang.Specification
 
 /**
@@ -55,10 +56,10 @@ class RoleBoxDeclaredVolumesSpec extends Specification implements ContainerEnvir
         where:
         role | boxRole | pick
         'judge' | ObjectRole.JUDGE | { ContainerEnvironments e ->
-            e.judgeEnvironment()
+            e.judgeEnvironment('c0ffee')
         }
         'verification' | ObjectRole.VERIFICATION | { ContainerEnvironments e ->
-            e.verificationEnvironment()
+            e.verificationEnvironment('c0ffee')
         }
     }
 

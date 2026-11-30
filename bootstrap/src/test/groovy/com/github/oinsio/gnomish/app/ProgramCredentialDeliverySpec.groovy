@@ -16,7 +16,10 @@ import com.github.oinsio.gnomish.app.describe.DescribePreflight
 import com.github.oinsio.gnomish.app.describe.ProgramBounds
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
+import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
+import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -43,7 +46,6 @@ import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.ChildEnvValues
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
@@ -63,7 +65,7 @@ import spock.lang.Timeout
  * ADR 0017), on a real box: the credential names the law grants a {@code program} executor, agreed
  * by its describe in the box through the real preflight, are exactly the names its child receives —
  * as its own resolved layer through the run allowlist's grant, composed by the box like every exec —
- * and a sibling {@code command} check in the same box receives none of them. The box is built by the
+ * and a sibling {@code command} check of the attempt, in its verification box, receives none of them. The box is built by the
  * production {@link ContainerRunSupportFactory} over the law, so its guard also admits the law's
  * executor egress host (FR10).
  *
@@ -93,7 +95,7 @@ class ProgramCredentialDeliverySpec extends CredentialDeliverySpecBase {
         def law = ProgramInBox.law()
         def installation = ChildEnvAllowlist.of([], [], SECRETS)
         def support = startTask(law, installation)
-        def box = support.lease().environmentFor('work')
+        def box = support.roundBox().first()
 
         when: 'the preflight describes acme in the box'
         def outcome = new DescribePreflight(new VirtualClock(), ProgramBounds.DEFAULTS, installation.programGrant())
@@ -125,11 +127,14 @@ class ProgramCredentialDeliverySpec extends CredentialDeliverySpecBase {
         and: 'with the value the source resolved'
         result.reason().forLog().split(';')[1] == VALUE
 
-        when: 'a command check runs in the same box'
+        when: 'a command check of the attempt runs, in its verification box (design D11 of harden-verification-integrity)'
+        def checks = support.pieces(null).checkEnvironments()
         def verdict = ShellCheckRounds.run(new ShellCommandCheckRunner(new VirtualClock())
                 .withChildEnv(installation)
-                .withEnvironments(support.pieces(null).checkEnvironments()),
-                VerifyChecks.command('test -z "${ACME_API_KEY:-}"'), support.workspace())
+                .withEnvironments(checks),
+                VerifyChecks.command('test -z "${ACME_API_KEY:-}"'), new RecordedAttemptCommitWorkspace(
+                        ClosedRounds.at(gitOutput(project, 'rev-parse', "gnomish/${taskId}"))))
+        checks.chainEnded(new AttemptKey(taskId, 'work', 0))
 
         then: 'it passes only with the key absent from its process'
         ShellCheckRounds.answerOf(verdict) == new VerdictAnswer.Sarif([], null)
@@ -146,7 +151,7 @@ class ProgramCredentialDeliverySpec extends CredentialDeliverySpecBase {
         def law = ProgramInBox.verdictLaw()
         def installation = ChildEnvAllowlist.of([], [], SECRETS)
         def support = startTask(law, installation)
-        def round = support.lease().environmentFor('work')
+        def round = support.roundBox().first()
         String head = gitOutput(project, 'rev-parse', "gnomish/${taskId}")
         def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, ProgramInBox.realTime(), installation.programGrant(),
                 Files.createDirectories(tempDir.resolve('stderr')), LastRegisteredCommit.NONE)

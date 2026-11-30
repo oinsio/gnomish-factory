@@ -7,7 +7,6 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import java.nio.file.Path
@@ -97,13 +96,13 @@ final class ContainerSupportFixture {
      * contributes none either. {@code epochs} is the caller's to choose, as for {@link #real}: a
      * spec that never claims says so by passing {@code ClaimEpochSource.NONE} itself.
      */
-    static ContainerRunSupport direct(Path cloneDir, String taskId, List<Segment> segments, SandboxProperties sandbox,
+    static ContainerRunSupport direct(Path cloneDir, String taskId, SandboxProperties sandbox,
             FactoryProperties factory, OwnershipMode ownershipMode, ClaimEpochSource epochs,
             List<String> builtInCredentialNames = []) {
         (ContainerRunSupport) new ContainerRunSupportFactory(
                 TestChildEnvironment.hostAllowlist(sandbox.envPassthrough(), builtInCredentialNames), NO_SUBSECTIONS,
                 ownershipMode, epochs, standaloneScope(), sandbox, factory, realTime())
-                .create(cloneDir, taskId, segments, new PipelineDefinition('1', new AutonomyLimits(3), []), [])
+                .create(cloneDir, taskId, new PipelineDefinition('1', new AutonomyLimits(3), []), [])
     }
 
     /**
@@ -113,11 +112,11 @@ final class ContainerSupportFixture {
      * {@code epochs} is the caller's to choose, as for {@link #direct}; {@code factory} carries the
      * operator's egress block, whose {@code sandbox} scope every box guard admits.
      */
-    static ContainerRunSupport directFor(Path cloneDir, String taskId, List<Segment> segments, SandboxProperties sandbox,
+    static ContainerRunSupport directFor(Path cloneDir, String taskId, SandboxProperties sandbox,
             FactoryProperties factory, ClaimEpochSource epochs, ChildEnvAllowlist installation,
             PipelineDefinition definition) {
         (ContainerRunSupport) new ContainerRunSupportFactory(installation, NO_SUBSECTIONS, OwnershipMode.MANUAL,
                 epochs, standaloneScope(), sandbox, factory, realTime())
-                .create(cloneDir, taskId, segments, definition, [])
+                .create(cloneDir, taskId, definition, [])
     }
 }

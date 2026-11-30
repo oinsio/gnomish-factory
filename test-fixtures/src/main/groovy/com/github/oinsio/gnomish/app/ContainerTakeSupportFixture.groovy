@@ -33,7 +33,7 @@ final class ContainerTakeSupportFixture {
             throw new IllegalStateException('a host-only selector never probes the container runtime')
         } as ContainerRuntimeProbe
         def selector = new SandboxModeSelector(bindings, sandboxProperties, registry, probe)
-        new ContainerTakeSupport(selector, { a, b, c, d, e ->
+        new ContainerTakeSupport(selector, { a, b, c, d ->
             throw new IllegalStateException('host-only ContainerTakeSupport never builds container support')
         } as ContainerSupportFactory)
     }

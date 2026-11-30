@@ -19,8 +19,8 @@ import org.slf4j.LoggerFactory;
  * The real command check runner (design D6): runs {@code check} through a {@link
  * CommandProcessRunner} — the check's use of the shared command-run core {@link CommandRun}
  * (design D2 of add-command-executor) — over the environment acquired from the run's {@link
- * CheckEnvironmentSource} (host workspace environment by default; the round's leased box or a fresh
- * box in sandboxed mode) — the task environment port is the sole process-launch seam (FR4 of
+ * CheckEnvironmentSource} (host workspace environment by default; the attempt's verification box in
+ * sandboxed mode, design D11 of harden-verification-integrity) — the task environment port is the sole process-launch seam (FR4 of
  * add-sandbox-core). {@link #probe} judges the run once, as a {@link ShellOutcome} — the exit code
  * is status, never a verdict (FR5, design D5 as amended of migrate-verify-to-executor-contract) —
  * and the {@link ShellExecutor}, its one consumer, renders it as the executor contract's result,
@@ -121,8 +121,8 @@ public record ShellCommandCheckRunner(
 
     /**
      * Returns a copy of this runner acquiring check environments from {@code environments} — the
-     * sandboxed source serving same-box checks from the round lease and fresh-box checks from the
-     * attempt commit (FR13, the integration pass of add-sandbox-core). Apply after {@link
+     * sandboxed source serving every check of an attempt from its verification box (FR13 of
+     * add-sandbox-core; design D11 of harden-verification-integrity). Apply after {@link
      * #withChildEnv}: that rebind resets the source to the host default.
      *
      * @param environments the check environment source; never null

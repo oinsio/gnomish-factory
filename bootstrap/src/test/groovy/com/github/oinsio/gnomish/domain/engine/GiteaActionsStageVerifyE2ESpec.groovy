@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -197,7 +198,8 @@ class GiteaActionsStageVerifyE2ESpec extends Specification implements BareGitRep
                 checkRounds,
                 DescribedExecutors.none(),
                 clock,
-                listener)
+                listener,
+                VerifyChainEnd.unscoped())
     }
 
     private static VerifyCheck.Executor check() {

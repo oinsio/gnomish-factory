@@ -9,7 +9,6 @@ import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
-import com.github.oinsio.gnomish.sandbox.Segment
 import java.nio.file.Path
 import org.jspecify.annotations.Nullable
 
@@ -44,8 +43,8 @@ final class PendingKills {
 
     /** Container: supports from {@code inner} whose round persistence dies at {@code point}. */
     static ContainerSupportFactory killedAt(Point point, ContainerSupportFactory inner) {
-        { Path cloneDir, String taskId, List<Segment> segments, PipelineDefinition definition, List<String> scrub ->
-            new KilledSupport(inner.create(cloneDir, taskId, segments, definition, scrub), cloneDir, point)
+        { Path cloneDir, String taskId, PipelineDefinition definition, List<String> scrub ->
+            new KilledSupport(inner.create(cloneDir, taskId, definition, scrub), cloneDir, point)
         } as ContainerSupportFactory
     }
 

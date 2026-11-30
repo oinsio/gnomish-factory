@@ -12,9 +12,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * The sandboxed-run adapter bundle the run assembly swaps in
  * for the host defaults when a run executes in container mode (the integration
- * pass of add-sandbox-core): the executor's round source (leased box, in-branch
+ * pass of add-sandbox-core): the executor's round source (a box per round, in-branch
  * decision file, snapshot-closed rounds — FR21, FR23), the check environment
- * source (same-box / fresh-box, FR13), the fresh box of each verdict request —
+ * source (the attempt's verification box, and the receiver of the verify chain's end — design D11
+ * of harden-verification-integrity), the fresh box of each verdict request —
  * a {@code program} check's and a {@code judge} check's alike (design D2 of
  * extract-agent-round-runner) — the
  * factory clone's bare-object reader for builtin checks (FR21, D15), the
@@ -30,7 +31,8 @@ import org.jspecify.annotations.Nullable;
  * extract-agent-round-runner.
  *
  * @param executorRounds the executor's round environment source; never null
- * @param checkEnvironments the command-check environment source; never null
+ * @param checkEnvironments the command-check environment source, also the run's {@code
+ *     VerifyChainEnd}: the engine's ports and the command runner take this one instance; never null
  * @param freshBoxes the box of each request of a {@code program} or {@code judge} verdict check, by
  *     the executor's grant (design D6, D11 of migrate-verify-to-executor-contract; D2 of
  *     extract-agent-round-runner); never null

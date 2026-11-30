@@ -43,7 +43,6 @@ import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.ChildEnvValues
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
@@ -102,9 +101,7 @@ abstract class CredentialDeliverySpecBase extends Specification implements BareG
         Files.writeString(project.resolve('.gnomish/instructions.md'), 'build it\n')
         commitAll(project)
         taskId = "CTN-GRANT-${System.nanoTime() % 100000}"
-        def support = ContainerSupportFixture.directFor(project, taskId, [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), law.stages())
-        ], sandbox, new FactoryProperties(null, null, null, null, null, null, null, null, new EgressProperties(['example.com'], [])), ClaimEpochSource.NONE, installation, law)
+        def support = ContainerSupportFixture.directFor(project, taskId, sandbox, new FactoryProperties(null, null, null, null, null, null, null, null, new EgressProperties(['example.com'], [])), ClaimEpochSource.NONE, installation, law)
         support.taskRepository().createTask(
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
                 TaskStart.commit(project, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))

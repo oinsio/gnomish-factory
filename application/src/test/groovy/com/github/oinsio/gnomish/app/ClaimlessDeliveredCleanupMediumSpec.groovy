@@ -12,8 +12,8 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
  * the execution mode selects, only when the clone holds the branch, and only when the finish landed.
  */
 class ClaimlessDeliveredCleanupMediumSpec extends ClaimlessDeliveredCleanupWorld {
-    // FR4: container mode — the slot's own support, built for this task with the planned segments
-    //     and the slot's credential names: its bare-object store and its box disposal; no worktree.
+    // FR4: container mode — the slot's own support, built for this task with the slot's credential
+    //     names: its bare-object store and its box disposal; no worktree.
     //     The slot's tracker, handed to forSlot, is the one the task ref is read from.
     def "FR4: container mode cleans through the task's own support, never the host worktree"() {
         given:
@@ -43,7 +43,6 @@ class ClaimlessDeliveredCleanupMediumSpec extends ClaimlessDeliveredCleanupWorld
             [
                 CLONE_DIR,
                 'PROJ 1',
-                1,
                 definition,
                 ['GH_TOKEN']
             ]

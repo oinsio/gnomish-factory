@@ -17,7 +17,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -117,12 +116,9 @@ class ProgramDispatchContainerE2ESpec extends Specification implements BareGitRe
         def law = new PipelineDefinition('1', new AutonomyLimits(3), stages, null, [
             new ExecutorDeclaration('acme', ExecutorDeclaration.Type.PROGRAM, ['sh', '-c', PROGRAM, 'acme'], [:], [], [])
         ])
-        def segments = [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), stages)
-        ]
 
         when:
-        runner.run(new RunOrder(cloneDir, null, law, false), segments,
+        runner.run(new RunOrder(cloneDir, null, law, false),
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
                 TaskState.atStageStart('build'))
 

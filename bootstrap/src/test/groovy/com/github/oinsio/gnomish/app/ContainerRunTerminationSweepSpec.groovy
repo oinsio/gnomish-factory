@@ -37,7 +37,7 @@ class ContainerRunTerminationSweepSpec extends Specification {
             calls << [cloneDir, liveness]
             'sweep: 1 checked-alive'
         }
-        def support = new ContainerRunSupport(new GitProcessRunner(), tempDir, 'T-1', environments, [], pass, ClaimEpochSource.NONE)
+        def support = new ContainerRunSupport(new GitProcessRunner(), tempDir, 'T-1', environments, pass, ClaimEpochSource.NONE)
 
         when:
         ContainerRunTermination.sweepOrphans(support)
@@ -53,7 +53,7 @@ class ContainerRunTerminationSweepSpec extends Specification {
         given:
         def environments = docker.environments('k1', tempDir, sandbox, tempDir.resolve('guard'))
         def support = new ContainerRunSupport(
-                new GitProcessRunner(), tempDir, 'T-1', environments, [], SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
+                new GitProcessRunner(), tempDir, 'T-1', environments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
 
         when:
         ContainerRunTermination.sweepOrphans(support)
@@ -70,7 +70,7 @@ class ContainerRunTerminationSweepSpec extends Specification {
             calls << cloneDir
             ''
         }
-        def support = new ContainerRunSupport(new GitProcessRunner(), tempDir, 'T-1', environments, [], pass, ClaimEpochSource.NONE)
+        def support = new ContainerRunSupport(new GitProcessRunner(), tempDir, 'T-1', environments, pass, ClaimEpochSource.NONE)
 
         when:
         support.sweepOrphans()
@@ -83,7 +83,7 @@ class ContainerRunTerminationSweepSpec extends Specification {
         given:
         def environments = docker.environments('k1', tempDir, sandbox, tempDir.resolve('guard'))
         SandboxLifecyclePass pass = { cloneDir, liveness -> summary }
-        def support = new ContainerRunSupport(new GitProcessRunner(), tempDir, 'T-1', environments, [], pass, ClaimEpochSource.NONE)
+        def support = new ContainerRunSupport(new GitProcessRunner(), tempDir, 'T-1', environments, pass, ClaimEpochSource.NONE)
         Logger logbackLogger = (Logger) LoggerFactory.getLogger(ContainerRunTermination)
         ListAppender<ILoggingEvent> appender = new ListAppender<>()
         appender.start()

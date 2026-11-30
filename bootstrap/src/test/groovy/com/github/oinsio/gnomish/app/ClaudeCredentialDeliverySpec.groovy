@@ -48,7 +48,7 @@ class ClaudeCredentialDeliverySpec extends CredentialDeliverySpecBase {
         given: 'a box whose agent binary records its credentials, and the dialect of a run over the allowlist'
         def installation = ChildEnvAllowlist.of([], [], CLAUDE_SECRETS)
         def support = startTask(ProgramInBox.law(), installation, FakeAgentSandboxImage.ensureBuiltCapturingCredentials())
-        def box = support.lease().environmentFor('work')
+        def box = support.roundBox().first()
         def dialect = ClaudeDialect.of(FakeAgentSandboxImage.CREDENTIAL_CAPTURING_BINARY, UntrustedText.subprocess('fake'),
                 installation)
         def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, ProgramInBox.realTime(), installation.programGrant(),

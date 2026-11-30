@@ -18,7 +18,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
@@ -85,12 +84,6 @@ class SandboxLifecycleProjectScopingE2ESpec extends Specification implements Bar
                 'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
     }
 
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
-    }
-
     private Path cloneWithOrigin(String name, String originUrl) {
         def dir = initWorkingRepo(tempDir, name)
         Files.createDirectories(dir.resolve('.gnomish'))
@@ -102,7 +95,7 @@ class SandboxLifecycleProjectScopingE2ESpec extends Specification implements Bar
 
     private String materializeRunningBox(Path cloneDir, String taskId, SandboxProperties sandboxProps, OwnershipMode mode) {
         taskIds << taskId
-        def support = ContainerSupportFixture.direct(cloneDir, taskId, segments(), sandboxProps,
+        def support = ContainerSupportFixture.direct(cloneDir, taskId, sandboxProps,
                 new FactoryProperties(null, null, null, null), mode, StampFixture.HELD)
         // These specs point origin at an unreachable host on purpose — the URL is what project
         // identity is derived from, and nothing here pushes. The branch's own first push is
@@ -112,7 +105,7 @@ class SandboxLifecycleProjectScopingE2ESpec extends Specification implements Bar
         FixtureGitConfig.removeRemote(cloneDir, 'origin')
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         addRemote(cloneDir, 'origin', originUrl)
-        support.lease().environmentFor('work')
+        support.roundBox().first()
         def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
         Thread.sleep(1500) // clear the tiny minimum-age threshold below with real margin

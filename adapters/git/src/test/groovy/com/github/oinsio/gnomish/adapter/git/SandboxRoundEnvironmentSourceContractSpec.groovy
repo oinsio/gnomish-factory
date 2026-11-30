@@ -13,11 +13,6 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
-import com.github.oinsio.gnomish.sandbox.AdapterBinding
-import com.github.oinsio.gnomish.sandbox.BindingNames
-import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -27,7 +22,7 @@ import spock.lang.TempDir
  * FR18, M9 of extract-agent-round-runner (design D14): the box round source, over an in-process box
  * on a real factory clone, passes the round-source port contract — its rounds open on the task
  * branch's tip as their token, close with the snapshot recorded in the run's cell, and leave the
- * leased box to its lease on a discard.
+ * round's box to the run's round box on a discard (design D11 of harden-verification-integrity).
  */
 class SandboxRoundEnvironmentSourceContractSpec extends RoundEnvironmentSourceContract implements BareGitRepoFixture {
 
@@ -40,7 +35,7 @@ class SandboxRoundEnvironmentSourceContractSpec extends RoundEnvironmentSourceCo
 
     Path cloneDir
     CurrentRound rounds = new CurrentRound()
-    EnvironmentLease lease
+    RoundBox box
 
     def setup() {
         cloneDir = initWorkingRepo(tempDir, 'factory-clone')
@@ -50,15 +45,10 @@ class SandboxRoundEnvironmentSourceContractSpec extends RoundEnvironmentSourceCo
         // The branch starts at a registered closing commit, as STARTED leaves it (design D13).
         gitOutput(cloneDir, 'update-ref', 'refs/gnomish-factory/' + BRANCH.substring('gnomish/'.length()), 'refs/heads/' + BRANCH)
         def boxes = 0
-        lease = new EnvironmentLease({
-            ->
+        box = new RoundBox({ RoundToken served ->
             def boxRoot = Files.createDirectories(tempDir.resolve('box' + (boxes++)))
             new LocalBoxEnvironment(cloneDir, boxRoot)
-        },
-        BRANCH,
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ])
+        }, new GitProcessRunner(), cloneDir, TASK, rounds)
     }
 
     private static StageDefinition stage() {
@@ -71,7 +61,7 @@ class SandboxRoundEnvironmentSourceContractSpec extends RoundEnvironmentSourceCo
 
     @Override
     protected RoundEnvironmentSource subject() {
-        new SandboxRoundEnvironmentSource(lease, new GitProcessRunner(), cloneDir, TASK, rounds, new VirtualClock())
+        new SandboxRoundEnvironmentSource(box, new GitProcessRunner(), cloneDir, TASK, rounds, new VirtualClock())
     }
 
     @Override
@@ -100,9 +90,9 @@ class SandboxRoundEnvironmentSourceContractSpec extends RoundEnvironmentSourceCo
         gitOutput(cloneDir, 'update-ref', tip, moved)
     }
 
-    /** The box is the lease's for the stage: its files die with the box, not with the round. */
+    /** The box is the run's round box's: its files die with the box, not with the round. */
     @Override
     protected boolean environmentOutlivesRound(RoundEnvironmentSource.Round round) {
-        round.environment().is(lease.environmentFor(STAGE))
+        round.environment().is(box.current().orElseThrow())
     }
 }

@@ -111,7 +111,10 @@ class ClaimlessGitBoundarySpec extends Specification {
      *       the claimless variant by name and never names the source, so it needs no exemption.
      *   <li><b>Unit specs of the lease components.</b> {@code ClaimEpochBookSpec}, {@code
      *       ZombieFenceSpec} and {@code RevocationHandlerSpec} construct a source or a book as
-     *       their SUBJECT, not as part of an assembly.
+     *       their SUBJECT, not as part of an assembly; so do the serve shutdown's specs ({@code
+     *       ServeShutdownSpecBase}, {@code ServeShutdownWiringSpec}), whose empty book pins the
+     *       shutdown's own rule that a beating slot is written under the epoch its beat captured
+     *       (design D16 of harden-verification-integrity, task 3.5).
      *   <li><b>The plain-{@code run} and {@code run --resume} paths.</b> {@code gnomish run} claims
      *       nothing, so the container and git-mode runner specs and the run-mode resume specs
      *       drive writers that hold no tenure — the same shape the production {@code run} wiring
@@ -120,7 +123,9 @@ class ClaimlessGitBoundarySpec extends Specification {
      *       epoch (design D14 as amended), so they drive a book that holds one, as a claimed
      *       task's does; {@code SandboxTransientFilesE2ESpec} brings up a
      *       {@code manual}-owned task environment the way {@code run} does, and so does
-     *       {@code CredentialDeliverySpecBase} (of {@code ProgramCredentialDeliverySpec}), whose subject is a box's child environments. {@code RoundTokenIdentitySpec} belongs here too: it
+     *       {@code CredentialDeliverySpecBase} (of {@code ProgramCredentialDeliverySpec}), whose subject is a box's child environments,
+     *       and {@code VerificationBoxWorld}, whose subject is the run's verification box (design D11
+     *       of harden-verification-integrity, task 4.2). {@code RoundTokenIdentitySpec} belongs here too: it
      *       drives the container-mode round adapters (round source, snapshot, persistence, resume
      *       re-verification) as a {@code run} wires them, and asserts the round's identity, not a
      *       claim's; so does {@code PendingCommitResumeSpec}, over the same adapters and a pending
@@ -157,12 +162,15 @@ class ClaimlessGitBoundarySpec extends Specification {
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/RoundFlowSpecBase.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/SandboxTransientFilesE2ESpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/CredentialDeliverySpecBase.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/VerificationBoxWorld.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusCommandSpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusInterruptedHonestySpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusUsageReadOnlySpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/ZombieFenceSpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/lease/ClaimEpochBookSpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/take/RevocationHandlerSpec.groovy',
+        'application/src/test/groovy/com/github/oinsio/gnomish/app/serve/ServeShutdownSpecBase.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ServeShutdownWiringSpec.groovy',
     ]
 
     /**

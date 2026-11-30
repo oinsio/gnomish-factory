@@ -37,7 +37,7 @@ class ContainerTakeSupportFixtureSpec extends Specification {
 
     def "hostOnly() never builds container support"() {
         when:
-        ContainerTakeSupportFixture.hostOnly().containerSupportFactory().create(Path.of('/c'), 'T-1', [], pipeline(), [])
+        ContainerTakeSupportFixture.hostOnly().containerSupportFactory().create(Path.of('/c'), 'T-1', pipeline(), [])
 
         then:
         thrown(IllegalStateException)

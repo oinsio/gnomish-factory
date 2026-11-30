@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
 import com.github.oinsio.gnomish.status.CompositeEngineEventListener;
@@ -112,7 +113,11 @@ final class RunAssembler {
                 stageRounds.identity(),
                 // FR10 of extract-agent-round-runner (D11): the factory's own pending interval and
                 // ceiling of a pending transform round; no law key sets them.
-                PendingBounds.DEFAULTS);
+                PendingBounds.DEFAULTS,
+                // D11 of harden-verification-integrity: the end of each verify chain reaches the
+                // same check source the command checks acquire from, which disposes the attempt's
+                // verification box; host checks hold nothing across a chain.
+                sandbox == null ? VerifyChainEnd.unscoped() : sandbox.checkEnvironments());
 
         var loop = new RunnerOutcomeLoop(new Engine(), console, assembly.errorConsole);
         return new Run(loop, ports);

@@ -20,7 +20,6 @@ import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import java.nio.file.Files
 import java.nio.file.Path
@@ -64,9 +63,9 @@ class ManualRunRunnerContainerOwnershipSpec extends Specification implements Bar
 
         when: 'each built factory is invoked exactly as its own runner invokes it'
         def runSupport = (ContainerRunSupport) supports.manualSupport()
-                .create(cloneDir, 'T-run', segments(), pipeline(), [])
+                .create(cloneDir, 'T-run', pipeline(), [])
         def takeSupport = (ContainerRunSupport) supports.takeSupport().containerSupportFactory()
-                .create(cloneDir, 'T-take', segments(), pipeline(), [])
+                .create(cloneDir, 'T-take', pipeline(), [])
 
         then: 'the label each bundle stamps on every object it creates'
         runSupport.environments.ownershipMode() == OwnershipMode.MANUAL
@@ -75,12 +74,6 @@ class ManualRunRunnerContainerOwnershipSpec extends Specification implements Bar
 
     private static SandboxProperties sandbox() {
         new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null)
-    }
-
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
     }
 
     private static PipelineDefinition pipeline() {

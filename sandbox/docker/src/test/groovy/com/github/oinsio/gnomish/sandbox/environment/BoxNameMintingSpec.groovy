@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import java.nio.file.Path
 import spock.lang.Specification
@@ -97,18 +98,20 @@ class BoxNameMintingSpec extends Specification {
 
         where:
         role | key | create
-        'round' | KEY | { ContainerEnvironments e -> e.roundEnvironment(RoundToken.of('c0ffee')) }
+        'round' | KEY | { ContainerEnvironments e ->
+            e.roundEnvironment(RoundToken.of('c0ffee'))
+        }
         'judge' | KEY + '-j' | { ContainerEnvironments e ->
-            e.judgeEnvironment()
+            e.judgeEnvironment('c0ffee')
         }
         'verification' | KEY + '-v' | { ContainerEnvironments e ->
-            e.verificationEnvironment()
+            e.verificationEnvironment('c0ffee')
         }
     }
 
     def "FR9: a box built but not yet created reads no guard log and holds no denial cursor"() {
         given:
-        def box = seam().judgeEnvironment()
+        def box = seam().judgeEnvironment('c0ffee')
 
         when:
         def read = box.readDenials()

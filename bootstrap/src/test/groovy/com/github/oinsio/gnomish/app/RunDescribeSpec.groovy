@@ -77,7 +77,7 @@ class RunDescribeSpec extends Specification implements AppAssemblyFixture {
         LawBinding.workingTree(tempDir))
 
         then:
-        1 * support.liveEnvironment('build') >> {
+        1 * support.firstBox() >> {
             throw new IllegalStateException('the box')
         }
         thrown(IllegalStateException)

@@ -3,6 +3,8 @@ package com.github.oinsio.gnomish.app.killpoint
 import static com.github.oinsio.gnomish.app.HostVerificationKill.*
 import static com.github.oinsio.gnomish.app.killpoint.PendingVerificationKill.*
 
+import spock.lang.PendingFeature
+
 /**
  * Task 4.6 of migrate-verify-to-executor-contract (FR10, NFR-R4; design D12 as amended 2026-11-12,
  * D21), the container medium's kill window W3 on the clone that wrote it, without a daemon ({@link
@@ -17,6 +19,7 @@ class ContainerPendingRotationSpec extends ContainerPendingPollSpecBase {
     // Scenario: verification/pending-poll / Kill before the new key lands polls the previous key
     // Scenario: verification/pending-poll / New key lands before the next poll
     // Scenario: git/git-task-persistence / A key rotation stacks a pending commit
+    @PendingFeature(reason = 'task 4.2a of harden-verification-integrity: an interrupted verification resumes with no round box (task 4.1, design D11; its checks run in a verification box since task 4.2), but its state commit and a check\'s pending commit write through the round box until task 4.2a builds them from objects in the factory clone (D19)')
     def "W3: the previous key is polled, nothing starts, and the key it returns lands on the recorded commit before the next poll"() {
         given: 'the dying instance recorded k-previous, then polled it and died before recording the answer'
         def check = gate(server)

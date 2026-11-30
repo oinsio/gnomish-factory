@@ -48,6 +48,9 @@ class LiveBoxLockScopeSpec extends Specification {
         def box = blockingBox()
         live = new LiveBox<String>({ box }, { env, key -> })
         live.environmentFor('a')
+        // Recorded and settled before anything waits on it: a build that never settles fails here
+        //     at once rather than as a hang the mutation gate counts as TIMED_OUT.
+        assert live.current().isPresent()
 
         when: 'dispose() runs on its own thread and is blocked inside the box'
         def disposing = Thread.ofPlatform().start { live.dispose() }
@@ -69,6 +72,7 @@ class LiveBoxLockScopeSpec extends Specification {
         def boxes = [first, second].iterator()
         live = new LiveBox<String>({ boxes.next() }, { env, key -> })
         live.environmentFor('a')
+        assert live.current().isPresent()
 
         when: 'a request for key b is blocked inside box 1’s dispose'
         def rebuilding = Thread.ofPlatform().start { live.environmentFor('b') }

@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.app.port.git.ResumeBaseOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
+import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
@@ -160,10 +161,19 @@ final class UnsettledExitFaults {
         @Override
         SandboxRunPieces pieces(PendingVerification pending) {
             def p = real.pieces(pending)
-            def checks = { VerifyCheck.Executor check, Workspace workspace ->
-                p.checkEnvironments().acquire(check, workspace)
-                throw new IllegalStateException('the check binding broke')
-            } as CheckEnvironmentSource
+            def checks = new CheckEnvironmentSource() {
+                        @Override
+                        CheckEnvironmentSource.Acquired acquire(VerifyCheck.Executor check, Workspace workspace) {
+                            p.checkEnvironments().acquire(check, workspace)
+                            throw new IllegalStateException('the check binding broke')
+                        }
+
+                        /** The chain's end reaches the real source, which disposes the box it holds. */
+                        @Override
+                        void chainEnded(AttemptKey key) {
+                            p.checkEnvironments().chainEnded(key)
+                        }
+                    }
             new SandboxRunPieces(p.executorRounds(), checks, p.freshBoxes(), p.attemptReader(),
                     p.attemptDelivery(), p.rounds(), p.pendingVerification())
         }

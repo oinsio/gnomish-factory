@@ -56,8 +56,7 @@ class DefaultBindingProjectFileSpec extends Specification {
         def plan = plan(load())
 
         then: 'every stage resolves to host, so no container is created'
-        plan.mode() == SandboxModeSelector.Plan.Mode.HOST
-        plan.segments()*.binding()*.configName() == ['host']
+        plan == new SandboxModeSelector.Plan(SandboxModeSelector.Plan.Mode.HOST)
     }
 
     // "The error message's advice works as written"

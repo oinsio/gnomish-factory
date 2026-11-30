@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.Threshold;
@@ -31,12 +32,15 @@ import org.slf4j.LoggerFactory;
  * migrate-verify-to-executor-contract). A {@code failed/infrastructure} round keeps its details on
  * the answer, so they reach {@link Verdict.CannotVerify#details()} (D19).
  *
+ * <p>The one place that runs a chain, so the one caller of {@link VerifyChainEnd#chainEnded} (D11 of
+ * harden-verification-integrity), in a {@code finally}, once per chain, whatever it ended on.
+ *
  * <p>Package-private and reentrant: it holds only its immutable injected collaborators
  * and no mutable state, so one instance drives concurrent verifications safely (NFR-R1).
  *
  * <p>Implements FR2, FR3, FR4, FR7, NFR-R3, NFR-O1 of add-stage-engine; FR5 of split-logtext-leaves;
  * FR1, FR2, FR7, NFR-O1, UX3 of migrate-verify-to-executor-contract; FR4, M3 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR8 of harden-verification-integrity.
  */
 final class VerifyOrchestrator {
 
@@ -46,24 +50,29 @@ final class VerifyOrchestrator {
     private final DescribedExecutors described;
     private final InstantSource clock;
     private final EngineEventListener listener;
+    private final VerifyChainEnd chainEnd;
 
     /**
-     * Wires the collaborators the verify chain drives: the {@link CheckRounds} every check's rounds
-     * go through, the injected {@link InstantSource} it times against, and the {@link
-     * EngineEventListener} it emits to. All immutable (NFR-R1).
+     * Wires the collaborators the verify chain drives; all immutable (NFR-R1).
      *
      * @param checkRounds the owner of a check's rounds on the engine's port; never null
      * @param described the run's one owner of the executor a check's outcome and participant entry
      *     name (NFR-O1 of extract-agent-round-runner); never null
      * @param clock the injected time source timing each check; never null
      * @param listener the observer the per-check events are emitted to; never null
+     * @param chainEnd the receiver told once per chain that the attempt's chain ended; never null
      */
     VerifyOrchestrator(
-            CheckRounds checkRounds, DescribedExecutors described, InstantSource clock, EngineEventListener listener) {
+            CheckRounds checkRounds,
+            DescribedExecutors described,
+            InstantSource clock,
+            EngineEventListener listener,
+            VerifyChainEnd chainEnd) {
         this.checkRounds = checkRounds;
         this.described = described;
         this.clock = clock;
         this.listener = listener;
+        this.chainEnd = chainEnd;
     }
 
     /**
@@ -72,7 +81,8 @@ final class VerifyOrchestrator {
      * to a {@link CheckRef}, bracketed by a {@link EngineEvent.CheckStarted}/{@link
      * EngineEvent.CheckFinished} pair, timed against the {@link InstantSource}, and recorded as a
      * {@link CheckResult}; per FR2 the loop breaks at the first non-{@link Verdict.Pass}
-     * verdict. An empty list verifies vacuously; accumulation is local (NFR-R1).
+     * verdict. An empty list verifies vacuously; accumulation is local (NFR-R1). However the chain
+     * ends, {@link VerifyChainEnd#chainEnded} is told once (D11 of harden-verification-integrity).
      *
      * <p>Implements FR2 of add-stage-engine.
      *
@@ -98,19 +108,24 @@ final class VerifyOrchestrator {
         var round = new PendingRound(stage, context, workspace, key, state, token);
         var results = new ArrayList<CheckResult>();
         var votes = new ArrayList<ParticipantUsage>();
-        for (int i = 0; i < checks.size(); i++) {
-            var check = checks.get(i);
-            var ref = CheckRef.of(i, check);
-            Events.emit(listener, new EngineEvent.CheckStarted(key, ref));
-            var start = clock.instant();
-            var ran = runCheck(check, ref, round, votes);
-            var duration = Duration.between(start, clock.instant());
-            var result = new CheckResult(ref, ran.verdict(), duration);
-            results.add(result);
-            Events.emit(listener, new EngineEvent.CheckFinished(key, result, ran.outcome()));
-            if (!(ran.verdict() instanceof Verdict.Pass)) {
-                break;
+        try {
+            for (int i = 0; i < checks.size(); i++) {
+                var check = checks.get(i);
+                var ref = CheckRef.of(i, check);
+                Events.emit(listener, new EngineEvent.CheckStarted(key, ref));
+                var start = clock.instant();
+                var ran = runCheck(check, ref, round, votes);
+                var duration = Duration.between(start, clock.instant());
+                var result = new CheckResult(ref, ran.verdict(), duration);
+                results.add(result);
+                Events.emit(listener, new EngineEvent.CheckFinished(key, result, ran.outcome()));
+                if (!(ran.verdict() instanceof Verdict.Pass)) {
+                    break;
+                }
             }
+        } finally {
+            // D11: the attempt's verification box ends with its chain, a listener's throw included.
+            chainEnd.chainEnded(key);
         }
         return new VerificationResult(results, votes);
     }
@@ -129,14 +144,8 @@ final class VerifyOrchestrator {
      * its details, which the derivation reads as {@link Verdict.CannotVerify} (FR4, NFR-O1) — a
      * check that could not run is an infrastructure failure, not a quality one. No {@code default}
      * arm, so a new variant fails to compile. The check's {@link CheckOutcome} rides beside the
-     * verdict, a thrown adapter's as {@code failed/infrastructure}.
-     *
-     * @param check the check to run
-     * @param ref the check's identity, named in the ERROR log on an adapter throw
-     * @param round the open round the check verifies, its working copy and task context included
-     * @param votes the run's accumulator of judge {@code verdict} participant entries
-     * @return the verdict the runner reached, or a {@code CannotVerify} on an adapter throw, with
-     *     the check's outcome
+     * verdict, a thrown adapter's as {@code failed/infrastructure}; {@code ref} names the check in
+     * the ERROR line, {@code votes} accumulates the run's judge {@code verdict} entries.
      */
     private Ran runCheck(VerifyCheck check, CheckRef ref, PendingRound round, List<ParticipantUsage> votes) {
         var executorCheck =

@@ -144,8 +144,9 @@ final class ContainerRunSupport implements SandboxRunSupport {
     /** The adapter bundle {@link RunAssembly#withSandbox} swaps in. */
     @Override
     public SandboxRunPieces pieces(@Nullable PendingVerification pendingVerification) {
-        // One source serves a command check's box and each request's box of a program check.
-        var checkEnvironments = new SandboxCheckEnvironmentSource(roundBox::requireCurrent, environments, branch);
+        // One source per run: the attempt's verification box of its command checks, held until the
+        // engine reports the chain's end, and each request's box of a program or judge check (D11).
+        var checkEnvironments = new SandboxCheckEnvironmentSource(environments, branch);
         return new SandboxRunPieces(
                 new SandboxRoundEnvironmentSource(roundBox, runner, cloneDir, taskId, rounds, time.clock()),
                 checkEnvironments,

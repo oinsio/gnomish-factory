@@ -7,16 +7,15 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * The per-task construction seam for guarded container environments (the
- * sandbox integration pass of add-sandbox-core): one place that assembles a
- * {@link ContainerTaskExecutionEnvironment} with its {@link EgressGuard} and
- * mandatory {@link EnvironmentSelfCheck}, wrapped as a {@link
- * SelfCheckedEnvironment} so a materialized-but-unchecked box is impossible by
- * construction (FR8, D5).
+ * The per-task construction seam for guarded container environments (the sandbox integration
+ * pass of add-sandbox-core): one place that assembles a {@link ContainerTaskExecutionEnvironment}
+ * with its {@link EgressGuard} and mandatory {@link EnvironmentSelfCheck}, wrapped as a {@link
+ * SelfCheckedEnvironment} so a materialized-but-unchecked box is impossible by construction (FR8, D5).
  *
  * <p>One task uses up to three box roles — the round box, the fresh judge box (D9) and the
- * verification box (FR13) — each with its own environment key ({@code <key>}, {@code <key>-j},
- * {@code <key>-v}), the value its objects' task label carries. Every box's object names are built
+ * verification box (FR13) — each created for what it serves (a round's token, an attempt commit),
+ * each with its own environment key ({@code <key>}, {@code <key>-j}, {@code <key>-v}), the value
+ * its objects' task label carries. Every box's object names are built
  * from a {@link BoxName} its materialize mints — the task key, the role and a suffix minted once
  * (design D12 of harden-verification-integrity) — so no two boxes share a name and each gets its
  * own network, volume, container and guard.
@@ -126,26 +125,31 @@ public final class ContainerEnvironments {
         return round;
     }
 
-    /** A fresh judge-box environment ({@code <key>-j}, D9), pinned by its caller at the attempt commit. */
-    public SelfCheckedEnvironment judgeEnvironment() {
-        return builder.build(baseKey, ObjectRole.JUDGE);
+    /** A fresh judge-box environment ({@code <key>-j}, D9) serving the attempt commit {@code served}. */
+    public SelfCheckedEnvironment judgeEnvironment(String served) {
+        return builder.buildServing(baseKey, ObjectRole.JUDGE, served);
     }
 
-    /** A fresh verification-box environment ({@code <key>-v}, FR13) for {@code verify-in: fresh-box}. */
-    public SelfCheckedEnvironment verificationEnvironment() {
-        return builder.build(baseKey, ObjectRole.VERIFICATION);
+    /**
+     * A fresh verification-box environment ({@code <key>-v}) for an attempt's command checks (design
+     * D11 of harden-verification-integrity), serving the attempt commit {@code served} (D14 as amended).
+     */
+    public SelfCheckedEnvironment verificationEnvironment(String served) {
+        return builder.buildServing(baseKey, ObjectRole.VERIFICATION, served);
     }
 
     /**
      * A fresh verification-box environment ({@code <key>-v}) for one request of a {@code program}
-     * verdict check (design D6, D11 as amended 2026-11-14 of migrate-verify-to-executor-contract):
-     * its guard admits the operator's {@code factory.egress.sandbox} and that executor's {@code grant}.
+     * or {@code judge} verdict check (design D6, D11 as amended 2026-11-14 of
+     * migrate-verify-to-executor-contract): its guard admits the operator's {@code
+     * factory.egress.sandbox} and that executor's {@code grant}.
      *
+     * @param served the attempt commit the box is created at, its served label (D14 as amended); never blank
      * @param grant the executor's granted hosts, in the guard's spelling; never null, may be empty
      * @return the environment, pinned by its caller at the attempt commit; never null
      */
-    public SelfCheckedEnvironment verificationEnvironment(List<String> grant) {
-        return builder.buildGranted(baseKey, ObjectRole.VERIFICATION, grant);
+    public SelfCheckedEnvironment verificationEnvironment(String served, List<String> grant) {
+        return builder.buildGranted(baseKey, ObjectRole.VERIFICATION, served, grant);
     }
 
     /** The sanitized key of the round environment, for keep/dispose bookkeeping. */
@@ -173,19 +177,14 @@ public final class ContainerEnvironments {
      * read once from the recorded cursor, its un-harvested work salvaged by {@code work} in a salvage
      * helper over its volume, and is then disposed with the helper. Never a box this tenure created.
      *
-     * @param branch the task branch the kept boxes hold; never blank
-     * @param work the salvage the helper runs; never null
-     * @throws com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableException when the
-     *     runtime is unreachable as a helper is created
+     * {@code branch} is the task branch the kept boxes hold, {@code work} the salvage the helper
+     * runs; an unreachable runtime throws {@code ContainerRuntimeUnavailableException}.
      */
     public void salvageKept(String branch, KeptWorkSalvage work) {
         settlement.salvage(branch, work);
     }
 
-    /**
-     * {@link #salvageKept} without the salvage, over an interrupted verification whose leftovers the
-     * killed checks wrote (design D22 of migrate-verify-to-executor-contract).
-     */
+    /** {@link #salvageKept} without the salvage (design D22 of migrate-verify-to-executor-contract). */
     public void releaseKept() {
         settlement.release();
     }

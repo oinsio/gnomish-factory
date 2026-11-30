@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
@@ -56,7 +57,7 @@ class ExecutorEgressGuardSpec extends Specification implements ContainerEnvironm
             e.roundEnvironment(RoundToken.of('c0ffee'))
         }
         'verification' | '-v' | { ContainerEnvironments e ->
-            e.verificationEnvironment()
+            e.verificationEnvironment('c0ffee')
         }
     }
 
@@ -74,7 +75,7 @@ class ExecutorEgressGuardSpec extends Specification implements ContainerEnvironm
 
         when:
         try {
-            environments.verificationEnvironment(['api.acme.example']).materialize('gnomish/task-9', 'a' * 40)
+            environments.verificationEnvironment('a' * 40, ['api.acme.example']).materialize('gnomish/task-9', 'a' * 40)
         } catch (RuntimeException ignored) {
             // the self-check after the guard is up needs a running box; not this spec's subject
         }

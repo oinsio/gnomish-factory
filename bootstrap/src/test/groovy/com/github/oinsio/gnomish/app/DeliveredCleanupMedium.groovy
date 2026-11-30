@@ -19,7 +19,6 @@ import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
 import com.github.oinsio.gnomish.sandbox.environment.FactoryDockerLabels
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
@@ -68,13 +67,6 @@ final class DeliveredCleanupMedium {
         ])
     }
 
-    /** The one container segment every stage runs in, as the selector plans it. */
-    static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), definition().stages())
-        ]
-    }
-
     boolean isHost() {
         name == HOST
     }
@@ -94,9 +86,9 @@ final class DeliveredCleanupMedium {
 
     /** The per-task container support: boxes on the scripted docker, stamps from the bundle's book. */
     ContainerSupportFactory supportFactory() {
-        { Path c, String t, List<Segment> s, d, List<String> creds ->
+        { Path c, String t, d, List<String> creds ->
             new ContainerRunSupport(new GitProcessRunner(), c, t,
-            docker.environments(TaskIdSanitizer.sanitize(t), c, SANDBOX, guard), s,
+            docker.environments(TaskIdSanitizer.sanitize(t), c, SANDBOX, guard),
             SandboxLifecyclePass.NONE, git.epochs())
         } as ContainerSupportFactory
     }
@@ -105,7 +97,7 @@ final class DeliveredCleanupMedium {
     TaskLifecycleStore store(RegisteredClone clone, String taskId) {
         host
                 ? git.store().taskRepository(clone)
-                : supportFactory().create(clone.clonePath(), taskId, segments(), definition(), []).taskRepository()
+                : supportFactory().create(clone.clonePath(), taskId, definition(), []).taskRepository()
     }
 
     /**

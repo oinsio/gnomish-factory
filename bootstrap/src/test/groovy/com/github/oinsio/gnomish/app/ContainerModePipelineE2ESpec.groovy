@@ -16,7 +16,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -133,13 +132,9 @@ class ContainerModePipelineE2ESpec extends Specification implements BareGitRepoF
         def runner = new ContainerGitModeRunner(
                 newAssembly(factoryProps), git, ContainerSupportFixture.real(git.epochs(), sandbox, factoryProps),
                 LiveConsoleIO.onStdout())
-        def segments = [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
 
         when:
-        runner.run(new RunOrder(cloneDir, null, pipeline(), false),
-                segments, new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'),
+        runner.run(new RunOrder(cloneDir, null, pipeline(), false), new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'),
                 List.<Decision> of()), TaskState.atStageStart('work'))
 
         then: 'the snapshot-first protocol is on the branch: snapshot commit, then the state commit on top'
@@ -183,14 +178,10 @@ class ContainerModePipelineE2ESpec extends Specification implements BareGitRepoF
         def runner = new ContainerGitModeRunner(
                 newAssembly(factoryProps), git, ContainerSupportFixture.real(git.epochs(), sandbox, factoryProps),
                 LiveConsoleIO.onStdout())
-        def segments = [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [judgedStage()])
-        ]
 
         when:
         runner.run(new RunOrder(cloneDir, null, new PipelineDefinition('1', new AutonomyLimits(1), [judgedStage()]),
-        false),
-        segments, new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'),
+        false), new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'),
         List.<Decision> of()), TaskState.atStageStart('work'))
 
         then: 'the executor round captured exactly one argv, harvested with the snapshot — never an empty file'

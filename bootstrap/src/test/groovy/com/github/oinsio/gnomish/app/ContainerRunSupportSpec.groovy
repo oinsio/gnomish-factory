@@ -47,7 +47,6 @@ import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
@@ -106,9 +105,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
                 ContainerTipReader.restorations(runner, cloneDir, taskId))
         new ContainerRunSupport(
                 runner, cloneDir, taskId,
-                environments, [
-                    new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-                ], SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
+                environments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
     }
 
     private void createTask(ContainerRunSupport support, String taskId = 'T-1') {
@@ -304,7 +301,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         given: 'a created task and a materialized box, about to be parked and kept'
         def support = support()
         createTask(support)
-        support.lease().environmentFor('build')
+        support.roundBox().first()
         def beforePark = tipOfTaskBranch()
 
         when: 'the park lands its durable intent, then its receipt, and the box is kept'
@@ -345,7 +342,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         given: 'a materialized round box'
         def support = support()
         createTask(support)
-        support.lease().environmentFor('build')
+        support.roundBox().first()
 
         when:
         support.keepStopped()
@@ -416,7 +413,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
                         new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')))
 
         when:
-        support.lease().environmentFor('build').readDenials()
+        support.roundBox().first().readDenials()
 
         then: 'the round box reads its guard log from the committed position, not from the start'
         lastGuardLogRead() == guardLogsArgv('2026-08-19T10:00:00.000000001Z')
@@ -450,8 +447,8 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when: 'the resume settles the kept box, then makes its first box live and reads that box\'s guard'
         support.salvageLeftovers('T-1')
-        support.reattachFor('build')
-        def denials = support.lease().current().readDenials().denials()
+        support.firstBox()
+        def denials = support.roundBox().requireCurrent().readDenials().denials()
 
         then: 'the kept guard was read once, from the recorded position'
         def reads = docker.runs.findAll { it.first() == 'logs' }
@@ -482,7 +479,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitState(StateJsonMapper.toDto(
                         TaskState.atStageStart('build'),
                         new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')))
-        support.lease().environmentFor('build').readDenials()
+        support.roundBox().first().readDenials()
 
         when: 'the round dies before its close and the park records the escalation it earned'
         support.recordPark(new TaskOutcome.Escalated(
@@ -534,7 +531,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
 
         when:
-        support.lease().environmentFor('build').readDenials()
+        support.roundBox().first().readDenials()
 
         then:
         lastGuardLogRead() == guardLogsArgv(null)
@@ -562,7 +559,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         createTask(support)
 
         when:
-        support.lease().environmentFor('build').readDenials()
+        support.roundBox().first().readDenials()
 
         then:
         noExceptionThrown()
@@ -581,7 +578,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         ContainerTipReader.restorable(new GitProcessRunner(), cloneDir, 'T-1') == DenialRestoration.none()
 
         when: 'the lease builds a box on that tip'
-        support.lease().environmentFor('build').readDenials()
+        support.roundBox().first().readDenials()
 
         then: 'the box is built and reads its guard log from the start'
         lastGuardLogRead() == guardLogsArgv(null)
@@ -625,7 +622,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitTaskCursor(new EgressCursorDto('sha256:guard-container', '2026-08-19T10:05:00.000000001Z'))
 
         when:
-        support.lease().environmentFor('build').readDenials()
+        support.roundBox().first().readDenials()
 
         then:
         lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
@@ -641,7 +638,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitTaskCursor(new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z'))
 
         when:
-        support.lease().environmentFor('build').readDenials()
+        support.roundBox().first().readDenials()
 
         then:
         lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
@@ -655,7 +652,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitTaskCursor(new EgressCursorDto('sha256:guard-container', '2026-08-19T10:05:00.000000001Z'))
 
         when:
-        support.lease().environmentFor('build').readDenials()
+        support.roundBox().first().readDenials()
 
         then:
         lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
@@ -675,7 +672,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         when:
         def logged = LogCaptureSupport.capture(
                 Class.forName('com.github.oinsio.gnomish.sandbox.environment.RestoredDenials'), Level.INFO) {
-                    support.lease().environmentFor('build').readDenials()
+                    support.roundBox().first().readDenials()
                 }
 
         then: 'the guard reads its own log from the start'
@@ -708,7 +705,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
                         ], Stop.none()), ExecutorVersions.none())))
 
         when:
-        def denials = support.lease().environmentFor('build').readDenials().denials()
+        def denials = support.roundBox().first().readDenials().denials()
 
         then: 'the guard log is re-read whole, since no position was committed'
         lastGuardLogRead() == guardLogsArgv(null)
@@ -727,7 +724,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
 
         when:
-        def denials = support.lease().environmentFor('build').readDenials().denials()
+        def denials = support.roundBox().first().readDenials().denials()
 
         then:
         denials*.finding()*.message() == [
@@ -757,7 +754,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
                 'T-1', new Decision('proceed', 'build', 'operator', null), TaskState.atStageStart('build'))
 
         when:
-        support.lease().environmentFor('build').readDenials()
+        support.roundBox().first().readDenials()
 
         then: 'the resumed run still continues from the newest committed position'
         lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
@@ -826,19 +823,19 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
     }
 
     // D19: completeAndDispose is proven — via its real, observable effects, since its collaborators
-    // are private fields with no seam for mock injection — to invoke both EnvironmentLease::dispose
+    // are private fields with no seam for mock injection — to invoke both RoundBox::dispose
     // (the round box is force-removed, not merely stopped — unlike keepStopped) and the lifecycle
     // push (the outcome commit reaches origin).
     def "completeAndDispose disposes the round box and pushes the outcome to origin"() {
         given: 'a round box materialized'
         def support = support()
         createTask(support)
-        support.lease().environmentFor('build')
+        support.roundBox().first()
 
         when:
         support.completeAndDispose(TaskState.atStageStart('build'))
 
-        then: 'the round box was force-removed too — disposed, not merely stopped (EnvironmentLease::dispose)'
+        then: 'the round box was force-removed too — disposed, not merely stopped (RoundBox::dispose)'
         docker.runs.contains([
             'rm',
             '-f',
@@ -874,16 +871,13 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
     // without materializing a real environment.
     def "create scrubs exactly the credential names the composition root resolved"() {
         given:
-        def segments = [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
 
         when:
         def configuredSupport = ContainerSupportFixture.direct(
-                cloneDir, 'T-CFG', segments, sandbox, new FactoryProperties(null, null, null, null),
+                cloneDir, 'T-CFG', sandbox, new FactoryProperties(null, null, null, null),
                 OwnershipMode.MANUAL, ClaimEpochSource.NONE, ['GNOMISH_SONAR_TOKEN'])
         def unconfiguredSupport =
-                ContainerSupportFixture.direct(cloneDir, 'T-UNCFG', segments, sandbox,
+                ContainerSupportFixture.direct(cloneDir, 'T-UNCFG', sandbox,
                 new FactoryProperties(null, null, null, null), OwnershipMode.MANUAL, ClaimEpochSource.NONE)
 
         then:
@@ -900,15 +894,21 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         }
     }
 
-    // FR12: lease() returns the run's real EnvironmentLease — not null — and it is the very
-    // instance environmentFor materializes through, proven by identity across repeated calls.
-    def "lease returns the same real EnvironmentLease every call"() {
+    // FR8, D11 of harden-verification-integrity: roundBox() returns the run's one round box — not
+    // null — the very instance the first box and every round's box are asked of, proven by identity
+    // across repeated calls and by the first box it records.
+    def "roundBox returns the same round box every call, the one the first box is recorded in"() {
         given:
         def support = support()
+        createTask(support)
 
-        expect:
-        support.lease() != null
-        support.lease().is(support.lease())
+        when:
+        def first = support.firstBox()
+
+        then:
+        support.roundBox() != null
+        support.roundBox().is(support.roundBox())
+        support.roundBox().requireCurrent().is(first)
     }
 
     // FR5, FR21, FR22: persistence() returns the real strict-persistence-plus-best-effort-push
@@ -954,7 +954,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         given:
         def support = support()
         createTask(support)
-        support.lease().environmentFor('build')
+        support.roundBox().first()
 
         when:
         def hasLeftovers = support.salvage().hasLeftovers()

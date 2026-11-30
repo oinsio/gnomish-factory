@@ -29,7 +29,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -121,12 +120,12 @@ class RunnerStartHardeningSpec extends Specification implements BareGitRepoFixtu
             case 'ContainerGitModeRunner':
                 new ContainerGitModeRunner(newAssembly(props), git,
                 ContainerSupportFixture.real(git.epochs(), sandboxProperties(), props), LiveConsoleIO.onStdout())
-                .run(order, segments(), context('C-1'), TaskState.atStageStart('build'))
+                .run(order, context('C-1'), TaskState.atStageStart('build'))
                 break
             case 'ContainerResumeRunner':
                 new ContainerResumeRunner(newAssembly(props), git, 'taskId',
                 ContainerSupportFixture.real(git.epochs(), sandboxProperties(), props))
-                .run(order, 'absent-task', null, segments())
+                .run(order, 'absent-task', null)
                 break
             case 'TakeResumeBootstrap':
                 new TakeResumeBootstrap(git, registered(clone), 'taskId').bootstrap(clone, 'absent-task')
@@ -173,12 +172,6 @@ class RunnerStartHardeningSpec extends Specification implements BareGitRepoFixtu
 
     private static byte[] configBytes(Path clone) {
         Files.readAllBytes(clone.resolve('.git/config'))
-    }
-
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
     }
 
     private static StageDefinition stage() {

@@ -104,13 +104,13 @@ class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes
         def support = Stub(SandboxRunSupport) {
             readTaskJson() >> freshRecord()
         }
-        def containers = new ContainerTakeSupport(null, { cloneDir, taskId, segments, definition, creds ->
+        def containers = new ContainerTakeSupport(null, { cloneDir, taskId, definition, creds ->
             support
         } as ContainerSupportFactory)
 
         when:
         def bundle = new TakeContainerResumeBootstrap(git(), containers, 'taskId')
-                .bootstrap(CLONE_DIR, 'PROJ-1', [], completingPipeline())
+                .bootstrap(CLONE_DIR, 'PROJ-1', completingPipeline())
 
         then:
         1 * branches.ensureLocalTaskBranch(CLONE_DIR, 'PROJ-1') >> ADOPTED
@@ -131,12 +131,12 @@ class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes
         def console = new ScriptedConsoleIO()
         def runner = new ContainerResumeRunner(
                 assemblyRunningLoop(new ScriptedExecutor([]), console, new Verdict.Pass(null, []), [], []),
-                git(), 'taskId', { _c, _t, _s, _def, _cred ->
+                git(), 'taskId', { _c, _t, _def, _cred ->
                     support
                 } as ContainerSupportFactory)
 
         when:
-        runner.run(new RunOrder(CLONE_DIR, null, completingPipeline(), false), 'PROJ-1', null, [])
+        runner.run(new RunOrder(CLONE_DIR, null, completingPipeline(), false), 'PROJ-1', null)
 
         then:
         1 * branches.ensureLocalTaskBranch(CLONE_DIR, 'PROJ-1') >> ADOPTED

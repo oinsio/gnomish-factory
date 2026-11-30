@@ -21,7 +21,6 @@ import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import java.nio.file.Files
 import java.nio.file.Path
@@ -66,8 +65,8 @@ class ContainerSupportsSpec extends Specification implements BareGitRepoFixture,
         def manual = newSupports().manualSupport()
 
         when:
-        def first = (ContainerRunSupport) manual.create(cloneDir, 'T-1', segments(), pipeline(), [])
-        def second = (ContainerRunSupport) manual.create(cloneDir, 'T-2', segments(), pipeline(), [])
+        def first = (ContainerRunSupport) manual.create(cloneDir, 'T-1', pipeline(), [])
+        def second = (ContainerRunSupport) manual.create(cloneDir, 'T-2', pipeline(), [])
 
         then:
         first.sandboxLifecyclePass.is(second.sandboxLifecyclePass)
@@ -97,9 +96,9 @@ class ContainerSupportsSpec extends Specification implements BareGitRepoFixture,
         tracked.ownershipMode() == OwnershipMode.TRACKED
 
         and: 'a run of each mode stamps that mode'
-        ((ContainerRunSupport) manual.create(cloneDir, 'T-m', segments(), pipeline(), []))
+        ((ContainerRunSupport) manual.create(cloneDir, 'T-m', pipeline(), []))
         .environments.ownershipMode() == OwnershipMode.MANUAL
-        ((ContainerRunSupport) tracked.create(cloneDir, 'T-t', segments(), pipeline(), []))
+        ((ContainerRunSupport) tracked.create(cloneDir, 'T-t', pipeline(), []))
         .environments.ownershipMode() == OwnershipMode.TRACKED
     }
 
@@ -110,9 +109,9 @@ class ContainerSupportsSpec extends Specification implements BareGitRepoFixture,
         def supports = newSupports()
 
         when:
-        def manualRun = (ContainerRunSupport) supports.manualSupport().create(cloneDir, 'T-m', segments(), pipeline(), [])
+        def manualRun = (ContainerRunSupport) supports.manualSupport().create(cloneDir, 'T-m', pipeline(), [])
         def trackedRun = (ContainerRunSupport) supports.takeSupport().containerSupportFactory()
-                .create(cloneDir, 'T-t', segments(), pipeline(), [])
+                .create(cloneDir, 'T-t', pipeline(), [])
 
         then:
         manualRun.environments.timing().equipment().is(time)
@@ -151,12 +150,6 @@ class ContainerSupportsSpec extends Specification implements BareGitRepoFixture,
     private ContainerSupports newSupports(SecretsProvider secrets = MapSecretsProvider.NONE) {
         new ContainerSupports(checksOver(secrets), testProperties(), sandbox, selector, TaskGitFixture.real(),
                 ContainerSupportFixture.standaloneScope(), time)
-    }
-
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
     }
 
     private static PipelineDefinition pipeline() {
