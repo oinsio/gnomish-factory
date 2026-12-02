@@ -22,10 +22,11 @@ import spock.lang.Specification
  *       a new push point is added to this list in the change that adds it, never silently;
  *   <li>every move of the task branch and its register in the clone is one ref transaction built
  *       in {@code FactoryRegister} alone ({@code RefTransaction}, whose argv is the one spelling of
- *       {@code update-ref} outside the bare-object writer), held by exactly four callers: the
+ *       {@code update-ref} outside the bare-object writer), held by exactly five callers: the
  *       host closing commit ({@code WorktreeClosingCommit}), the harvest admission, the replica
- *       reconciler's adoption of origin's line, and the branch adoption ({@code
- *       TaskBranchAdoption}, design D9 of fix-terminal-receipt-convergence);
+ *       reconciler's adoption of origin's line, the branch adoption ({@code
+ *       TaskBranchAdoption}, design D9 of fix-terminal-receipt-convergence), and the touchpoint
+ *       fetch's deletion of a fetched register copy (design D24 of harden-verification-integrity);
  *   <li>no production source runs a factory-side {@code git commit}: a closing commit is made as an
  *       object first ({@code commit-tree}, in {@code WorktreeClosingCommit} alone, or the
  *       bare-object writer), so it can land with its register;
@@ -95,6 +96,9 @@ class FactoryRegisterOwnerSpec extends Specification {
             'HarvestAdmission.java',
             'ReplicaPairReconciler.java',
             'TaskBranchAdoption.java',
+            // the deletion of a fetched register copy origin no longer carries (D24 of
+            // harden-verification-integrity)
+            'TouchpointFetch.java',
             'WorktreeClosingCommit.java',
         ]
         'new RefTransaction(' | ['FactoryRegister.java']

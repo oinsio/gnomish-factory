@@ -361,7 +361,19 @@ public enum OperatorEvent {
     // cannot be merged with the branch — the branch changed a path the box also changed — so the box
     // is superseded: nothing of it is admitted, it is kept until its retention age, and the resume
     // continues from the branch; one WARN naming the task, the box's HEAD and the paths.
-    SALVAGE_SUPERSEDED("GF192");
+    SALVAGE_SUPERSEDED("GF192"),
+    // replica reconcile (harden-verification-integrity, FR20, design D24): the reconcile's own
+    // touchpoint fetch did not deliver, so origin's pair was not observed and neither ref moved;
+    // the run continues on the clone's pair. One WARN naming the task and the fetch's failure.
+    ORIGIN_NOT_OBSERVED("GF193"),
+    // replica reconcile (harden-verification-integrity, FR19, FR20, design D23, D24): origin's
+    // observed register is not ahead of the clone's, so it is not written and the clone's stays;
+    // one WARN naming the task and both values.
+    ORIGIN_REGISTER_BELOW_CLONE("GF194"),
+    // status / usage read (harden-verification-integrity, FR20, design D24): the task branch is
+    // shown from a remote-tracking ref the touchpoint fetch could not refresh, so the pair read is
+    // the clone's earlier copy; one WARN naming the task and why origin was not observed.
+    TRACKING_PAIR_NOT_REFRESHED("GF195");
 
     private final String code;
     private final String head;

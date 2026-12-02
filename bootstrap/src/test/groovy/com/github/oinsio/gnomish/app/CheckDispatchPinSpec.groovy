@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjectsFixture
 import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -53,7 +54,7 @@ class CheckDispatchPinSpec extends Specification implements GitObjectsFixture {
         def bare = seedBareRepo(tempDir, [(WORKFLOW): "name: ci\n"])
         def objects = openGitObjects(bare, tempDir)
         def law = objects.resolveRef('refs/heads/base').orElseThrow()
-        def attempt = objects.commit(new CommitRequest('refs/heads/gnomish/task-1', Optional.empty(), law,
+        def attempt = objects.commit(FixtureCommits.request('refs/heads/gnomish/task-1', Optional.empty(), law,
                 [
                     new TreeEdit.PutFile(WORKFLOW, 'name: weakened'.getBytes(StandardCharsets.UTF_8))
                 ], metadata()))

@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.adapter.git.RemoteBranchTip.Carriage;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.BranchLocation;
 import com.github.oinsio.gnomish.app.port.git.InvalidTaskIdException;
-import com.github.oinsio.gnomish.gittransfer.Refspec;
 import com.github.oinsio.gnomish.subprocess.Termination;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
@@ -55,8 +54,12 @@ import org.slf4j.LoggerFactory;
  * from the stderr alone, and is {@link BranchLocation.Refused} — a fact about the branch's
  * history that no retry changes (FR5 of own-git-transfer-argv).
  *
+ * <p>A {@link BranchLocation.RemoteTracking} says whether the touchpoint fetch observed origin
+ * (design D24 of harden-verification-integrity): the tip it landed when it did, and why not when
+ * the answer is a present ref the fetch could not refresh.
+ *
  * <p>Implements FR8, FR13 of add-git-workflow; FR6 of harden-task-branch-contract; FR5 of
- * own-git-transfer-argv; FR13 of tighten-spec-contract.
+ * own-git-transfer-argv; FR13 of tighten-spec-contract; FR20 of harden-verification-integrity.
  */
 public final class TaskBranchLocator {
 
@@ -100,36 +103,30 @@ public final class TaskBranchLocator {
 
     private BranchLocation attempt(Path cloneDir, String taskId, String branchName) {
         String localRef = TaskBranchRefs.head(taskId);
-        String trackingRef = TaskBranchRefs.tracking(taskId);
-
         if (refExists(cloneDir, localRef)) {
             return new BranchLocation.Local(localRef);
         }
         // A remote-tracking ref already present does not end the search (design D13 of
         // tighten-spec-contract, amended 2026-10-13): `git clone` and an operator's own fetch bring
         // the branch without its factory register, and the touchpoint fetch is the register's only
-        // route into a clone with no local branch. So the fetch runs whenever no local branch
-        // exists, and the present ref is only the fallback for an origin that could not deliver.
-        boolean tracked = refExists(cloneDir, trackingRef);
-
-        // The touchpoint fetch carries the factory register with the branch (design D13 of
-        // tighten-spec-contract). No local branch exists here, so nothing local can be ahead of
-        // origin's register: it lands in the clone's register itself.
-        GitCommandResult fetch = touchpoint.fetch(
-                cloneDir,
-                taskId,
-                new Refspec(branchName + ":" + trackingRef),
-                FactoryRegisterRefs.fetchedInPlace(taskId));
-        if (tracked) {
-            return fetch.succeeded()
-                    ? new BranchLocation.RemoteTracking(trackingRef)
-                    : fallBack(branchName, trackingRef, fetch);
+        // route into a clone with no local branch. No local branch exists here, so nothing local
+        // can be ahead of origin's register: it lands in the clone's register itself.
+        OriginObservation seen = touchpoint.fetch(cloneDir, taskId, branchName, TouchpointFetch.Landing.IN_PLACE);
+        String trackingRef = TaskBranchRefs.tracking(taskId);
+        if (seen instanceof OriginObservation.Observed observed) {
+            return new BranchLocation.RemoteTracking(
+                    trackingRef, new BranchLocation.OriginRead.Observed(observed.tip()));
         }
-        // The ref is the authority, not the fetch's exit code: a fetch killed on its deadline or
-        // cut short by a shutdown cannot have created the tracking ref, and a fetch that reports
-        // success without one has delivered nothing. Reading the ref answers all of those at once.
+        GitCommandResult fetch = ((OriginObservation.Unobserved) seen).fetch();
+        // Asked first (design D4 of own-git-transfer-argv): validation refused what origin served,
+        // so the carriage is known and the refusal is the finding — a task-level park, never the
+        // unavailable arm (FR5), and never a fallback to an older copy.
+        Optional<BranchLocation> refused = refused(branchName, fetch);
+        if (refused.isPresent()) {
+            return refused.get();
+        }
         if (refExists(cloneDir, trackingRef)) {
-            return new BranchLocation.RemoteTracking(trackingRef);
+            return fallBack(branchName, trackingRef, fetch);
         }
         // No origin means no one to ask: whatever this clone holds is the whole truth, and a
         // purely local run must keep routing fresh rather than aborting forever (UX3). Only a
@@ -147,23 +144,20 @@ public final class TaskBranchLocator {
 
     /**
      * The tracking ref already present, as the answer when origin could not deliver a fresher one:
-     * unreachable, no origin configured at all, or cut off. The clone's register is then whatever
-     * an earlier touchpoint fetch left — none for a ref {@code git clone} brought, which the reader
-     * classifies {@code Unregistered}, the honest answer offline. Object validation refusing what origin
-     * served is a fact about the branch's history, not an outage, so it is never fallen back from.
+     * unreachable, no origin configured at all, or cut off. It is answered <em>unobserved</em>
+     * (design D24 of harden-verification-integrity): a reader may show it and says so, and no write
+     * path adopts it or decides on it. The clone's register is whatever an earlier touchpoint fetch
+     * left — none for a ref {@code git clone} brought, which the reader classifies {@code
+     * Unregistered}, the honest answer offline.
      */
     private BranchLocation fallBack(String branchName, String trackingRef, GitCommandResult fetch) {
-        Optional<BranchLocation> refused = refused(branchName, fetch);
-        if (refused.isPresent()) {
-            return refused.get();
-        }
         // throwable-not-subject: git reported a status; nothing was thrown.
         log.debug(
                 "touchpoint fetch of {} did not deliver ({}); falling back to the tracking ref {} already present",
                 branchName,
                 why(fetch).forLog(),
                 trackingRef);
-        return new BranchLocation.RemoteTracking(trackingRef);
+        return new BranchLocation.RemoteTracking(trackingRef, new BranchLocation.OriginRead.Unobserved(why(fetch)));
     }
 
     /** The refusal git's own object validation made of what origin served, if that is the failure. */
@@ -176,13 +170,6 @@ public final class TaskBranchLocator {
 
     private BranchLocation classifyFailedFetch(
             Path cloneDir, String taskId, String branchName, GitCommandResult fetch) {
-        // Asked first, before origin is asked to confirm the branch (design D4 of
-        // own-git-transfer-argv): validation refused what origin served, so the carriage is known
-        // and the refusal is the finding — a task-level park, never the unavailable arm (FR5).
-        Optional<BranchLocation> refused = refused(branchName, fetch);
-        if (refused.isPresent()) {
-            return refused.get();
-        }
         return switch (remoteTip.confirmBranch(cloneDir, taskId)) {
             case Carriage.ABSENT -> {
                 // The fetch failed and origin confirms the branch does not exist, so absence is

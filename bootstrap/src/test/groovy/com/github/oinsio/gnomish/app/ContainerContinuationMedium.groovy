@@ -38,6 +38,7 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.CommitMetadata
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
@@ -108,7 +109,7 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
         def objects = objects()
         def first = TaskState.atStageStart(definition.stages().first().name())
         new PushBestEffortTaskLifecycleStore(
-                new GitObjectsTaskRepository(objects, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
+                new GitObjectsTaskRepository(objects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
                 runner, cloneDir, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock()).createTask(context(taskId),
                 TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), first)
         def outcome = drive(taskId, definition, FakeAgentSupport.propertiesFor(scenario), context(taskId), first)
@@ -152,7 +153,7 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
         def tip = objects.resolveRef(ref).get()
         def identity = new CommitIdentity('gnome', 'gnome@sandbox.local')
         def now = Instant.parse('2026-01-01T00:00:00Z')
-        objects.commit(new CommitRequest(ref, Optional.of(tip), tip,
+        objects.commit(FixtureCommits.request(ref, Optional.of(tip), tip,
                 [
                     new TreeEdit.PutFile(BranchHistory.STALE_REQUEST, '{"question":"left over?","options":[]}'.getBytes('UTF-8'))
                 ],

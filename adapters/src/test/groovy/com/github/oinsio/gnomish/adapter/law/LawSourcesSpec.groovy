@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.law
 import com.github.oinsio.gnomish.app.LawBinding
 import com.github.oinsio.gnomish.app.UsageException
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gitobjects.GitObjectsFixture
 import com.github.oinsio.gnomish.gitobjects.TreeEdit
@@ -97,7 +98,7 @@ class LawSourcesSpec extends Specification implements GitObjectsFixture {
         def bound = LawSources.open(LawBinding.atRevision(tempDir, GitObjects.HEAD), git)
 
         when: 'HEAD moves on to a commit with different law'
-        git.commit(new CommitRequest('refs/heads/base', Optional.of(lawCommit), lawCommit, [
+        git.commit(FixtureCommits.request('refs/heads/base', Optional.of(lawCommit), lawCommit, [
             new TreeEdit.PutFile('.gnomish/instructions.md', 'Later law.'.getBytes(StandardCharsets.UTF_8))
         ], metadata()))
         assert git.resolveRef(GitObjects.HEAD).get() != lawCommit

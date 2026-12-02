@@ -41,6 +41,12 @@ class SalvageImportDecisionSpec extends Specification implements BareGitRepoFixt
             '--quiet',
             'refs/heads/*'
         ], 0, T + '\n')
+        .answer([
+            'rev-parse',
+            '--verify',
+            '--quiet',
+            'refs/gnomish-factory/*'
+        ], 0, T + '\n')
         .answer(['merge-base', '--is-ancestor'], 1)
         .answer(['merge-base'], 0, B + '\n')
         .answer(['log'], 0)

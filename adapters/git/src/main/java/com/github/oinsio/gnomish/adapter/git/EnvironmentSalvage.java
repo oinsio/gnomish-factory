@@ -66,9 +66,9 @@ import org.slf4j.LoggerFactory;
  * working copy leaves the leftovers in place, and both ends say so at WARN (FR5 of
  * harden-logging-observability). And the salvage commit is a closing commit in both media, landed
  * with its register in one ref transaction (design D13 of tighten-spec-contract): the host end
- * through {@link WorktreeClosingCommit}, this end through {@link RegisteredCommitWrite}, the factory
- * writing it from the box's content ({@link SalvageImport}, design D21 of
- * harden-verification-integrity). A salvage that owes nothing registers nothing at either end, so a
+ * through {@link WorktreeClosingCommit}, this end through the pair's owner ({@link PairCommitWrite}),
+ * the factory writing it from the box's content on the tip, over the range above the register it
+ * judged first ({@link SalvageImport}, design D21, D22 of harden-verification-integrity). A salvage that owes nothing registers nothing at either end, so a
  * tip the gnome wrote is never registered in its place. Where each script runs and how its commit
  * lands are not part of the pair: there in the task worktree on the host, whose {@code HEAD} is the
  * branch tip by construction, so its commit already stands on the register; here in the environment

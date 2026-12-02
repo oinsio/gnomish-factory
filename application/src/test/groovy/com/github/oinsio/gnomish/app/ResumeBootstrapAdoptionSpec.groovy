@@ -28,7 +28,7 @@ import spock.lang.Specification
  */
 class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes {
 
-    static final BranchLocation TRACKING = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1')
+    static final BranchLocation TRACKING = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1', new BranchLocation.OriginRead.Observed('a' * 40))
     static final BranchAdoption.Adopted ADOPTED = new BranchAdoption.Adopted('PROJ-1')
     static final Path WORKTREE = Path.of('/tmp/gnomish-worktrees/PROJ-1')
 

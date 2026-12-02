@@ -1,17 +1,14 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.adapter.git.FactoryRegisterRead.RegisterReading;
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.GitSalvageFailedException;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
-import com.github.oinsio.gnomish.gitobjects.GitObjectsException;
-import com.github.oinsio.gnomish.gitobjects.StaleTipException;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
 import java.time.InstantSource;
-import java.util.ArrayList;
-import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,30 +19,25 @@ import org.slf4j.LoggerFactory;
  * owes nothing when the branch contains it or a salvage commit above its base names it by the
  * trailer — dirt decides nothing, so a pass killed before the landing is finished by the next one.
  * Otherwise {@code base..HEAD} is judged for path ownership ({@link GnomeRangeInspection}), merged
- * three-way onto the tip ({@link SalvageMerge}), its factory-owned paths held to the tip's, and landed
- * through {@link RegisteredCommitWrite}: the tip its only parent, the epoch and a trailer naming the
- * {@code HEAD}, branch and register in one compare-and-swap. A conflict is a <b>superseded</b> box:
+ * three-way onto the tip ({@link SalvageMerge}), and written as the salvage commit ({@link
+ * SalvageCommit}): its factory-owned paths held to the tip's, the tip its only parent, the epoch and a
+ * trailer naming the {@code HEAD}, landed through the pair's owner under both expected values. A conflict is a <b>superseded</b> box:
  * one WARN, nothing admitted, nothing thrown; the box is kept until its retention age.
  *
  * <p>Across processes ({@code lock-scope.md}, "Writers from different processes"): the fetch and the
  * merge write objects only; the ref transaction is the first and only lock two importers share, and
  * the loser reads again, where the winner's trailer makes it owe nothing ({@code SalvageImportRaceSpec}).
- * The parent is the tip, which the register names whenever the branch is closed; a tip above the
- * register is this box's mid-round work, which the salvage stands on rather than drops.
+ * Each pass reads the pair once ({@link FactoryRegisterRead#at}; design D22 of the same change): the
+ * salvage lands only on a tip at or above its register, and judges the whole range above the register
+ * as a gnome range first ({@link JudgedRange}) — a tip above the register is this box's mid-round
+ * work, which the salvage stands on rather than drops; a pair diverged or with no register takes
+ * nothing, and the failure names it.
  *
- * <p>Implements FR9, FR17, NFR-R6 of harden-verification-integrity.
+ * <p>Implements FR9, FR17, FR18, NFR-R6 of harden-verification-integrity.
  */
-@UntrustedParser
 public final class SalvageImport {
 
-    /** The trailer naming the box's {@code HEAD} a salvage commit was merged from. */
-    static final String TRAILER = "Gnomish-Salvaged-From";
-
     private static final Logger log = LoggerFactory.getLogger(SalvageImport.class);
-
-    // The field separator of the trailer read, and its spelling in a git format string.
-    private static final String FIELD = "\u001f";
-    private static final String FIELD_ESCAPE = "%x1f";
 
     // A lost compare-and-swap means another importer landed, so the next pass owes nothing.
     private static final int PASSES = 3;
@@ -54,7 +46,8 @@ public final class SalvageImport {
     private final Path cloneDir;
     private final GnomeRangeInspection inspection;
     private final SalvageMerge merge;
-    private final RegisteredCommitWrite write;
+    private final FactoryRegisterRead pair;
+    private final SalvageCommit commit;
 
     /**
      * @param runner the git subprocess seam
@@ -69,7 +62,8 @@ public final class SalvageImport {
         this.cloneDir = cloneDir;
         this.inspection = new GnomeRangeInspection(runner, cloneDir);
         this.merge = new SalvageMerge(runner, cloneDir);
-        this.write = new RegisteredCommitWrite(gitObjects, epochs, clock);
+        this.pair = new FactoryRegisterRead(runner);
+        this.commit = new SalvageCommit(runner, cloneDir, new PairCommitWrite(gitObjects), epochs, clock);
     }
 
     /**
@@ -79,20 +73,26 @@ public final class SalvageImport {
      * @return landed, owed nothing, or superseded
      * @throws RoundBoundaryViolationException if the box's range changed a factory-owned path, or the
      *     merge would change one
-     * @throws GitSalvageFailedException if git could not answer, or the branch kept moving
+     * @throws RoundBoundaryViolationException also if a commit of the range above the register breaks
+     *     the gnome range rule (design D22 rule 2, D26); neither ref moves
+     * @throws GitSalvageFailedException if git could not answer, the branch kept moving, or the pair
+     *     is not at or above its register — the failure names the pair it read, and neither ref moves
      */
     SalvageOutcome importHarvested(String taskId) {
         String quarantine = FactoryRegisterRefs.quarantine(taskId).name();
         String head = VerifiedTip.required(
                 quarantine, "rev-parse", runner.run(cloneDir, "rev-parse", "--verify", "--quiet", quarantine));
         for (int pass = 1; pass <= PASSES; pass++) {
-            String branch = TaskBranchRefs.head(taskId);
-            String tip = objectId(taskId, branch, runner.run(cloneDir, "rev-parse", "--verify", "--quiet", branch));
+            // One reading of the pair per pass (design D22 rule 3): the tip the salvage stands on and
+            // the register it moves forward from, never a rev-parse of the branch of its own.
+            RegisterReading reading = read(taskId);
+            String tip = reading.tip();
+            JudgedRange judged = judged(taskId, reading);
             if (runner.run(cloneDir, "merge-base", "--is-ancestor", head, tip).succeeded()) {
                 return SalvageOutcome.OWED_NOTHING;
             }
             String base = objectId(taskId, "merge base", runner.run(cloneDir, "merge-base", head, tip));
-            if (named(taskId, head, base, tip)) {
+            if (commit.names(taskId, head, base, tip)) {
                 return SalvageOutcome.OWED_NOTHING;
             }
             switch (inspection.paths(base, head, PathPermit.decisionsSubtree())) {
@@ -116,7 +116,7 @@ public final class SalvageImport {
                     return SalvageOutcome.SUPERSEDED;
                 }
                 case SalvageMerge.Result.Merged merged -> {
-                    if (landed(taskId, head, tip, merged.tree())) {
+                    if (commit.landed(taskId, head, reading, judged, merged.tree())) {
                         return SalvageOutcome.LANDED;
                     }
                 }
@@ -129,62 +129,31 @@ public final class SalvageImport {
     }
 
     /**
-     * Lands the salvage commit on {@code tip}: {@code false} when another writer moved the branch
-     * first, so the caller reads again.
+     * The judgement of the range above the register the salvage commit closes (design D22 rule 2,
+     * D26): a pair that is not at or above its register takes no salvage, and neither ref moves.
      */
-    private boolean landed(String taskId, String head, String tip, String tree) {
-        requireOwnedPathsOf(taskId, tip, tree);
+    private JudgedRange judged(String taskId, RegisterReading reading) {
+        return switch (JudgedRange.over(inspection, reading)) {
+            case JudgedRange.Judgement.Passed passed -> passed.range();
+            case JudgedRange.Judgement.Violated violated ->
+                throw new RoundBoundaryViolationException(taskId, violated.reason());
+            case JudgedRange.Judgement.CannotVerify cannot ->
+                throw failed(taskId, "range above the register", cannot.evidence());
+            case JudgedRange.Judgement.Unlandable unlandable ->
+                throw failed(taskId, "the pair takes no salvage", unlandable.pair());
+        };
+    }
+
+    /** One reading of the pair; a read that established nothing refuses the salvage, naming the step. */
+    private RegisterReading read(String taskId) {
         try {
-            write.landTree(taskId, ServiceCommitMessages.salvage(), TRAILER + ": " + head, tip, tree);
-            return true;
-        } catch (StaleTipException lost) {
-            return false;
-        } catch (GitObjectsException broken) {
-            throw failed(taskId, "salvage landing", UntrustedText.subprocess(String.valueOf(broken.getMessage())));
-        }
-    }
-
-    /**
-     * A salvage commit above the box's base names its {@code HEAD} by the trailer — the only place
-     * one can be, since its parent descends from that base.
-     */
-    private boolean named(String taskId, String head, String base, String tip) {
-        GitCommandResult salvages = runner.run(
-                cloneDir,
-                "log",
-                "--no-color",
-                "--format=%s" + FIELD_ESCAPE + "%(trailers:key=" + TRAILER + ",valueonly,separator=" + FIELD_ESCAPE
-                        + ")",
-                base + ".." + tip);
-        if (!salvages.succeeded()) {
-            throw failed(taskId, "salvage trailer read", salvages.cannotVerifyDetail());
-        }
-        // @UntrustedParser warrant (design D11): each line becomes whether it is the factory's salvage
-        //     subject naming this HEAD (a boolean), compared whole; a gnome commit cannot carry the
-        //     salvage subject onto the branch (GnomeRangeInspection).
-        return salvages.stdout()
-                .forParsing()
-                .lines()
-                .map(line -> List.of(line.split(FIELD, -1)))
-                .anyMatch(fields -> fields.getFirst().equals(ServiceCommitMessages.salvage())
-                        && fields.subList(1, fields.size()).contains(head));
-    }
-
-    /** The merge changed no factory-owned path: they stay as the tip has them. */
-    private void requireOwnedPathsOf(String taskId, String tip, String tree) {
-        List<String> diff = new ArrayList<>(List.of("diff-tree", "--quiet", "-r", tip, tree, "--"));
-        diff.addAll(FactoryOwnedPaths.pathspec());
-        GitCommandResult differs = runner.run(cloneDir, diff.toArray(String[]::new));
-        if (differs.succeeded()) {
-            return;
-        }
-        if (differs.exitCode() == 1) {
-            throw new RoundBoundaryViolationException(
+            return pair.at(cloneDir, taskId, TaskBranchRefs.head(taskId));
+        } catch (BranchTipUnavailableException unread) {
+            throw failed(
                     taskId,
-                    UntrustedText.factory("the salvage merge of task " + taskId
-                            + " would change a factory-owned path; nothing is admitted"));
+                    "task branch and register read",
+                    UntrustedText.factory(String.valueOf(unread.getMessage())));
         }
-        throw failed(taskId, "salvage owned-path check", differs.cannotVerifyDetail());
     }
 
     private String objectId(String taskId, String what, GitCommandResult result) {
@@ -194,7 +163,7 @@ public final class SalvageImport {
         return VerifiedTip.shaped(what, "salvage import", result);
     }
 
-    private static GitSalvageFailedException failed(String taskId, String what, UntrustedText evidence) {
+    static GitSalvageFailedException failed(String taskId, String what, UntrustedText evidence) {
         return new GitSalvageFailedException(taskId, what, evidence);
     }
 }

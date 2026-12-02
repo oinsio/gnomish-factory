@@ -47,7 +47,7 @@ abstract class ClaimlessDeliveredCleanupWorld extends Specification implements R
     }, new ClaimEpochBook())
 
     protected static final BranchLocation LOCAL = new BranchLocation.Local('refs/heads/gnomish/PROJ-1')
-    protected static final BranchLocation TRACKING = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1')
+    protected static final BranchLocation TRACKING = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1', new BranchLocation.OriginRead.Observed('a' * 40))
 
     protected static def finished() {
         TrackerTaskFixtures.taskWith(TASK_REF, new TrackerTaskState.Finished(), true)

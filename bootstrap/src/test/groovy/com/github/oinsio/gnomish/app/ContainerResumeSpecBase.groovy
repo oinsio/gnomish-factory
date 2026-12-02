@@ -34,6 +34,7 @@ import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.CommitMetadata
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
@@ -75,7 +76,7 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
         // Behind the closing push, as production assembles the container lifecycle store: every
         // closing commit a spec seeds becomes the factory register (design D13 of tighten-spec-contract).
         repository = new PushBestEffortTaskLifecycleStore(
-                new GitObjectsTaskRepository(gitObjects, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
+                new GitObjectsTaskRepository(gitObjects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
                 new GitProcessRunner(), cloneDir, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock())
     }
 
@@ -133,7 +134,7 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
         def tip = gitObjects.resolveRef(ref).get()
         def identity = new CommitIdentity('test', 'test@localhost')
         def now = Instant.parse('2026-01-01T00:00:00Z')
-        gitObjects.commit(new CommitRequest(ref, Optional.of(tip), tip,
+        gitObjects.commit(FixtureCommits.request(ref, Optional.of(tip), tip,
                 [
                     new TreeEdit.PutFile(path, bytes)
                 ],

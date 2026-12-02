@@ -82,7 +82,7 @@ abstract class RoundFlowSpecBase extends Specification implements BareGitRepoFix
     def setup() {
         clone = initWorkingRepo(tempDir, 'clone')
         commit(clone, 'seed.txt', 'seed')
-        new GitObjectsTaskRepository(objects(), new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')),
+        new GitObjectsTaskRepository(objects(), new GitProcessRunner(), clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')),
                 ClaimEpochSource.NONE, DenialCursorSource.NONE)
                 .createTask(FakeAgentSupport.defaultTaskContext(), TaskStart.commit(clone, 'HEAD'),
                 TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))

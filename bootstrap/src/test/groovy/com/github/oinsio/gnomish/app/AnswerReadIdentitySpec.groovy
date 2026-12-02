@@ -138,7 +138,7 @@ class AnswerReadIdentitySpec extends Specification implements BareGitRepoFixture
         commit(clone, 'seed.txt', 'seed')
         // Converged on purpose: the subject is the answer read, not base resolution.
         addConvergedOrigin(clone, dir)
-        new GitObjectsTaskRepository(objectsOf(clone), new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')),
+        new GitObjectsTaskRepository(objectsOf(clone), new GitProcessRunner(), clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')),
                 ClaimEpochSource.NONE, DenialCursorSource.NONE)
                 .createTask(FakeAgentSupport.defaultTaskContext(), TaskStart.commit(clone, 'HEAD'),
                 TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
@@ -156,8 +156,8 @@ class AnswerReadIdentitySpec extends Specification implements BareGitRepoFixture
                 [
                     new TreeEdit.PutFile(answerPath, bytes)
                 ],
-                new CommitMetadata(identity, now, identity, now, RoundSubject.snapshot('build', 0, rounds.opened())))
-                .alongside(REGISTER))
+                new CommitMetadata(identity, now, identity, now, RoundSubject.snapshot('build', 0, rounds.opened())),
+                new CommitRequest.Alongside(REGISTER, objects.resolveRef(REGISTER))))
     }
 
     private SandboxRoundEnvironmentSource roundSource(LocalBoxEnvironment box, Path clone, CurrentRound rounds) {

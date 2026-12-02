@@ -55,7 +55,7 @@ class LifecyclePushIntegrationSpec extends Specification implements LifecyclePus
         }
         Path indexDir = tempDir.resolve("index-${clone.fileName}")
         Files.createDirectories(indexDir)
-        def bare = new GitObjectsTaskRepository(GitObjects.open(clone.resolve('.git'), indexDir), new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE)
+        def bare = new GitObjectsTaskRepository(GitObjects.open(clone.resolve('.git'), indexDir), new GitProcessRunner(), clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE)
         new PushBestEffortTaskLifecycleStore(bare, git, clone, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock())
     }
 

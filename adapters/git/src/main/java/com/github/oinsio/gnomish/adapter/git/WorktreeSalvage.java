@@ -44,8 +44,9 @@ import org.slf4j.LoggerFactory;
  * discard that cannot reach or reset its working copy leaves the leftovers in place, and both ends
  * say so at WARN (FR5 of harden-logging-observability). And the salvage commit is a closing commit
  * in both media, landed with its register in one ref transaction (design D13 of
- * tighten-spec-contract): this end through {@link WorktreeClosingCommit}, the container end through
- * {@link RegisteredCommitWrite}. A salvage that owes nothing registers nothing at either end, so a
+ * tighten-spec-contract): this end through {@link WorktreeClosingCommit} with the range left
+ * undefended by name ({@link JudgedRange#hostUndefended}), the container end through the pair's owner
+ * ({@link PairCommitWrite}) over a judged range ({@link SalvageImport}). A salvage that owes nothing registers nothing at either end, so a
  * tip the gnome wrote is never registered in its place. Where each script runs and how its commit
  * lands differ and are not part of the pair: this end commits in the task worktree on the host,
  * whose {@code HEAD} is the branch tip by construction, so its commit already stands on the
@@ -98,7 +99,7 @@ public record WorktreeSalvage(GitRunner runner, Path worktreeRoot, ClaimEpochSou
         }
         String message = ClaimEpochTrailer.stamp(
                 ServiceCommitMessages.salvage(), epochs.epochFor(taskId).orElse(null));
-        if (new WorktreeClosingCommit(runner).commit(worktreeRoot, taskId, message)
+        if (new WorktreeClosingCommit(runner).commit(worktreeRoot, taskId, message, JudgedRange::hostUndefended)
                 instanceof WorktreeClosingCommit.Outcome.Failed failed) {
             throw new GitSalvageFailedException(taskId, failed.step(), failed.evidence());
         }

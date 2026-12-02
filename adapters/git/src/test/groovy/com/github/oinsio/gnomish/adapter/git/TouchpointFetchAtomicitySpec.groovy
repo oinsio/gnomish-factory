@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.adapter.git
 
-import com.github.oinsio.gnomish.gittransfer.Refspec
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -33,8 +32,8 @@ class TouchpointFetchAtomicitySpec extends Specification implements BareGitRepoF
         def clone = tempDir.resolve('clone')
         seedClone(tempDir, origin.toString(), clone, '--branch', BRANCH, '--single-branch')
         def touchpoint = new TouchpointFetch(runner)
-        def branchRefspec = new Refspec("${BRANCH}:${TRACKING}")
-        assert touchpoint.fetch(clone, TASK, branchRefspec, FactoryRegisterRefs.fetchedInPlace(TASK)).exitCode() == 0
+        assert touchpoint.fetch(clone, TASK, BRANCH, TouchpointFetch.Landing.IN_PLACE) ==
+        new OriginObservation.Observed(first, Optional.of(first))
         assert gitOutput(clone, 'rev-parse', TRACKING) == first
         assert gitOutput(clone, 'rev-parse', REGISTER) == first
 
@@ -46,9 +45,11 @@ class TouchpointFetchAtomicitySpec extends Specification implements BareGitRepoF
         assert runner.run(writer, 'push', '--force', 'origin', "${rewrite}:${REGISTER}").exitCode() == 0
 
         when:
-        def result = touchpoint.fetch(clone, TASK, branchRefspec, FactoryRegisterRefs.fetchedInPlace(TASK))
+        def seen = touchpoint.fetch(clone, TASK, BRANCH, TouchpointFetch.Landing.IN_PLACE)
 
-        then: 'the fetch reports the rejection'
+        then: 'the fetch reports the rejection, and origin was not observed'
+        seen instanceof OriginObservation.Unobserved
+        def result = (seen as OriginObservation.Unobserved).fetch()
         result.exitCode() != 0
         result.stderr().contains('rejected')
 

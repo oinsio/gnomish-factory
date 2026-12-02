@@ -27,7 +27,7 @@ class GitObjectsCommitFailureSpec extends Specification implements GitObjectsFix
         def missingParent = ObjectId.of('a' * 40)
 
         when:
-        git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), missingParent,
+        git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), missingParent,
                 [
                     new TreeEdit.PutFile('f.txt', 'x'.bytes)
                 ], metadata()))
@@ -47,7 +47,7 @@ class GitObjectsCommitFailureSpec extends Specification implements GitObjectsFix
         def treeId = ObjectId.of(gitOutput(bare, 'rev-parse', 'refs/heads/base^{tree}'))
 
         when:
-        git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), treeId,
+        git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), treeId,
                 [
                     new TreeEdit.PutFile('f.txt', 'x'.bytes)
                 ], metadata()))
@@ -67,7 +67,7 @@ class GitObjectsCommitFailureSpec extends Specification implements GitObjectsFix
         def base = git.resolveRef('refs/heads/base').get()
 
         when:
-        git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('a.txt/nested.txt', 'x'.bytes)
                 ], metadata()))
@@ -109,13 +109,13 @@ class GitObjectsCommitFailureSpec extends Specification implements GitObjectsFix
         def git = openGitObjects(bare, tempDir)
         def base = git.resolveRef('refs/heads/base').get()
         def weirdPath = "d/weird\nname.txt"
-        def withFile = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        def withFile = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile(weirdPath, 'x'.bytes)
                 ], metadata()))
 
         when: 'a new branch is built off that tip, deleting the directory holding the weird entry'
-        git.commit(new CommitRequest('refs/heads/gnomish/t2', Optional.empty(), withFile,
+        git.commit(FixtureCommits.request('refs/heads/gnomish/t2', Optional.empty(), withFile,
                 [
                     new TreeEdit.DeletePath('d')
                 ], metadata(1_700_000_100L)))
@@ -135,7 +135,7 @@ class GitObjectsCommitFailureSpec extends Specification implements GitObjectsFix
         def base = git.resolveRef('refs/heads/base').get()
 
         when: 'the caller expects a tip on a ref that was never created'
-        git.commit(new CommitRequest('refs/heads/gnomish/none', Optional.of(base), base,
+        git.commit(FixtureCommits.request('refs/heads/gnomish/none', Optional.of(base), base,
                 [
                     new TreeEdit.PutFile('f.txt', 'x'.bytes)
                 ], metadata()))

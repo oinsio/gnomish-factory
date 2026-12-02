@@ -109,7 +109,7 @@ class GitObjectsRecordOutcomeCursorSpec extends Specification implements BareGit
     /** A repository whose cursor-reading writes ask {@code source}. */
     private GitObjectsTaskRepository repositoryReading(DenialCursorSource source) {
         new GitObjectsTaskRepository(
-                GitObjects.open(bareDir, Files.createDirectories(tempDir.resolve('index-' + System.identityHashCode(source)))),
+                GitObjects.open(bareDir, Files.createDirectories(tempDir.resolve('index-' + System.identityHashCode(source)))), new GitProcessRunner(), bareDir,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
                 ClaimEpochSource.NONE,

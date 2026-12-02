@@ -183,7 +183,7 @@ class RoundTokenIdentitySpec extends Specification implements BareGitRepoFixture
     }
 
     private GitObjectsTaskRepository repositoryOver(Path factoryClone) {
-        new GitObjectsTaskRepository(objectsOf(factoryClone), new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE)
+        new GitObjectsTaskRepository(objectsOf(factoryClone), new GitProcessRunner(), factoryClone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE)
     }
 
     private GitObjects objectsOf(Path factoryClone) {

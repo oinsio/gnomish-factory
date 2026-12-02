@@ -24,7 +24,7 @@ class GitObjectsHistorySpec extends Specification implements GitObjectsFixture {
     }
 
     private ObjectId commitWith(String message, String ref = 'refs/heads/gnomish/t1', ObjectId parent = base) {
-        git.commit(new CommitRequest(ref, Optional.ofNullable(git.resolveRef(ref).orElse(null)), parent,
+        git.commit(FixtureCommits.request(ref, Optional.ofNullable(git.resolveRef(ref).orElse(null)), parent,
                 [
                     new TreeEdit.PutFile("note-${message.hashCode()}.txt", message.bytes)
                 ], metadata(1_700_000_000L, message)))

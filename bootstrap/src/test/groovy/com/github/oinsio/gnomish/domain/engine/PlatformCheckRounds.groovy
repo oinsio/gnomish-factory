@@ -29,6 +29,7 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gitobjects.GitObjectsFixture
 import com.github.oinsio.gnomish.gitobjects.ObjectId
@@ -90,7 +91,7 @@ class PlatformCheckRounds implements GitObjectsFixture {
 
     /** An attempt commit on the law commit that keeps the workflow and adds {@code work}; its sha. */
     String attempt(String work) {
-        objects.commit(new CommitRequest('refs/heads/gnomish/' + work, Optional.empty(), law,
+        objects.commit(FixtureCommits.request('refs/heads/gnomish/' + work, Optional.empty(), law,
                 [
                     new TreeEdit.PutFile('src/' + work + '.txt', work.getBytes(StandardCharsets.UTF_8))
                 ], metadata())).hex()

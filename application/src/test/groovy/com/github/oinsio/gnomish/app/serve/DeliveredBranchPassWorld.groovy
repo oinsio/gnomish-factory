@@ -57,6 +57,6 @@ abstract class DeliveredBranchPassWorld extends Specification {
     }
 
     protected static BranchLocation tracking(String taskId) {
-        new BranchLocation.RemoteTracking("refs/remotes/origin/gnomish/${taskId}")
+        new BranchLocation.RemoteTracking("refs/remotes/origin/gnomish/${taskId}", new BranchLocation.OriginRead.Observed('a' * 40))
     }
 }

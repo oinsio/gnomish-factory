@@ -77,7 +77,8 @@ final class WorktreeSnapshot implements SnapshotMedium {
         }
         String message = ClaimEpochTrailer.stamp(
                 order.subject(), epochs.epochFor(key.taskId()).orElse(null));
-        return switch (closingCommit.commitAllowingEmpty(worktree, key.taskId(), message)) {
+        return switch (closingCommit.commitAllowingEmpty(
+                worktree, key.taskId(), message, JudgedRange::hostUndefended)) {
             case WorktreeClosingCommit.Outcome.Landed landed -> landed.commit();
             case WorktreeClosingCommit.Outcome.Failed failed ->
                 throw new GitPersistFailedException(

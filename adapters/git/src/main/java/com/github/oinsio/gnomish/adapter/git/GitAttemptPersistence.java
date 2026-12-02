@@ -134,7 +134,7 @@ public final class GitAttemptPersistence implements AttemptPersistence {
         String message = ClaimEpochTrailer.stamp(
                 ServiceCommitMessages.round(AttemptPersistence.roundOf(state)),
                 epochs.epochFor(taskId).orElse(null));
-        if (closingCommit.commit(worktreeRoot, taskId, message)
+        if (closingCommit.commit(worktreeRoot, taskId, message, JudgedRange::hostUndefended)
                 instanceof WorktreeClosingCommit.Outcome.Failed failed) {
             throw new GitPersistFailedException(taskId, key.stage(), key.attempt(), failed.step(), failed.evidence());
         }

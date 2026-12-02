@@ -56,7 +56,7 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
                     .taskRepository(RegisteredCloneFixture.resolvedOrRegistered(tempDir.resolve('home'), cloneDir))
         }
         new PushBestEffortTaskLifecycleStore(
-                new GitObjectsTaskRepository(objects(), new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
+                new GitObjectsTaskRepository(objects(), new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
                 git, cloneDir, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock())
     }
 

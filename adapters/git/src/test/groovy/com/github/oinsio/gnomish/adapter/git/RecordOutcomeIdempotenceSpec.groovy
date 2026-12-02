@@ -128,7 +128,7 @@ class RecordOutcomeIdempotenceSpec extends Specification implements BareGitRepoF
         Path indexDir = tempDir.resolve('index')
         Files.createDirectories(indexDir)
         def repository = new GitObjectsTaskRepository(
-                GitObjects.open(bareDir, indexDir),
+                GitObjects.open(bareDir, indexDir), new GitProcessRunner(), bareDir,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
                 ClaimEpochSource.NONE,

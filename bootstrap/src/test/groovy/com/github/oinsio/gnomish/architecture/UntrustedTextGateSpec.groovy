@@ -205,8 +205,8 @@ class UntrustedTextGateSpec extends Specification {
         'com.github.oinsio.gnomish.adapter.git.RemoteDefaultBranch':
         'an ls-remote --symref answer into the default branch name, gated by DefaultBranch\'s rules',
         // FR17 of harden-verification-integrity (design D21): the factory writes a box's salvage commit
-        // from its content.
-        'com.github.oinsio.gnomish.adapter.git.SalvageImport':
+        // from its content, and recognises it by its trailer.
+        'com.github.oinsio.gnomish.adapter.git.SalvageCommit':
         'log subjects of the commits whose trailer names the box HEAD into whether one is the salvage' +
         ' commit (a boolean), compared whole with the factory\'s own subject, never shown',
         'com.github.oinsio.gnomish.adapter.git.SalvageMerge':

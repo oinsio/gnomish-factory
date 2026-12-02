@@ -39,6 +39,16 @@ record AdmissionRule(PathPermit gnome, Optional<FactoryTop> top) {
         return new AdmissionRule(PathPermit.none(), Optional.empty());
     }
 
+    /**
+     * The range above the register at a closing commit on the tip ({@link JudgedRange}; design D22
+     * rule 2, D26 of harden-verification-integrity): gnome commits only, any path under the
+     * gnome-writable {@code decisions/} subtree permitted, no factory top — every range this clone
+     * admitted mid-round passes it.
+     */
+    static AdmissionRule gnomeRange() {
+        return new AdmissionRule(PathPermit.decisionsSubtree(), Optional.empty());
+    }
+
     /** A mid-round harvest of round {@code key}: gnome commits only, its request the one permitted path. */
     static AdmissionRule midRound(AttemptKey key, RoundToken token) {
         return new AdmissionRule(

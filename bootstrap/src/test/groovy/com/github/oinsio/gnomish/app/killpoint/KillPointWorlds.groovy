@@ -79,7 +79,7 @@ trait KillPointWorlds implements BareGitRepoFixture {
         Path index = root.resolve('index')
         Files.createDirectories(index)
         def epochs = new ClaimEpochBook()
-        def strict = new GitObjectsTaskRepository(GitObjects.open(bare, index), new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), epochs, cursors)
+        def strict = new GitObjectsTaskRepository(GitObjects.open(bare, index), new GitProcessRunner(), bare, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), epochs, cursors)
         seed(bare, RegisteringStore.of(strict, new GitProcessRunner(), bare), epochs, 'base', null)
     }
 

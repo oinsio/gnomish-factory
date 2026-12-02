@@ -1,8 +1,12 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.adapter.git.FactoryRegisterRead.RegisterReading;
+import com.github.oinsio.gnomish.app.port.git.DivergenceOutcome;
+import com.github.oinsio.gnomish.domain.branch.TipRelation;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -15,7 +19,12 @@ import org.jspecify.annotations.Nullable;
  * branch's by {@link TaskBranchRefs}; this class holds the transactions over them.
  *
  * <p>Every write is one {@link RefTransaction} — {@code git update-ref --stdin}, the branch under a
- * compare-and-swap against the tip it was read at (amended 2026-10-13):
+ * compare-and-swap against the tip it was read at (amended 2026-10-13). A write that moves the
+ * register takes the pair as one {@link RegisterReading} read it and names both expected values; a
+ * closing commit also takes the {@link JudgedRange} made for that reading (design D23, D26 of
+ * harden-verification-integrity). The branch moves without its register in two named places only,
+ * {@link #advance} and {@link #createHead} ({@code BranchAloneWriteBoundarySpec}); the bare-object
+ * half of this owner is {@link PairCommitWrite}:
  *
  * <ul>
  *   <li>{@link #close} — a closing commit: the branch and the register move to it together. A
@@ -23,10 +32,11 @@ import org.jspecify.annotations.Nullable;
  *       the in-box commit a harvest brought), so no kill can leave one above the register — the
  *       window "closing commit landed, register not yet moved" does not exist.
  *   <li>{@link #advance} — the admission of a gnome range mid-round ({@link HarvestAdmission}): the
- *       branch alone, so the register keeps naming the last closing commit.
+ *       branch alone, the register verified unmoved, so it keeps naming the last closing commit.
  *   <li>{@link #adopt} — the replica reconciler's move of the local branch to origin's line
- *       (behind, or a discarded divergence): the register follows origin's, in the same transaction,
- *       when origin carries one; otherwise a clone register off origin's line is deleted with it.
+ *       (behind, or a discarded divergence), over origin's pair as the touchpoint observed it
+ *       ({@link OriginObservation}, design D24 of harden-verification-integrity): the register by
+ *       the arms of {@link OriginRegisterArms}, in the same transaction.
  *   <li>{@link #follow} — the replica reconciler's catch-up of the register alone where the branch
  *       already holds origin's line (equal or ahead): the register moves forward to origin's under
  *       a compare-and-swap against the clone's own, the branch verified unmoved in the same
@@ -52,61 +62,99 @@ final class FactoryRegister {
     }
 
     /**
-     * Lands a closing commit: the task branch moves from {@code expectedTip} to {@code commit}, and
-     * the register moves to {@code commit} in the same transaction.
+     * Lands a closing commit on the tip of {@code reading}: the branch and the register move to it
+     * together, each under the value the reading gave — the register's "must not exist" for a
+     * branch's first closing commit (design D23 rule 1 of harden-verification-integrity). The
+     * register moves forward by construction: the commit's parent is the tip, and a reading that is
+     * not at or above its register is refused before anything runs (rule 2).
      *
      * @param repo the clone, or a worktree of it; the ref store is shared
      * @param taskId the tracker's original taskId
-     * @param commit the closing commit, already an object in the clone
-     * @param expectedTip the branch tip the commit was built on
+     * @param commit the closing commit, already an object in the clone, its parent the reading's tip
+     * @param reading the pair the commit was built on
+     * @param judged the judgement of the range above the register, made for {@code reading}
      * @return the transaction's result; a non-zero exit moved neither ref
+     * @throws IllegalStateException if {@code judged} was not made for {@code reading}, the pair takes
+     *     no closing commit, or the range was refused; nothing ran then
      */
-    GitCommandResult close(Path repo, String taskId, String commit, String expectedTip) {
+    GitCommandResult close(Path repo, String taskId, String commit, RegisterReading reading, JudgedRange judged) {
+        String register = judged.expectedRegister(reading).orElse(absent(reading.tip()));
         return runner.run(
                 repo,
                 new RefTransaction(List.of(
-                        new RefTransaction.Update(TaskBranchRefs.head(taskId), commit, expectedTip),
-                        new RefTransaction.Update(FactoryRegisterRefs.of(taskId).name(), commit, null))));
+                        new RefTransaction.Update(TaskBranchRefs.head(taskId), commit, reading.tip()),
+                        new RefTransaction.Update(FactoryRegisterRefs.of(taskId).name(), commit, register))));
     }
 
     /**
-     * Moves the task branch alone from {@code expectedTip} to {@code commit} — an admitted gnome
-     * range, which is no closing commit, so the register stays where it is.
+     * Moves the task branch alone from the tip of {@code reading} to {@code commit} — an admitted
+     * gnome range, which is no closing commit, so the register stays where it is; the transaction
+     * verifies it unmoved, so an admission that lost its reading of the register moves nothing.
      *
      * @return the transaction's result; a non-zero exit left the branch where it was
+     * @throws IllegalStateException if the reading is not at or above its register
      */
-    GitCommandResult advance(Path repo, String taskId, String commit, String expectedTip) {
+    GitCommandResult advance(Path repo, String taskId, String commit, RegisterReading reading) {
+        String register = reading.registered()
+                .filter(ignored -> reading.relation() instanceof TipRelation.AtRegister
+                        || reading.relation() instanceof TipRelation.AboveRegister)
+                .map(RegisteredCommit::id)
+                .orElseThrow(() -> new IllegalStateException("a gnome range is admitted only above a register: "
+                        + JudgedRange.describe(reading).forLog()));
         return runner.run(
                 repo,
-                new RefTransaction(
-                        List.of(new RefTransaction.Update(TaskBranchRefs.head(taskId), commit, expectedTip))));
+                new RefTransaction(List.of(
+                        new RefTransaction.Update(TaskBranchRefs.head(taskId), commit, reading.tip()),
+                        new RefTransaction.Update(FactoryRegisterRefs.of(taskId).name(), register, register))));
     }
 
     /**
-     * Moves {@code localRef} from {@code localTip} to origin's {@code remoteTip}; the register as the
-     * class javadoc says — a register naming the line given up would read {@code Diverged} forever.
+     * Moves the task branch from the tip of {@code local} to origin's observed tip; the register by
+     * the six arms of design D24 ({@link OriginRegisterArms#adopting}): forward to origin's under the
+     * clone's own as the expected value, kept, or — a diverged line discarded under a tenure, with
+     * no register at origin — deleted. Both refs under the values the reading gave.
      *
-     * @param localTip the local tip the decision was made on, the compare-and-swap's expectation
-     * @param offLineRegister the clone's register if not an ancestor of {@code remoteTip}, else null
+     * @param repo the clone, or a worktree of it
+     * @param taskId the tracker's original taskId
+     * @param local the clone's pair, one reading ({@link FactoryRegisterRead#at})
+     * @param origin origin's pair as this touchpoint's own fetch observed it
+     * @param relation {@code BEHIND}, or {@code DIVERGED} under a tenure the caller verified
      * @return the transaction's result; a non-zero exit moved neither ref
      */
     GitCommandResult adopt(
             Path repo,
             String taskId,
-            String localRef,
-            String remoteTip,
-            String localTip,
-            @Nullable String offLineRegister) {
+            RegisterReading local,
+            OriginObservation.Observed origin,
+            DivergenceOutcome relation) {
         List<RefTransaction.Update> updates = new ArrayList<>();
-        updates.add(new RefTransaction.Update(localRef, remoteTip, localTip));
-        String originRegister = originRegister(repo, taskId);
-        if (originRegister != null) {
-            updates.add(new RefTransaction.Update(FactoryRegisterRefs.of(taskId).name(), originRegister, null));
-        } else if (offLineRegister != null) {
-            updates.add(RefTransaction.Update.deletion(
-                    FactoryRegisterRefs.of(taskId).name(), offLineRegister));
-        }
+        updates.add(new RefTransaction.Update(TaskBranchRefs.head(taskId), origin.tip(), local.tip()));
+        OriginRegisterArms.adopting(
+                        taskId,
+                        local.registered().map(RegisteredCommit::id),
+                        origin,
+                        relation,
+                        (ancestor, descendant) -> isAncestor(repo, ancestor, descendant))
+                .ifPresent(updates::add);
         return runner.run(repo, new RefTransaction(updates));
+    }
+
+    /**
+     * Deletes the clone's fetched copy of origin's register, under the value it was read at — the
+     * touchpoint fetch's step when origin answered that it carries no register (design D24), so a
+     * copy an earlier fetch left never outlives origin's own.
+     *
+     * @return the transaction's result, or a zero-exit result when the clone held no copy
+     */
+    GitCommandResult dropFetchedCopy(Path repo, String taskId) {
+        String copy = FactoryRegisterRefs.of(taskId).trackingName();
+        GitCommandResult read =
+                GitReadGate.answered(copy, "rev-parse", runner.run(repo, "rev-parse", "--verify", "--quiet", copy));
+        Optional<String> held = VerifiedTip.answered(copy, "rev-parse", read);
+        if (held.isEmpty()) {
+            return GitCommandResult.of(0, "", "");
+        }
+        return runner.run(repo, new RefTransaction(List.of(RefTransaction.Update.deletion(copy, held.get()))));
     }
 
     /**
@@ -131,8 +179,7 @@ final class FactoryRegister {
             String localTip,
             @Nullable String localRegister,
             String originRegister) {
-        // update-ref reads an all-zero old value as "must not exist", in the object format's width.
-        String expectedRegister = localRegister != null ? localRegister : "0".repeat(localTip.length());
+        String expectedRegister = localRegister != null ? localRegister : absent(localTip);
         return runner.run(
                 repo,
                 new RefTransaction(List.of(
@@ -149,26 +196,24 @@ final class FactoryRegister {
      * @return the transaction's result; a non-zero exit created nothing
      */
     GitCommandResult createHead(Path repo, String taskId, String tip) {
-        // update-ref reads an all-zero old value as "must not exist", in the object format's width.
-        String absent = "0".repeat(tip.length());
         return runner.run(
-                repo, new RefTransaction(List.of(new RefTransaction.Update(TaskBranchRefs.head(taskId), tip, absent))));
+                repo,
+                new RefTransaction(List.of(new RefTransaction.Update(TaskBranchRefs.head(taskId), tip, absent(tip)))));
     }
 
-    /**
-     * Origin's register as the last touchpoint fetch landed it, or {@code null} when origin carries
-     * none. A read cut off before its own exit refuses ({@link GitReadGate}) rather than answering
-     * "none", which would move the branch without the register origin holds beside it — and so does
-     * a zero exit that printed no full object id ({@link VerifiedTip#answered}, FR17 of
-     * fix-terminal-receipt-convergence).
-     */
-    private @Nullable String originRegister(Path repo, String taskId) {
-        String tracking = FactoryRegisterRefs.of(taskId).trackingName();
-        return VerifiedTip.answered(
-                        tracking,
-                        "rev-parse",
-                        GitReadGate.answered(
-                                tracking, "rev-parse", runner.run(repo, "rev-parse", "--verify", "--quiet", tracking)))
-                .orElse(null);
+    /** update-ref reads an all-zero old value as "must not exist", in the object format's width. */
+    private static String absent(String objectId) {
+        return "0".repeat(objectId.length());
+    }
+
+    // GitReadGate.answered: an interrupted merge-base would otherwise answer "not an ancestor" for a
+    // pair it never compared.
+    private boolean isAncestor(Path repo, String ancestor, String descendant) {
+        return GitReadGate.answered(
+                                ancestor,
+                                "merge-base",
+                                runner.run(repo, "merge-base", "--is-ancestor", ancestor, descendant))
+                        .exitCode()
+                == 0;
     }
 }

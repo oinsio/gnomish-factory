@@ -58,8 +58,8 @@ class GitTaskWorktreesSpec extends Specification implements BareGitRepoFixture {
         def branch = createTaskBranch(cloneDir, 'PROJ-2')
         def worktree = worktrees.ensureWorktree(registeredClone, new BranchAdoption.AlreadyLocal('PROJ-2'))
 
-        expect: 'no remote-tracking ref to diverge from — the check reports the local tip stands'
-        worktrees.reconcile(worktree, 'PROJ-2', branch) == DivergenceOutcome.NO_REMOTE_TRACKING_REF
+        expect: 'origin carries no such branch, so it is unobserved and the local tip stands as for an equal pair (FR20 of harden-verification-integrity, D24)'
+        worktrees.reconcile(worktree, 'PROJ-2', branch) == DivergenceOutcome.EQUAL
     }
 
     def "salvage delegates to WorktreeSalvage and returns a salvager bound to the worktree"() {

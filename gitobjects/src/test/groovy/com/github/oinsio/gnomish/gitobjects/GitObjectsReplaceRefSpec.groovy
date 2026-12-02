@@ -20,7 +20,7 @@ class GitObjectsReplaceRefSpec extends Specification implements GitObjectsFixtur
         def bare = seedBareRepo(tempDir, ['src/App.java': 'class App {}'])
         def git = openGitObjects(bare, tempDir)
         def base = git.resolveRef('refs/heads/base').get()
-        def substitute = git.commit(new CommitRequest('refs/heads/substitute', Optional.empty(), base,
+        def substitute = git.commit(FixtureCommits.request('refs/heads/substitute', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('src/App.java', 'class Forged {}'.bytes)
                 ], metadata()))

@@ -417,7 +417,7 @@ class MidRoundHarvestListenerSpec extends Specification implements PlumbingCommi
 
         @Override
         GitCommandResult run(Path cwd, String... args) {
-            args[0] == 'rev-parse' && args[-1] == 'refs/gnomish-factory/PROJ-9'
+            args[0] == 'rev-parse' && args[-1].startsWith('refs/gnomish-factory/PROJ-9')
                     ? GitCommandResult.of(130, '', '', Termination.INTERRUPTED)
                     : real.run(cwd, args)
         }

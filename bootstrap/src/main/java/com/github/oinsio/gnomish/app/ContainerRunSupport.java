@@ -110,7 +110,8 @@ final class ContainerRunSupport implements SandboxRunSupport {
         // round source all measure on the root's one time source, never one of their own.
         this.time = environments.timing().equipment();
         this.taskRepository = new PushBestEffortTaskLifecycleStore(
-                new GitObjectsTaskRepository(gitObjects, time.clock(), epochs, this::currentDenialPosition),
+                new GitObjectsTaskRepository(
+                        gitObjects, runner, cloneDir, time.clock(), epochs, this::currentDenialPosition),
                 runner,
                 cloneDir,
                 new GitInfrastructureRetry(

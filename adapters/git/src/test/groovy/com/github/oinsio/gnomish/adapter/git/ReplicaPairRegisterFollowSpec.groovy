@@ -212,6 +212,7 @@ class ReplicaPairRegisterFollowSpec extends Specification implements BareGitRepo
         ScriptedGit.reftableClone()
                 .answer(['fetch'], 0)
                 .answer(['merge-base'], 0)
+                .answer(['cat-file'], 0)
                 .answer(['update-ref'], updateRef)
                 .answer([
                     'rev-parse',

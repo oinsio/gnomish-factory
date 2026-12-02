@@ -1,14 +1,12 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.adapter.git.FactoryRegisterRead.RegisterReading;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.gitobjects.CommitMetadata;
-import com.github.oinsio.gnomish.gitobjects.CommitRequest;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
-import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.gitobjects.TreeEdit;
 import java.time.InstantSource;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * A factory commit of a round's record built from objects on the round's last registered commit
@@ -20,12 +18,13 @@ import java.util.Optional;
  * commit refuses the write rather than being overwritten.
  *
  * <p>Its writers: a pending commit of either medium's check entry and of the host's round entry
- * ({@link HostPendingCommit}), a sandboxed round's state commit ({@link
- * EnvironmentAttemptPersistence}), and the salvage commit of a box, built on the tree the factory
- * merged from the box's content ({@link SalvageImport}, {@link #landTree}; design D21 of
- * harden-verification-integrity). No lock is taken before the decision ({@code lock-scope.md},
- * "Writers from different processes"): the objects are written with none, and the ref transaction is
- * the first and only lock two writers share.
+ * ({@link HostPendingCommit}), and a sandboxed round's state commit ({@link
+ * EnvironmentAttemptPersistence}). A commit on the tip — a salvage, a lifecycle commit — is not one
+ * of them (design D22 of harden-verification-integrity). It lands through the pair's owner ({@link
+ * PairCommitWrite}) with the pair as the round recorded it and nothing above the register to judge.
+ * No lock is taken before the decision ({@code lock-scope.md}, "Writers from different processes"):
+ * the objects are written with none, and the ref transaction is the first and only lock two writers
+ * share.
  *
  * <p>Implements FR20 of migrate-verify-to-executor-contract; FR8, FR17 of
  * harden-verification-integrity.
@@ -49,44 +48,26 @@ record RegisteredCommitWrite(GitObjects gitObjects, ClaimEpochSource epochs, Ins
      *     since {@code registered}, among others); nothing moved then
      */
     String land(String taskId, String subject, String registered, List<TreeEdit> edits) {
-        return gitObjects
-                .commit(request(taskId, stamped(taskId, subject), registered, edits))
+        RegisterReading reading = RegisterReading.recorded(registered);
+        return new PairCommitWrite(gitObjects)
+                .land(
+                        taskId,
+                        PairCommitWrite.Draft.of(edits, metadata(stamped(taskId, subject))),
+                        reading,
+                        JudgedRange.nothingAbove(reading))
                 .hex();
-    }
-
-    /**
-     * Lands a commit whose tree is {@code tree}, a tree already in the clone's object store, on
-     * {@code registered} — the salvage commit of a box (design D21 of harden-verification-integrity).
-     * The message carries {@code trailer} in the same trailer block as the claim epoch.
-     *
-     * @param taskId the task whose branch and register move
-     * @param subject the commit's subject
-     * @param trailer one {@code Key: value} trailer line the commit carries besides the epoch's
-     * @param registered the register: the only parent and the compare-and-swap's expectation
-     * @param tree the commit's whole tree
-     * @throws RuntimeException if git could not build the commit or move the refs (the branch moved
-     *     since {@code registered}, among others); nothing moved then
-     */
-    void landTree(String taskId, String subject, String trailer, String registered, String tree) {
-        // Void: the import reads what landed from the branch, never from a returned id.
-        String stamped = stamped(taskId, subject);
-        String message = stamped + (stamped.contains("\n\n") ? "\n" : "\n\n") + trailer;
-        gitObjects.commit(request(taskId, message, registered, List.of()).onTree(ObjectId.of(tree)));
     }
 
     private String stamped(String taskId, String subject) {
         return ClaimEpochTrailer.stamp(subject, epochs.epochFor(taskId).orElse(null));
     }
 
-    private CommitRequest request(String taskId, String message, String registered, List<TreeEdit> edits) {
-        ObjectId parent = ObjectId.of(registered);
-        var metadata = new CommitMetadata(
+    private CommitMetadata metadata(String message) {
+        return new CommitMetadata(
                 TaskLifecycleCommitWriter.FACTORY_IDENTITY,
                 clock.instant(),
                 TaskLifecycleCommitWriter.FACTORY_IDENTITY,
                 clock.instant(),
                 message);
-        return new CommitRequest(TaskBranchRefs.head(taskId), Optional.of(parent), parent, edits, metadata)
-                .alongside(FactoryRegisterRefs.of(taskId).name());
     }
 }

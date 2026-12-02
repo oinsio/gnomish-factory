@@ -52,7 +52,8 @@ import org.slf4j.LoggerFactory;
  * (design D15, FR18 of define-executor-contract).
  *
  * <p>Implements FR14, NFR-C1 of add-git-workflow; FR16 of harden-task-branch-contract; FR13 of
- * tighten-spec-contract; FR14, FR18, FR19 of define-executor-contract.
+ * tighten-spec-contract; FR14, FR18, FR19 of define-executor-contract; FR20 of
+ * harden-verification-integrity.
  */
 @UntrustedParser
 public final class UsageHistoryWalker {
@@ -96,7 +97,8 @@ public final class UsageHistoryWalker {
                     case BranchLocation.Refused(UntrustedText report) ->
                         throw new BranchLocationRefusedException(taskId, report);
                     case BranchLocation.Local local -> local.ref();
-                    case BranchLocation.RemoteTracking tracking -> tracking.ref();
+                    // Shown even when not refreshed, and said so (D24 of harden-verification-integrity).
+                    case BranchLocation.RemoteTracking tracking -> UnrefreshedTrackingRead.shown(taskId, tracking);
                 };
         if (ref == null) {
             return new UsageHistoryResult.NotFound();

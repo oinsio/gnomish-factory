@@ -25,7 +25,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * repository, never about the daemon.
  *
  * <p>Implements FR8, FR13 of add-git-workflow; FR6 of harden-task-branch-contract; FR5 of
- * own-git-transfer-argv.
+ * own-git-transfer-argv; FR20 of harden-verification-integrity.
  */
 public sealed interface BranchLocation {
 
@@ -38,14 +38,45 @@ public sealed interface BranchLocation {
 
     /**
      * The task branch exists only as a remote-tracking ref — either it was already present
-     * (fetched by a prior run) or {@code TaskBranchLocator#locate} performed the narrow fetch
-     * itself; callers cannot tell these apart from this result alone and, per FR8/FR13, do not
-     * need to.
+     * (fetched by a prior run, or by anyone's plain {@code git fetch}) or {@code
+     * TaskBranchLocator#locate} performed the narrow fetch itself. {@code origin} says which
+     * (design D24 of harden-verification-integrity): a ref this locate's own touchpoint fetch
+     * observed carries origin's tip; a present ref the fetch could not refresh is a copy with no
+     * date, which a reader may show and says so, and which no write path adopts or decides on.
      *
      * @param ref the fully-qualified remote-tracking ref, e.g. {@code
      *     refs/remotes/origin/gnomish/PROJ-42}
+     * @param origin whether origin was observed, and what it held
      */
-    record RemoteTracking(String ref) implements BranchLocation {}
+    record RemoteTracking(String ref, OriginRead origin) implements BranchLocation {
+
+        /** Whether this locate's own touchpoint fetch observed origin's branch. */
+        public boolean observed() {
+            return origin instanceof OriginRead.Observed;
+        }
+    }
+
+    /**
+     * What the touchpoint fetch behind a {@link RemoteTracking} answer saw of origin.
+     *
+     * <p>Implements FR20 of harden-verification-integrity.
+     */
+    sealed interface OriginRead {
+
+        /**
+         * The fetch landed origin's branch whole.
+         *
+         * @param tip origin's branch tip as the fetch landed it, the tip an adoption creates the head at
+         */
+        record Observed(String tip) implements OriginRead {}
+
+        /**
+         * The fetch did not deliver; the tracking ref is whatever an earlier fetch left.
+         *
+         * @param reason why origin was not observed, quoting git's words through their exit
+         */
+        record Unobserved(UntrustedText reason) implements OriginRead {}
+    }
 
     /**
      * The task branch exists neither locally, nor as a remote-tracking ref, nor on {@code origin}

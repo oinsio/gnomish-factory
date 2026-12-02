@@ -115,7 +115,7 @@ class DenialCursorReconstructionSpec extends Specification implements BareGitRep
         Path bare = initBareRepo(tempDir, "${name}.git")
         gitOutput(seed(), 'push', bare.toString(), 'HEAD:refs/heads/base')
         def repository = new GitObjectsTaskRepository(
-                GitObjects.open(bare, Files.createDirectories(tempDir.resolve("index-${name}"))),
+                GitObjects.open(bare, Files.createDirectories(tempDir.resolve("index-${name}"))), new GitProcessRunner(), bare,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
                 ClaimEpochSource.NONE,

@@ -6,7 +6,7 @@ import spock.lang.Specification
 /**
  * Design D21 of harden-verification-integrity, the single-owner row "Salvage import": a box's
  * salvage reaches the task branch only as the commit the factory writes from the box's content —
- * the three-way merge in the factory clone, landed through {@code RegisteredCommitWrite} by {@code
+ * the three-way merge in the factory clone, landed through the pair's owner {@code PairCommitWrite} by {@code
  * SalvageImport}. Before it, {@code EnvironmentSalvage} submitted the box's own commit to the harvest
  * admission under {@code AdmissionRule.salvage()}, which refused every box behind the register as a
  * history rewrite.

@@ -99,16 +99,17 @@ final class RequestSnapshotKillPoints {
         String ref = 'refs/heads/' + TaskIdSanitizer.branchName(world.taskId)
         def objects = GitObjects.open(world.repoDir, Files.createDirectories(world.repoDir.resolveSibling('snapshot-index')))
         def tip = objects.resolveRef(ref).get()
+        String register = 'refs/gnomish-factory/' + TaskIdSanitizer.sanitize(world.taskId)
         def identity = new CommitIdentity('gnome', 'gnome@sandbox.local')
         def now = Instant.parse('2026-01-01T00:00:00Z')
         objects.commit(new CommitRequest(ref, Optional.of(tip), tip,
                 [
                     new TreeEdit.PutFile(round.answerFilePath().toString(), REQUEST.getBytes(StandardCharsets.UTF_8))
                 ],
-                new CommitMetadata(identity, now, identity, now, RoundSubject.snapshot(STAGE, 0, rounds.opened())))
+                new CommitMetadata(identity, now, identity, now, RoundSubject.snapshot(STAGE, 0, rounds.opened())),
                 // The snapshot is a closing commit: it lands with its register in one transaction,
                 // as the admission lands an in-box snapshot (design D13, D18 of tighten-spec-contract).
-                .alongside('refs/gnomish-factory/' + TaskIdSanitizer.sanitize(world.taskId)))
+                new CommitRequest.Alongside(register, objects.resolveRef(register))))
     }
 
     /**

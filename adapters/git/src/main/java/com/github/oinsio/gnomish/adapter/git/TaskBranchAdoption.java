@@ -24,13 +24,17 @@ import org.slf4j.LoggerFactory;
  * adopted head as a diverged local line, which stands: origin carries the cleanup, every reader
  * judges the task finished, and no recovery owner removes the line.
  *
- * <p>Implements FR7, FR9 of fix-terminal-receipt-convergence.
+ * <p>The head is created at the tip the locate's touchpoint fetch observed ({@link
+ * BranchLocation.OriginRead.Observed}); a tracking ref the fetch could not refresh is refused as an
+ * unestablished location (design D24 of harden-verification-integrity).
+ *
+ * <p>Implements FR7, FR9 of fix-terminal-receipt-convergence; FR20 of
+ * harden-verification-integrity.
  */
 public final class TaskBranchAdoption {
 
     private static final Logger log = LoggerFactory.getLogger(TaskBranchAdoption.class);
 
-    private final GitRunner runner;
     private final TaskBranchLocator locator;
     private final FactoryRegister register;
 
@@ -39,7 +43,6 @@ public final class TaskBranchAdoption {
      * @param locator the locator a lost {@code create} re-reads the branch through; never null
      */
     public TaskBranchAdoption(GitRunner runner, TaskBranchLocator locator) {
-        this.runner = runner;
         this.locator = locator;
         this.register = new FactoryRegister(runner);
     }
@@ -58,7 +61,12 @@ public final class TaskBranchAdoption {
     public BranchAdoption adopt(Path cloneDir, String taskId, BranchLocation location) {
         return switch (location) {
             case BranchLocation.Local ignored -> new BranchAdoption.AlreadyLocal(taskId);
-            case BranchLocation.RemoteTracking(String trackingRef) -> create(cloneDir, taskId, trackingRef);
+            case BranchLocation.RemoteTracking(String trackingRef, BranchLocation.OriginRead.Observed(String tip)) ->
+                create(cloneDir, taskId, trackingRef, tip);
+            // A copy the touchpoint fetch could not refresh is not origin's branch (design D24 of
+            // harden-verification-integrity): nothing is created, and the claim returns to the pool.
+            case BranchLocation.RemoteTracking(String _, BranchLocation.OriginRead.Unobserved(UntrustedText why)) ->
+                throw new BranchLocationUnavailableException(taskId, why);
             case BranchLocation.NotFound ignored -> new BranchAdoption.Nowhere();
             case BranchLocation.Unavailable(UntrustedText reason) ->
                 throw new BranchLocationUnavailableException(taskId, reason);
@@ -67,9 +75,8 @@ public final class TaskBranchAdoption {
         };
     }
 
-    private BranchAdoption create(Path cloneDir, String taskId, String trackingRef) {
-        String tip = VerifiedTip.required(
-                trackingRef, "rev-parse", runner.run(cloneDir, "rev-parse", "--verify", "--quiet", trackingRef));
+    /** Creates the head at the tip the touchpoint fetch observed, never at a re-read of the ref. */
+    private BranchAdoption create(Path cloneDir, String taskId, String trackingRef, String tip) {
         GitCommandResult created = register.createHead(cloneDir, taskId, tip);
         String head = TaskBranchRefs.head(taskId);
         if (created.succeeded()) {

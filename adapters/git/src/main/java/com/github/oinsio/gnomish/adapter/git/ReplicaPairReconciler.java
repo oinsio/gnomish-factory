@@ -1,10 +1,10 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.adapter.git.FactoryRegisterRead.RegisterReading;
 import com.github.oinsio.gnomish.app.port.git.DivergedBranchException;
 import com.github.oinsio.gnomish.app.port.git.DivergenceOutcome;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
-import com.github.oinsio.gnomish.gittransfer.Refspec;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.subprocess.Termination;
 import java.nio.file.Path;
@@ -52,8 +52,12 @@ import org.slf4j.LoggerFactory;
  * would read those files as the interrupted round's work and commit the discarded line straight
  * back on top of the adopted tip, inverting the discard this class exists to perform.
  *
+ * <p>Origin's side of the pair is what this reconcile's own touchpoint fetch observed ({@link
+ * OriginObservation}, design D24 of harden-verification-integrity), never the clone's tracking
+ * names: on a fetch that did not deliver, nothing moves and one WARN says so.
+ *
  * <p>Implements FR8, NFR-R3 of harden-task-branch-contract; supersedes FR9 of add-git-workflow's
- * stop-and-escalate rule.
+ * stop-and-escalate rule; FR20 of harden-verification-integrity.
  */
 final class ReplicaPairReconciler {
 
@@ -73,6 +77,7 @@ final class ReplicaPairReconciler {
     private final ClaimEpochSource epochs;
     private final TouchpointFetch touchpoint;
     private final FactoryRegister register;
+    private final FactoryRegisterRead registerRead;
 
     private ReplicaPairReconciler(GitRunner runner, Path repo, boolean syncWorkingTree, ClaimEpochSource epochs) {
         this.runner = runner;
@@ -81,6 +86,7 @@ final class ReplicaPairReconciler {
         this.epochs = epochs;
         this.touchpoint = new TouchpointFetch(runner);
         this.register = new FactoryRegister(runner);
+        this.registerRead = new FactoryRegisterRead(runner);
     }
 
     /**
@@ -101,7 +107,8 @@ final class ReplicaPairReconciler {
     }
 
     /**
-     * Fetches {@code origin/<branch>} narrowly, classifies the pair, and applies the policy.
+     * Fetches {@code origin/<branch>} narrowly, classifies the pair as that fetch observed it, and
+     * applies the policy; an unobserved origin moves nothing and answers as an equal pair.
      *
      * @param taskId the task the branch belongs to, for the repair log; never blank
      * @param branch the task branch name, e.g. {@code gnomish/PROJ-42}; never blank
@@ -112,28 +119,37 @@ final class ReplicaPairReconciler {
      */
     DivergenceOutcome reconcile(String taskId, String branch) {
         String localRef = TaskBranchRefs.head(taskId);
-        String trackingRef = TaskBranchRefs.tracking(taskId);
-        // The fetch's own outcome is deliberately not read: everything below is decided from refs
-        // the clone actually holds, so a fetch killed on its deadline degrades to "no fresher
-        // tracking ref", never to a wrong verdict (FR7 of bound-subprocess-commands). Its argv is
-        // the transfer owner's, the one construction site every factory transfer shares, so this
-        // one cannot auto-follow a tag or truncate FETCH_HEAD either (ADR 0008).
-        // The register rides along into its tracking name (D13 of tighten-spec-contract).
-        touchpoint.fetch(
-                repo, taskId, new Refspec(branch + ":" + trackingRef), FactoryRegisterRefs.fetchedTracking(taskId));
+        // The reconcile acts only on origin's pair as its own fetch observed it (design D24 of
+        // harden-verification-integrity): the clone's tracking names are copies with no date — a
+        // plain `git fetch` moves the tracking branch and never the tracking register, and a failed
+        // fetch leaves both where they were. Its argv is the transfer owner's (ADR 0008), and the
+        // register rides along into its tracking name (D13 of tighten-spec-contract).
+        OriginObservation seen = touchpoint.fetch(repo, taskId, branch, TouchpointFetch.Landing.TRACKING);
+        if (seen instanceof OriginObservation.Unobserved unobserved) {
+            // Reconciliation never blocks the run: nothing moves, the run continues on the clone's
+            // pair, and a clone that was behind has its next push refused by origin.
+            log.warn(
+                    OperatorEvent.ORIGIN_NOT_OBSERVED.head()
+                            + "origin's pair was not observed, so the reconcile moved nothing: taskId={}, branch={},"
+                            + " reason={}",
+                    taskId,
+                    branch,
+                    unobserved.why().forLog());
+            return DivergenceOutcome.EQUAL;
+        }
+        OriginObservation.Observed origin = (OriginObservation.Observed) seen;
 
         String lastLostSwap = null;
         for (int pass = 0; pass < MAX_PASSES; pass++) {
-            String localTip = tipOf(localRef);
-            String remoteTip = tipOf(trackingRef);
-            // Half a pair is nothing to reconcile — and taking the null check here rather than
-            // reading it back out of the verdict is what lets the swap below see two real tips.
-            if (localTip == null || remoteTip == null) {
+            // Half a pair is nothing to reconcile.
+            if (tipOf(localRef) == null) {
                 return DivergenceOutcome.NO_REMOTE_TRACKING_REF;
             }
-            DivergenceOutcome relation = ReplicaRelation.of(localTip, remoteTip, this::isAncestor);
+            RegisterReading local = registerRead.at(repo, taskId, localRef);
+            String localTip = local.tip();
+            DivergenceOutcome relation = ReplicaRelation.of(localTip, origin.tip(), this::isAncestor);
             if (relation == DivergenceOutcome.EQUAL || relation == DivergenceOutcome.AHEAD) {
-                lastLostSwap = followOriginRegister(taskId, localRef, localTip);
+                lastLostSwap = followOriginRegister(taskId, localRef, local, origin);
                 if (lastLostSwap == null) {
                     return relation;
                 }
@@ -141,9 +157,9 @@ final class ReplicaPairReconciler {
                 continue;
             }
             if (relation == DivergenceOutcome.DIVERGED && tenureOn(taskId).isEmpty()) {
-                throw new DivergedBranchException(taskId, branch, localTip, remoteTip);
+                throw new DivergedBranchException(taskId, branch, localTip, origin.tip());
             }
-            lastLostSwap = adopt(taskId, branch, localRef, localTip, remoteTip, relation);
+            lastLostSwap = adopt(taskId, branch, local, origin, relation);
             if (lastLostSwap == null) {
                 return relation;
             }
@@ -167,7 +183,7 @@ final class ReplicaPairReconciler {
 
     /**
      * Where the local branch already holds origin's line (equal or ahead), brings the clone's
-     * register forward to origin's as the touchpoint fetch landed it (design D13 of
+     * register forward to origin's as the touchpoint fetch observed it (design D13 of
      * tighten-spec-contract, amended 2026-10-13, cross-instance resume finding): a clone that got
      * the branch from {@code git clone} or a plain fetch holds no register, and nothing else moves
      * one into it. The register only ever moves forward — absent, or an ancestor of origin's — and
@@ -179,18 +195,17 @@ final class ReplicaPairReconciler {
      *     stderr when the branch or the register moved under the compare-and-swap
      * @throws IllegalStateException when the transaction was cut off before git answered
      */
-    private @Nullable String followOriginRegister(String taskId, String localRef, String localTip) {
-        String originRegister = tipOf(FactoryRegisterRefs.of(taskId).trackingName());
-        if (originRegister == null) {
+    private @Nullable String followOriginRegister(
+            String taskId, String localRef, RegisterReading local, OriginObservation.Observed origin) {
+        Optional<String> localRegister = local.registered().map(RegisteredCommit::id);
+        Optional<String> moveTo =
+                OriginRegisterArms.forward(taskId, local.tip(), localRegister, origin.register(), this::isAncestor);
+        if (moveTo.isEmpty()) {
             return null;
         }
-        String localRegister = tipOf(FactoryRegisterRefs.of(taskId).name());
-        if (originRegister.equals(localRegister)
-                || (localRegister != null && !isAncestor(localRegister, originRegister))
-                || !isAncestor(originRegister, localTip)) {
-            return null;
-        }
-        GitCommandResult swap = register.follow(repo, taskId, localRef, localTip, localRegister, originRegister);
+        String originRegister = moveTo.get();
+        GitCommandResult swap =
+                register.follow(repo, taskId, localRef, local.tip(), localRegister.orElse(null), originRegister);
         if (swap.termination() != Termination.EXITED) {
             throw new IllegalStateException("could not bring the register of task " + taskId + " up to origin's:"
                     + " git update-ref did not run to its own exit ("
@@ -200,7 +215,11 @@ final class ReplicaPairReconciler {
         if (swap.exitCode() != 0) {
             return swap.stderr().isBlank() ? "(no stderr)" : swap.stderr().forLog();
         }
-        log.info("register of task {} brought up to origin's: {} -> {}", taskId, localRegister, originRegister);
+        log.info(
+                "register of task {} brought up to origin's: {} -> {}",
+                taskId,
+                localRegister.orElse(null),
+                originRegister);
         return null;
     }
 
@@ -220,17 +239,14 @@ final class ReplicaPairReconciler {
     private @Nullable String adopt(
             String taskId,
             String branch,
-            String localRef,
-            String localTip,
-            String remoteTip,
+            RegisterReading local,
+            OriginObservation.Observed origin,
             DivergenceOutcome relation) {
-        // The local line becomes origin's, and the register follows origin's in the same ref
-        // transaction (D13 of tighten-spec-contract), so no kill separates the two moves. A clone
-        // register off origin's line names a commit being given up: with no register at origin to
-        // replace it, the same transaction deletes it rather than leave every later read Diverged.
-        String localRegister = tipOf(FactoryRegisterRefs.of(taskId).name());
-        String offLineRegister = localRegister != null && !isAncestor(localRegister, remoteTip) ? localRegister : null;
-        GitCommandResult swap = register.adopt(repo, taskId, localRef, remoteTip, localTip, offLineRegister);
+        // The local line becomes origin's, and the register goes by D24's arms in the same ref
+        // transaction (D13 of tighten-spec-contract), so no kill separates the two moves.
+        String localTip = local.tip();
+        String remoteTip = origin.tip();
+        GitCommandResult swap = register.adopt(repo, taskId, local, origin, relation);
         if (swap.termination() != Termination.EXITED) {
             throw new IllegalStateException("could not reconcile " + branch + " of task " + taskId + ": git update-ref "
                     + "did not run to its own exit (" + swap.termination().name()

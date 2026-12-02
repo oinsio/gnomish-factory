@@ -18,7 +18,7 @@ import spock.lang.TempDir
 /**
  * FR17, NFR-R6 of harden-verification-integrity (design D21): a box proposes content, the factory
  * writes the salvage commit — merged three-way onto the branch in the factory clone, its only parent
- * the registered commit, a trailer naming the box's {@code HEAD}, and no commit of the box in the
+ * the branch tip (design D22), a trailer naming the box's {@code HEAD}, and no commit of the box in the
  * branch's history. A box the branch moved past is salvaged onto it, a box whose change the branch
  * also made is superseded, and what is owed is read from the box's {@code HEAD}, so a pass killed
  * before the landing is finished by the next one.
@@ -66,7 +66,7 @@ class SalvageImportSpec extends Specification implements BareGitRepoFixture {
     }
 
     // Scenario: git/git-task-persistence / A box behind the branch is salvaged onto it
-    def "FR17: a discarded round's box behind a factory commit is salvaged onto the register"() {
+    def "FR17: a discarded round's box behind a factory commit is salvaged onto the tip, which the register names"() {
         given: 'the round was discarded with work left in the box, and the factory then wrote from objects'
         def box = box()
         new File(box.workingCopy.toFile(), 'work.txt').text = 'unsnapshotted work'
@@ -75,7 +75,7 @@ class SalvageImportSpec extends Specification implements BareGitRepoFixture {
         when:
         def outcome = salvage(box)
 
-        then: 'the salvage commit stands on the register alone and moved the register with it'
+        then: 'the salvage commit stands on the tip alone — the registered commit — and moved the register with it'
         outcome == SalvageOutcome.LANDED
         def salvaged = tip()
         gitOutput(cloneDir, 'rev-parse', REGISTER) == salvaged
@@ -88,7 +88,7 @@ class SalvageImportSpec extends Specification implements BareGitRepoFixture {
 
         and: 'its trailer names the box\'s HEAD, and no commit of the box is in the branch\'s history'
         def head = gitOutput(cloneDir, 'rev-parse', FactoryRegisterRefs.quarantine(TASK).name())
-        gitOutput(cloneDir, 'log', '-1', '--format=%B', salvaged).readLines().contains(SalvageImport.TRAILER + ': ' + head)
+        gitOutput(cloneDir, 'log', '-1', '--format=%B', salvaged).readLines().contains(SalvageCommit.TRAILER + ': ' + head)
         gitExitCode(cloneDir, 'merge-base', '--is-ancestor', head, salvaged) == 1
     }
 
@@ -166,7 +166,8 @@ class SalvageImportSpec extends Specification implements BareGitRepoFixture {
         'after the harvest' | true
     }
 
-    def "FR17: a box whose mid-round work the branch took is salvaged onto that work"() {
+    // Scenario: git/git-task-persistence / Mid-round work the branch took stays under the salvage
+    def "FR17, FR18: a box whose mid-round work the branch took is salvaged onto the tip"() {
         given: 'a gnome commit admitted mid-round, the branch above the register, and leftovers after it'
         def box = box()
         new File(box.workingCopy.toFile(), 'early.txt').text = 'harvested mid-round'
@@ -182,9 +183,10 @@ class SalvageImportSpec extends Specification implements BareGitRepoFixture {
         when:
         def outcome = salvage(box)
 
-        then: 'the salvage stands on the mid-round work, and the register follows it'
+        then: 'the salvage stands on the mid-round work, the admitted commit stays in the history, and the register follows it'
         outcome == SalvageOutcome.LANDED
         gitOutput(cloneDir, 'rev-parse', tip() + '^') == midRound
+        gitExitCode(cloneDir, 'merge-base', '--is-ancestor', midRound, tip()) == 0
         gitOutput(cloneDir, 'rev-parse', REGISTER) == tip()
         gitOutput(cloneDir, 'show', tip() + ':late.txt') == 'left behind'
     }
@@ -204,7 +206,7 @@ class SalvageImportSpec extends Specification implements BareGitRepoFixture {
         def head = gitOutput(cloneDir, 'rev-parse', FactoryRegisterRefs.quarantine(TASK).name())
         gitOutput(cloneDir, 'log', '-1', '--format=%(trailers:only,unfold)', tip()).readLines() == [
             'Gnomish-Claim-Epoch: 7',
-            SalvageImport.TRAILER + ': ' + head
+            SalvageCommit.TRAILER + ': ' + head
         ]
         stampOf(cloneDir, tip()) == new ClaimEpoch(7)
     }

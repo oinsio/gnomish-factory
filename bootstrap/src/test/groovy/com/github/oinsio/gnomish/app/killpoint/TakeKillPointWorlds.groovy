@@ -119,7 +119,7 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
             } as Integer
         })
         world.store = RegisteringStore.of(
-                new GitObjectsTaskRepository(objects, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), git.epochs(), cursors),
+                new GitObjectsTaskRepository(objects, new GitProcessRunner(), clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), git.epochs(), cursors),
                 new GitProcessRunner(), clone)
         world.roundWriter = { TaskState expected ->
             new ContainerRoundWriter(world, root, objects).write(expected)

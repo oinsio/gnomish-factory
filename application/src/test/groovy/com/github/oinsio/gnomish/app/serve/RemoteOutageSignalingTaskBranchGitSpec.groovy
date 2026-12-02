@@ -91,7 +91,7 @@ class RemoteOutageSignalingTaskBranchGitSpec extends Specification {
     //     the gate left closed, and its outage opens the gate and is rethrown unchanged.
     def "classifyShape over a location forwards the answer, and its outage opens the gate"() {
         given:
-        def tracking = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1')
+        def tracking = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1', new BranchLocation.OriginRead.Observed('a' * 40))
         def unavailable = new BranchLocation.Unavailable(UntrustedText.subprocess(CAUSE))
         def outage = new BranchLocationUnavailableException(TASK, UntrustedText.subprocess(CAUSE))
         def answer = new BranchShape.CompletedUncleaned()
@@ -133,7 +133,7 @@ class RemoteOutageSignalingTaskBranchGitSpec extends Specification {
     // its own, so it passes through and signals nothing — even when the delegate throws Unavailable.
     def "adopt forwards the delegate's answer and never signals the gate"() {
         given:
-        def location = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1')
+        def location = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1', new BranchLocation.OriginRead.Observed('a' * 40))
         def adopted = new BranchAdoption.Adopted(TASK)
         def unavailable = new BranchLocation.Unavailable(UntrustedText.subprocess(CAUSE))
         delegate.adopt(CLONE, TASK, location) >> adopted

@@ -26,7 +26,7 @@ class GitObjectsCommitOnTreeSpec extends Specification implements GitObjectsFixt
         def bare = seedBareRepo(tempDir, ['src/App.java': 'class App {}'])
         def git = openGitObjects(bare, tempDir)
         def base = git.resolveRef('refs/heads/base').get()
-        def other = git.commit(new CommitRequest('refs/heads/other', Optional.empty(), base, [
+        def other = git.commit(FixtureCommits.request('refs/heads/other', Optional.empty(), base, [
             new TreeEdit.PutFile('merged.txt', 'merged'.bytes)
         ], metadata()))
         def exec = new GitExec(bare, 'git', new ProcessSupervisor(), ProcessLaunch.grouped())
@@ -38,7 +38,7 @@ class GitObjectsCommitOnTreeSpec extends Specification implements GitObjectsFixt
         when:
         def created = git.commit(new CommitRequest(BRANCH, Optional.empty(), base, [
             new TreeEdit.PutFile('edited.txt', 'edit'.bytes)
-        ], metadata()).onTree(otherTree).alongside(REGISTER))
+        ], metadata(), new CommitRequest.Alongside(REGISTER, Optional.empty())).onTree(otherTree))
 
         then: 'the tree is the given one with the edit over it, the parent the request\'s, the register moved too'
         new String(git.readBlob(created, 'merged.txt', 1024)) == 'merged'
@@ -50,7 +50,8 @@ class GitObjectsCommitOnTreeSpec extends Specification implements GitObjectsFixt
 
     def "FR17: a missing starting tree is refused at construction"() {
         when:
-        new CommitRequest(BRANCH, Optional.empty(), ObjectId.of('a' * 40), [], metadata(), Optional.empty(), null)
+        new CommitRequest(BRANCH, Optional.empty(), ObjectId.of('a' * 40), [], metadata(),
+        new CommitRequest.Alongside(REGISTER, Optional.empty()), null)
 
         then:
         thrown(IllegalArgumentException)

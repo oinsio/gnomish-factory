@@ -1,20 +1,23 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.adapter.git.FactoryRegisterRead.RegisterReading;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
+import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
+import com.github.oinsio.gnomish.domain.branch.TipRelation;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.subprocess.Termination;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
-import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * The admission gate at the harvest (design D18 of tighten-spec-contract): the one way gnome content
  * from a box enters the task branch. A harvest only fetches the box's branch into the task's
- * quarantine ({@link FactoryRegisterRefs#quarantine}); this class reads what landed there, requires it
- * to descend from the current branch tip, judges {@code register..top} with the one {@link
- * GnomeRangeInspection}, and only then moves the branch to it — with the register, in one ref
+ * quarantine ({@link FactoryRegisterRefs#quarantine}); this class reads what landed there and the pair
+ * once ({@link FactoryRegisterRead#at}), requires the top to descend from the branch tip, judges
+ * {@code register..top} with the one {@link GnomeRangeInspection} into a {@link JudgedRange} for that
+ * reading, and only then moves the branch to it — with the register, in one ref
  * transaction, when the top is the factory's own in-box closing commit ({@link
  * AdmissionRule#closing()}), the branch alone mid-round. A refused or unverifiable range moves
  * nothing, so it never becomes durable: git's own receive quarantine, where a failed pre-receive
@@ -38,6 +41,7 @@ final class HarvestAdmission {
     private final GitRunner runner;
     private final Path cloneDir;
     private final FactoryRegister register;
+    private final FactoryRegisterRead pair;
     private final GnomeRangeInspection inspection;
 
     /**
@@ -48,6 +52,7 @@ final class HarvestAdmission {
         this.runner = runner;
         this.cloneDir = cloneDir;
         this.register = new FactoryRegister(runner);
+        this.pair = new FactoryRegisterRead(runner);
         this.inspection = new GnomeRangeInspection(runner, cloneDir);
     }
 
@@ -75,16 +80,16 @@ final class HarvestAdmission {
      * @return the branch tip carrying it, or why the branch did not move
      */
     AdmittedRange admit(String taskId, String top, AdmissionRule rule) {
-        GitCommandResult registerRead = read(FactoryRegisterRefs.of(taskId).name());
-        GitCommandResult branchRead = read(TaskBranchRefs.head(taskId));
-        Optional<String> registered = VerifiedTip.read(registerRead);
-        Optional<String> branchTip = VerifiedTip.read(branchRead);
-        if (registered.isEmpty() || branchTip.isEmpty()) {
-            GitCommandResult failed = registered.isEmpty() ? registerRead : branchRead;
-            return new AdmittedRange.Unverified(UntrustedText.factory("the task branch or its register of task "
-                    + taskId + " does not resolve in " + cloneDir + ": " + VerifiedTip.failureReason(failed)));
+        RegisterReading reading;
+        try {
+            reading = pair.at(cloneDir, taskId, TaskBranchRefs.head(taskId));
+        } catch (BranchTipUnavailableException unread) {
+            return unresolved(taskId, String.valueOf(unread.getMessage()));
         }
-        String tip = branchTip.get();
+        if (reading.registered().isEmpty()) {
+            return unresolved(taskId, "no register");
+        }
+        String tip = reading.tip();
         if (runner.run(cloneDir, "merge-base", "--is-ancestor", top, tip).succeeded()) {
             return new AdmittedRange.Admitted(tip);
         }
@@ -98,10 +103,17 @@ final class HarvestAdmission {
         if (!descends.succeeded()) {
             return new AdmittedRange.Unverified(descends.cannotVerifyDetail());
         }
-        return switch (inspection.inspect(registered.get(), top, rule)) {
-            case RangeVerdict.Violated violated -> new AdmittedRange.Refused(violated.reason());
-            case RangeVerdict.CannotVerify unverified -> new AdmittedRange.Unverified(unverified.evidence());
-            case RangeVerdict.Clean ignored -> move(taskId, top, tip, rule);
+        if (reading.relation() instanceof TipRelation.Diverged) {
+            // The register is no ancestor of the tip, so none of the top either: the range rewrote
+            // history the register names.
+            return new AdmittedRange.Refused(UntrustedText.factory("the previous tip "
+                    + reading.registered().get().id() + " is not an ancestor of " + top + " (history rewrite)"));
+        }
+        return switch (JudgedRange.over(inspection, reading, top, rule)) {
+            case JudgedRange.Judgement.Violated violated -> new AdmittedRange.Refused(violated.reason());
+            case JudgedRange.Judgement.CannotVerify unverified -> new AdmittedRange.Unverified(unverified.evidence());
+            case JudgedRange.Judgement.Unlandable unlandable -> new AdmittedRange.Unverified(unlandable.pair());
+            case JudgedRange.Judgement.Passed passed -> move(taskId, top, reading, rule, passed.range());
         };
     }
 
@@ -127,17 +139,19 @@ final class HarvestAdmission {
         }
     }
 
-    private AdmittedRange move(String taskId, String top, String expectedTip, AdmissionRule rule) {
+    private AdmittedRange move(
+            String taskId, String top, RegisterReading reading, AdmissionRule rule, JudgedRange judged) {
         GitCommandResult moved = rule.closing()
-                ? register.close(cloneDir, taskId, top, expectedTip)
-                : register.advance(cloneDir, taskId, top, expectedTip);
+                ? register.close(cloneDir, taskId, top, reading, judged)
+                : register.advance(cloneDir, taskId, top, reading);
         if (!moved.succeeded()) {
             return new AdmittedRange.Unverified(moved.failureDetail("admission's ref transaction"));
         }
         return new AdmittedRange.Admitted(top);
     }
 
-    private GitCommandResult read(String ref) {
-        return GitReadGate.answered(ref, "rev-parse", runner.run(cloneDir, "rev-parse", "--verify", "--quiet", ref));
+    private AdmittedRange unresolved(String taskId, String why) {
+        return new AdmittedRange.Unverified(UntrustedText.factory(
+                "the task branch or its register of task " + taskId + " does not resolve in " + cloneDir + ": " + why));
     }
 }

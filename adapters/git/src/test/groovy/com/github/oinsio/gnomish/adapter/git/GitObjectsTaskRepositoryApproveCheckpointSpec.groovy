@@ -61,7 +61,7 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
         addRemote(work, 'origin', bareDir.toString())
         gitOutput(work, 'push', 'origin', 'HEAD:refs/heads/base')
         repository = new GitObjectsTaskRepository(
-                GitObjects.open(bareDir, Files.createDirectories(tempDir.resolve('index'))),
+                GitObjects.open(bareDir, Files.createDirectories(tempDir.resolve('index'))), new GitProcessRunner(), bareDir,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
                 ClaimEpochSource.NONE,
@@ -114,7 +114,8 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
         gitOutput(work, 'checkout', '-B', 'gnomish/PROJ-1', 'origin/gnomish/PROJ-1')
         edit.call(work.resolve('.gnomish-task'))
         commitAll(work, message)
-        gitOutput(work, 'push', 'origin', 'HEAD:' + REF)
+        // A round's commit of the envelope is a closing commit: it lands with its register (D13).
+        gitOutput(work, 'push', 'origin', 'HEAD:' + REF, 'HEAD:refs/gnomish-factory/PROJ-1')
     }
 
     // Scenario: git/git-task-persistence / Approval is one commit past the gate

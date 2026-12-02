@@ -267,7 +267,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `ContainerModeResumeE2ESpec` green as written, by name through `scripts/linux-specs.sh` too.
   Then tick 4.2a (FR17, NFR-R6, FR9, D9, D18, D20, D21). As built on the branch this task meets
   D21 as amended: tick it and 4.2a without a new run, then do 4.2c before 4.3
-- [ ] 4.2c The pair has one owner, and a register moves only over a judged range (D22 as
+- [x] 4.2c The pair has one owner, and a register moves only over a judged range (D22 as
   amended 2026-12-02, D23, D26; D18 rows "The pair's writes", "The judgement of a range",
   "Salvage import"). The three premises this task first asked to verify are answered: (1) was
   false — `adopt` and `createHead` also move the branch alone, and D23 names them; (2) was

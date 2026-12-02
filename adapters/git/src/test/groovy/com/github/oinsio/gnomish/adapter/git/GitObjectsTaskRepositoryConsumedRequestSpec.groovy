@@ -45,7 +45,7 @@ class GitObjectsTaskRepositoryConsumedRequestSpec extends Specification implemen
         addRemote(work, 'origin', bareDir.toString())
         gitOutput(work, 'push', 'origin', 'HEAD:refs/heads/base')
         repository = new GitObjectsTaskRepository(
-                GitObjects.open(bareDir, Files.createDirectories(tempDir.resolve('index'))),
+                GitObjects.open(bareDir, Files.createDirectories(tempDir.resolve('index'))), new GitProcessRunner(), bareDir,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
                 ClaimEpochSource.NONE,
