@@ -54,6 +54,10 @@ attempt its own box and the checks a box of their own (`docs/adr/0021-one-box-pe
   live tenures (its tenure book), the stamp and one tracker listing taken after the object
   listing — no remembered listing, no latch, no list of box names; the claim-loss record is
   keyed by tenure.
+- **MODIFIED**: **the task branch and its register are written as one pair**: one owner writes
+  both under both expected values and moves the register only forward; origin's pair is acted
+  on only as the touchpoint's own fetch observed it; every push carries both refs; and every
+  commit that moves the register over a range holds the proof that the range was judged.
 - **ADDED**: a **free-space precondition**: too little free space in the container runtime is a
   daemon condition, and a failure obtained under it is an infrastructure failure, not a verdict.
 - **MODIFIED**: threat registry: #22 reworded to its real closure; new rows for gnome-writable
@@ -70,6 +74,8 @@ attempt its own box and the checks a box of their own (`docs/adr/0021-one-box-pe
   volume of one box reaches another.
 - G6: the sweep never stops or removes an object of a task a live instance is running.
 - G7: a full disk stops new work instead of failing checks.
+- G8: in container mode the register never moves backwards and never over a range nobody
+  inspected, whatever put the range on the branch.
 
 ## Non-Goals
 
@@ -97,10 +103,15 @@ attempt its own box and the checks a box of their own (`docs/adr/0021-one-box-pe
 - NG9: a brake on the sweep (a dry-run mode, a cap on disposals per pass). Pickup: the first
   ownership source added to the sweep beyond the three of FR12.
 - NG10: host mode. It has no box, declares no isolation, and its checks keep running in the task
-  worktree.
-- NG11: keeping the factory's records out of the task branch, so that no box ever stands behind
-  it. FR17 lets a box behind the branch be salvaged; it does not remove the cause. Pickup: the
-  first change that moves a factory record off the task branch.
+  worktree. Its closing commits go through the pair's one owner (FR19) and are exempt by name
+  from the judgement of FR18: the gnome shares the ref store there. Pickup: as NG3.
+- NG11: keeping the factory's records out of the task branch — a record chain on a ref of its
+  own, one pointer instead of the branch and its register — so that no box ever stands behind
+  the branch and no pair exists to diverge. FR17–FR21 repair the pair in place; they do not
+  remove it. Deferred a second time on 2026-12-02, after the decision review of the task 4.2c
+  blocker mapped seven defects to the pair. Pickup: a third decision review whose cause is the
+  two pointers into one branch, or the change that gives host mode a per-task clone (NG3),
+  whichever comes first; until then no new branch shape is added to the pair.
 - NG12: reading the branch tip and the register in one git process. `FactoryRegisterRead.at`
   reads them in two, so a closing commit landing between the reads classifies a sound branch
   `Unknown` for that read. The salvage of FR18 reads again on a lost race and is not exposed.
@@ -140,7 +151,7 @@ rather than reattached, is FR11.
   comes from the law commit through the law source, never from the working copy.
 - FR2: The law MAY declare `protected:` globs; the loader SHALL validate them lexically.
 - FR3: The built-in `diff-scope` verdict executor SHALL compare the attempt commit with the task
-  base (the SHA of the task's base pin: the commit the task branch was created from), SHALL fail with one finding per protected path touched unless the stage declares
+  base (the task record's `baseCommit`: the commit the task branch was created from), SHALL fail with one finding per protected path touched unless the stage declares
   `allows-protected`, SHALL fail on deletion of a protected file, and SHALL fail when the diff
   exceeds the declared size cap.
 - FR4: Every `verdict` request SHALL carry, as delimited data, the list of protected paths the
@@ -198,9 +209,21 @@ rather than reattached, is FR11.
   box is kept until its retention age, and the resume continues.
 - FR18: A salvage SHALL judge the whole range above the register before its commit moves the
   register over it, and SHALL land only on a tip that is the registered commit or descends from
-  it, read together with the register; on any other pair nothing lands. In the factory clone of
-  a sandboxed task, the mid-round admission SHALL be the only writer that moves the task branch
-  without its register.
+  it, read together with the register; on any other pair nothing lands. In container mode every other
+  commit that moves the register over a non-empty range — a lifecycle commit as much as a
+  closing admission — SHALL judge that range in the same step, and a range the clone took from
+  origin SHALL be reported as not admitted by this clone.
+- FR19: Every write of a task's register in a clone SHALL be one ref transaction naming the
+  expected value of the branch and of the register, both from one reading of the pair, and SHALL
+  move the register only to a descendant of the commit it named; the discard of a diverged local
+  line under a tenure is the one named exception. One class SHALL own every ref transaction over
+  a task branch, and no commit request SHALL leave the register out.
+- FR20: A decision that writes a task's branch or register from origin's state SHALL use only
+  what that touchpoint's own fetch landed: a fetch that did not deliver moves neither ref,
+  adopts no branch and parks no task, and says that origin was not observed; a register origin
+  answered it does not carry leaves no fetched copy in the clone.
+- FR21: Every push of a task SHALL carry the branch and the register in one atomic, unforced
+  push; a mid-round push moves no register and delivers the one the clone holds.
 
 ### Non-Functional Reliability
 
@@ -270,6 +293,10 @@ rather than reattached, is FR11.
 - M5: A task claimed between two sweep passes keeps its box through the next pass, at every
   phase of the two loops (spec on virtual time).
 - M6: No production path enters an existing box to run in it (architecture spec).
+- M7: A tracking branch moved by a plain `git fetch` plus a failed touchpoint fetch moves neither
+  the branch nor the register; a merge commit pushed to origin's task branch is refused by the
+  resume's first closing commit; after a lost closing push and a mid-round push origin's register
+  names the closing commit (specs on a real bare origin).
 
 ## Open Questions
 
@@ -287,7 +314,10 @@ rather than reattached, is FR11.
   `executor/wire-contract`: wording that named a reattached or same-box environment.
 - `git/git-task-persistence`: the sandboxed round protocol (the state commit is built in the
   factory clone), the salvage (through a helper over the volume, landed as a commit the factory
-  writes on the registered commit), the denial cursor of a new box.
+  writes on the branch tip), the denial cursor of a new box; the pair's writes ("Factory
+  register ref", "Best-effort push" and "Push safety rules" restated for the push of both refs;
+  three added requirements for the register's forward move, origin's observation and the
+  judgement of a range).
 - `verification/verdict-executors`, `pipeline/pipeline-config`: the removed keys; "Repo
   declarations can only tighten" is restated as "Repo declarations cannot weaken isolation".
 - `lifecycle/claim-heartbeat`: the claim-loss record keyed by tenure.
@@ -305,6 +335,11 @@ rather than reattached, is FR11.
   container implementations) for materialization; `executor-contract` (`RoleInputs`, request
   schema); new `diff-scope` built-in
   over `gitobjects`; agent round runner (config dir and flags); `docs/sandbox-threat-registry.md`.
+- The pair in `adapters/git` and `gittransfer`: `FactoryRegister`, `FactoryRegisterRead`,
+  `ReplicaPairReconciler`, `TouchpointFetch`, `TaskBranchLocator`, `TaskBranchAdoption`,
+  `TaskLifecycleCommitWriter`, `WorktreeClosingCommit`, `GnomeRangeInspection`, `GitPush`
+  (`RefspecPush` deleted), and `CommitRequest` / `CommitBuilder` in `gitobjects`; both media go
+  through the same owner.
 - The container persistence in `adapters/git` (`EnvironmentAttemptPersistence`, the pending
   commit, `EnvironmentSalvage`) and the container run support in `:bootstrap`: the state commit
   moves to the factory clone, the salvage to a helper container, and the salvage commit to the

@@ -69,6 +69,138 @@ Uncommitted leftovers of an interrupted round SHALL be salvaged by default, thro
 - **WHEN** resume runs with `--discard-work` in host mode
 - **THEN** the working copy is reset to the last recorded round and the interrupted round is replayed, never the task from its start
 
+### Requirement: Factory register ref
+The factory SHALL keep, per task, the ref `refs/gnomish-factory/<task>` in origin and in its clone, naming its latest closing commit: STARTED, a round's state commit, a snapshot, an outcome, an approval, an appended decision, a salvage, the cleanup. Every push of a task SHALL carry the branch and the register in one atomic push; a mid-round push or harvest SHALL move no register. Every touchpoint fetch of the branch SHALL fetch the register with it, in one atomic transfer.
+**Implements**: FR10, FR11 of fix-terminal-receipt-convergence; FR13, NFR-S2 of tighten-spec-contract; FR21 of harden-verification-integrity
+**Notes**: The register is the factory's trust anchor on the branch: a commit id is content-addressed, and only a factory closing push moves the ref (design D13 of tighten-spec-contract).
+**Notes**: A mid-round push sends the register at the closing commit it already names, so origin's register is never behind a closing commit origin's branch contains (design D25 of harden-verification-integrity).
+**Notes**: In host mode the gnome shares the clone and can move the ref; the host tier carries no integrity claim (design D19), and the register there is a detection.
+
+#### Scenario: Branch and register land together
+- **WHEN** a closing commit is pushed
+- **THEN** origin's task branch and register both name the new commit, or neither moved — a refusal of either ref lands nothing
+
+#### Scenario: A mid-round push leaves the register
+- **WHEN** a mid-round push or an admitted harvest pushes the branch
+- **THEN** the register at origin and in the clone still names the previous closing commit, and the same atomic push carried it
+
+#### Scenario: The register follows every closing commit
+- **WHEN** any factory closing commit lands — STARTED, state, snapshot, outcome, approval, decision, salvage or cleanup
+- **THEN** after its push the register and the branch tip are the same commit, on a bare origin, for every closing path of both media
+
+#### Scenario: Killed between admission and push
+- **WHEN** an instance dies after the admission moved the branch locally and before its push
+- **THEN** the next pickup fetches the register and the branch from origin, the register names the last closing commit, and the next harvest re-admits the range as an ordinary open round
+
+#### Scenario: The touchpoint fetch carries the register
+- **WHEN** a pickup, a status read or a reconcile fetches the task branch from origin
+- **THEN** the same transfer fetches the register, and the branch is never guessed: a non-ancestor register classifies it `Unknown`, a register origin does not carry leaves it `Unregistered`
+
+#### Scenario: A third party's fetch brings the branch without its register
+- **WHEN** an operator's `git fetch`, a `git pull` or an IDE's periodic fetch lands a task branch as a remote-tracking ref in the factory clone
+- **THEN** the clone holds no register for it, the branch classifies `Unregistered` on a local read, and the next factory touchpoint of that task — a locate, a `status <task>`, or the `serve` janitor's branch pass — fetches the register in place and classifies the branch by its content
+
+#### Scenario: A rejected branch update leaves the register unmoved
+- **WHEN** a touchpoint fetch's branch refspec is rejected by the clone (origin's branch is not a descendant of the clone's tracking ref)
+- **THEN** neither the tracking ref nor the register moves, and the fetch reports the rejection
+
+#### Scenario: The reconcile brings the register forward
+- **WHEN** the clone's task branch equals or is ahead of origin's, and origin's register is on that line while the clone holds no register or an ancestor of origin's
+- **THEN** the reconcile moves the clone's register to origin's in one ref transaction that verifies the branch unmoved
+
+#### Scenario: A register ahead of origin's is never rolled back
+- **WHEN** the clone's register is ahead of origin's on one line — a closing push that was lost, on a branch pushed before every push carried the pair
+- **THEN** the reconcile leaves the clone's register naming its own closing commit
+
+#### Scenario: A mid-round push delivers a lost closing commit with its register
+- **WHEN** a closing push was lost and a mid-round push follows
+- **THEN** origin's branch holds that closing commit and origin's register names it, on a bare origin, for both media
+
+### Requirement: Best-effort push
+After every round commit, and after every task lifecycle commit a mode records, the adapter SHALL push the task branch best-effort: durability is the recorded branch state, and a failed push logs WARN and work continues. The first push of a newly created task branch is the one exception: it is load-bearing.
+**Implements**: FR11 of add-git-workflow; FR5, FR21 of add-sandbox-core; FR1, FR2, FR6, NFR-O1 of fix-lifecycle-push; FR7 of harden-task-branch-contract; FR21 of harden-verification-integrity
+**Notes**: The first push's retries are an infrastructure budget, not the bounded re-attempt that bound-subprocess-commands forbids spending on an interrupted or timed-out invocation.
+
+#### Scenario: First push of a new branch is load-bearing
+- **WHEN** the first push of a newly created task branch fails and its bounded retries are exhausted
+- **THEN** the take aborts before any round starts, and no work executes on a branch origin has never seen
+
+#### Scenario: Push failure does not stop work
+- **WHEN** origin is unreachable after a round commit
+- **THEN** a WARN is logged and the next round starts normally
+
+#### Scenario: Gnome commit triggers a push
+- **WHEN** the gnome commits mid-round in host mode and the next tool event is observed
+- **THEN** the adapter pushes the task branch best-effort
+
+#### Scenario: Mid-round tip movement in a box is pushed
+- **WHEN** the gnome commits mid-round inside the environment and the rate-limited poll observes the moved tip
+- **THEN** the adapter harvests the branch through the admission gate and pushes what it admitted best-effort, in the atomic push that carries the register unmoved
+
+#### Scenario: Completion reaches origin without human involvement
+- **WHEN** a task ends `Completed` with an origin remote configured, in host or sandboxed mode
+- **THEN** after the outcome and cleanup commits are created the branch is pushed, and the origin tip equals the local tip with no manual push
+
+#### Scenario: Park commit is pushed before the tracker signal
+- **WHEN** a host-mode task parks (Escalated or Paused) and its outcome commit with the pending marker is recorded
+- **THEN** the push attempt for that commit completes before the terminal tracker write is issued
+
+#### Scenario: Lifecycle push failure stays best-effort
+- **WHEN** origin is unreachable while a lifecycle commit after the first push is recorded
+- **THEN** one WARN names the task, branch, and lifecycle event, the lifecycle operation still succeeds, and the run continues
+
+#### Scenario: Local-only runs stay silent
+- **WHEN** a task runs its whole lifecycle in a clone with no origin remote
+- **THEN** no push is attempted at any lifecycle commit and no warning is logged
+
+#### Scenario: A failed harvest skips the push
+- **WHEN** a sandboxed harvest that precedes a push fails
+- **THEN** the push is skipped with a WARN and work continues
+
+#### Scenario: An undeliverable attempt commit fails an external check as infrastructure
+- **WHEN** a stage declaring external checks cannot deliver its attempt commit to origin
+- **THEN** delivery, a verified precondition of the poll loop (see stage-engine), fails and the check classifies as an infrastructure failure instead of expiring as a poll timeout
+
+#### Scenario: Each lifecycle operation pushes once
+- **WHEN** a mode records an appended resume decision, a terminal outcome, the `Completed` cleanup commit, or the tracker-write-confirmed commit, in host or sandboxed mode
+- **THEN** exactly one best-effort push follows that lifecycle operation
+
+#### Scenario: Completion pushes around the tracker write
+- **WHEN** a task ends `Completed`
+- **THEN** the outcome commit is pushed before the terminal tracker write and the cleanup commit is pushed after it — two lifecycle operations, two pushes
+
+#### Scenario: A timed-out first push that landed counts as success
+- **WHEN** the first push of a new task branch times out and the ref did land on origin
+- **THEN** before any re-push the retry loop re-checks the remote tip within its own bound and treats the confirmed ref as success
+
+#### Scenario: One owner pushes after lifecycle commits
+- **WHEN** a caller records a lifecycle commit
+- **THEN** the push comes from the lifecycle operation itself, and no caller issues a lifecycle push of its own
+
+### Requirement: Push safety rules
+Push SHALL be the adapter's monopoly, coded in factory logic — never expressed as rules for the gnome: credentials are not exposed to the agent and prompts contain nothing about push.
+**Implements**: NFR-S1 of add-git-workflow; FR5, NFR-S1 of add-sandbox-core; FR21 of harden-verification-integrity
+
+#### Scenario: Non-fast-forward never escalates to force
+- **WHEN** a push is rejected as non-fast-forward
+- **THEN** the adapter logs WARN and does not retry with `--force`
+
+#### Scenario: No push machinery inside the box
+- **WHEN** a sandboxed round runs
+- **THEN** the environment holds no push credentials and no remote address, and the only path to origin is the factory-side push after harvest
+
+#### Scenario: Push names exactly the task branch
+- **WHEN** the adapter pushes a task branch
+- **THEN** it pushes exactly the task branch `gnomish/<task>` and the task's register to `origin`, in one atomic push, never with `--force`
+
+#### Scenario: A host mid-round push checks the branch first
+- **WHEN** a host-mode mid-round push is about to run
+- **THEN** it runs only if HEAD is on the task branch and the old tip is an ancestor of it
+
+#### Scenario: A refused mid-round harvest leaves the verdict to the round boundary
+- **WHEN** a sandboxed mid-round harvest is refused — not fast-forward, or the admission inspection rejects a commit in the fetched range
+- **THEN** the push is skipped with a WARN, the branch tip is unchanged, nothing refused becomes durable, and the authoritative verdict is the boundary violation the round close reports
+
 ## ADDED Requirements
 
 ### Requirement: Sandboxed round protocol: a snapshot in the box, a state commit in the factory clone
@@ -139,9 +271,9 @@ In container mode the salvage commit on the task branch SHALL be written by the 
 - **THEN** the next resume lands the same content, and a further resume changes nothing
 
 ### Requirement: A salvage closes the range above the register
-A container salvage SHALL read the branch tip and the register together and SHALL land only when the tip is the registered commit or descends from it. It SHALL judge the whole range above the register as a gnome range before its commit moves the register over it. In the factory clone of a sandboxed task the mid-round admission SHALL be the only writer that moves the task branch without its register.
+A container salvage SHALL read the branch tip and the register together and SHALL land only when the tip is the registered commit or descends from it. It SHALL judge the whole range above the register as a gnome range before its commit moves the register over it, and SHALL land through the one owner of the pair's writes.
 **Implements**: FR18 of harden-verification-integrity
-**Notes**: A tip above the register is the open round's range the mid-round admission took ("Factory register ref"); the salvage commit is the closing commit over it (design D22).
+**Notes**: A tip above the register is the open round's range the mid-round admission took ("Factory register ref"); the salvage commit is the closing commit over it (design D22). The judgement every such commit owes is the requirement "A range above the register is judged by whoever closes it".
 
 #### Scenario: The range above the register is judged before the register moves over it
 - **WHEN** the branch tip stands above the register and a commit of that range breaks the gnome range rule
@@ -151,9 +283,65 @@ A container salvage SHALL read the branch tip and the register together and SHAL
 - **WHEN** the registered commit is not an ancestor of the branch tip, or the clone holds no register for the task
 - **THEN** the salvage lands nothing, neither ref moves, and the failure names the pair it read
 
-#### Scenario: Only the mid-round admission moves the branch alone
-- **WHEN** the production sources are scanned for a ref update of a task branch that leaves its register out
-- **THEN** the mid-round admission and the creation of an absent branch are the only ones found
+### Requirement: The register moves forward under its own expected value
+Every write of a task's register in a clone SHALL be one ref transaction naming the expected value of the branch and of the register, both from one reading of the pair, and SHALL set the register only to a descendant of the commit it named. The one exception SHALL be the discard of a diverged local line under a tenure, which sets the register to origin's observed one and names both values in its event.
+**Implements**: FR19 of harden-verification-integrity
+**Notes**: One class owns every ref transaction over a task branch; the branch moves without its register only at a mid-round admission and at the creation of an absent head (design D23).
+
+#### Scenario: A register write that lost its reading lands nothing
+- **WHEN** the register moved between a writer's reading of the pair and its ref transaction
+- **THEN** neither the branch nor the register moves, and the writer reads the pair again
+
+#### Scenario: A fetched register below the clone's is not written
+- **WHEN** a reconcile observes origin's register as a strict ancestor of the clone's
+- **THEN** the clone's register stays, and one warning names both values
+
+#### Scenario: The branch moves alone in two named places
+- **WHEN** the production sources are scanned for the callers of a move of a task branch that leaves its register out
+- **THEN** the mid-round admission and the creation of an absent head are the only ones found, and one file builds every ref transaction over a task branch
+
+### Requirement: Origin's pair is acted on only as observed
+A decision that writes a task's branch or register from origin's state SHALL use only what that touchpoint's own fetch landed. When the fetch did not deliver, the factory SHALL move neither ref, adopt no branch and park no task for it, and SHALL say that origin was not observed. When origin answered that it carries no register, the clone's fetched copy of one SHALL be removed in the same step.
+**Implements**: FR20 of harden-verification-integrity
+**Notes**: A remote-tracking ref is a copy with no date: a plain `git fetch` moves the tracking branch and never the fetched register (design D24).
+
+#### Scenario: A tracking ref another fetch moved decides nothing
+- **WHEN** a plain `git fetch` moved the tracking branch ahead of the local one and the reconcile's own fetch fails
+- **THEN** neither the branch nor the register moves, one line says origin was not observed, and the run continues on the clone's pair
+
+#### Scenario: A failed fetch parks no task
+- **WHEN** a take finds a task branch only as a remote-tracking ref and its touchpoint fetch does not deliver
+- **THEN** no head is created, the task is not quarantined as `Unregistered`, and the claim returns to the pool
+
+#### Scenario: A register origin no longer carries leaves no copy behind
+- **WHEN** origin answers that it carries no register for the task and the clone holds a fetched copy of one
+- **THEN** the fetched copy is removed and the clone's own register is unchanged
+
+#### Scenario: A clone register survives an origin that lost its own
+- **WHEN** the local branch is behind origin's, origin carries no register, and the clone's register is on origin's line
+- **THEN** the branch moves to origin's tip, the clone's register stays, and the next push restores origin's register
+
+### Requirement: A range above the register is judged by whoever closes it
+Every commit that moves a task's register over a non-empty range above it SHALL be preceded, in the same step, by one inspection of that whole range as a gnome range: a lifecycle commit and a salvage as much as a closing admission. A range that fails SHALL be a boundary violation with neither ref moved; a range the clone took from origin SHALL be reported as not admitted by this clone. Host mode is exempt by name.
+**Implements**: FR18 of harden-verification-integrity
+**Notes**: The judgement is a value only the range inspection produces, and every move of the register takes it (design D26); host mode's exemption is NG3 and NG10 of the proposal.
+**Notes**: The one commit that closes a range that failed is the task's `Aborted` outcome, built from the registered envelope (design D18 of tighten-spec-contract).
+
+#### Scenario: A foreign commit at origin is refused by the resume's first closing commit
+- **WHEN** a merge commit is pushed to origin's task branch above the register and another instance resumes the task in container mode
+- **THEN** the resume's lifecycle commit lands nothing, neither the branch nor the register moves, and the boundary violation names the commit and says the range was not admitted by this clone
+
+#### Scenario: The abort of a refused range takes nothing from it
+- **WHEN** a range above the register fails the inspection and the task is aborted for it
+- **THEN** the `Aborted` outcome commit stands on the tip, its envelope is the registered one, and the branch and the register both name it
+
+#### Scenario: A clean admitted range passes the resume
+- **WHEN** the tip stands above the register by a range a mid-round admission took, and a resume writes its lifecycle commit
+- **THEN** the commit lands on the tip, and the branch and the register both name it
+
+#### Scenario: A closing commit on the register inspects nothing
+- **WHEN** a closing commit is written while the tip is the registered commit
+- **THEN** no range inspection runs
 
 ## REMOVED Requirements
 

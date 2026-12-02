@@ -267,52 +267,148 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `ContainerModeResumeE2ESpec` green as written, by name through `scripts/linux-specs.sh` too.
   Then tick 4.2a (FR17, NFR-R6, FR9, D9, D18, D20, D21). As built on the branch this task meets
   D21 as amended: tick it and 4.2a without a new run, then do 4.2c before 4.3
-- [ ] 4.2c The salvage is a closing commit over the range above the register (D22, D18 row
-  "Salvage import"). Verify first, with `file:line`, and report before changing code if one
-  does not hold (`.claude/rules/spec-mismatch.md`): (1) every production path that moves a task
-  branch without its register in the factory clone of a sandboxed task — expected: the
-  mid-round admission alone (`FactoryRegister.advance` from `HarvestAdmission.move`), besides
-  the creation of an absent branch; (2) every ref transaction that moves a register also moves
-  the branch under its expected value or verifies it unmoved (`FactoryRegister.close`, `adopt`,
-  `follow`, `CommitBuilder.transaction`); (3) who pushes a salvage commit that landed in the
-  clone when the pass was killed before its push and the next pass owes nothing — a salvage
-  commit no path pushes is a finding. Then: `FactoryRegisterRead.RegisterReading` carries the tip
-  it read; `SalvageImport` takes the tip and the register from one `FactoryRegisterRead.at` per
-  pass and drops its own `rev-parse` of the branch; it lands on `AtRegister` and
-  `AboveRegister`, and on `Diverged` and `NoRegister` throws `GitSalvageFailedException` naming
-  the pair, with neither ref moved; on `AboveRegister` it judges `register..tip` through
-  `GnomeRangeInspection.inspect` (commit rules and paths, the decisions subtree permitted, no
-  factory top) before the merge, a violation being `RoundBoundaryViolationException`; the
-  landing is a method that takes the reading — `RegisteredCommitWrite.landTree` is deleted and
-  the class javadoc names its remaining writers. Old-way sweep: `grep -rn "landTree\|rev-parse"
-  adapters/git/src/main/**/SalvageImport.java` → no `landTree`, no `rev-parse` of the branch
-  ref; `grep -rn "\.advance(" --include='*.java' adapters application bootstrap sandbox` →
-  the one call; the report ends with the hits. Architecture spec `BranchAloneWriteBoundarySpec`
-  in `:bootstrap`, its allowlist the result of (1), each entry with its reason, the scan
-  asserted to reach every entry. Specs, with their scenario markers: "Mid-round work the branch
-  took stays under the salvage" of "A container salvage lands as a commit the factory writes"
-  (the existing feature of `SalvageImportSpec`), and the three scenarios of "A salvage closes
-  the range above the register" — the range judged (a commit planted on the branch above the
-  register, no admission), a branch that left its register (both relations, data-driven), and
-  the architecture spec's scan; `SalvageImportRaceSpec` and `ContainerModeResumeE2ESpec`
-  green as written. The report states the item the operator adds to
-  `.claude/rules/crash-consistency.md` after the merge — the two kinds of closing commit and the
-  three rules of D22, cited by capability — since the implement stage may not touch `.claude/`
-  (FR17, FR18, NFR-R6, D18, D21, D22)
+- [ ] 4.2c The pair has one owner, and a register moves only over a judged range (D22 as
+  amended 2026-12-02, D23, D26; D18 rows "The pair's writes", "The judgement of a range",
+  "Salvage import"). The three premises this task first asked to verify are answered: (1) was
+  false — `adopt` and `createHead` also move the branch alone, and D23 names them; (2) was
+  incomplete — `TaskBranchLocator`'s in-place fetch writes the register outside any transaction;
+  git verifies that write itself, and D24 keeps it on that measurement; (3) holds (`ContainerRunSupport.java:243`, `:342`). Verify first, with `file:line`,
+  and report before changing code if one does not hold (`.claude/rules/spec-mismatch.md`):
+  (a) `new RefTransaction(` is spelled in `FactoryRegister.java` only; (b) no production code
+  builds a `CommitRequest` that reaches `GitObjects.commit` without `.alongside` — the four
+  construction sites are `TaskLifecycleCommitWriter.java:233` and
+  `GitObjectsTerminalCommits.java:99,130`, all through `TaskLifecycleCommitWriter.build`
+  (`:249`), and `RegisteredCommitWrite.java:89-90`; (c) which
+  lifecycle writers read `task.json` or `state.json` at the tip and not at the register
+  (`TaskLifecycleCommitWriter.java:75-80` and `GitObjectsTerminalCommits.java:94` are the ones
+  the audit of 2026-12-02 named; `recordOutcome` reads at the register); (d) every caller of
+  `WorktreeClosingCommit.close` (expected: `GitAttemptPersistence`, `WorktreeSnapshot`,
+  `WorktreeSalvage`, `GitTaskRepository`) and what range each judges today; (e) that nothing
+  catches `RoundBoundaryViolationException` by type, so one raised by a resume's lifecycle commit
+  or salvage ends the task through the crash arm of `ClaimedRunFailureDispatch`, whose `Aborted`
+  outcome is written by `GitObjectsTaskRepository.recordOutcome` from the registered envelope
+  (`:257-260`). Then:
+  `FactoryRegisterRead.RegisterReading` carries the tip it read; `JudgedRange` is produced only
+  by `GnomeRangeInspection` (a clean verdict over the reading's `register..tip` under the gnome
+  range rule — commit rules and paths, the decisions subtree permitted, no factory top — or the
+  nothing-above form for `AtRegister`), by `JudgedRange.refused(reading)` — accepted by the
+  outcome writer alone, and only for an `Aborted` outcome — and by
+  `JudgedRange.hostUndefended(reading)`; every
+  `FactoryRegister` method that moves the register takes the reading and a `JudgedRange` made
+  for it, refuses any relation but `AtRegister` and `AboveRegister`, and names both expected
+  values in its transaction (the register's "must not exist" for a branch's first closing
+  commit); `CommitRequest.alongside` carries the register's expected value and becomes
+  mandatory, and `CommitBuilder.advanceRef`'s arm without it is deleted;
+  `TaskLifecycleCommitWriter.build` and its callers pass the reading and the judgement, and the
+  writers of (c) read the envelope at the reading's registered commit; `SalvageImport` takes
+  the pair from one `FactoryRegisterRead.at` per pass, drops its own `rev-parse` of the branch,
+  on `Diverged` and `NoRegister` throws `GitSalvageFailedException` naming the pair with
+  neither ref moved, and lands through the owner — `RegisteredCommitWrite.landTree` is deleted
+  and the class javadoc names its remaining writers; the host callers of (d) pass
+  `JudgedRange.hostUndefended`; a violation found in a range this clone did not admit says so
+  in its message. Old-way sweep, the report ending with the hits and what happened to each:
+  `grep -rn "landTree\|rev-parse" adapters/git/src/main/**/SalvageImport.java` → none of the
+  branch ref; `grep -rn "new RefTransaction(\|FactoryRegister\.\|register\.\(close\|advance\|adopt\|follow\|createHead\)(" --include='*.java' adapters application bootstrap sandbox`
+  → every register move takes a reading; `grep -rn "new CommitRequest(" --include='*.java'
+  */src/main */*/src/main` → each with `alongside`. Architecture specs in `:bootstrap`:
+  `BranchAloneWriteBoundarySpec` (one file spells `new RefTransaction(`; one production caller
+  each of `advance`, `adopt`, `createHead`; scan asserted reached) and
+  `HostUndefendedRangeBoundarySpec` (the allowlist is the result of (d), each entry with its
+  reason). Specs, with their scenario markers: "Mid-round work the branch took stays under the
+  salvage" (the existing feature of `SalvageImportSpec`, its title brought to "onto the tip");
+  the two salvage scenarios of "A salvage closes the range above the register"; the four of
+  "A range above the register is judged by whoever closes it" on a real bare origin; "A register
+  write that lost its reading lands nothing" and "The branch moves alone in two named places" of
+  "The register moves forward under its own expected value"; `PairWriteRaceSpec` on real
+  threads; the kill-point features of every closing writer green as written;
+  `SalvageImportRaceSpec` and `ContainerModeResumeE2ESpec` green as written. The report states
+  the item the operator adds to `.claude/rules/crash-consistency.md` after the merge — the two
+  kinds of closing commit, the three rules of D22 and the four mechanisms of D23–D26, cited by
+  capability — since the implement stage may not touch `.claude/` (FR17, FR18, FR19, NFR-R6,
+  D18, D21, D22, D23, D26)
+- [ ] 4.2d Origin's pair is acted on only as observed (D24, D18 row "Origin's observation").
+  Verify first, with `file:line`: (a) every production read of a tracking name —
+  `grep -rn "trackingName()\|TaskBranchRefs.tracking(" --include='*.java' adapters/git/src/main`
+  — sorted into reads that decide a write and display-only reads (`status`, `usage`); (b) the
+  consumers of `DivergenceOutcome` and of `BranchLocation.RemoteTracking`, and what each does
+  with a pair it could not refresh (`TakeDispositionResume.java:82-83` quarantines a `Bare` and
+  an `Unregistered` branch, and `TakeWorkRouter.java:52-55` routes a `Bare` one to a fresh claim
+  — both from `classifyShape` over whatever the locate answered); (c) that `TouchpointFetch` can tell "origin carries no register" from every
+  other failure by git's own message under the pinned locale (`TouchpointFetch.java:67-73`).
+  Then: `TouchpointFetch.fetch` returns an `OriginObservation` and deletes the clone's fetched
+  copy of the register when origin answered that it carries none; `ReplicaPairReconciler` acts
+  only on an observed pair and on an unobserved one moves nothing, returns as for an equal pair
+  and logs one line naming the task and the fetch's failure; `FactoryRegister.adopt` takes the
+  observation and the clone's reading and writes the register by the six arms of D24's table
+  (`originRegister` and the `offLineRegister` parameter go); `BranchLocation.RemoteTracking`
+  says whether it was observed, `TaskBranchAdoption.create` and the take disposition of (b)
+  refuse an unobserved one as `BranchLocationUnavailableException` does today, and a display
+  reader says the pair was not refreshed. Architecture spec `OriginObservationBoundarySpec` in
+  `:bootstrap` (the allowlist is the result of (a), each entry with its reason, scan asserted
+  reached). Specs on a real bare origin, with their markers: the four scenarios of "Origin's
+  pair is acted on only as observed"; "A fetched register below the clone's is not written";
+  the six arms as one data-driven feature; the existing reconcile scenarios of "Factory
+  register ref" green as written (FR20, D18, D24)
+- [ ] 4.2e Every push carries the pair (D25, D18 row "The task's push"). Measured for D25 on
+  2026-12-02 (git 2.56.1, macOS, both ref backends), so no question is open: an unforced push of
+  a register that is not a fast-forward is refused and `--atomic` moves neither ref, and a push
+  whose register is unchanged succeeds. Verify first: (b) every caller of `GitPush.branchOnly`
+  and `RefspecPush` (expected: `HarvestAdmission.java:119`; `BestEffortPush.midRound`, whose
+  null closing push selects the branch-alone arm at `BestEffortPush.java:129-130`, from
+  `MidRoundPushListener.java:135`); (c) that the host mid-round
+  push's own precondition (`HEAD` on the task branch, the old tip an ancestor) is unchanged by
+  the second refspec. Then delete `GitPush.branchOnly` and `RefspecPush` and route every caller
+  through `ClosingPush`. Old-way sweep: `grep -rn "branchOnly\|RefspecPush" --include='*.java'
+  --include='*.groovy' .` → no hit; the report ends with the hits. Update the javadocs that say
+  "the branch alone" (`HarvestAdmission.pushAdmitted`, `FactoryRegister`), and state in the
+  report the sentence for the `GitAttemptPersistence` ↔ `EnvironmentAttemptPersistence`
+  registry row (D7). Specs, with their markers: "A mid-round push leaves the register", "A
+  mid-round push delivers a lost closing commit with its register" and "A register ahead of
+  origin's is never rolled back" of "Factory register ref"; "Mid-round tip movement in a box is
+  pushed" of "Best-effort push"; "Push names exactly the task branch" of "Push safety rules";
+  `PushedPairIdentitySpec` on a real bare origin for both media, by name through
+  `scripts/linux-specs.sh` too — it is the Linux measurement of D25's three push facts (FR21,
+  D7, D18, D25)
 - [ ] 4.3 Round box states (ADR 0021): stopped by its owner after the harvest and written to no
   more, disposed when the verdict lets the task continue, kept when it parks or when the run ends
   with no verdict read; never started again; `--discard-work` disposes without a salvage.
-  `BoxLifecycleKillPointSpec`: kill after each step of the four sequences of design D9, run the
-  pickup, assert the state, the convergence and a no-op second pass (FR16, NFR-R5, D9, D13)
+  The carriers are named in D13 as amended 2026-12-02; dispose and keep exist
+  (`LiveBox.java:129-132` at the next round's key, `ContainerRunTermination.completeAndDispose`,
+  `keepStopped`) and are not rebuilt. New: `TaskExecutionEnvironment.stop()` (the container
+  stopped, volume and network kept, a second call a no-op, nothing on the host; the container
+  adapter through `ContainerEnvironmentKeeper.stopKeeping` for its own box; `SelfChecked`,
+  `Leased` and the conformance kit's decorator pass through, `SalvageHelper` refuses as it
+  refuses the other round operations); `RoundBox.stop()`, which stops the recorded box and
+  remembers it; `SandboxRound.closeRound` calls it through a role interface after its closing
+  snapshot returned — never from `goPending` or `discard`, and not when the snapshot threw.
+  `RoundBoxView.requireCurrent` answers only a box that is not stopped, and
+  `ContainerRunSupport.revocationSalvageAndPush` salvages in the live box only then; after the
+  stop it pushes without a salvage. Verify first, with `file:line`: every production `exec`,
+  `putFile` or `harvest` on the round box between `closeRound` and the next round's open
+  (expected: none after task 4.2a; the denial position is an in-memory read), and what
+  `keepStopped` and the live box's dispose do with a box already stopped (expected: a no-op and
+  a normal dispose). `EnvironmentSalvage.hasLeftovers()` (`EnvironmentSalvage.java:151`) and its
+  `discard()` are removed if the sweep shows no production caller.
+  `BoxLifecycleKillPointSpec`: kill after
+  each step of every sequence of design D9's table (its third row recovers as its fourth:
+  re-verified and released without a salvage), run the pickup, assert the state, the
+  convergence and a no-op second pass; its features name the scenarios of "Box states and
+  transitions" they cover, one marker each (FR16, NFR-R5, D9, D13)
 - [ ] 4.4 Remove the keys: delete `Sandbox.requiresFresh` and `VerifyCheck.VerifyIn` with their
   readers — `StageDefinitionMapper`, `SandboxDto`, `VerifyCheckKnobs`, `VerifyCheckMapper`,
-  `VerdictCheckRule`, `ProgramCheckPlacement`, `SandboxCheckEnvironmentSource` (its `SAME_BOX`
-  arm), and whatever else `grep -rn "requiresFresh\|VerifyIn\|verifyIn\|requires-fresh\|verify-in"
+  `VerdictCheckRule`, `ProgramCheckPlacement`, and the readers the audit of 2026-12-02 found
+  beyond that list (`VerifyCheckDto`, `PipelineMapper`, `ExecutorDto`, `ExecutorBlockShape`,
+  `StructuralValidation`, `StageDefinition`, `HostCheckEnvironmentSource`, `ShellExecutor`;
+  `SandboxCheckEnvironmentSource` holds none any more), and whatever else `grep -rn "requiresFresh\|VerifyIn\|verifyIn\|requires-fresh\|verify-in"
   --include='*.java'` over `*/src/main` shows (the loader's key tables among them); the loader
-  reports `requires-fresh` and `verify-in` as located errors naming the key and its removal;
+  reports `requiresFresh` and `verifyIn` — the keys a manifest spells — and their kebab-case
+  spellings as located errors naming the key and its removal (today the kebab-case form is an
+  unknown-field error, `StructuralParse.java:75,133`); `ContainerEnvironments.judgeEnvironment`
+  has no production caller and goes, or the report says who needs it;
   delete the test markers of the retired scenarios ("Segment switch reuses resume mechanics",
   "Reuse within a segment avoids repeated clones", "Same-box with a secret is refused", "Stale
-  claim means dead owner", "Tightening is accepted") and any exemption line naming them (FR10,
+  claim means dead owner", "Tightening is accepted" — two of the five still carry a marker) and
+  any exemption line naming them (FR10,
   D11)
 - [ ] 4.5 Old-way sweep for the group: `grep -rn "requiresFresh\|VerifyIn\|SAME_BOX\|FRESH_BOX\|
   verify-in\|requires-fresh\|Segment" --include='*.java' --include='*.groovy' --include='*.yaml'
@@ -321,44 +417,68 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 
 ## 5. Free-space condition
 
-- [ ] 5.1 `RuntimeDiskProbe` (role interface in `:application`; the adapter runs a one-shot
+- [ ] 5.1 `RuntimeDiskProbe` (role interface in `:domain`, where the engine that asks it lives
+  — D17 as amended 2026-12-02; the adapter runs a one-shot
   `--rm` container of the sandbox image, no network, role `probe`, reporting free bytes and
   inodes of an anonymous volume mounted for it that carries the probe's labels and goes with the
   container) and `DaemonConditionKind.RUNTIME_DISK` with its token in `ConditionTokens`: asked
   before every box is created — round, verification, judge, `program` request; under the
   thresholds the daemon first disposes its own unowned leftovers and reads again, then throws the
-  typed operator-precondition refusal the other conditions throw. The round and check sources
-  rethrow it (`SandboxCheckEnvironmentSource.materialized` must not wrap it into
-  `CheckEnvironmentUnavailableException`), so the run ends as
-  `TakeResult.OperatorPreconditionUnmet` wherever it is met: `serve` raises the condition and
+  typed refusal: one exception type declared in `:domain`, which `OperatorPreconditionRefusals
+  .kindOf` classifies as it does the other five. Verify first, with `file:line`: every
+  `catch (RuntimeException` between a box's creation and `ClaimedRunFailureDispatch` — the
+  audit of 2026-12-02 named `RoundExecution.java:115`, `VerifyOrchestrator.java:165` and
+  `AgentCheckBinding.java:109`, each of which turns the refusal into a failed result today.
+  Each rethrows that one type before it classifies anything, and the round and check sources
+  do not wrap it (`SandboxCheckEnvironmentSource.materialized` wraps every other creation
+  failure into `CheckEnvironmentUnavailableException`), so the run ends as
+  `TakeResult.OperatorPreconditionUnmet` wherever it is met; who disposes the unowned leftovers
+  before the refusal in `take` and `run`, which have no sweep loop, is named in the report: `serve` raises the condition and
   returns the task, `take` exits 8, `run` exits as for the other conditions; met before the
   verification box of a registered round it leaves the round box kept and the round to be
   re-verified, with no attempt burned and no escalation. Thresholds in the host file (defaults
   10 % bytes, 5 % inodes); operator line with the free and required space and the command to run;
-  `DaemonComponent`, the catalog code and the operator guide follow the existing conditions
-  (FR14, UX3, D14, D17)
+  `DaemonComponent`, the catalog code and the operator guide follow the existing conditions;
+  the features name the six scenarios of "Too little runtime free space" they cover, one marker
+  each (FR14, UX3, D14, D17)
 - [ ] 5.2 Failure classification: when a round or a check ends in a failure the engine asks the
   probe once; under the condition the result is an infrastructure failure naming the runtime
   disk and no attempt is burned; data-driven spec over (failure, headroom) (FR15, D17)
 
 ## 6. Law tree wiring
 
-- [ ] 6.1 Wire it into the two round environment sources (`HostRoundEnvironmentSource`,
-  `SandboxRoundEnvironmentSource`: at the open, for every registry entry — in a box that is once
-  per box, since group 4 gives each round its own) and the two check
-  environment sources (`HostCheckEnvironmentSource`, `SandboxCheckEnvironmentSource`); set
-  `GNOMISH_LAW_DIR` in the child-environment composition (`ExecCommand.env` through
-  `ChildEnvAllowlist`) so every child — agent, `shell`, `command`, `program` — receives it; spec:
-  a check running `$GNOMISH_LAW_DIR/verify/run-tests.sh` ignores the working-copy edit (FR1, M1,
-  D8)
+- [ ] 6.1 Wire the law (D8 first row as amended 2026-12-02). `EnvironmentLaw`, a role interface
+  in `sandbox/core` with the one operation "seal this run's law into this environment", which
+  `LawMaterializer` implements; built from the run's `RunLaw` where the run's sources are built
+  (`ExecutorAdapterSelector.java:93`, `ContainerRunSupport.java:154-156`, and the construction
+  of `ShellCommandCheckRunner`'s host check source, `ShellCommandCheckRunner.java:78`) — report
+  first if one of them is built before the run's law is known. Each production site that
+  materializes an environment for a round or a check seals right after its `materialize`:
+  `RoundBox.java:52` (inside the live box's materializer, so once per box),
+  `HostRoundEnvironmentSource.java:90`, `SandboxCheckEnvironmentSource.java:143`,
+  `HostCheckEnvironmentSource.java:35`, `AgentCheckBinding.java:96`; exempt, each named in the
+  gate with its reason: `RunDescribe.java:96` (a describe preflight runs no round and no check)
+  and the conformance kit (`ProgramCandidate`, `WireObservation`: no task law). The variable is
+  the environment's: `HostTaskExecutionEnvironment` and `ContainerTaskExecutionEnvironment` add
+  `GNOMISH_LAW_DIR` to every child once they hold a sealed tree (`:129`, `:135`), after the
+  allowlist's composition, so no caller's fragment sets or overrides it; no other file spells the
+  variable's name for a child. `SealedTreeContractSpec` gains the three features of D8's row
+  (carried after a seal, absent before one, a fragment cannot set it) against both adapters;
+  spec: a check running `$GNOMISH_LAW_DIR/verify/run-tests.sh` ignores the working-copy edit
+  (FR1, M1, D8)
 - [ ] 6.2 Old-way sweep: `grep -rn "LawSource\|sealTree(" --include='*.java' */src/main
   */*/src/main` (`adapters`, `sandbox/*`, `bootstrap`, `application`) → law content enters an
   environment only through `LawMaterializer`; architecture spec `LawContentBoundarySpec` in
-  `:bootstrap` pinning it (allowlist with reasons, asserted reached); the judge criteria path
-  (law source text) listed as the named exemption (D8)
+  `:bootstrap` pinning it (allowlist with reasons, asserted reached), and
+  `grep -rn "\.materialize(" --include='*.java' */src/main */*/src/main` → every hit seals the
+  law or is one of D8's named exemptions; the two text
+  paths listed as the named exemptions — the judge criteria, and a stage's instructions read
+  for the prompt (`ProgramRequests.java:56`, `ExecutorPromptBuilder.java:70`) (D8)
 - [ ] 6.3 Glossary: law directory, protected path, `diff-scope`, advisory check (a check
   declaring `severity: advisory`; distinct from the below-threshold finding of a blocking check),
-  task base (the SHA of the task's base pin, the commit the task branch was created from);
+  task base (the task record's `baseCommit`, the commit the task branch was created from);
+  origin observation, judged range, and the "Factory register" entry's sentence on pushes (every
+  push carries the pair);
   operator guide section on moving verification assets under `.gnomish/`; glossary entries for round box,
   verification box, kept box, superseded box (a kept box whose changes the salvage could not join
   with the branch), salvage helper, probe, box stamp (its decision fields and the
@@ -373,12 +493,18 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   FR6)
 - [ ] 7.2 `ProtectedPathMatcher` in `domain/verification` producing `ProtectedChanges` from a
   path list with change kinds; data-driven glob specs (D8)
-- [ ] 7.3 `diff-scope` built-in over `gitobjects`: attempt vs base diff, matcher, deletion rule,
+- [ ] 7.3 `diff-scope` built-in over `gitobjects`: attempt vs base diff (the base is the task
+  record's `baseCommit`; report first how a box-less built-in that receives only the request
+  reads it, what it answers for `BasePin.UNPINNED`, and what it answers in a git-less `run`,
+  which has neither an attempt commit nor a base — `GithubActionsExecutor` is the precedent for
+  the last), matcher, deletion rule,
   size cap, SARIF findings "protected path changed: <path> (by <glob>)"; registered in
   `ExecutorRegistry` and dispatched box-less like `github-actions` (no environment opened, no
   describe field); specs on a real bare origin for each scenario (FR3, NFR-R2, UX1, M1, D2)
 - [ ] 7.4 Attach `ProtectedChanges` to every `verdict` request as the optional role input
-  `roleInputs.protectedChanges`: `RoleInputs`, `executor-request.schema.json`, the reference
+  `roleInputs.protectedChanges`, at the one place a `verdict` request's role inputs are built
+  (`CheckRound.java:139-147` in `:bootstrap`, not the engine): `RoleInputs`,
+  `executor-request.schema.json`, the reference
   executor and the conformance kit's wire check accept it (absent reads as empty); the judge
   prompt renders it inside the data delimiters; `ProtectedChangesIdentitySpec`: the judge's list
   equals `diff-scope`'s (FR4, D3, D8)
@@ -404,21 +530,28 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 
 - [ ] 9.1 `VerifyOrchestrator`: record advisory results with severity, treat as passed for
   control flow — an advisory non-pass never stops the chain, a blocking one still does — infrastructure failure of an advisory check logged as
-  unavailable; tracker publication and ledger tag `advisory`; data-driven control-flow spec
-  (FR6, UX2, D5)
+  unavailable; tracker publication and ledger tag `advisory`; the severity is carried by the
+  two record mappers (`StateCheckDto` in `adapters/git/.../state`, read back on a resume, and
+  `status/json/CheckDto` in `:application`; say in the report whether `usage/json/CheckDto`
+  needs it), each with a round-trip spec, and by both ends of the ledger pair
+  (`LedgerJsonMapper` ↔ `LedgerAggregator` + `SweepActionAggregator`); data-driven control-flow
+  spec (FR6, UX2, D5, D8)
 
 ## 10. Threat registry and docs
 
 - [ ] 10.1 Reword #22, add two rows under the next free numbers (51 and 52 today): verification
   assets in gnome-writable space, and repo-local agent policy widening, with closing mechanisms, note the host-mode limitation on #6; verify
   numbering is unique and sections are topical (FR7, M3); rows 5 and 39 lose
-  the remainder "carries into later rounds of the same box" and name FR8 as the closure; row 39
+  their remainder on state carried between rounds of one box (row 5 words it "of one box" and
+  names the pickup "D4 of harden-verification-integrity") and name FR8 as the closure; row 39
   keeps the code a check executes in its own box (NG7) (FR7, D6)
 - [ ] 10.2 Operator guide (`operator-guide-sandbox.md`, `operator-guide-serve.md`): one box per
   attempt and the verification box, the removed keys with the load error, kept boxes and
   retention, the stamp labels, the runtime-disk condition and its settings; the sections on
-  `verify-in: fresh-box` and the round-boundary remainders are rewritten; reference pipelines and
-  `docs/reference-pipelines.md` drop the two keys; `docs/adr/0021-one-box-per-attempt.md` is
+  `verify-in: fresh-box` and the round-boundary remainders are rewritten
+  (`operator-guide-sandbox.md:286,633,636`; `docs/glossary.md:587,992` — the reference pipelines
+  and `docs/reference-pipelines.md` never carried the keys); the guide says a task branch takes
+  no hand push at origin and how to publish a register that lags a closing commit (D25, D26); `docs/adr/0021-one-box-per-attempt.md` is
   linked from the guide and the glossary (FR16)
 
 ## 11. Integration
@@ -433,4 +566,8 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   check from `GNOMISH_LAW_DIR`, an attempt that edits `gradlew` to `exit 0` fails `diff-scope`
   before the shell check runs; an advisory check reports without burning an attempt (M1, G4)
 - [ ] 11.3 The modules holding platform specs through `scripts/linux-specs.sh` first, then the
-  root `./gradlew check` once; sweep report for the rows of D8 and D18; recommend a commit message
+  root `./gradlew check` once; sweep report for the rows of D8 and D18; the scenarios of
+  "A box is registered before it exists" (`sandbox/sandbox-lifecycle`), "Takeover of a task whose
+  box still runs stops it first" (`tracker/tracker-take`) and "A kept box is named when it is
+  kept" (`observability/factory-logging`, whose line must name the task beside the container)
+  carry their markers by now, or the report says which task left them; recommend a commit message

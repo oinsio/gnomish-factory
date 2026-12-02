@@ -118,9 +118,10 @@ a fifth object with its own disposal, to defend against root in the box, which t
 does not hold.
 
 **D2 — `diff-scope` is a factory-side built-in over `gitobjects`.** (FR3, NFR-R2.) It reads
-`taskBase..attemptCommit` from the factory clone — the task base is the SHA of the task's base
-pin (the commit the task branch was created from), so the diff covers the task's whole work, not
-one round's range — matches against `protected:` globs, applies the deletion rule and the size
+`taskBase..attemptCommit` from the factory clone — the task base is the task record's `baseCommit`,
+the commit the task branch was created from (the base pin itself holds a ref, a kind and a rule
+and no commit, `BasePin.java:8-11`), so the diff covers the task's whole work, not one round's
+range — matches against `protected:` globs, applies the deletion rule and the size
 cap, and emits SARIF. It is registered in `ExecutorRegistry` like other built-ins and is
 dispatched like the box-less built-ins `github-actions` and `scm-status`, whose `Executor.start`
 takes the request only and opens no environment (`GithubActionsExecutor.java:114`); no describe
@@ -213,7 +214,7 @@ closures: the path rule of D1 and the separate verification box.
   with the two blobs replaced". The host end needs no mirror: it never wrote through a box. A
   check's pending commit gets one implementation for both media (preference 1): `HostPendingCommit`
   builds it from objects over a `.git`, and the factory clone is one. Both javadoc markers change
-  in task 4.3a; the registry row is the operator's to edit after the merge, and the task's report
+  in task 4.2a; the registry row is the operator's to edit after the merge, and the task's report
   states the sentence. The law directory is outside the working copy and never committed or
   salvaged.
 - `WorktreeSalvage` ↔ `EnvironmentSalvage` (declared pair): the container end changes where its
@@ -225,6 +226,11 @@ closures: the path rule of D1 and the separate verification box.
   no mirror: its script runs in the task worktree of the factory clone, whose `HEAD` is the
   branch tip by construction, so its commit already stands on the tip, and its round close judges
   the range above the register as before. Both javadoc markers say so in task 4.2b.
+- The mid-round push of the two media (`MidRoundPushListener` on the host, `MidRoundHarvestListener`
+  in the factory clone) is no pair: both send through the one `ClosingPush` after D25, and the
+  clause "one atomic push" of the `GitAttemptPersistence` ↔ `EnvironmentAttemptPersistence`
+  invariant then covers every push of a task, not only the closing ones. The task's report
+  states the sentence for the registry row.
 - Glob matching: `diff-scope` and `ProtectedChanges` share one `ProtectedPathMatcher`; a second
   matcher is forbidden by the table below.
 - *No new pair created.*
@@ -233,10 +239,21 @@ closures: the path rule of D1 and the separate verification box.
 
 | Owner | Value (type) | Consumers | Old way removed | Enforced by |
 |---|---|---|---|---|
-| `LawMaterializer` (adapters/law, over the environment port's `sealTree`) | `LawDir` (path inside the environment) | the two round environment sources, `HostRoundEnvironmentSource` (adapters/agent) and `SandboxRoundEnvironmentSource` (adapters/git), materializing at the open, once per environment, for every registry entry (agent, `command`, `program`); the two check environment sources, `HostCheckEnvironmentSource` and `SandboxCheckEnvironmentSource` (every check environment); the child-environment composition (`ExecCommand.env` composed through `ChildEnvAllowlist`), the one place `GNOMISH_LAW_DIR` is set for every child — agent, `shell`, `command`, `program` | criteria read for the judge keeps going through the law source (text, not files) — exempt, named; no other law-content path into the box exists today | `LawDir` type on the environment the round and check sources hand out; architecture spec in `:bootstrap` (`LawContentBoundarySpec`): law content (`LawSource.list`/`read` results) enters an environment only through `LawMaterializer` — an allowlist of the files reading `LawSource` with the reason of each, a ban on `sealTree(` outside the materializer and the port's implementations, asserted to reach every allowlisted file |
-| `ProtectedPathMatcher` (domain) | `ProtectedChanges` (paths with matching glob and change kind), carried to an executor as `roleInputs.protectedChanges` | `diff-scope` built-in, `verdict` request assembly (`VerifyOrchestrator`) | none (new); identity: the `roleInputs.protectedChanges` the judge receives equals the list `diff-scope` fails on, `ProtectedChangesIdentitySpec` on a real bare origin | parameter type; grep gate: `PathMatcher.*glob` in `domain/verification` → one file |
+| `LawMaterializer` (adapters/law, over the environment port's `sealTree`) | `LawDir` (path inside the environment) | every production site that materializes an environment a round or a check runs in, each sealing the law right after its `materialize` through the role interface `EnvironmentLaw` (`sandbox/core`), which `LawMaterializer` implements: the round box (`RoundBox.java:52`, the live box's materializer, so once per box), the host round (`HostRoundEnvironmentSource.java:90`), the two check sources (`SandboxCheckEnvironmentSource.java:143`, `HostCheckEnvironmentSource.java:35`) and the host judge's environment (`AgentCheckBinding.java:96`); the two adapters' own child composition (`HostTaskExecutionEnvironment.java:129`, `ContainerTaskExecutionEnvironment.java:135`), which adds `GNOMISH_LAW_DIR` to every child of an environment that holds a sealed tree — agent, `shell`, `command`, `program` alike, and never from a caller's fragment | two paths keep going through the law source as text, not files, and are the named exemptions: the criteria read for the judge, and a stage's instructions read for the prompt (`ProgramRequests.java:56`, `ExecutorPromptBuilder.java:70`); task 6.2 lists them, and a third is a finding | the port contract spec `SealedTreeContractSpec`, run against both adapters: after a seal every child's environment carries `GNOMISH_LAW_DIR` naming the sealed directory, before one none does, and a caller's fragment cannot set it; architecture spec in `:bootstrap` (`LawContentBoundarySpec`): law content (`LawSource.list`/`read` results) enters an environment only through `LawMaterializer` — an allowlist of the files reading `LawSource` with the reason of each, a ban on `sealTree(` outside the materializer and the port's implementations — and every production file that calls `materialize(` on an environment also seals the law or is allowlisted with its reason (the live box and the self-check decorator, which delegate; the describe preflight `RunDescribe`, which runs no round and no check; the conformance kit, which has no task law), asserted to reach every allowlisted file |
+| `ProtectedPathMatcher` (domain) | `ProtectedChanges` (paths with matching glob and change kind), carried to an executor as `roleInputs.protectedChanges` | `diff-scope` built-in, `verdict` request assembly (`CheckRound` in `:bootstrap`, the one place a `verdict` request's `RoleInputs` are built, `CheckRound.java:139-147`; `:domain` does not see `executor-contract`) | none (new); identity: the `roleInputs.protectedChanges` the judge receives equals the list `diff-scope` fails on, `ProtectedChangesIdentitySpec` on a real bare origin | parameter type; grep gate: `PathMatcher.*glob` in `domain/verification` → one file |
 | Repo-policy isolation (`AgentRoundRunner`) | `IsolationArgv` from `Describe` | every agent dialect through the runner | none today (the gap): the config directory and `--setting-sources=user` are declared but never passed; `--strict-mcp-config` stays the policy compilation's (`ClaudePolicyCompiler`) and leaves the describe, so no flag has two owners | load-time refusal without declaration or exemption; spec with the fake agent recording argv and `CLAUDE_CONFIG_DIR` (M2), asserting each flag appears once; grep gate: `--strict-mcp-config` in `adapters/agent/src/main` → one file (`ClaudePolicyCompiler.java`) |
-| Severity handling (`VerifyOrchestrator`) | `Severity` enum on the check | attempt record, tracker publication, ledger | none (new) | round-trip spec; data-driven control-flow spec |
+| Severity handling (`VerifyOrchestrator`) | `Severity` enum on the check | the attempt record (`StateCheckDto` in `adapters/git`, written to `state.json` and read back on a resume), the status view (`CheckDto` in `:application`), the tracker publication, and the ledger line — the last touches the declared pair `LedgerJsonMapper` ↔ `LedgerAggregator` + `SweepActionAggregator`, both ends in task 9.1 | none (new) | round-trip spec of each of the two record mappers; data-driven control-flow spec |
+
+*D8, first row, amended 2026-12-02 (premise audit after the task 4.2c blocker):* as first written
+the row wired `LawMaterializer` into the four environment sources and set the variable "in the
+child-environment composition, the one place". Read in code: `LawMaterializer` lives in
+`:adapters`, which `adapters/git` — the home of the sandboxed round source — has no edge to
+(`adapters/git/build.gradle:31-108`); it has no production caller; an environment is
+materialized at five production sites, not four; and a child's environment is composed by each
+of the two adapters, with the callers' fragments built in five more places. The row now gives
+each consumer a role interface in the module both adapter modules already reach (ADR 0010: a
+consumer takes a role interface), and gives the variable to the environment that owns the
+sealed directory. No module edge is added.
 
 **D9 — Crash consistency.** The branch and the tracker gain no durable step: the law directory
 is rebuilt with each box; advisory results ride the existing attempt commit; `diff-scope` is pure
@@ -247,7 +264,7 @@ states of ADR 0021, each with one recovery owner:
 |---|---|---|---|
 | claim issues the tenure's epoch → create volume, network, seed helper, guard, container (each stamped with it) | inside creation | Remnant, or Running under a tenure that ended with the process | the sweep: unowned by stamp, matrix by role |
 | any step of the run → the run ends with no keep and no dispose (an exception, a revocation, a park or release of the resume's law binding) | at the run's end | Running or Remnant under a tenure that ended at the run's end | the sweep, as after a kill: the end of the tenure is the one release, so this is the first row's state, not a new one |
-| round ends → attempt commit harvested into the factory clone → box stopped | after the harvest, before the stop | Running, work already on the branch; a process left in it may still write, so its working copy may hold more than the harvest took | the sweep stops it; the resume salvages what the box holds beyond the branch by content (D21) and disposes |
+| round ends → attempt commit harvested into the factory clone → box stopped | after the harvest, before the stop | Running, work already on the branch; a process left in it may still write, so its working copy may hold more than the harvest took | the sweep stops it; the resume re-verifies from the attempt commit and releases the box without a salvage (`NoSalvageOverVerification.overKeptBoxes`): the register names the round's snapshot, and what a left process wrote after it is no part of the round under verification. This is the next row's branch state, and it has the next row's recovery |
 | checks run → state commit built in the factory clone, landed with its register in one ref transaction (D19) → dispose (continue) or keep (park) | before the transaction | AwaitingVerdict, its tenure ended; the branch shape is "round not closed", the register naming the round's last registered commit | the resume re-verifies from the attempt commit (the existing recovery of that shape) and disposes the box; the sweep meanwhile treats it as Kept |
 | the same sequence | after the transaction, before the dispose | AwaitingVerdict, its tenure ended, the round closed on the branch | the sweep: a stopped round box is Kept and ages out; a resume disposes it |
 | resume: stop a box of the task that still runs → salvage through a helper over its volume (D20) → dispose helper and box → create the attempt's box | between any two | Kept or Remnant, a helper of an ended tenure, or nothing | the next resume repeats the sequence, each step idempotent: what is owed is read from the box's `HEAD` against the branch, never from whether its working copy is dirty, so a kill between the helper's commit and the landing is salvaged by the next pass, and a landed salvage owes nothing (D21); the sweep disposes an unowned helper at once |
@@ -334,6 +351,32 @@ a shutdown, a lost claim — keeps the box too; the resume re-verifies from the 
 disposes it. Retention is the existing
 `factory.sandbox.kept-reap-age`, measured from the stop; a box whose task awaits a human is not
 judged at all (D15), which is what the code does today and the spec did not say.
+*Amended 2026-12-02 (premise audit after the task 4.2c blocker):* two things the first wording
+left unsaid. *The revocation stop.* A lost claim is found after the persistence wrote
+(`RevocationCheckingAttemptPersistence`), and `ContainerRunSupport.revocationSalvageAndPush`
+then salvages in the run's live box through `roundBox::requireCurrent`
+(`ContainerRunSupport.java:196`, `:340-344`). Once the round box is stopped after its harvest
+that box is no longer live: the salvage in the live box runs only while the round box runs, and
+after the stop the revocation path pushes and salvages nothing — the box holds nothing the
+harvest did not take, and it is kept as any box of a run that ended before its verdict.
+*The carriers* (read in code 2026-12-02). Dispose and keep already have theirs and need no new
+one: the round role's live box disposes the recorded box when the next round's key is asked
+(`LiveBox.java:129-132`, through `RoundBox.forRound`) — the next attempt, or the next stage's
+first round — and at completion (`ContainerRunTermination.completeAndDispose`); a park, an abort
+and a run that ends with no verdict read keep it (`ContainerRunTermination.keepStopped`, whose
+stop is a no-op on a box already stopped). What has no carrier is the stop after the closing
+harvest: an environment can only be disposed (`TaskExecutionEnvironment.java:120`), and a box is
+stopped only at the run's end. So the port gains `stop()` — the container stopped, its volume
+and network kept, a second call a no-op, nothing to do on the host — which the container
+adapter carries out as the keep does for one box (`ContainerEnvironmentKeeper.stopKeeping`), and
+the three decorators pass through. `RoundBox` gains `stop()`, which stops the recorded box and
+remembers that it did; `SandboxRound.closeRound` calls it through a role interface after its
+closing snapshot returned (`SandboxRound.java:85-88`). `goPending` and `discard` do not: a
+pending round's box runs on, and a discarded round's box is replaced at the next key. A snapshot
+that throws leaves the box running for the run's own keep. `RoundBoxView` answers the box for a
+write (`requireCurrent`) only while it is not stopped, which is what the revocation stop above
+reads. No kill window is added: "harvested, not yet stopped" is D9's third row, and every later
+window is one the table has.
 *Rationale:* the agent's transcript and tool output live only in the box, and an escalation after
 a failed check is when an operator wants them. *Alternative rejected:* dispose at the harvest —
 nothing left to inspect; the cost avoided is one volume held for the length of the checks.
@@ -519,6 +562,17 @@ no attempt is burned; the retry that the infrastructure class already gets meets
 its box and ends the run as above, so a full disk never reaches a "cannot verify" escalation.
 *Amended 2026-11-29 (review of D11–D18):* the first wording left the mid-run case and the two
 other commands unsaid, and named neither the probe's volume nor who removes it.
+*Amended 2026-12-02 (premise audit after the task 4.2c blocker):* "the round and check sources
+rethrow it" is not enough. The engine turns every `RuntimeException` of a round's open and of a
+check into a failed result of the infrastructure class (`RoundExecution.java:115`,
+`VerifyOrchestrator.java:165`; `AgentCheckBinding.java:109` does the same one layer out), so a
+refusal thrown inside them never reaches `ClaimedRunFailureDispatch`. The refusal is therefore
+one exception type declared in `:domain`, beside the engine, which those catch sites rethrow by
+type before they classify anything; `OperatorPreconditionRefusals.kindOf` gains its arm, and
+stays the one classifier. The other five refusals keep their behaviour: met at the first box
+they leave before the engine, and met later they are an infrastructure failure as today. The
+probe's role interface, `RuntimeDiskProbe`, is declared in `:domain` for the same reason — the
+engine asks it at the failure classification, and `:domain` does not depend on `:application`.
 *Rationale:* the class is decided by the state of the medium, not by
 reading the tool's output for `ENOSPC`. *Alternative zero:* no probe — a full disk reads as red
 tests and escalates a correct task (the reference project, 2026-10-28). *Alternative rejected:*
@@ -536,12 +590,16 @@ parse the check's output — every tool words it differently, and the gnome writ
 | Ownership verdict (`BoxOwnership`, replacing `LivenessOracle`) | `OwnershipVerdict` per listed object | the tenure book's live tenures, read after the object listing; a tracker listing when a tracked object that is no probe carries no epoch of a live tenure of this instance | `SandboxLifecycleTick`; `TakeCommand`'s start-up pass. The `run` pass (`ContainerRunTermination`) judges `manual` objects by age and keeps passing no ownership verdict | `CachedOpenTaskListing`, `OpenTaskListingSink`, `StalenessMemory.staleRefs()`, `LivenessOracle` — deleted | `SweepOwnershipBoundarySpec`: no file outside the owner reads the tenure book and a listing for a sweep; grep gate: `staleRefs(` → no hit; race spec `SweepOwnershipRaceSpec` on virtual time: a task claimed at every offset between two passes keeps its box |
 | Live tenures (`ClaimEpochBook`, its read side for the sweep) | the (task, `ClaimEpoch`) pairs of this instance's live tenures | the claim (`EpochRecordingTracker` issues), the tenure's end (`TakeClaimAndWork.dispatchAfterClaim`'s `finally`, and a release or a lost claim through `EpochRecordingTracker`) | `RunOwnership` at each creation; `BoxOwnership` | `LiveBoxes` with its reserve and release calls in its six writers, `LiveBoxesWriterBoundarySpec`, `LiveBoxOrderSpec` — deleted (D15 as amended) | the book's writers stay the two above, pinned by a boundary spec; `TenureOrderSpec` on real threads: a pass that lists between the claim and the first creation never judges the object, and a pass after the tenure's end judges every object of it unowned |
 | Claim-loss record (`ClaimLossFlag`) | keyed by task and `ClaimEpoch` | a run: its tenure book; the beat and the shutdown: the epoch captured with the held claim at `ClaimBeat.register` | the writers `InstanceHeartbeat` through `ClaimLostSink` (the beat's write) and `ServeShutdown`; the registration `TakeClaimAndWork` → `ClaimBeat.register` → `HeldClaims`; the readers `TakeHeartbeat`, `ClaimBoundaryCheck`, `RevocationCheckingAttemptPersistence`, `TakeBatch`, `TakeEngineExecution`, `TakeContainerEngineExecution` | the `TaskRef`-keyed methods `claimLost`, `isLost`, `reason` — signatures changed; the `unconfirmed` methods stay keyed by task (D16) | the parameter type; spec: lost, re-claimed by the same instance, the first round boundary passes; spec: a beat's answer for the former tenure arriving after the re-claim is recorded under the former epoch |
-| Salvage import (one class in `adapters/git`, named in task 4.2b; D21) | the salvage commit on the branch: the three-way merge of a box's `HEAD` onto the branch tip, authored by the factory, its trailer naming that `HEAD`, the closing commit over whatever range stood above the register (D22) | the box's `HEAD` in the task's quarantine; the tip and the register as one reading of `FactoryRegisterRead.at` (D22); the tenure book's epoch | `EnvironmentSalvage.salvageHarvested`, the one caller, for both of its environments: the salvage helper of a resume (`ContainerRunSupport.salvageLeftovers`) and the run's live box on a revocation (`ContainerRunSupport.salvage()`) | `HarvestAdmission.admit` under `AdmissionRule.salvage()` and the rule itself; the "nothing left, so nothing owed" early return of `EnvironmentSalvage`, replaced by the read of the box's `HEAD` against the branch | `AdmissionRule.salvage` no longer exists; architecture spec in `:bootstrap` (`SalvageImportBoundarySpec`): `merge-tree` is spelled in one production file, and `EnvironmentSalvage` names no `HarvestAdmission`; identity spec on a real bare origin and a real daemon: `ContainerModeResumeE2ESpec` ("kept box salvaged through a helper"), whose salvage commit's only parent is the branch tip it found, which the register names there; the parameter type: the landing takes the pair reading, never a commit id as text (D22, task 4.2c); architecture spec `BranchAloneWriteBoundarySpec` in `:bootstrap` (D22); race spec on real threads: `SalvageImportRaceSpec`, two imports of one box's `HEAD`, one lands and the other owes nothing |
-| Free-space probe (`RuntimeDiskProbe`) | `DiskHeadroom` (free bytes, free inodes, thresholds) | the container runtime | every box creation (round, verification, judge, `program` request); the daemon condition's recovery probe; the failure classification of the verify orchestrator and the round runner | none (new) | role interface in `:application`, faked in specs; grep gate: the `df` argv in one file |
+| Salvage import (one class in `adapters/git`, named in task 4.2b; D21) | the salvage commit on the branch: the three-way merge of a box's `HEAD` onto the branch tip, authored by the factory, its trailer naming that `HEAD`, the closing commit over whatever range stood above the register (D22) | the box's `HEAD` in the task's quarantine; the tip and the register as one reading of `FactoryRegisterRead.at` (D22); the tenure book's epoch | `EnvironmentSalvage.salvageHarvested`, the one caller, for both of its environments: the salvage helper of a resume (`ContainerRunSupport.salvageLeftovers`) and the run's live box on a revocation (`ContainerRunSupport.salvage()`) | `HarvestAdmission.admit` under `AdmissionRule.salvage()` and the rule itself; the "nothing left, so nothing owed" early return of `EnvironmentSalvage`, replaced by the read of the box's `HEAD` against the branch | `AdmissionRule.salvage` no longer exists; architecture spec in `:bootstrap` (`SalvageImportBoundarySpec`): `merge-tree` is spelled in one production file, and `EnvironmentSalvage` names no `HarvestAdmission`; identity spec on a real bare origin and a real daemon: `ContainerModeResumeE2ESpec` ("kept box salvaged through a helper"), whose salvage commit's only parent is the branch tip it found, which the register names there; the parameter type: the landing takes the pair reading and its `JudgedRange`, never a commit id as text (D22, D23, D26, task 4.2c); race spec on real threads: `SalvageImportRaceSpec`, two imports of one box's `HEAD`, one lands and the other owes nothing |
+| Free-space probe (`RuntimeDiskProbe`) | `DiskHeadroom` (free bytes, free inodes, thresholds) | the container runtime | every box creation (round, verification, judge, `program` request); the daemon condition's recovery probe; the failure classification of the verify orchestrator and the round runner | none (new) | role interface in `:domain` (the engine asks it; D17 as amended), faked in specs; grep gate: the `df` argv in one file |
+| The pair's writes (`FactoryRegister`, D23) | a move of the task branch, of its register, or of both, in one ref transaction naming both expected values | a `RegisterReading` (tip, registered commit, relation) from one `FactoryRegisterRead.at`; for a move of the register, a `JudgedRange` made for that reading (D26) | `HarvestAdmission.move` (closing and mid-round); `SalvageImport`; `RegisteredCommitWrite.land` (`EnvironmentAttemptPersistence`, `HostPendingCommit`); `TaskLifecycleCommitWriter.build` with its callers in `GitObjectsTaskRepository` and `GitObjectsTerminalCommits`; `WorktreeClosingCommit.close` with its four host callers; `ReplicaPairReconciler` (`adopt`, `follow`); `TaskBranchAdoption` (`createHead`) | a register written with no expected value (`FactoryRegister.close`, `adopt`, `CommitBuilder.transaction`); `CommitBuilder.advanceRef` without `alongside`; `RegisteredCommitWrite.landTree`; a landing that takes a commit id as text | the parameter types: no method moves a register without a reading and a `JudgedRange`, and `CommitRequest` has no form without `alongside`; architecture spec `BranchAloneWriteBoundarySpec` in `:bootstrap`: `new RefTransaction(` in one production file, and one production caller each of `advance`, `adopt` and `createHead`, scan asserted to reach them; race spec on real threads `PairWriteRaceSpec`: two closing writers of one pair, one lands and the other reads the pair again |
+| Origin's observation (`TouchpointFetch`, D24) | `OriginObservation`: unobserved, or the tip and the register one advertisement of origin landed, the register absent only as origin answered | the touchpoint fetch's own result | `ReplicaPairReconciler.reconcile` and `FactoryRegister.adopt`; `TaskBranchLocator` with `BranchLocation.RemoteTracking`; `TaskBranchAdoption.create`; the take disposition over an `Unregistered` branch | every read of a tracking name that decides a write: `FactoryRegister.originRegister`, `ReplicaPairReconciler.tipOf` of the two tracking names, `TaskBranchAdoption.create`'s `rev-parse` of the tracking ref, `TaskBranchLocator.fallBack` answering a present ref after a failed fetch — the task's sweep is `grep -rn "trackingName()\|TaskBranchRefs.tracking(" --include='*.java' adapters/git/src/main`, each hit routed through the observation or listed as a display-only read | the parameter type: `adopt` and `create` take the observation, not a ref name; architecture spec `OriginObservationBoundarySpec` in `:bootstrap`: the two tracking names are resolved in the files the sweep allowlists, each with its reason, scan asserted reached; spec on a real bare origin: a tracking branch moved by a plain fetch and a failed touchpoint fetch move neither the branch nor the register |
+| The task's push (`ClosingPush`, D25) | one atomic push of the branch and the register, both unforced | origin | the closing pushes (`BestEffortClosingPush`, `OriginReconciliation`, `ParkDeliveryFence`, `FirstPush`, `LifecyclePush`, `RemoteAttemptDelivery`); the mid-round pushes (`HarvestAdmission.pushAdmitted`; `BestEffortPush` from `MidRoundPushListener` and `GitAttemptPersistence`) | `GitPush.branchOnly` and `RefspecPush` — deleted | `GitPush` has one push form, so a branch cannot be pushed without its register; identity spec on a real bare origin, `PushedPairIdentitySpec`: after a lost closing push and a mid-round push, origin's register names the closing commit origin's branch contains, for both media |
+| The judgement of a range (`GnomeRangeInspection`, D26) | `JudgedRange`: the reading it was made for, and that `register..tip` passed the gnome range rule, is empty, or was refused (the `Aborted` outcome's form) | a `RegisterReading` | every caller of the pair's register moves (the first row above); the host callers through `JudgedRange.hostUndefended` | a register moved over a range nobody inspected: the lifecycle commits, the salvage's landing, `adopt`'s import | the type has no public constructor outside the inspection; architecture spec `HostUndefendedRangeBoundarySpec` in `:bootstrap`: `hostUndefended(` is spelled only in the host files it allowlists, each with its reason, scan asserted reached; spec on a real bare origin: a foreign commit pushed to origin's task branch is refused by the first closing commit of the resume, with neither ref moved |
 
 Identity specs named above run on the real medium: `LabelStampIdentitySpec` (Docker), and the
-kill-point features of `BoxLifecycleKillPointSpec`, which kill after each step of the four
-sequences of D9, run the pickup, and assert the state, the convergence and a no-op second pass.
+kill-point features of `BoxLifecycleKillPointSpec`, which kill after each step of the
+sequences of D9 (every row of its table), run the pickup, and assert the state, the convergence and a no-op second pass.
 
 **D19 — After a round's closing harvest nothing is written into its box.** (FR8, G5; added
 2026-11-29 by the review of D11–D18.) D13 stops the round box before the checks, and the state
@@ -711,9 +769,9 @@ Three rules follow, and the salvage import is brought under them:
    range above the register" (`git/git-task-persistence`). The salvage therefore judges
    `register..tip` as a gnome range through the one `GnomeRangeInspection` (its commit rules and
    its paths, the decisions subtree permitted) before it merges, besides `base..HEAD` of the box.
-   A violation is the existing boundary violation. A lifecycle commit admits no gnome content and
-   judges nothing: the range it stands on was judged whole from the register by the admission
-   that put it there, and rule 3 keeps that the only way a range gets there.
+   A violation is the existing boundary violation. A lifecycle commit admits no gnome content of
+   its own and owes the same judgement of the range it closes (D26; as first written this rule
+   excused it, on the ground that only the admission puts a range above the register).
 3. *The pair is read once and typed.* The salvage takes the tip and the register from one
    reading of `FactoryRegisterRead.at`, the existing owner of `TipRelation`, which also returns
    the tip it read. It lands on `AtRegister` and `AboveRegister`; on `Diverged` and `NoRegister`
@@ -722,20 +780,33 @@ Three rules follow, and the salvage import is brought under them:
    landing takes that reading as its parameter: `RegisteredCommitWrite.landTree` goes, and
    `RegisteredCommitWrite` is again what its javadoc says.
 
-What keeps a range above the register a judged one: in the factory clone of a sandboxed task the
-mid-round admission (`FactoryRegister.advance`, called only from `HarvestAdmission.move`) is the
-one writer that moves the task branch without its register. Enforcement: architecture spec
-`BranchAloneWriteBoundarySpec` in `:bootstrap` — `.advance(` on a `FactoryRegister` in one
-production file, and no production file outside the allowlist the task's sweep produces builds a
-ref update of a task branch that leaves the register out; the scan asserted to reach every
-allowlisted file.
+What keeps a range above the register a judged one is no longer a statement about who writes
+the branch. *Amended 2026-12-02 (decision review of the task 4.2c blocker, issue #134):* as
+first written this decision said that in the factory clone of a sandboxed task the mid-round
+admission is the one writer that moves the task branch without its register, enforced by a
+source scan, and that a register needs no expected value of its own because every transaction
+that moves it shares the branch's compare-and-swap. Task 4.2c and the audit that followed found
+both false in code:
 
-The register is not given an expected value of its own in the transaction. Every transaction
-that moves a register names the branch's expected value too — it moves the branch
-(`FactoryRegister.close`, `adopt`, `CommitRequest.alongside`) or verifies it unmoved (`follow`) —
-so two writers of one pair always meet on the branch's compare-and-swap, and a register that
-`follow` moved forward under a salvage leaves the range the salvage judged a superset of the one
-it closes. Task 4.2c verifies this list with `file:line` before relying on it.
+- `FactoryRegister.adopt` (`FactoryRegister.java:93-110`, from `ReplicaPairReconciler.java:233`)
+  moves the branch alone when the clone holds no fetched copy of origin's register, and
+  `FactoryRegister.createHead` (`:151-156`, from `TaskBranchAdoption.java:73`) creates the head
+  at whatever tracking tip the clone holds; the next lifecycle commit
+  (`TaskLifecycleCommitWriter.java:249`) then moves the register over that range unjudged.
+- `adopt` writes the fetched copy of origin's register with no expected value and no forward
+  check (`FactoryRegister.java:104`), and the fetch whose copy it reads is not asked whether it
+  succeeded (`ReplicaPairReconciler.java:116-123`), so a stale copy rolls the register back.
+- The factory's own mid-round push carries the branch alone (`GitPush.branchOnly`, from
+  `HarvestAdmission.java:119` and `BestEffortPush`), so after a lost closing push it delivers a
+  closing commit without its register, and the next instance reads a factory commit as part of
+  a gnome range (`GnomeRangeInspection.java:118-121`).
+
+The rules 1–3 above stand. What they rest on is replaced by four mechanisms, each with one
+owner: the pair is written through one owner under both expected values and a forward rule
+(D23); origin's pair is acted on only as this touchpoint observed it (D24); every push carries
+the pair (D25); and whoever moves the register over a range holds the proof that the range was
+judged (D26). Rule 2's last sentence, which excused a lifecycle commit from the judgement, is
+rewritten above: every closing commit over a non-empty range owes it.
 
 Step sequence across processes: unchanged from D21 — objects first, the ref transaction the
 first and only shared lock, the loser reads the pair again.
@@ -763,6 +834,179 @@ pointer.
 closing commit landing between them reads as `Diverged`. The salvage's retry reads again, so it
 is not exposed; the readers of the branch classification are, and they are outside this change
 (NG12).
+
+**D23 — The pair has one owner, and the register moves forward under its own expected value.**
+(FR18, FR19; added 2026-12-02 by the decision review of the task 4.2c blocker, issue #134.)
+Context: driven by FR18 and FR19 from the proposal. `FactoryRegister` is already the one file
+that builds a ref transaction over a task branch (`new RefTransaction(` has no other production
+site); what it lacks is a rule every one of its writes obeys. Three rules, stated once there:
+
+1. *A write takes the pair as it was read.* Every method that moves the register takes a
+   `RegisterReading` — the tip, the registered commit and their `TipRelation`, one reading of
+   `FactoryRegisterRead.at` (D22 rule 3) — and its transaction names both expected values: the
+   branch at the reading's tip and the register at the reading's registered commit, or "must
+   not exist" for the first closing commit of a branch. `FactoryRegister.close` and
+   `CommitRequest.alongside` gain the register's expected value; `follow` has both today.
+2. *The register moves forward.* The new value descends from the old one. The owner derives
+   this from the reading — a closing commit's parent is the tip, and the write is refused
+   unless the relation is `AtRegister` or `AboveRegister` — so no extra git call is spent on
+   it. One named exception: the discard of a diverged local line under a tenure (FR8 of
+   `harden-task-branch-contract`), where the register is set to origin's observed one (D24)
+   and the event `REPLICA_LOCAL_BRANCH_DISCARDED` names both values.
+3. *No raw form is left.* `CommitRequest` always names the ref moved alongside:
+   `CommitBuilder.advanceRef`'s arm without it (`CommitBuilder.java:133-141`) has no production
+   caller and is deleted, and `RegisteredCommitWrite.landTree` goes as D22 says.
+
+The branch still moves alone in exactly two places, both named by what they are: the mid-round
+admission (`advance`, which judges the range in the same step) and the creation of an absent
+head (`createHead`, which creates and moves nothing above a register). The architecture spec
+`BranchAloneWriteBoundarySpec` in `:bootstrap` keeps its name and changes its subject: it pins
+the callers of those two methods and of `adopt` (one production file each) and asserts that
+`FactoryRegister.java` is the only file spelling `new RefTransaction(`; the rule itself is held
+by the parameter types, not by the scan.
+Step sequence across processes: unchanged — objects first, one ref transaction as the first and
+only shared lock. The second expected value narrows who wins, never who waits: a loser reads
+the pair again.
+*Alternative zero:* no stored register — trust derived from the history (signed closing
+commits, or the factory's records on a ref of their own). It removes the pair and with it this
+decision; it is NG11, deferred again on 2026-12-02.
+*Alternative rejected:* refuse in `adopt` when the clone holds a register and no fetched copy of
+origin's (the implementer's option B) — it closes one of the seven instances the audit mapped,
+and its refusal has no recovery owner. *Alternative rejected:* a `reference-transaction` hook in
+the factory clone that aborts a transaction naming one ref of the pair — it depends on the
+clone's configuration, which the invocation policy deliberately overrides per call
+(`own-git-invocation-policy`), and an all-zero old value cannot tell a create from a force.
+
+**D24 — Origin's pair is acted on only as this touchpoint observed it.** (FR20; added
+2026-12-02, same review.) Context: driven by FR20 from the proposal. A remote-tracking ref is a
+copy with no date: an operator's or an IDE's plain `git fetch` moves the tracking branch and
+never the tracking register, and a touchpoint fetch that failed leaves both where they were.
+The reconciler read the two copies as one fact about origin. `TouchpointFetch.fetch` therefore
+returns what it saw, an `OriginObservation`, and is its one producer:
+
+- `Unobserved` — the transfer did not run to a zero exit for any reason other than origin
+  carrying no register. Nothing in the clone's tracking names is evidence then.
+- `Observed(tip, register)` — one advertisement of origin landed whole (`--atomic`); the
+  register is present, or absent *as origin answered* (git's "couldn't find remote ref" for
+  exactly the register, followed by the branch fetched alone). On the absent answer the fetch's
+  owner deletes the clone's tracking copy of the register in the same step, so a copy left by
+  an earlier fetch never outlives origin's own register.
+
+Consumers, and what each does:
+
+| Consumer | On `Unobserved` | On `Observed` |
+|---|---|---|
+| `ReplicaPairReconciler.reconcile` | moves nothing and returns as for an equal pair, with one line naming the task and why origin was not observed; the run continues on the clone's pair, and its next push is refused by origin if the clone was behind | classifies the pair and applies the arms below |
+| `TaskBranchLocator` (no local head) | answers a tracking ref already present as *unobserved*: a reader may show it and says so; a write path does not adopt it | answers `RemoteTracking` as today |
+| `TaskBranchAdoption.create` and the take disposition that quarantines an `Unregistered` branch | refuse as `BranchLocationUnavailableException` does today: the claim returns to the pool, nothing is created and no task is parked for a network failure | proceed |
+
+`FactoryRegister.adopt` takes the observation and the clone's reading, and its register arms
+are, with `O` origin's register and `L` the clone's:
+
+| Local line | `O` | Register write |
+|---|---|---|
+| behind origin | present, equal to `L` or its descendant | `L → O`, under `L` as the expected value |
+| behind origin | present, a strict ancestor of `L` | none: `L` stays, one WARN names both (a candidate below the floor is discarded, never written) |
+| behind origin | absent, `L` present | none: `L` stays; the next closing push restores origin's register |
+| behind origin | absent, `L` absent | none: the pair stays `NoRegister`, which the branch classification already names `Unregistered` |
+| diverged, under a tenure | present | `L → O`, the named exception of D23 rule 2 |
+| diverged, under a tenure | absent | `L` deleted, as today: the pair becomes `Unregistered` |
+
+In every arm that leaves the tip above the register the range is judged by the next writer that
+closes it (D26); nothing is trusted because origin held it.
+This is `crash-consistency.md` item 15 applied to a second reader: an absent companion is a
+state of the reader, and a reader that cannot judge says so instead of acting.
+*Alternative zero:* no fetched copy at all — ask origin (`ls-remote`) at each decision. It costs
+a second round trip per touchpoint for what the fetch already answered, and still needs the
+"did not answer" value.
+*Alternative rejected:* treat `Unobserved` as a refusal that stops the resume — an unreachable
+origin would then block every resume, against "Reconciliation never blocks the run"
+(`git/git-task-persistence`). *Alternative rejected:* prune tracking refs on every fetch — it
+removes a stale copy only when the fetch succeeds, which is the case that needs no help.
+*Kept as it is, on a measurement:* the locate of a clone with no local head lands origin's
+register in the clone's own register with a forced refspec
+(`FactoryRegisterRefs.fetchedInPlace`, `TaskBranchLocator.java:118-122`) — the one register
+write a fetch makes. With no local head the clone holds nothing but origin's earlier copy, so
+there is no local floor to protect. Two processes on one clone (a janitor's locate beside a
+`take` that creates the head and closes on it) do not overwrite each other: git's fetch verifies
+the value it read before it writes, and the losing fetch fails with "cannot lock ref ... is at
+<new> but expected <old>", the ref left as the other writer set it (measured 2026-12-02, git
+2.56.1, files and reftable backends). That failed fetch is `Unobserved` like any other.
+*Measured for this decision, same run:* a push does not refresh the clone's fetched copy of the
+register, and a plain `git fetch` moves the tracking branch and leaves that copy where it was —
+the stale copy this decision exists for.
+
+**D25 — Every push carries the pair.** (FR21; added 2026-12-02, same review.) Context: driven
+by FR21 from the proposal. `GitPush.branchOnly` and `RefspecPush` are deleted, and the mid-round
+push of both media — `HarvestAdmission.pushAdmitted` in the factory clone, `BestEffortPush` from
+`MidRoundPushListener` in the host worktree — becomes the one push the closing commits use:
+`git push --atomic` of the branch and the register (`GitPush.closing` through `ClosingPush`).
+A mid-round push moves no register: it sends the register at the closing commit it already
+names, which is a no-op for that ref at origin when the last closing push landed, and the
+missing half when it did not. Origin's register is then never behind a closing commit that
+origin's branch contains, which is the state the standing scenario "A register ahead of
+origin's is never rolled back" had accepted from the factory's own pushes.
+Both refspecs stay unforced: origin refuses a register that does not fast-forward, so a clone
+whose register was rolled back cannot publish it, and the whole push fails visibly. Measured
+2026-12-02 on git 2.56.1 (macOS, files and reftable backends): the pair pushed again unchanged
+succeeds; the branch ahead with the register unchanged succeeds and moves the branch only; a
+register behind origin's is rejected as a non-fast-forward and `--atomic` then moves neither
+ref. Linux is covered by the identity spec of task 4.2e, run through `scripts/linux-specs.sh`.
+Kill windows: none added. The push is one atomic step at origin, and a failed mid-round push
+stays what it is today — one WARN, the work durable in the clone, delivered by the next push.
+*Alternative zero:* no mid-round push — the promise "Mid-round tip movement in a box is pushed"
+(`git/git-task-persistence`) would have no carrier. *Alternative rejected:* keep the branch-only
+push and let the reader recognise a factory commit inside a range by its subject or its trailer
+— the gnome can write both (`crash-consistency.md` item 13).
+
+**D26 — Whoever moves the register over a range holds the proof that the range was judged.**
+(FR18; added 2026-12-02, same review.) Context: driven by FR18 from the proposal. D22 rule 2
+bound the salvage to judge `register..tip` and excused the lifecycle commits on the ground that
+a range can only get above the register through the admission. D24's table shows the other
+ways: a range origin held, taken by `adopt` or `createHead`. So the judgement is owed at the
+one place every such range must pass, the move of the register, and it is a value:
+
+- `JudgedRange` is produced only by `GnomeRangeInspection` — from a clean verdict over the
+  reading's `register..tip` under the gnome range rule (its commit rules and its paths, the
+  decisions subtree permitted, no factory top) — or, for a reading that is `AtRegister`, by the
+  constructor that states there is nothing above it.
+- Every write of D23 rule 1 that moves the register takes a `JudgedRange` made for the reading
+  it takes: the closing admission (which has it today, from the same inspection), the salvage
+  import, and every lifecycle commit (`TaskLifecycleCommitWriter.build` and its callers in
+  `GitObjectsTaskRepository` and `GitObjectsTerminalCommits`).
+- One commit closes a range that failed: the task's `Aborted` outcome. It already stands on
+  the tip and is built from the registered envelope, never the tip's (design D18 of
+  `tighten-spec-contract`; `GitObjectsTaskRepository.java:257-260`), so it records that the range
+  was refused without taking anything from it. It takes `JudgedRange.refused(reading)`, a form
+  only the outcome writer accepts and only for `Aborted`; without it the abort of a violation
+  could not be written at all.
+- A violation is the existing boundary violation, raised before anything lands; neither ref
+  moves. Nothing catches it by type: thrown inside the persistence the engine turns it into
+  the `Aborted` outcome, and thrown by a resume's lifecycle commit or its salvage it reaches
+  `ClaimedRunFailureDispatch` and ends the task through the crash arm of the abort protocol,
+  as the salvage import's violation does today (`SalvageImport.java:99-100`). A range taken from origin that fails it — a merge commit from a pull request's "update
+  branch", a commit with a service subject — is reported with the reading and the fact that the
+  range was not admitted by this clone, so the operator is not told the gnome wrote it.
+
+The cost is one inspection per closing commit that finds the tip above the register, which is
+the resume after a mid-round kill or an import from origin; a closing commit on the register
+spends nothing. Because a judged range changes no factory-owned path, the envelope at the tip
+equals the envelope at the register; the lifecycle writers that read `task.json` or
+`state.json` at the tip (`TaskLifecycleCommitWriter.java:75-80`,
+`GitObjectsTerminalCommits.java:94`) are moved to the reading's registered commit in the same
+task, so the equality is not what keeps them right.
+Host mode: `WorktreeClosingCommit` goes through the same owner and must name what it has. The
+host round close judges from the round's base, not from the register, and the host salvage and
+the host lifecycle commits judge nothing (NG3, NG10). They pass
+`JudgedRange.hostUndefended(reading)`, a constructor whose name is the exemption and whose
+callers an architecture spec lists; the rules of D23 hold for the host unchanged.
+*Alternative zero:* no judgement at the register's move, the range trusted because of how it
+got there — the statement D22 was first written on.
+*Alternative rejected:* judge at the import (`adopt`, `createHead`) and refuse the move of the
+branch — two more places to judge, a clone that can no longer follow origin's branch for a
+reader, and nothing for a range that arrived any other way. *Alternative rejected:* accept a
+factory commit inside a range when its trailer names a known epoch — the trailer is text the
+gnome can write.
 
 ## Risks / Trade-offs
 
@@ -808,6 +1052,22 @@ is not exposed; the readers of the branch classification are, and they are outsi
   tracker read; `SweepOwnershipRaceSpec` covers every phase; a brake is NG9.
 - [Manifests declaring `verify-in` or `requires-fresh` stop loading] → the load error names the
   key and its removal; the reference pipelines and the operator guide are updated in task 10.2.
+- [A task branch pushed before D25 can hold a factory closing commit above origin's register —
+  a lost closing push followed by a branch-only one — and the first closing commit of a resume
+  on another clone then refuses that range as a boundary violation] → the refusal names the
+  commit and says the range was not admitted by this clone (D26); the operator publishes the
+  register at that commit (`git push origin <commit>:refs/gnomish-factory/<task>`) and resumes.
+  On the clone that made the commit nothing is refused: its own register already names it.
+- [A hand push to a task branch at origin — a pull request's "update branch", a reviewer's
+  commit — now ends the task's next resume as a boundary violation instead of being taken
+  silently] → that is the intended reading of the register; the message names the commit, and
+  the operator guide says a task branch takes no hand push (task 10.2).
+- [An unobserved origin lets a run continue on a clone that is behind] → as before D24 for an
+  unreachable origin: the run's next push is refused as a non-fast-forward, and the next
+  touchpoint that reaches origin reconciles; what changes is that a tracking ref some other
+  fetch moved no longer decides anything.
+- [Every mid-round push now also names the register] → one more ref in the same connection;
+  no extra round trip.
 - [Host operators logged in to the agent CLI only through `HOME` lose that login once the
   config-directory variable points at the factory's directory (D4)] → the operator guide names
   the credential variables to set; the isolation step of the migration plan announces it.
@@ -823,7 +1083,11 @@ is not exposed; the readers of the branch classification are, and they are outsi
 3. Ship materialization and `GNOMISH_LAW_DIR` (additive); then `protected:` + `diff-scope`
    (opt-in by declaration); then isolation (refuses undeclared executors — the Claude dialect
    already declares; host operators set the credential variables, D4); then severity.
-4. Registry edits land with step 3. Rollback: the law, `protected:`, isolation and severity steps
+4. The pair (D23–D26) lands with the box life cycle of step 2, before the round box is stopped
+   ahead of the checks: the owner's rules and the judged range first, then the observation, then
+   the push. Branches already at origin need no rewrite; one whose register lags a closing
+   commit is repaired by the operator as the first risk row above says.
+5. Registry edits land with step 3. Rollback: the law, `protected:`, isolation and severity steps
    are additive or declaration-gated; the box life cycle is not — it removes two manifest keys
    and a reuse path, and is rolled back by reverting the release.
 

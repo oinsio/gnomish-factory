@@ -38,16 +38,17 @@ Validation SHALL reject any repo-side declaration that weakens isolation: reques
 ## MODIFIED Requirements
 
 ### Requirement: Stage sandbox declarations in Mechanism
-The stage model SHALL accept optional sandbox declarations in the `Mechanism` section: needs (e.g. docker-inside, resource asks). Declarations SHALL be typed into the immutable `PipelineDefinition`; loading remains read-only and executes nothing. The removed keys `requires-fresh` and `verify-in` SHALL be located load errors that name the key and its removal.
+The stage model SHALL accept optional sandbox declarations in the `Mechanism` section: needs (e.g. docker-inside, resource asks). Declarations SHALL be typed into the immutable `PipelineDefinition`; loading remains read-only and executes nothing. The removed keys `requiresFresh` and `verifyIn` SHALL be located load errors that name the key and its removal, and so SHALL their kebab-case spellings.
 **Implements**: FR12, FR13 of add-sandbox-core; FR10 of harden-verification-integrity
 **Notes**: Every attempt and every verification get a box of their own (`sandbox/execution-environment`), so neither key has anything left to select.
+**Notes**: A manifest spells the keys `requiresFresh` and `verifyIn` (`SandboxDto`, `VerifyCheckDto`); this spec and the operator guide named them `requires-fresh` and `verify-in`, a spelling the loader always refused as an unknown field.
 
 #### Scenario: Declarations load into the typed model
 - **WHEN** a stage manifest declares sandbox needs
 - **THEN** the `PipelineDefinition` exposes them, typed, and validation passes
 
 #### Scenario: A removed key is a located error
-- **WHEN** a stage manifest declares `requires-fresh`, or a check declares `verify-in`
+- **WHEN** a stage manifest declares `requiresFresh`, or a check declares `verifyIn`, in that or the kebab-case spelling
 - **THEN** loading reports a located error naming the key, the manifest and the fact that the key was removed, and no pipeline runs
 
 ## REMOVED Requirements
