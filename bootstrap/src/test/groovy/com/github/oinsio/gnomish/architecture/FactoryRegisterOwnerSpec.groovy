@@ -15,11 +15,12 @@ import spock.lang.Specification
  * <ul>
  *   <li>no production source outside {@code :gittransfer} spells a push argv — the push is built by
  *       the transfer owner's {@code GitPush}, as every fetch and clone is by {@code GitTransfer};
- *   <li>the atomic closing push is built in {@code ClosingPush} alone, the branch-only push in
- *       {@code RefspecPush} alone, and the branch-only primitive is held by the two mid-round push
- *       points alone ({@code BestEffortPush#midRound}, {@code HarvestAdmission#pushAdmitted});
- *   <li>{@code ClosingPush} is held by exactly the closing writers and catch-up pushes listed below —
- *       a new push point is added to this list in the change that adds it, never silently;
+ *   <li>the atomic push of the branch and the register is built in {@code ClosingPush} alone, and it
+ *       is the only push there is (design D25 of harden-verification-integrity: {@code GitPush} has
+ *       one push form, pinned by its own spec);
+ *   <li>{@code ClosingPush} is held by exactly the closing writers, the catch-up pushes and the two
+ *       mid-round push points ({@code BestEffortPush}, {@code HarvestAdmission#pushAdmitted}) listed
+ *       below — a new push point is added to this list in the change that adds it, never silently;
  *   <li>every move of the task branch and its register in the clone is one ref transaction built
  *       in {@code FactoryRegister} alone ({@code RefTransaction}, whose argv is the one spelling of
  *       {@code update-ref} outside the bare-object writer), held by exactly five callers: the
@@ -78,15 +79,11 @@ class FactoryRegisterOwnerSpec extends Specification {
         where:
         token | owners
         'GitPush.closing(' | ['ClosingPush.java']
-        'GitPush.branchOnly(' | ['RefspecPush.java']
-        'new RefspecPush(' | [
-            'BestEffortPush.java',
-            'HarvestAdmission.java'
-        ]
         'new ClosingPush(' | [
             'BestEffortClosingPush.java',
             'BestEffortPush.java',
             'FirstPush.java',
+            'HarvestAdmission.java',
             'LifecyclePush.java',
             'OriginReconciliation.java',
             'ParkDeliveryFence.java',

@@ -40,8 +40,10 @@ class RemoteBranchTipSpec extends Specification implements BareGitRepoFixture {
         gitOutput(clone, 'rev-parse', 'HEAD').trim()
     }
 
+    /** Delivers the branch as the factory does: registered, then the pair in one atomic push. */
     private void pushBranch() {
-        assert new RefspecPush(runner).push(clone, BRANCH).exitCode() == 0
+        gitOutput(clone, 'update-ref', FactoryRegisterRefs.of(TASK_ID).name(), 'HEAD')
+        assert new ClosingPush(runner).push(clone, TASK_ID).exitCode() == 0
     }
 
     def "reads the sha origin holds for the branch"() {
@@ -151,7 +153,8 @@ class RemoteBranchTipSpec extends Specification implements BareGitRepoFixture {
         gitOutput(other, 'checkout', '-b', BRANCH, 'origin/' + BRANCH)
         Files.writeString(other.resolve('a.txt'), 'descendant')
         commitAll(other, 'descendant')
-        assert new RefspecPush(runner).push(other, BRANCH).exitCode() == 0
+        // Another clone's push of the branch: a third party, not the factory's push.
+        gitOutput(other, 'push', 'origin', "refs/heads/${BRANCH}:refs/heads/${BRANCH}")
     }
 
     def "FR7: an ancestry command that never ran to its own exit answers unknown"() {

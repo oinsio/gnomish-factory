@@ -13,8 +13,8 @@ import org.jspecify.annotations.Nullable;
  * The factory register of a task in the factory clone (design D13 of tighten-spec-contract), and
  * the one owner of every move of the task branch and its register there: which ref names the
  * register, and the ref transactions that move the two. The register names the factory's latest
- * closing commit; the closing push ({@link ClosingPush}) carries it to origin in the same atomic
- * push as the branch, and a touchpoint fetch brings origin's back. The ref names — the register's,
+ * closing commit; every push of the task ({@link ClosingPush}), closing or mid-round, carries it to
+ * origin in the same atomic push as the branch, and a touchpoint fetch brings origin's back. The ref names — the register's,
  * its fetch refspecs, the harvest quarantine — are spelled by {@link FactoryRegisterRefs}, the task
  * branch's by {@link TaskBranchRefs}; this class holds the transactions over them.
  *
@@ -32,7 +32,9 @@ import org.jspecify.annotations.Nullable;
  *       the in-box commit a harvest brought), so no kill can leave one above the register — the
  *       window "closing commit landed, register not yet moved" does not exist.
  *   <li>{@link #advance} — the admission of a gnome range mid-round ({@link HarvestAdmission}): the
- *       branch alone, the register verified unmoved, so it keeps naming the last closing commit.
+ *       branch alone in the clone, the register verified unmoved, so it keeps naming the last
+ *       closing commit; the mid-round push that follows still carries both refs (design D25 of
+ *       harden-verification-integrity), the register unmoved.
  *   <li>{@link #adopt} — the replica reconciler's move of the local branch to origin's line
  *       (behind, or a discarded divergence), over origin's pair as the touchpoint observed it
  *       ({@link OriginObservation}, design D24 of harden-verification-integrity): the register by

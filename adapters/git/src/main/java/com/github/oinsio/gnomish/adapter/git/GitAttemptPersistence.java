@@ -100,7 +100,7 @@ public final class GitAttemptPersistence implements AttemptPersistence {
         this.branch = TaskIdSanitizer.branchName(taskId);
         this.boundary = new HostRoundBoundary(runner, worktreeRoot, taskId);
         this.closingCommit = new WorktreeClosingCommit(runner);
-        this.bestEffortPush = BestEffortPush.closing(runner);
+        this.bestEffortPush = new BestEffortPush(runner);
         this.rounds = rounds;
         this.pendingCommit = new HostPendingCommit(runner, worktreeRoot, epochs, clock);
         this.lag = new PendingStateLag(WorkingCopyGit.host(runner, worktreeRoot));

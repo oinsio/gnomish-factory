@@ -124,6 +124,19 @@ class OriginObservedPairSpec extends Specification implements BareGitRepoFixture
         at(clone, HEAD) == null
     }
 
+    def "FR20: an observed origin with no local head is half a pair: nothing is created, and the relation says so"() {
+        given:
+        gitOutput(clone, 'update-ref', '-d', HEAD)
+
+        when:
+        def outcome = reconcile()
+
+        then:
+        outcome == DivergenceOutcome.NO_REMOTE_TRACKING_REF
+        at(clone, HEAD) == null
+        at(clone, REGISTER) == null
+    }
+
     // Scenario: git/git-task-persistence / A register origin no longer carries leaves no copy behind
     def "FR20: origin answering that it carries no register removes the fetched copy, the clone's own unchanged"() {
         given: 'a reconcile fetched origin\'s register into its copy and the clone registered it'

@@ -9,13 +9,14 @@ import spock.lang.Specification
 import spock.lang.TempDir
 
 /**
- * FR5 of add-sandbox-core; FR13 of tighten-spec-contract (design D18): the mid-round admission
- * pushes what it admitted — the task branch alone, best-effort — with no host precondition, since
- * the admission is the precondition. Same refspec convention and failure discipline as every push
- * point: exact {@code origin branch:branch}, never {@code --force}, no-origin is a silent no-op, a
- * failed push WARNs and never throws.
+ * FR5 of add-sandbox-core; FR13 of tighten-spec-contract (design D18); FR21 of
+ * harden-verification-integrity (design D25): the mid-round admission pushes what it admitted,
+ * best-effort, with no host precondition, since the admission is the precondition — in the one
+ * atomic push of the branch and the register every push of a task is, the register unmoved. Same
+ * refspec convention and failure discipline as every push point: exact refspecs, never {@code
+ * --force}, no-origin is a silent no-op, a failed push WARNs and never throws.
  */
-class HarvestAdmissionPushSpec extends Specification implements BareGitRepoFixture {
+class HarvestAdmissionPushSpec extends Specification implements BareGitRepoFixture, RegisteredBranchFixture {
 
     @TempDir
     Path tempDir
@@ -27,6 +28,7 @@ class HarvestAdmissionPushSpec extends Specification implements BareGitRepoFixtu
 
     def setup() {
         repo = initTaskWorkingRepo(tempDir)
+        registerTip(repo, 'PROJ-1')
 
         bareRepo = initBareRepo(tempDir, 'origin.git')
         addRemote(repo, 'origin', bareRepo.toString())
@@ -67,14 +69,46 @@ class HarvestAdmissionPushSpec extends Specification implements BareGitRepoFixtu
     }
 
     // Scenario: git/git-task-persistence / A mid-round push leaves the register
-    def "FR13: the admitted push updates the remote's task branch alone, never the register"() {
+    // Scenario: git/git-task-persistence / Mid-round tip movement in a box is pushed
+    def "FR21: the admitted push carries the branch and the register unmoved, in one atomic push"() {
+        given: 'the last closing commit was pushed with its register, then a gnome range was admitted above it'
+        def closed = currentHead(repo)
+        push.pushAdmitted('PROJ-1')
+        commit(repo, 'gnome.txt', 'admitted gnome work')
+
         when:
         push.pushAdmitted('PROJ-1')
 
+        then: "origin's branch carries the admitted range"
+        runner.run(bareRepo, 'rev-parse', 'gnomish/PROJ-1').stdout().forParsing().trim() == currentHead(repo)
+
+        and: 'the register at origin and in the clone still names the previous closing commit'
+        runner.run(bareRepo, 'rev-parse', 'refs/gnomish-factory/PROJ-1').stdout().forParsing().trim() == closed
+        registeredId(repo, 'PROJ-1') == closed
+    }
+
+    def "FR21: the admitted push is the atomic push of the branch and the register"() {
+        given:
+        def git = new ScriptedGit()
+                .answer(['remote'], 0, 'https://example.invalid/repo.git\n')
+                .answer(['push'], 0)
+
+        when:
+        new HarvestAdmission(git, repo).pushAdmitted('PROJ-1')
+
         then:
-        def remoteHead = runner.run(bareRepo, 'rev-parse', 'gnomish/PROJ-1').stdout().forParsing().trim()
-        remoteHead == currentHead(repo)
-        runner.run(bareRepo, 'rev-parse', '--verify', '--quiet', 'refs/gnomish-factory/PROJ-1').exitCode() != 0
+        git.calls(['push'])*.command() == [
+            [
+                'push',
+                '--atomic',
+                '--no-follow-tags',
+                '--no-recurse-submodules',
+                '--end-of-options',
+                'origin',
+                'refs/heads/gnomish/PROJ-1:refs/heads/gnomish/PROJ-1',
+                'refs/gnomish-factory/PROJ-1:refs/gnomish-factory/PROJ-1',
+            ]
+        ]
     }
 
     // Scenario: git/git-task-persistence / Non-fast-forward never escalates to force

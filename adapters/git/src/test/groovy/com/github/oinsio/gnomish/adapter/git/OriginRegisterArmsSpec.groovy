@@ -107,7 +107,9 @@ class OriginRegisterArmsSpec extends Specification implements BareGitRepoFixture
         then:
         outcome == relation
         at(clone, REGISTER) == commits[local]
-        def warnings = logs.list.findAll { it.formattedMessage.startsWith(OperatorEvent.ORIGIN_REGISTER_BELOW_CLONE.head()) }
+        def warnings = logs.list.findAll {
+            it.formattedMessage.startsWith(OperatorEvent.ORIGIN_REGISTER_BELOW_CLONE.head())
+        }
         warnings.size() == 1
         warnings[0].level == Level.WARN
         warnings[0].formattedMessage.contains(commits[local])
@@ -118,8 +120,8 @@ class OriginRegisterArmsSpec extends Specification implements BareGitRepoFixture
         logs?.detach()
 
         where:
-        posture             | local | originRegister | relation
-        'the branch equal'  | 'c3'  | 'c2'           | DivergenceOutcome.EQUAL
-        'the branch behind' | 'c2'  | 'c1'           | DivergenceOutcome.BEHIND
+        posture | local | originRegister | relation
+        'the branch equal' | 'c3' | 'c2' | DivergenceOutcome.EQUAL
+        'the branch behind' | 'c2' | 'c1' | DivergenceOutcome.BEHIND
     }
 }

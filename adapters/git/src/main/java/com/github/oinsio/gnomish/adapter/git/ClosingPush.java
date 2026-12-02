@@ -13,14 +13,21 @@ import java.nio.file.Path;
  * two refs were already moved together by the closing commit's own ref transaction ({@link
  * FactoryRegister#close}), so a push never needs to register anything first.
  *
- * <p>Pure primitive like the branch-only {@link RefspecPush} it sits beside: no precondition, no
+ * <p>It is every push of a task (design D25 of harden-verification-integrity): the mid-round pushes
+ * of both media ({@link BestEffortPush} from {@link MidRoundPushListener}, {@link
+ * HarvestAdmission#pushAdmitted}) send the same pair, the register unmoved at the closing commit it
+ * already names, so origin's register is never behind a closing commit origin's branch contains.
+ * Both refspecs are unforced: a register that is not a fast-forward of origin's is refused, and
+ * {@code --atomic} then moves neither ref.
+ *
+ * <p>Pure primitive: no precondition, no
  * retry, no logging of the push's outcome — the raw result goes back to the caller, which owns what
  * a failure means (one WARN for the best-effort points, a bounded re-attempt for the load-bearing
  * first push and the verifying fences).
  *
- * <p>Implements FR13, NFR-S2 of tighten-spec-contract.
+ * <p>Implements FR13, NFR-S2 of tighten-spec-contract; FR21 of harden-verification-integrity.
  */
-// Not a record: a behavior-bearing command seam, like RefspecPush.
+// Not a record: a behavior-bearing command seam, like its siblings in this package.
 @SuppressWarnings("ClassCanBeRecord")
 final class ClosingPush {
 

@@ -138,15 +138,17 @@ class GitInvocationIdentitySpec extends Specification implements BareGitRepoFixt
     def "FR8: a push of the task branch to a bare origin runs no planted pre-push hook and lands"() {
         given: 'the task branch, seeded so the push is the only factory path here, and a planted executable pre-push hook'
         seed(clone, 'branch', BRANCH)
+        seed(clone, 'update-ref', FactoryRegisterRefs.of(TASK).name(), "refs/heads/${BRANCH}")
         Path prePush = StandIn.link(
                 AdversarialLocalConfig.programs(clone)['pre-commit'].resolveSibling('pre-push'), AdversarialLocalConfig.PRESET)
 
         when:
-        def pushed = new RefspecPush(runner).push(clone, BRANCH)
+        def pushed = new ClosingPush(runner).push(clone, TASK)
 
         then:
         pushed.exitCode() == 0
         gitOutput(origin, 'rev-parse', "refs/heads/${BRANCH}") == gitOutput(clone, 'rev-parse', BRANCH)
+        gitOutput(origin, 'rev-parse', FactoryRegisterRefs.of(TASK).name()) == gitOutput(clone, 'rev-parse', BRANCH)
         !Files.exists(StandIn.log(prePush))
     }
 

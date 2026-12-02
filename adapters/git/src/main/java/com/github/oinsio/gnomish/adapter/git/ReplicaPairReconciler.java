@@ -142,7 +142,7 @@ final class ReplicaPairReconciler {
         String lastLostSwap = null;
         for (int pass = 0; pass < MAX_PASSES; pass++) {
             // Half a pair is nothing to reconcile.
-            if (tipOf(localRef) == null) {
+            if (!present(localRef)) {
                 return DivergenceOutcome.NO_REMOTE_TRACKING_REF;
             }
             RegisterReading local = registerRead.at(repo, taskId, localRef);
@@ -187,8 +187,9 @@ final class ReplicaPairReconciler {
      * tighten-spec-contract, amended 2026-10-13, cross-instance resume finding): a clone that got
      * the branch from {@code git clone} or a plain fetch holds no register, and nothing else moves
      * one into it. The register only ever moves forward — absent, or an ancestor of origin's — and
-     * only to a commit on the local line: a closing commit whose push was lost and whose branch a
-     * later branch-only push carried leaves the clone's register ahead of origin's, and rolling it
+     * only to a commit on the local line: a closing commit whose push was lost, on a branch pushed
+     * before every push carried the pair (design D25 of harden-verification-integrity), leaves the
+     * clone's register ahead of origin's, and rolling it
      * back would hand the reader an older record than this clone made.
      *
      * @return {@code null} when nothing was to move or the move landed; the losing invocation's
@@ -295,12 +296,11 @@ final class ReplicaPairReconciler {
                 == 0;
     }
 
-    private @Nullable String tipOf(String ref) {
-        GitCommandResult result =
-                GitReadGate.answered(ref, "rev-parse", runner.run(repo, "rev-parse", "--verify", "--quiet", ref));
-        // A rev-parse answer is an object id, used for ancestry comparisons and update-ref
-        //     arguments: a zero exit that printed anything else is refused (VerifiedTip), never a
-        //     half pair (FR17 of fix-terminal-receipt-convergence).
-        return result.exitCode() == 0 ? VerifiedTip.shaped(ref, "rev-parse", result) : null;
+    // Presence only: the pair's tips are read, shape-checked, by the one reading
+    //     (FactoryRegisterRead.at) right after, so no tip is taken from here.
+    private boolean present(String ref) {
+        return GitReadGate.answered(ref, "rev-parse", runner.run(repo, "rev-parse", "--verify", "--quiet", ref))
+                        .exitCode()
+                == 0;
     }
 }

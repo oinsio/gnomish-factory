@@ -5,9 +5,9 @@ import java.util.Objects;
 /**
  * The factory register of one task as a ref name: {@code refs/gnomish-factory/<task>}, naming the
  * factory's latest closing commit of that task — in the factory clone and in origin (design D13 of
- * tighten-spec-contract). The register moves only with a factory closing commit, and the push that
- * moves it moves the task branch with it in one atomic push ({@link GitPush#closing}); a mid-round
- * push moves the branch alone ({@link GitPush#branchOnly}).
+ * tighten-spec-contract). The register moves only with a factory closing commit, and every push of
+ * the task carries it with the task branch in one atomic push ({@link GitPush#closing}) — a
+ * mid-round push too, which sends it unmoved (design D25 of harden-verification-integrity).
  *
  * <p>This leaf is the one spelling of the namespace, so a reader and the writer cannot disagree on
  * where the register lives; which task core string fills the {@code <task>} slot is the caller's

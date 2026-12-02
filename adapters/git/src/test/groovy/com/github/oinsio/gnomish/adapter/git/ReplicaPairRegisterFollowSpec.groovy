@@ -98,12 +98,13 @@ class ReplicaPairRegisterFollowSpec extends Specification implements BareGitRepo
     }
 
     // Scenario: git/git-task-persistence / A register ahead of origin's is never rolled back
-    def "FR13: a lost closing push carried by a later branch-only push keeps the clone's register"() {
+    def "FR13: a lost closing push on a branch pushed before every push carried the pair keeps the clone's register"() {
         given: 'origin registered the first commit'
         def env = setUpClonedBranch()
         gitOutput(env.seed, 'push', 'origin', "HEAD:${REGISTER}")
 
-        and: 'the clone closed a commit whose atomic push was lost, then a branch-only push carried the line'
+        and: 'the clone closed a commit whose atomic push was lost, then a push of the branch alone — the shape' +
+        ' a branch pushed before design D25 of harden-verification-integrity holds — carried the line'
         commit(env.worktree, 'c.txt', 'closing commit, push lost')
         gitOutput(env.clone, 'update-ref', REGISTER, "refs/heads/${branchName}")
         def closing = tip(env.worktree)

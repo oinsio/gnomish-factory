@@ -23,7 +23,7 @@ import spock.lang.TempDir
  * BestEffortPush} using the exact same round-boundary preconditions as the post-round push
  * (task 3.8), never reimplementing them.
  */
-class MidRoundPushListenerSpec extends Specification implements BareGitRepoFixture {
+class MidRoundPushListenerSpec extends Specification implements BareGitRepoFixture, RegisteredBranchFixture {
 
     @TempDir
     Path tempDir
@@ -38,6 +38,9 @@ class MidRoundPushListenerSpec extends Specification implements BareGitRepoFixtu
 
     def setup() {
         repo = initTaskWorkingRepo(tempDir)
+        // A round opens on a registered closing commit, and every push carries the register with
+        //     the branch (design D25 of harden-verification-integrity).
+        registerTip(repo, 'PROJ-1')
 
         bareRepo = initBareRepo(tempDir, 'origin.git')
         addRemote(repo, 'origin', bareRepo.toString())

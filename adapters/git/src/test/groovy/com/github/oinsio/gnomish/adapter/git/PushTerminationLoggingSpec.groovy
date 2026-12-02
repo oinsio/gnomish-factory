@@ -34,7 +34,7 @@ class PushTerminationLoggingSpec extends Specification {
         when:
         def runner = StalledPush.timingOut()
         def events = LogCaptureSupport.capture(BestEffortPush, Level.INFO) {
-            BestEffortPush.closing(runner.git).pushBestEffort(
+            new BestEffortPush(runner.git).pushBestEffort(
             TASK_ID, 'implement', 1, tempDir, BRANCH, readyBoundary(runner), 'HEAD~1')
         }
 

@@ -89,6 +89,10 @@ class MidRoundHarvestListenerSpec extends Specification implements PlumbingCommi
         then: 'the admission moved the branch to the harvested tip, and origin has it'
         gitOutput(clone, 'rev-parse', 'refs/heads/' + BRANCH) == pushed
         gitOutput(origin, 'rev-parse', 'refs/heads/' + BRANCH) == pushed
+
+        and: 'FR21 of harden-verification-integrity: the same atomic push carried the register, unmoved'
+        gitOutput(origin, 'rev-parse', 'refs/gnomish-factory/PROJ-9') == gitOutput(clone, 'rev-parse', 'refs/gnomish-factory/PROJ-9')
+        gitOutput(clone, 'rev-parse', 'refs/gnomish-factory/PROJ-9') != pushed
     }
 
     def "FR5: an unchanged harvested tip pushes nothing"() {

@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.adapter.git;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import java.nio.file.Path;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,9 +19,9 @@ import org.slf4j.LoggerFactory;
  * round — every failure mode here is a skip-or-WARN:
  *
  * <ul>
- *   <li>the push uses the exact refspec {@code origin gnomish/<task>:gnomish/<task>}, never a
+ *   <li>the push uses the exact refspecs of the task branch and its register, never a
  *       bare branch name that relies on git's implicit refspec inference — the command itself
- *       comes from the shared {@link RefspecPush}, and the no-origin precondition from {@link
+ *       comes from the shared {@link ClosingPush}, and the no-origin precondition from {@link
  *       OriginRemote} (design D2 of fix-lifecycle-push), so this class holds policy only;
  *   <li>{@code --force} / {@code --force-with-lease} are never used; a non-fast-forward rejection
  *       is just another failed push — one WARN, no retry;
@@ -40,49 +39,39 @@ import org.slf4j.LoggerFactory;
  * (UX3 of bound-subprocess-commands). The discipline is unchanged either way — still one WARN,
  * still no retry, still no throw.
  *
- * <p>Two push points share this policy, and differ in what the push carries (design D13 of
- * tighten-spec-contract). The host round close ({@link #closing}, from {@link
- * GitAttemptPersistence}) is a closing push: the round commit landed with its register in one ref
- * transaction ({@link WorktreeClosingCommit}), and the branch and the register travel in one atomic
- * push ({@link ClosingPush}). The host mid-round poll ({@link #midRound}, from {@link MidRoundPushListener})
- * pushes the branch alone ({@link RefspecPush}) and never touches the register.
+ * <p>Two push points share this policy, and push the same pair (design D25 of
+ * harden-verification-integrity): the host round close (from {@link GitAttemptPersistence}), whose
+ * round commit landed with its register in one ref transaction ({@link WorktreeClosingCommit}), and
+ * the host mid-round poll (from {@link MidRoundPushListener}), whose gnome commits moved no register.
+ * Both send the branch and the register in one atomic push ({@link ClosingPush}): at a mid-round
+ * push the register still names the last closing commit, so origin's copy of it is unchanged when
+ * the last closing push landed and delivered with that commit when it did not. The preconditions
+ * above concern {@code HEAD} and the branch only, and run before the push, whatever it carries.
  *
  * <p>Implements FR11, NFR-O2, NFR-S1 of add-git-workflow; FR8, NFR-O2, UX3 of
- * bound-subprocess-commands; FR13 of tighten-spec-contract.
+ * bound-subprocess-commands; FR13 of tighten-spec-contract; FR21 of harden-verification-integrity.
  */
 final class BestEffortPush {
 
     private static final Logger log = LoggerFactory.getLogger(BestEffortPush.class);
 
     private final OriginRemote origin;
-    private final RefspecPush push;
-    private final @Nullable ClosingPush closing;
+    private final ClosingPush push;
 
-    private BestEffortPush(GitRunner runner, @Nullable ClosingPush closing) {
+    BestEffortPush(GitRunner runner) {
         this.origin = new OriginRemote(runner);
-        this.push = new RefspecPush(runner);
-        this.closing = closing;
-    }
-
-    /** The round close's push: the branch and its register, atomically. */
-    static BestEffortPush closing(GitRunner runner) {
-        return new BestEffortPush(runner, new ClosingPush(runner));
-    }
-
-    /** The mid-round poll's push: the branch alone. */
-    static BestEffortPush midRound(GitRunner runner) {
-        return new BestEffortPush(runner, null);
+        this.push = new ClosingPush(runner);
     }
 
     /**
-     * Pushes {@code branch} — with its register, on the closing push — to {@code origin} in {@code
-     * worktreeRoot} using the exact refspec {@code branch:branch}, if: {@code origin} is configured, {@code probe} reports
+     * Pushes {@code branch} with its register to {@code origin} in {@code worktreeRoot}, atomically
+     * under the exact refspecs, if: {@code origin} is configured, {@code probe} reports
      * {@code HEAD} is still on {@code branch}, and {@code previousTip} is still an ancestor of
      * {@code HEAD}. Otherwise does nothing but log a WARN (or, with no {@code origin} configured,
      * does nothing at all — silent, per FR11). Never throws, never retries, never forces.
      *
-     * @param taskId the task whose branch is being pushed: names the register on the closing push,
-     *     and the WARN log context
+     * @param taskId the task whose branch is being pushed: names the register, and the WARN log
+     *     context
      * @param stage the current stage name, for the WARN log context
      * @param round the current round number, for the WARN log context
      * @param worktreeRoot the task worktree; git commands run with this path as {@code cwd}
@@ -126,8 +115,7 @@ final class BestEffortPush {
             return;
         }
 
-        GitCommandResult result =
-                closing != null ? closing.push(worktreeRoot, taskId) : push.push(worktreeRoot, branch);
+        GitCommandResult result = push.push(worktreeRoot, taskId);
         String outcome = PushOutcome.describe("push", result);
         if (outcome != null) {
             log.warn(

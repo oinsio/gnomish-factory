@@ -19,7 +19,8 @@ import org.slf4j.LoggerFactory;
  * {@code register..top} with the one {@link GnomeRangeInspection} into a {@link JudgedRange} for that
  * reading, and only then moves the branch to it — with the register, in one ref
  * transaction, when the top is the factory's own in-box closing commit ({@link
- * AdmissionRule#closing()}), the branch alone mid-round. A refused or unverifiable range moves
+ * AdmissionRule#closing()}), the branch alone mid-round, the register verified unmoved — and the
+ * mid-round push then carries the pair ({@link #pushAdmitted}). A refused or unverifiable range moves
  * nothing, so it never becomes durable: git's own receive quarantine, where a failed pre-receive
  * check updates no ref.
  *
@@ -32,7 +33,8 @@ import org.slf4j.LoggerFactory;
  * is admitted again without a move — a re-harvest of an admitted range, or the persist's re-judgment
  * of an admitted snapshot — so running an admission twice equals running it once.
  *
- * <p>Implements FR13, NFR-S2 of tighten-spec-contract; FR5, FR21, FR23 of add-sandbox-core.
+ * <p>Implements FR13, NFR-S2 of tighten-spec-contract; FR5, FR21, FR23 of add-sandbox-core; FR21 of
+ * harden-verification-integrity.
  */
 final class HarvestAdmission {
 
@@ -118,17 +120,20 @@ final class HarvestAdmission {
     }
 
     /**
-     * The mid-round push of what was admitted: the task branch alone, best-effort — never the
-     * register, which names the last closing commit. With no {@code origin} configured this is a
-     * silent no-op; a failed push is one WARN and returns normally — never a throw, a retry or a
-     * force — because the admission already made the work durable in the clone.
+     * The mid-round push of what was admitted, best-effort: the task branch and the register in the
+     * one atomic push every push of a task is ({@link ClosingPush}, design D25 of
+     * harden-verification-integrity). The admission moved no register, so it still names the last
+     * closing commit: origin's copy is unchanged when the last closing push landed, and delivered
+     * with that commit when it did not. With no {@code origin} configured this is a silent no-op; a
+     * failed push is one WARN and returns normally — never a throw, a retry or a force — because
+     * the admission already made the work durable in the clone.
      */
     void pushAdmitted(String taskId) {
         if (!new OriginRemote(runner).isConfigured(cloneDir)) {
             return;
         }
         String branch = TaskIdSanitizer.branchName(taskId);
-        GitCommandResult result = new RefspecPush(runner).push(cloneDir, branch);
+        GitCommandResult result = new ClosingPush(runner).push(cloneDir, taskId);
         String outcome = PushOutcome.describe("mid-round push", result);
         if (outcome != null) {
             log.warn(

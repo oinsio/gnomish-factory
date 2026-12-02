@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.adapter.git
 
+import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.subprocess.Termination
+import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Path
 import spock.lang.Specification
 
@@ -110,6 +112,42 @@ class TouchpointFetchSpec extends Specification {
         git.calls(['update-ref']).size() == 1
         git.calls(['update-ref'])[0].argv.contains(
         "update refs/remotes/origin/gnomish-factory/T-1 ${'0' * 40} ${REGISTERED}".toString())
+    }
+
+    def "FR20: a deletion of the fetched copy that lost to a later fetch leaves a trace only then — #deletion"() {
+        given:
+        def git = ScriptedGit.reftableClone()
+                .answers(['fetch'], GitCommandResult.of(128, '', "fatal: couldn't find remote ref refs/gnomish-factory/T-1\n"),
+                GitCommandResult.of(0, '', ''))
+                .answer([
+                    'rev-parse',
+                    '--verify',
+                    '--quiet',
+                    'refs/remotes/origin/gnomish/T-1'
+                ], 0, TIP + '\n')
+                .answer([
+                    'rev-parse',
+                    '--verify',
+                    '--quiet',
+                    'refs/remotes/origin/gnomish-factory/T-1'
+                ], 0, REGISTERED + '\n')
+                .answer(['update-ref'], exit, '', stderr)
+
+        when:
+        def lines = LogCaptureSupport.capture(TouchpointFetch, Level.DEBUG) {
+            assert new TouchpointFetch(git).fetch(CLONE, 'T-1', 'gnomish/T-1', TouchpointFetch.Landing.TRACKING)
+            == new OriginObservation.Observed(TIP, Optional.empty())
+        }
+
+        then:
+        lines.count {
+            it.formattedMessage.contains('was not removed')
+        } == traces
+
+        where:
+        deletion | exit | stderr | traces
+        'landed' | 0 | '' | 0
+        'lost' | 1 | 'fatal: cannot lock ref\n' | 1
     }
 
     def "FR20: a branch-alone fetch that fails is unobserved, and nothing is deleted"() {

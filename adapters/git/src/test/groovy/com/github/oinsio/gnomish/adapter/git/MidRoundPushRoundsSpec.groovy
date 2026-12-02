@@ -29,7 +29,7 @@ import spock.lang.TempDir
  * passes through untouched, and the wiring itself adds no git invocations beyond the
  * listener's documented per-event {@code rev-parse}.
  */
-class MidRoundPushRoundsSpec extends Specification implements BareGitRepoFixture {
+class MidRoundPushRoundsSpec extends Specification implements BareGitRepoFixture, RegisteredBranchFixture {
 
     @TempDir
     Path tempDir
@@ -42,6 +42,9 @@ class MidRoundPushRoundsSpec extends Specification implements BareGitRepoFixture
 
     def setup() {
         repo = initTaskWorkingRepo(tempDir)
+        // A round opens on a registered closing commit, and every push carries the register with
+        //     the branch (design D25 of harden-verification-integrity).
+        registerTip(repo, 'PROJ-1')
 
         bareRepo = initBareRepo(tempDir, 'origin.git')
         addRemote(repo, 'origin', bareRepo.toString())

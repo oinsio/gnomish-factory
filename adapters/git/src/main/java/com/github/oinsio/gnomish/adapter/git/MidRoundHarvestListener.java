@@ -34,7 +34,8 @@ import org.slf4j.LoggerFactory;
  * precondition — the harvested range descends from the branch tip and passed the
  * one {@link GnomeRangeInspection}, the round's own decision request the one
  * permitted state-directory path — and it moves the branch alone, never the
- * register. A refused or unjudged range moves nothing and skips the push with one
+ * register; the push of what it admitted carries both refs, the register unmoved (design D25 of
+ * harden-verification-integrity). A refused or unjudged range moves nothing and skips the push with one
  * WARN, leaving the authoritative verdict to the round's close
  * (git-task-persistence "Push safety rules"); only a verdict — admitted or refused — settles a
  * harvested tip, so an unjudged one is judged again at the next poll. Like every {@link

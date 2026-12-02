@@ -326,7 +326,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   kinds of closing commit, the three rules of D22 and the four mechanisms of D23–D26, cited by
   capability — since the implement stage may not touch `.claude/` (FR17, FR18, FR19, NFR-R6,
   D18, D21, D22, D23, D26)
-- [ ] 4.2d Origin's pair is acted on only as observed (D24, D18 row "Origin's observation").
+- [x] 4.2d Origin's pair is acted on only as observed (D24, D18 row "Origin's observation").
   Verify first, with `file:line`: (a) every production read of a tracking name —
   `grep -rn "trackingName()\|TaskBranchRefs.tracking(" --include='*.java' adapters/git/src/main`
   — sorted into reads that decide a write and display-only reads (`status`, `usage`); (b) the
@@ -349,7 +349,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   pair is acted on only as observed"; "A fetched register below the clone's is not written";
   the six arms as one data-driven feature; the existing reconcile scenarios of "Factory
   register ref" green as written (FR20, D18, D24)
-- [ ] 4.2e Every push carries the pair (D25, D18 row "The task's push"). Measured for D25 on
+- [x] 4.2e Every push carries the pair (D25, D18 row "The task's push"). Measured for D25 on
   2026-12-02 (git 2.56.1, macOS, both ref backends), so no question is open: an unforced push of
   a register that is not a fast-forward is refused and `--atomic` moves neither ref, and a push
   whose register is unchanged succeeds. Verify first: (b) every caller of `GitPush.branchOnly`
