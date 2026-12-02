@@ -291,6 +291,9 @@ rather than reattached, is FR11.
 - UX5: A resume refused over a range the clone did not admit names the first commit of the range
   and the `gnomish admit` invocation that would admit an operator's line; `gnomish admit` says
   in one line what it landed, or what it refused and why.
+- UX6: An operator who has never used `gnomish admit` finds it from the README's command table
+  and from the operator guide's section on answering an escalation, with a worked example and
+  the fix for each refusal.
 
 ## Success Metrics
 
@@ -353,6 +356,9 @@ rather than reattached, is FR11.
   `TaskLifecycleCommitWriter`, `WorktreeClosingCommit`, `GnomeRangeInspection`, `GitPush`
   (`RefspecPush` deleted), and `CommitRequest` / `CommitBuilder` in `gitobjects`; both media go
   through the same owner.
+- A new subcommand, `gnomish admit`, and its user documentation: the README command table, the
+  operator guide (answering an escalation; resuming a task), the glossary and the CLI's usage
+  text.
 - The container persistence in `adapters/git` (`EnvironmentAttemptPersistence`, the pending
   commit, `EnvironmentSalvage`) and the container run support in `:bootstrap`: the state commit
   moves to the factory clone, the salvage to a helper container, and the salvage commit to the

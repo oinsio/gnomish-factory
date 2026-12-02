@@ -1048,6 +1048,9 @@ the existing recovery owner. Across processes: the command holds no claim, like 
 cleanup; the ref transaction is the first and only shared lock, and a `take` that resumed the
 task meanwhile wins or loses on the pair's compare-and-swap — the loser reads the pair again,
 finds the task no longer parked, and refuses.
+The command is documented where an operator looks for it — the README's command table, the
+operator guide's section on answering an escalation, the glossary and the CLI's own usage text —
+in the task that builds it (UX6): a path nobody can find leaves the hand push as the practice.
 The import by content gets its second consumer here, so it is extracted in this change
 (`manual-sync-pairs.md`, preference 1): one class owns the merge and the landing, and the
 salvage and the admission are its two callers, differing in the source, the subject and the

@@ -391,8 +391,21 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   writes" on a real bare origin (the first two are one feature pair over the same line);
   `SalvageImportBoundarySpec`, `SalvageImportRaceSpec` and `ContainerModeResumeE2ESpec` green
   as written; a race feature on real threads: an admission beside a `take` resume of the same
-  task, one lands and the other refuses. Glossary: operator admission. Operator guide: the
-  command, with the three steps an operator takes (FR22, UX5, M8, D18, D21, D27)
+  task, one lands and the other refuses. User documentation, in the same task — the command is not delivered while a reader
+  of the docs cannot find it: the `README.md` command table (the row beside `gnomish status` /
+  `usage`, `README.md:148`); `docs/guides/operator-guide.md`, section "Escalation, Decision, and
+  Acknowledgement Flow" (`:367`) — when an answer needs a change of the task's files, the three
+  steps (commit on a line of your own, push it under a name other than the task branch's,
+  `gnomish admit <task> --from <ref>`), one worked example with the command's output, each
+  refusal with its fix (not parked, a factory-owned path, a conflict → rebase the line onto the
+  task branch), and the sentence that a hand push onto a task branch ends the next resume;
+  `docs/guides/operator-guide-run.md`, "Resuming a task" (`:84`), a pointer to that section;
+  `docs/glossary.md`: operator admission; the CLI's own usage text and the unknown-subcommand
+  message list `admit` wherever they list `status` and `usage` (`Subcommand`,
+  `SubcommandDispatch`). Check: `grep -rn "gnomish admit" README.md docs/` hits each of the four
+  documents, and every flag and refusal the documents name exists in the command — the report
+  quotes the documented example run against the built command (FR22, UX5, UX6, M8, D18, D21,
+  D27)
 - [ ] 4.3 Round box states (ADR 0021): stopped by its owner after the harvest and written to no
   more, disposed when the verdict lets the task continue, kept when it parks or when the run ends
   with no verdict read; never started again; `--discard-work` disposes without a salvage.
@@ -575,8 +588,8 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `verify-in: fresh-box` and the round-boundary remainders are rewritten
   (`operator-guide-sandbox.md:286,633,636`; `docs/glossary.md:587,992` — the reference pipelines
   and `docs/reference-pipelines.md` never carried the keys); the guide says a task branch takes
-  no hand push at origin, how to revise a parked task through `gnomish admit` (D27), and how to
-  publish a register that lags a closing commit (D25, D26); `docs/adr/0021-one-box-per-attempt.md` is
+  no hand push at origin — the section task 4.2f wrote on `gnomish admit` is linked from here,
+  not repeated (D27) — and how to publish a register that lags a closing commit (D25, D26); `docs/adr/0021-one-box-per-attempt.md` is
   linked from the guide and the glossary (FR16)
 
 ## 11. Integration
