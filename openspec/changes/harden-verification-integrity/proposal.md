@@ -101,6 +101,10 @@ attempt its own box and the checks a box of their own (`docs/adr/0021-one-box-pe
 - NG11: keeping the factory's records out of the task branch, so that no box ever stands behind
   it. FR17 lets a box behind the branch be salvaged; it does not remove the cause. Pickup: the
   first change that moves a factory record off the task branch.
+- NG12: reading the branch tip and the register in one git process. `FactoryRegisterRead.at`
+  reads them in two, so a closing commit landing between the reads classifies a sound branch
+  `Unknown` for that read. The salvage of FR18 reads again on a lost race and is not exposed.
+  Pickup: the first task quarantined as `Unknown` whose pair reads consistent on the next read.
 
 Deferrals taken up: NG7 of `add-sandbox-base-image` (the agent CLI's configuration carried into
 later rounds of one box) and its NG8 (a reset of the box at the round boundary: tool
@@ -186,10 +190,17 @@ rather than reattached, is FR11.
 - FR16: `docs/adr/0021-one-box-per-attempt.md` SHALL state the box states and transitions; the
   operator guide and the glossary follow it.
 - FR17: The work salvaged from a box SHALL reach the task branch as a commit the factory writes
-  on the registered commit, merged from the box's content, whether or not the branch moved since
-  the box's last commit; no commit made in a box by a salvage enters the branch. When the branch
-  and the box changed the same path the box is superseded: nothing of it is admitted, the
-  operator is warned, the box is kept until its retention age, and the resume continues.
+  on the branch tip, merged from the box's content, whether or not the branch moved since the
+  box's last commit; no commit made in a box by a salvage enters the branch. The tip is the
+  registered commit whenever the round is closed; above it stands the open round's admitted
+  range, which the salvage commit closes and never drops. When the branch and the box changed
+  the same path the box is superseded: nothing of it is admitted, the operator is warned, the
+  box is kept until its retention age, and the resume continues.
+- FR18: A salvage SHALL judge the whole range above the register before its commit moves the
+  register over it, and SHALL land only on a tip that is the registered commit or descends from
+  it, read together with the register; on any other pair nothing lands. In the factory clone of
+  a sandboxed task, the mid-round admission SHALL be the only writer that moves the task branch
+  without its register.
 
 ### Non-Functional Reliability
 

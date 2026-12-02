@@ -117,13 +117,18 @@ In sandboxed mode a round SHALL close in two steps: a snapshot commit of the who
 - **THEN** the round's pending commit is made in the round's box, which keeps running, so the round's closing snapshot descends from it
 
 ### Requirement: A container salvage lands as a commit the factory writes
-In container mode the salvage commit on the task branch SHALL be written by the factory on the registered commit, merged from the content harvested from the box, whether or not the branch moved since the box's last commit. No commit made in a box by a salvage SHALL enter the branch. A box whose changes the merge cannot join with the branch SHALL be kept, and nothing of it admitted.
+In container mode the salvage commit on the task branch SHALL be written by the factory on the branch tip, merged from the content harvested from the box, whether or not the branch moved since the box's last commit. No commit made in a box by a salvage SHALL enter the branch. A box whose changes the merge cannot join with the branch SHALL be kept, and nothing of it admitted.
 **Implements**: FR17, NFR-R6 of harden-verification-integrity
 **Notes**: The merge is three-way, from the commit the box and the branch share; the commit made in the box is named by a trailer of the salvage commit and never becomes branch history (design D21).
+**Notes**: The tip is the registered commit whenever the round is closed; what a tip above it owes is the requirement "A salvage closes the range above the register".
 
 #### Scenario: A box behind the branch is salvaged onto it
 - **WHEN** a kept box holds leftovers and the branch carries factory commits made since the box's last commit
-- **THEN** the salvage commit's only parent is the registered commit, its tree holds the leftovers and the registered commit's factory-owned files, and the resume continues
+- **THEN** the salvage commit's only parent is the branch tip, which the register names, its tree holds the leftovers and the tip's factory-owned files, and the resume continues
+
+#### Scenario: Mid-round work the branch took stays under the salvage
+- **WHEN** a mid-round admission moved the branch above the register, the instance died, and the kept box holds leftovers beyond that work
+- **THEN** the salvage commit's only parent is that branch tip, the admitted commits stay in the branch's history, and the branch and the register both name the salvage commit
 
 #### Scenario: A superseded box is kept and nothing of it is admitted
 - **WHEN** a kept box changed a path the branch also changed since the commit they share
@@ -132,6 +137,23 @@ In container mode the salvage commit on the task branch SHALL be written by the 
 #### Scenario: A salvage killed before it landed is finished by the next resume
 - **WHEN** a resume is killed after the leftovers were committed in the helper and before the salvage commit landed
 - **THEN** the next resume lands the same content, and a further resume changes nothing
+
+### Requirement: A salvage closes the range above the register
+A container salvage SHALL read the branch tip and the register together and SHALL land only when the tip is the registered commit or descends from it. It SHALL judge the whole range above the register as a gnome range before its commit moves the register over it. In the factory clone of a sandboxed task the mid-round admission SHALL be the only writer that moves the task branch without its register.
+**Implements**: FR18 of harden-verification-integrity
+**Notes**: A tip above the register is the open round's range the mid-round admission took ("Factory register ref"); the salvage commit is the closing commit over it (design D22).
+
+#### Scenario: The range above the register is judged before the register moves over it
+- **WHEN** the branch tip stands above the register and a commit of that range breaks the gnome range rule
+- **THEN** the salvage lands nothing, neither the branch nor the register moves, and the task is aborted as for any boundary violation
+
+#### Scenario: A branch that left its register takes no salvage
+- **WHEN** the registered commit is not an ancestor of the branch tip, or the clone holds no register for the task
+- **THEN** the salvage lands nothing, neither ref moves, and the failure names the pair it read
+
+#### Scenario: Only the mid-round admission moves the branch alone
+- **WHEN** the production sources are scanned for a ref update of a task branch that leaves its register out
+- **THEN** the mid-round admission and the creation of an absent branch are the only ones found
 
 ## REMOVED Requirements
 

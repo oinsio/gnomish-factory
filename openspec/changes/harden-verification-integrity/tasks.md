@@ -245,11 +245,13 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   helper's commit and the landing loses the commit (the "nothing left" early return of
   `EnvironmentSalvage.salvageHarvested`). Then one class in `adapters/git` owns the import: the
   box's `HEAD` read from the quarantine; owed or not, from that `HEAD` against the branch and the
-  trailers on it; the base as the merge base with the register; `GnomeRangeInspection` over
+  trailers on it; the base as the merge base with the branch tip (D21 as amended 2026-12-02);
+  `GnomeRangeInspection` over
   `base..HEAD` for path ownership; `git merge-tree --write-tree --merge-base` in the factory
   clone (measure on the git floor whether attributes can be ignored, and use that form if so);
-  the result's factory-owned paths equal to the register's; the commit landed through
-  `RegisteredCommitWrite` with the trailer naming the box's `HEAD`; a conflict → superseded: one
+  the result's factory-owned paths equal to the tip's; the commit landed on the tip through
+  `RegisteredCommitWrite` with the trailer naming the box's `HEAD` (task 4.2c moves the landing
+  under D22); a conflict → superseded: one
   WARN under a new `OperatorEvent` code naming the task, the box and the paths, the box kept, no
   exception, the resume continues. Consumers, both through `EnvironmentSalvage.salvageHarvested`:
   `ContainerRunSupport.salvageLeftovers` (helper) and `ContainerRunSupport.salvage()` (live box,
@@ -263,7 +265,40 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `SalvageImportBoundarySpec` in `:bootstrap`; `SalvageImportRaceSpec` on real threads; the two
   kill-point rows D9 adds for the salvage join `BoxLifecycleKillPointSpec` in task 4.3;
   `ContainerModeResumeE2ESpec` green as written, by name through `scripts/linux-specs.sh` too.
-  Then tick 4.2a (FR17, NFR-R6, FR9, D9, D18, D20, D21)
+  Then tick 4.2a (FR17, NFR-R6, FR9, D9, D18, D20, D21). As built on the branch this task meets
+  D21 as amended: tick it and 4.2a without a new run, then do 4.2c before 4.3
+- [ ] 4.2c The salvage is a closing commit over the range above the register (D22, D18 row
+  "Salvage import"). Verify first, with `file:line`, and report before changing code if one
+  does not hold (`.claude/rules/spec-mismatch.md`): (1) every production path that moves a task
+  branch without its register in the factory clone of a sandboxed task — expected: the
+  mid-round admission alone (`FactoryRegister.advance` from `HarvestAdmission.move`), besides
+  the creation of an absent branch; (2) every ref transaction that moves a register also moves
+  the branch under its expected value or verifies it unmoved (`FactoryRegister.close`, `adopt`,
+  `follow`, `CommitBuilder.transaction`); (3) who pushes a salvage commit that landed in the
+  clone when the pass was killed before its push and the next pass owes nothing — a salvage
+  commit no path pushes is a finding. Then: `FactoryRegisterRead.RegisterReading` carries the tip
+  it read; `SalvageImport` takes the tip and the register from one `FactoryRegisterRead.at` per
+  pass and drops its own `rev-parse` of the branch; it lands on `AtRegister` and
+  `AboveRegister`, and on `Diverged` and `NoRegister` throws `GitSalvageFailedException` naming
+  the pair, with neither ref moved; on `AboveRegister` it judges `register..tip` through
+  `GnomeRangeInspection.inspect` (commit rules and paths, the decisions subtree permitted, no
+  factory top) before the merge, a violation being `RoundBoundaryViolationException`; the
+  landing is a method that takes the reading — `RegisteredCommitWrite.landTree` is deleted and
+  the class javadoc names its remaining writers. Old-way sweep: `grep -rn "landTree\|rev-parse"
+  adapters/git/src/main/**/SalvageImport.java` → no `landTree`, no `rev-parse` of the branch
+  ref; `grep -rn "\.advance(" --include='*.java' adapters application bootstrap sandbox` →
+  the one call; the report ends with the hits. Architecture spec `BranchAloneWriteBoundarySpec`
+  in `:bootstrap`, its allowlist the result of (1), each entry with its reason, the scan
+  asserted to reach every entry. Specs, with their scenario markers: "Mid-round work the branch
+  took stays under the salvage" of "A container salvage lands as a commit the factory writes"
+  (the existing feature of `SalvageImportSpec`), and the three scenarios of "A salvage closes
+  the range above the register" — the range judged (a commit planted on the branch above the
+  register, no admission), a branch that left its register (both relations, data-driven), and
+  the architecture spec's scan; `SalvageImportRaceSpec` and `ContainerModeResumeE2ESpec`
+  green as written. The report states the item the operator adds to
+  `.claude/rules/crash-consistency.md` after the merge — the two kinds of closing commit and the
+  three rules of D22, cited by capability — since the implement stage may not touch `.claude/`
+  (FR17, FR18, NFR-R6, D18, D21, D22)
 - [ ] 4.3 Round box states (ADR 0021): stopped by its owner after the harvest and written to no
   more, disposed when the verdict lets the task continue, kept when it parks or when the run ends
   with no verdict read; never started again; `--discard-work` disposes without a salvage.

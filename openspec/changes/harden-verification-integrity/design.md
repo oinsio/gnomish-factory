@@ -218,13 +218,13 @@ closures: the path rule of D1 and the separate verification box.
   salvaged.
 - `WorktreeSalvage` ↔ `EnvironmentSalvage` (declared pair): the container end changes where its
   script runs — a salvage helper over the kept volume instead of the box (D20) — and how its
-  result lands: the factory writes the salvage commit on the register from the box's content
-  (D21), where it used to admit the box's own commit. The invariant keeps the commit script, the
+  result lands: the factory writes the salvage commit on the branch tip from the box's content
+  (D21, D22), where it used to admit the box's own commit. The invariant keeps the commit script, the
   restore of factory-owned paths, the degrade paths, and a salvage commit on the branch carrying
   the claim-epoch trailer and landed with its register in one ref transaction. The host end needs
   no mirror: its script runs in the task worktree of the factory clone, whose `HEAD` is the
-  branch tip by construction, so its commit already stands on the register. Both javadoc markers
-  say so in task 4.2b.
+  branch tip by construction, so its commit already stands on the tip, and its round close judges
+  the range above the register as before. Both javadoc markers say so in task 4.2b.
 - Glob matching: `diff-scope` and `ProtectedChanges` share one `ProtectedPathMatcher`; a second
   matcher is forbidden by the table below.
 - *No new pair created.*
@@ -536,7 +536,7 @@ parse the check's output — every tool words it differently, and the gnome writ
 | Ownership verdict (`BoxOwnership`, replacing `LivenessOracle`) | `OwnershipVerdict` per listed object | the tenure book's live tenures, read after the object listing; a tracker listing when a tracked object that is no probe carries no epoch of a live tenure of this instance | `SandboxLifecycleTick`; `TakeCommand`'s start-up pass. The `run` pass (`ContainerRunTermination`) judges `manual` objects by age and keeps passing no ownership verdict | `CachedOpenTaskListing`, `OpenTaskListingSink`, `StalenessMemory.staleRefs()`, `LivenessOracle` — deleted | `SweepOwnershipBoundarySpec`: no file outside the owner reads the tenure book and a listing for a sweep; grep gate: `staleRefs(` → no hit; race spec `SweepOwnershipRaceSpec` on virtual time: a task claimed at every offset between two passes keeps its box |
 | Live tenures (`ClaimEpochBook`, its read side for the sweep) | the (task, `ClaimEpoch`) pairs of this instance's live tenures | the claim (`EpochRecordingTracker` issues), the tenure's end (`TakeClaimAndWork.dispatchAfterClaim`'s `finally`, and a release or a lost claim through `EpochRecordingTracker`) | `RunOwnership` at each creation; `BoxOwnership` | `LiveBoxes` with its reserve and release calls in its six writers, `LiveBoxesWriterBoundarySpec`, `LiveBoxOrderSpec` — deleted (D15 as amended) | the book's writers stay the two above, pinned by a boundary spec; `TenureOrderSpec` on real threads: a pass that lists between the claim and the first creation never judges the object, and a pass after the tenure's end judges every object of it unowned |
 | Claim-loss record (`ClaimLossFlag`) | keyed by task and `ClaimEpoch` | a run: its tenure book; the beat and the shutdown: the epoch captured with the held claim at `ClaimBeat.register` | the writers `InstanceHeartbeat` through `ClaimLostSink` (the beat's write) and `ServeShutdown`; the registration `TakeClaimAndWork` → `ClaimBeat.register` → `HeldClaims`; the readers `TakeHeartbeat`, `ClaimBoundaryCheck`, `RevocationCheckingAttemptPersistence`, `TakeBatch`, `TakeEngineExecution`, `TakeContainerEngineExecution` | the `TaskRef`-keyed methods `claimLost`, `isLost`, `reason` — signatures changed; the `unconfirmed` methods stay keyed by task (D16) | the parameter type; spec: lost, re-claimed by the same instance, the first round boundary passes; spec: a beat's answer for the former tenure arriving after the re-claim is recorded under the former epoch |
-| Salvage import (one class in `adapters/git`, named in task 4.2b; D21) | the salvage commit on the branch: the three-way merge of a box's `HEAD` onto the register, authored by the factory, its trailer naming that `HEAD` | the box's `HEAD` in the task's quarantine; the register; the tenure book's epoch | `EnvironmentSalvage.salvageHarvested`, the one caller, for both of its environments: the salvage helper of a resume (`ContainerRunSupport.salvageLeftovers`) and the run's live box on a revocation (`ContainerRunSupport.salvage()`) | `HarvestAdmission.admit` under `AdmissionRule.salvage()` and the rule itself; the "nothing left, so nothing owed" early return of `EnvironmentSalvage`, replaced by the read of the box's `HEAD` against the branch | `AdmissionRule.salvage` no longer exists; architecture spec in `:bootstrap` (`SalvageImportBoundarySpec`): `merge-tree` is spelled in one production file, and `EnvironmentSalvage` names no `HarvestAdmission`; identity spec on a real bare origin and a real daemon: `ContainerModeResumeE2ESpec` ("kept box salvaged through a helper"), whose salvage commit's only parent is the register it found; race spec on real threads: `SalvageImportRaceSpec`, two imports of one box's `HEAD`, one lands and the other owes nothing |
+| Salvage import (one class in `adapters/git`, named in task 4.2b; D21) | the salvage commit on the branch: the three-way merge of a box's `HEAD` onto the branch tip, authored by the factory, its trailer naming that `HEAD`, the closing commit over whatever range stood above the register (D22) | the box's `HEAD` in the task's quarantine; the tip and the register as one reading of `FactoryRegisterRead.at` (D22); the tenure book's epoch | `EnvironmentSalvage.salvageHarvested`, the one caller, for both of its environments: the salvage helper of a resume (`ContainerRunSupport.salvageLeftovers`) and the run's live box on a revocation (`ContainerRunSupport.salvage()`) | `HarvestAdmission.admit` under `AdmissionRule.salvage()` and the rule itself; the "nothing left, so nothing owed" early return of `EnvironmentSalvage`, replaced by the read of the box's `HEAD` against the branch | `AdmissionRule.salvage` no longer exists; architecture spec in `:bootstrap` (`SalvageImportBoundarySpec`): `merge-tree` is spelled in one production file, and `EnvironmentSalvage` names no `HarvestAdmission`; identity spec on a real bare origin and a real daemon: `ContainerModeResumeE2ESpec` ("kept box salvaged through a helper"), whose salvage commit's only parent is the branch tip it found, which the register names there; the parameter type: the landing takes the pair reading, never a commit id as text (D22, task 4.2c); architecture spec `BranchAloneWriteBoundarySpec` in `:bootstrap` (D22); race spec on real threads: `SalvageImportRaceSpec`, two imports of one box's `HEAD`, one lands and the other owes nothing |
 | Free-space probe (`RuntimeDiskProbe`) | `DiskHeadroom` (free bytes, free inodes, thresholds) | the container runtime | every box creation (round, verification, judge, `program` request); the daemon condition's recovery probe; the failure classification of the verify orchestrator and the round runner | none (new) | role interface in `:application`, faked in specs; grep gate: the `df` argv in one file |
 
 Identity specs named above run on the real medium: `LabelStampIdentitySpec` (Docker), and the
@@ -625,22 +625,32 @@ So the salvage is admitted by content, never by ancestry, on one path for every 
 2. *What is owed* is read from that `HEAD` against the branch: contained in the branch, or named
    by the trailer of a commit already on it — nothing; otherwise the import below. The working
    copy's dirtiness decides nothing.
-3. The box's *base* is the merge base of its `HEAD` and the register. The gnome range
+3. The box's *base* is the merge base of its `HEAD` and the branch tip. The gnome range
    `base..HEAD` is judged by the one `GnomeRangeInspection` for path ownership only; a range that
-   changed a factory-owned path is the existing boundary violation.
+   changed a factory-owned path is the existing boundary violation. A tip above the register is
+   judged too, whole, before anything lands (D22).
 4. The factory clone merges with no working copy and no index
-   (`git merge-tree --write-tree --merge-base <base> <register> <HEAD>`). The result's
-   factory-owned paths must equal the register's.
-5. The factory authors the salvage commit: that tree, the register its only parent, the salvage
+   (`git merge-tree --write-tree --merge-base <base> <tip> <HEAD>`). The result's
+   factory-owned paths must equal the tip's.
+5. The factory authors the salvage commit: that tree, the tip its only parent, the salvage
    subject stamped with the claim epoch, a trailer naming the box's `HEAD`; the branch and the
-   register move to it in one ref transaction under a compare-and-swap on the register
-   (`RegisteredCommitWrite`). No commit object of the box enters the branch.
+   register move to it in one ref transaction under a compare-and-swap on the tip. No commit
+   object of the box enters the branch.
+
+Steps 3–5 as first written named the register where they now name the tip (amended 2026-12-02
+by the decision review of the task 4.2b blocker, issue #134). The two are one commit whenever
+the round is closed, which is every state this decision's context lists. They differ after a
+mid-round admission and a kill: the admission moves the branch alone (`FactoryRegister.advance`,
+called from `HarvestAdmission.move`), so the tip stands above the register when the resume's
+salvage runs. On the register the compare-and-swap could never succeed there, and the commit
+would leave the admitted, already pushed commits out of the branch. Why the tip, and what the
+register's move over that range then owes, is D22.
 6. A merge that reports a conflict admits nothing: the box is **superseded** — the branch changed
    a path the box also changed, which only another box's round can have done. One WARN names the
    task, the box and the paths; the box is kept as evidence until the retention age (the
    operator's decision of 2026-11-30); the resume continues from the branch.
 
-A box whose `HEAD` is the register is the degenerate case: the merge yields the box's tree and
+A box whose `HEAD` is the tip is the degenerate case: the merge yields the box's tree and
 the result equals today's, so there is no branch "if the box is behind". The clause "the commit
 at the top must be the salvage the factory asked for" of the salvage admission rule goes with the
 rule: it guarded a box commit entering the branch, and none does.
@@ -648,7 +658,7 @@ rule: it guarded a box commit entering the branch, and none does.
 Step sequence across processes (`lock-scope.md`, "Writers from different processes"): the
 quarantine fetch and the merge write objects and take no lock; the ref transaction is the first
 and only lock two writers share, and its compare-and-swap decides — the loser re-reads the
-register and runs steps 2–5 again.
+tip and the register and runs steps 2–5 again.
 
 *Precedent:* Gerrit's "Cherry Pick" submit strategy (the server ignores the submitted parent
 lineage and creates a new commit on the branch head; a conflict blocks the submit) and Jujutsu's
@@ -667,6 +677,92 @@ tip and merge it — the box stays an author of branch history, and its parents,
 message stay the gnome's to choose.
 *Alternative deferred:* keep the factory's records out of the task branch, so no box ever falls
 behind — it removes the class at its root and changes every reader of the branch (NG11).
+
+**D22 — A factory commit stands on the tip; the register moves over a judged range.** (FR17,
+FR18; added 2026-12-02 by the decision review of the task 4.2b blocker, issue #134.) Context:
+driven by FR17 and FR18 from the proposal. The task branch is an append-only history with two
+pointers: the tip, which is everything taken from the gnome, and the register, which is the
+factory's latest closing commit and the only commit a reader trusts. `TipRelation` already names
+their four relations, and a tip above the register is a legal one — "the open round's gnome
+range, admitted or salvaged by the round-close owner" (`lifecycle/task-branch-contract`). D21 as
+first written sent the salvage through `RegisteredCommitWrite`, whose contract is "the branch
+stands on the register", and the implementation of task 4.2b met the blocker by passing the tip
+in a parameter documented as the register. The class is a closing commit whose writer chooses
+between the two pointers by a commit id passed as text.
+
+The closing commits are of two kinds, by what they stand on:
+
+- **On the registered commit**, with the branch required to be there: a round's state commit
+  and the pending commits (`RegisteredCommitWrite.land`). They record; they admit nothing. A tip
+  above the register refuses the write by design (`HostPendingCommit`: "a run that committed
+  moved the branch"), and that refusal stays.
+- **On the tip, over the range above the register**: the host round close, the closing
+  admission of a snapshot, a lifecycle commit, and the salvage. The commit is appended where the
+  history ends, and the register moves forward over the range to it.
+
+Three rules follow, and the salvage import is brought under them:
+
+1. *The parent is the tip, never the register.* Verified in code for the other three writers of
+   the second kind (`WorktreeClosingCommit`; `HarvestAdmission.admit`, which requires descent
+   from the tip; `GitObjectsTaskRepository`, which builds on the tip and reads the envelope at
+   the register).
+2. *Whoever admits gnome content judges the whole range above the register in the same step.*
+   This is the standing requirement "every admission of gnome commits runs one inspection of the
+   range above the register" (`git/git-task-persistence`). The salvage therefore judges
+   `register..tip` as a gnome range through the one `GnomeRangeInspection` (its commit rules and
+   its paths, the decisions subtree permitted) before it merges, besides `base..HEAD` of the box.
+   A violation is the existing boundary violation. A lifecycle commit admits no gnome content and
+   judges nothing: the range it stands on was judged whole from the register by the admission
+   that put it there, and rule 3 keeps that the only way a range gets there.
+3. *The pair is read once and typed.* The salvage takes the tip and the register from one
+   reading of `FactoryRegisterRead.at`, the existing owner of `TipRelation`, which also returns
+   the tip it read. It lands on `AtRegister` and `AboveRegister`; on `Diverged` and `NoRegister`
+   nothing lands and the failure names the pair — the branch classification quarantines such a
+   branch before a resume, and the salvage does not depend on having been called after it. The
+   landing takes that reading as its parameter: `RegisteredCommitWrite.landTree` goes, and
+   `RegisteredCommitWrite` is again what its javadoc says.
+
+What keeps a range above the register a judged one: in the factory clone of a sandboxed task the
+mid-round admission (`FactoryRegister.advance`, called only from `HarvestAdmission.move`) is the
+one writer that moves the task branch without its register. Enforcement: architecture spec
+`BranchAloneWriteBoundarySpec` in `:bootstrap` — `.advance(` on a `FactoryRegister` in one
+production file, and no production file outside the allowlist the task's sweep produces builds a
+ref update of a task branch that leaves the register out; the scan asserted to reach every
+allowlisted file.
+
+The register is not given an expected value of its own in the transaction. Every transaction
+that moves a register names the branch's expected value too — it moves the branch
+(`FactoryRegister.close`, `adopt`, `CommitRequest.alongside`) or verifies it unmoved (`follow`) —
+so two writers of one pair always meet on the branch's compare-and-swap, and a register that
+`follow` moved forward under a salvage leaves the range the salvage judged a superset of the one
+it closes. Task 4.2c verifies this list with `file:line` before relying on it.
+
+Step sequence across processes: unchanged from D21 — objects first, the ref transaction the
+first and only shared lock, the loser reads the pair again.
+
+*Precedent:* Raft's Leader Append-Only property with a monotonic commit index, and its rule that
+an inherited tail is committed only under an entry the current authority wrote on top of it;
+ARIES, whose recovery appends its own records at the log's end and never rewinds to the
+checkpoint; Kafka's KIP-101, which stopped truncating to the lagging pointer because it lost
+accepted records; Gerrit's Cherry Pick submit (a new commit on the current head of the target);
+gittuf, which verifies every commit between the trusted state and a new entry.
+*Alternative zero:* no branch move mid-round, the admitted commits held under another ref until
+the round closes — the tip would never stand above the register in a box's clone and D21 would
+hold as first written. It removes the promise "mid-round tip movement in a box is pushed"
+(`git/git-task-persistence`), whose carrier is the branch an operator and a second instance
+read; and the host medium keeps the state regardless, since the gnome commits on the branch
+there, so the model would keep the relation and the two media would differ in it.
+*Alternative rejected:* move the register at a mid-round admission — the register would name a
+commit the gnome authored, and every reader takes the snapshot subject and the envelope from the
+registered commit.
+*Alternative rejected:* the tip as parent with D21's text amended and nothing else — it leaves
+the range above the register unjudged at the moment the register moves over it, a salvage that
+never reads the register and so lands on a diverged pair, and a parameter that accepts either
+pointer.
+*Deferred:* `FactoryRegisterRead.at` reads the tip and the register in two git processes, so a
+closing commit landing between them reads as `Diverged`. The salvage's retry reads again, so it
+is not exposed; the readers of the branch classification are, and they are outside this change
+(NG12).
 
 ## Risks / Trade-offs
 
