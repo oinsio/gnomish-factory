@@ -369,6 +369,30 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `PushedPairIdentitySpec` on a real bare origin for both media, by name through
   `scripts/linux-specs.sh` too — it is the Linux measurement of D25's three push facts (FR21,
   D7, D18, D25)
+- [ ] 4.2f The operator's admission (D27, D18 row "The import by content"); one delivery with
+  task 4.2c — the report of 4.2c is not final until this task is done, since D26 without the
+  command leaves the operator no way to revise a parked task. Verify first, with `file:line`:
+  (a) how a subcommand is declared and dispatched (`Subcommand`, `SubcommandDispatch`) and which
+  exit code a refused invocation of `take <ref>` returns, so the command follows it; (b) how a
+  reader tells a parked task from the registered envelope (the outcome `Escalated` or `Paused`
+  at the register) and how the delivered cleanup writes with no claim
+  (`ClaimlessDeliveredCleanup`), the precedent for a claimless closing commit; (c) the parts of
+  `SalvageImport` that do not depend on a box (the owed read, the merge base, the path
+  judgement, `merge-tree`, the owned-path equality, the landing) against those that do (the
+  epoch, the superseded-box warning). Then extract the import by content into one class with
+  two callers — the salvage, behaviour unchanged, and the admission — passing the source commit,
+  the subject and what a conflict means as the call's policy; `gnomish admit <task> --from
+  <ref>`: the parked check, the fetch of `<ref>` from origin into the task's quarantine through
+  the transfer owner, the import, the pair push through `ClosingPush`, one line on stdout
+  saying what landed or what was refused and why; the boundary violation of D26 names the
+  command when the range was not admitted by this clone. Old-way sweep: `grep -rn "merge-tree"
+  --include='*.java' */src/main */*/src/main` → one file; the report ends with the hits. Specs,
+  with their markers: the six scenarios of "An operator's edits land as a commit the factory
+  writes" on a real bare origin (the first two are one feature pair over the same line);
+  `SalvageImportBoundarySpec`, `SalvageImportRaceSpec` and `ContainerModeResumeE2ESpec` green
+  as written; a race feature on real threads: an admission beside a `take` resume of the same
+  task, one lands and the other refuses. Glossary: operator admission. Operator guide: the
+  command, with the three steps an operator takes (FR22, UX5, M8, D18, D21, D27)
 - [ ] 4.3 Round box states (ADR 0021): stopped by its owner after the harvest and written to no
   more, disposed when the verdict lets the task continue, kept when it parks or when the run ends
   with no verdict read; never started again; `--discard-work` disposes without a salvage.
@@ -551,7 +575,8 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `verify-in: fresh-box` and the round-boundary remainders are rewritten
   (`operator-guide-sandbox.md:286,633,636`; `docs/glossary.md:587,992` — the reference pipelines
   and `docs/reference-pipelines.md` never carried the keys); the guide says a task branch takes
-  no hand push at origin and how to publish a register that lags a closing commit (D25, D26); `docs/adr/0021-one-box-per-attempt.md` is
+  no hand push at origin, how to revise a parked task through `gnomish admit` (D27), and how to
+  publish a register that lags a closing commit (D25, D26); `docs/adr/0021-one-box-per-attempt.md` is
   linked from the guide and the glossary (FR16)
 
 ## 11. Integration

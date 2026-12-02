@@ -139,6 +139,9 @@ rather than reattached, is FR11.
 - U6 — Operator: runs `serve` for a day; no box of a task the daemon is running is stopped by
   the daemon's own sweep, and a box left by a crashed instance is stopped once its claim is
   removed.
+- U8 — Operator: a task escalates because its plan is wrong; the operator fixes the plan on a
+  line of their own, pushes it, runs `gnomish admit`, answers the escalation, and the resumed
+  attempt starts from a branch whose register names the admitted commit.
 - U7 — Operator: the runtime's disk fills; `serve` reports the condition and takes no new task
   until space is back, and no attempt is charged for it.
 
@@ -224,6 +227,11 @@ rather than reattached, is FR11.
   answered it does not carry leaves no fetched copy in the clone.
 - FR21: Every push of a task SHALL carry the branch and the register in one atomic, unforced
   push; a mid-round push moves no register and delivers the one the clone holds.
+- FR22: An operator SHALL be able to add their own edits to a parked task's branch through a
+  factory command that takes a line the operator pushed under another name and lands its
+  content as a closing commit the factory writes, with the register, under the rules of FR17–FR19;
+  it SHALL refuse a task that is not parked, a line that changes a factory-owned path and a line
+  that conflicts with the branch, and SHALL change no record of the task.
 
 ### Non-Functional Reliability
 
@@ -280,6 +288,9 @@ rather than reattached, is FR11.
   command that shows what holds it.
 - UX4: A sweep action on an object names the object, its role, the stamp it carried and the
   reason.
+- UX5: A resume refused over a range the clone did not admit names the first commit of the range
+  and the `gnomish admit` invocation that would admit an operator's line; `gnomish admit` says
+  in one line what it landed, or what it refused and why.
 
 ## Success Metrics
 
@@ -297,6 +308,8 @@ rather than reattached, is FR11.
   the branch nor the register; a merge commit pushed to origin's task branch is refused by the
   resume's first closing commit; after a lost closing push and a mid-round push origin's register
   names the closing commit (specs on a real bare origin).
+- M8: A line admitted by `gnomish admit` passes the next resume, and the same line pushed onto
+  the task branch by hand is refused by it (spec on a real bare origin).
 
 ## Open Questions
 

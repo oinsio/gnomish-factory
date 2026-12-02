@@ -595,6 +595,7 @@ parse the check's output — every tool words it differently, and the gnome writ
 | The pair's writes (`FactoryRegister`, D23) | a move of the task branch, of its register, or of both, in one ref transaction naming both expected values | a `RegisterReading` (tip, registered commit, relation) from one `FactoryRegisterRead.at`; for a move of the register, a `JudgedRange` made for that reading (D26) | `HarvestAdmission.move` (closing and mid-round); `SalvageImport`; `RegisteredCommitWrite.land` (`EnvironmentAttemptPersistence`, `HostPendingCommit`); `TaskLifecycleCommitWriter.build` with its callers in `GitObjectsTaskRepository` and `GitObjectsTerminalCommits`; `WorktreeClosingCommit.close` with its four host callers; `ReplicaPairReconciler` (`adopt`, `follow`); `TaskBranchAdoption` (`createHead`) | a register written with no expected value (`FactoryRegister.close`, `adopt`, `CommitBuilder.transaction`); `CommitBuilder.advanceRef` without `alongside`; `RegisteredCommitWrite.landTree`; a landing that takes a commit id as text | the parameter types: no method moves a register without a reading and a `JudgedRange`, and `CommitRequest` has no form without `alongside`; architecture spec `BranchAloneWriteBoundarySpec` in `:bootstrap`: `new RefTransaction(` in one production file, and one production caller each of `advance`, `adopt` and `createHead`, scan asserted to reach them; race spec on real threads `PairWriteRaceSpec`: two closing writers of one pair, one lands and the other reads the pair again |
 | Origin's observation (`TouchpointFetch`, D24) | `OriginObservation`: unobserved, or the tip and the register one advertisement of origin landed, the register absent only as origin answered | the touchpoint fetch's own result | `ReplicaPairReconciler.reconcile` and `FactoryRegister.adopt`; `TaskBranchLocator` with `BranchLocation.RemoteTracking`; `TaskBranchAdoption.create`; the take disposition over an `Unregistered` branch | every read of a tracking name that decides a write: `FactoryRegister.originRegister`, `ReplicaPairReconciler.tipOf` of the two tracking names, `TaskBranchAdoption.create`'s `rev-parse` of the tracking ref, `TaskBranchLocator.fallBack` answering a present ref after a failed fetch — the task's sweep is `grep -rn "trackingName()\|TaskBranchRefs.tracking(" --include='*.java' adapters/git/src/main`, each hit routed through the observation or listed as a display-only read | the parameter type: `adopt` and `create` take the observation, not a ref name; architecture spec `OriginObservationBoundarySpec` in `:bootstrap`: the two tracking names are resolved in the files the sweep allowlists, each with its reason, scan asserted reached; spec on a real bare origin: a tracking branch moved by a plain fetch and a failed touchpoint fetch move neither the branch nor the register |
 | The task's push (`ClosingPush`, D25) | one atomic push of the branch and the register, both unforced | origin | the closing pushes (`BestEffortClosingPush`, `OriginReconciliation`, `ParkDeliveryFence`, `FirstPush`, `LifecyclePush`, `RemoteAttemptDelivery`); the mid-round pushes (`HarvestAdmission.pushAdmitted`; `BestEffortPush` from `MidRoundPushListener` and `GitAttemptPersistence`) | `GitPush.branchOnly` and `RefspecPush` — deleted | `GitPush` has one push form, so a branch cannot be pushed without its register; identity spec on a real bare origin, `PushedPairIdentitySpec`: after a lost closing push and a mid-round push, origin's register names the closing commit origin's branch contains, for both media |
+| The import by content (one class in `adapters/git`, extracted from `SalvageImport`; D21, D27) | a commit the factory writes on the tip from a quarantined commit's content, its trailer naming that commit, landed with the register | the quarantined commit; the pair's reading and its `JudgedRange`; for a salvage the tenure book's epoch | the salvage (`EnvironmentSalvage.salvageHarvested`, both environments); the operator admission (`gnomish admit`) | the operator's own commit and push on the task branch — no code path, a practice: the operator guide names the command, and D26 refuses the range | `SalvageImportBoundarySpec` keeps `merge-tree` in one production file after the extraction; the admission has no other way to write: it holds no `FactoryRegister`; spec on a real bare origin: an admitted line passes the next resume, and the same line pushed by hand is refused by it |
 | The judgement of a range (`GnomeRangeInspection`, D26) | `JudgedRange`: the reading it was made for, and that `register..tip` passed the gnome range rule, is empty, or was refused (the `Aborted` outcome's form) | a `RegisterReading` | every caller of the pair's register moves (the first row above); the host callers through `JudgedRange.hostUndefended` | a register moved over a range nobody inspected: the lifecycle commits, the salvage's landing, `adopt`'s import | the type has no public constructor outside the inspection; architecture spec `HostUndefendedRangeBoundarySpec` in `:bootstrap`: `hostUndefended(` is spelled only in the host files it allowlists, each with its reason, scan asserted reached; spec on a real bare origin: a foreign commit pushed to origin's task branch is refused by the first closing commit of the resume, with neither ref moved |
 
 Identity specs named above run on the real medium: `LabelStampIdentitySpec` (Docker), and the
@@ -1008,6 +1009,59 @@ reader, and nothing for a range that arrived any other way. *Alternative rejecte
 factory commit inside a range when its trailer names a known epoch — the trailer is text the
 gnome can write.
 
+**D27 — An operator's edits enter a task branch through the factory.** (FR22; added 2026-12-02,
+the operator's decision after D26.) Context: driven by FR22 from the proposal. Every answer to
+an escalation of this change so far was landed by the operator committing on the task branch
+and pushing it — commit `7edd9a82`, which carries D23–D26, is one. Under D26 such a push is a
+range this clone did not admit, and the next resume ends the task. The class is a writer with a
+legitimate reason to change the branch and no way to do it that the register can vouch for.
+Its instances: the operator revising the task's artifacts while it is parked, and a reviewer's
+"update branch" on the task's pull request, which stays refused.
+
+The operator gets the path a box already has (D21): *an operator proposes content; the factory
+writes the commit.* `gnomish admit <task> --from <ref>`:
+
+1. Refuses unless the task is parked — its registered commit records an outcome that awaits a
+   human (`Escalated`, `Paused`) — and no tenure of this instance holds it. A task being run is
+   written by its run alone.
+2. Fetches `<ref>` from origin into the task's quarantine, as a harvest lands a box's branch;
+   the operator pushes their line under any name but the task branch's.
+3. Reads the pair once and judges `register..tip` (D26), then imports by content exactly as the
+   salvage does (D21 steps 2–6): owed or not from the quarantined commit against the branch and
+   the trailers on it; the base as the merge base with the tip; the operator's range judged for
+   path ownership only; `merge-tree` in the factory clone; the factory-owned paths of the result
+   equal to the tip's.
+4. The factory authors the commit — the tip its only parent, a subject in the factory's
+   namespace naming an operator admission, the trailer naming the quarantined commit — and the
+   branch and the register move to it in one ref transaction through D23's owner.
+5. The pair is pushed (D25). A conflict, a changed factory-owned path or a lost push ends the
+   command with what it found and how to continue; nothing is forced.
+
+The record is untouched: `task.json` and `state.json` are the tip's, so the branch keeps its
+parked shape and no new shape is added (NG11). The commit is one more kind of closing commit
+"on the tip, over the range above the register" (D22).
+Crash consistency: the steps are the salvage import's — objects first, one ref transaction, then
+the push. A kill before the transaction leaves a quarantined commit and nothing else, and the
+command run again repeats; after it, the trailer makes the second run owe nothing and only
+push; a push that never happened is delivered by the next touchpoint's origin reconciliation,
+the existing recovery owner. Across processes: the command holds no claim, like the delivered
+cleanup; the ref transaction is the first and only shared lock, and a `take` that resumed the
+task meanwhile wins or loses on the pair's compare-and-swap — the loser reads the pair again,
+finds the task no longer parked, and refuses.
+The import by content gets its second consumer here, so it is extracted in this change
+(`manual-sync-pairs.md`, preference 1): one class owns the merge and the landing, and the
+salvage and the admission are its two callers, differing in the source, the subject and the
+precondition.
+*Alternative zero:* no operator edits on a task branch — every revision of a parked task's
+artifacts would need the task aborted and restarted, losing its rounds; the reference project's
+own escalations are answered this way.
+*Alternative rejected:* a marker in the operator's commit (a trailer, an author) that the range
+rule accepts — the gnome can write any text a commit carries, and in host mode it holds the
+operator's credentials. *Alternative rejected:* let the operator push the register with their
+commit — the register would name a commit the factory did not write, which is what it exists to
+exclude. *Alternative rejected:* ride the edits on the answer (`--decision`) — a decision is
+text recorded in the envelope, and a tree change needs a commit.
+
 ## Risks / Trade-offs
 
 - [Pipelines call `./gradlew` from the repo and cannot move it] → protect `gradlew` and
@@ -1060,8 +1114,12 @@ gnome can write.
   On the clone that made the commit nothing is refused: its own register already names it.
 - [A hand push to a task branch at origin — a pull request's "update branch", a reviewer's
   commit — now ends the task's next resume as a boundary violation instead of being taken
-  silently] → that is the intended reading of the register; the message names the commit, and
-  the operator guide says a task branch takes no hand push (task 10.2).
+  silently] → that is the intended reading of the register; the message names the commit and
+  the command that admits an operator's line (D27), and the operator guide says a task branch
+  takes no hand push (task 10.2). Until task 4.2f lands the command, the operator keeps
+  answering escalations of this change by a hand push, which the code before task 4.2c accepts;
+  tasks 4.2c and 4.2f are therefore one delivery — no build of the factory runs with D26 and
+  without the command.
 - [An unobserved origin lets a run continue on a clone that is behind] → as before D24 for an
   unreachable origin: the run's next push is refused as a non-fast-forward, and the next
   touchpoint that reaches origin reconciles; what changes is that a tracking ref some other

@@ -70,8 +70,8 @@ Uncommitted leftovers of an interrupted round SHALL be salvaged by default, thro
 - **THEN** the working copy is reset to the last recorded round and the interrupted round is replayed, never the task from its start
 
 ### Requirement: Factory register ref
-The factory SHALL keep, per task, the ref `refs/gnomish-factory/<task>` in origin and in its clone, naming its latest closing commit: STARTED, a round's state commit, a snapshot, an outcome, an approval, an appended decision, a salvage, the cleanup. Every push of a task SHALL carry the branch and the register in one atomic push; a mid-round push or harvest SHALL move no register. Every touchpoint fetch of the branch SHALL fetch the register with it, in one atomic transfer.
-**Implements**: FR10, FR11 of fix-terminal-receipt-convergence; FR13, NFR-S2 of tighten-spec-contract; FR21 of harden-verification-integrity
+The factory SHALL keep, per task, the ref `refs/gnomish-factory/<task>` in origin and in its clone, naming its latest closing commit: STARTED, a round's state commit, a snapshot, an outcome, an approval, an appended decision, a salvage, an operator admission, the cleanup. Every push of a task SHALL carry the branch and the register in one atomic push; a mid-round push or harvest SHALL move no register. Every touchpoint fetch of the branch SHALL fetch the register with it, atomically.
+**Implements**: FR10, FR11 of fix-terminal-receipt-convergence; FR13, NFR-S2 of tighten-spec-contract; FR21, FR22 of harden-verification-integrity
 **Notes**: The register is the factory's trust anchor on the branch: a commit id is content-addressed, and only a factory closing push moves the ref (design D13 of tighten-spec-contract).
 **Notes**: A mid-round push sends the register at the closing commit it already names, so origin's register is never behind a closing commit origin's branch contains (design D25 of harden-verification-integrity).
 **Notes**: In host mode the gnome shares the clone and can move the ref; the host tier carries no integrity claim (design D19), and the register there is a detection.
@@ -320,6 +320,35 @@ A decision that writes a task's branch or register from origin's state SHALL use
 #### Scenario: A clone register survives an origin that lost its own
 - **WHEN** the local branch is behind origin's, origin carries no register, and the clone's register is on origin's line
 - **THEN** the branch moves to origin's tip, the clone's register stays, and the next push restores origin's register
+
+### Requirement: An operator's edits land as a commit the factory writes
+`gnomish admit <task> --from <ref>` SHALL take a line the operator pushed to origin under a name other than the task branch's and land its content on the branch tip of a parked task as one commit the factory writes, with the register, by the rules of a container salvage. It SHALL refuse a task that is not parked, a line that changes a factory-owned path, and a line that conflicts with the branch, and SHALL leave `task.json` and `state.json` as they were.
+**Implements**: FR22 of harden-verification-integrity
+**Notes**: An operator proposes content as a box does (design D21, D27); a hand push onto the task branch is a range no clone admitted and ends the next resume ("A range above the register is judged by whoever closes it").
+
+#### Scenario: An admitted line passes the next resume
+- **WHEN** an operator pushes a line that edits files of a parked task, runs `gnomish admit` for it, and the task is resumed in container mode
+- **THEN** the branch tip is a commit the factory wrote whose only parent is the tip it found and whose trailer names the operator's commit, the branch and the register both name it at origin, and the resume proceeds
+
+#### Scenario: The same line pushed by hand is refused
+- **WHEN** an operator pushes that line onto the task branch itself and the task is resumed in container mode
+- **THEN** the resume's first closing commit lands nothing, and the refusal names the first commit of the range and the `gnomish admit` invocation
+
+#### Scenario: A task that is not parked takes no admission
+- **WHEN** `gnomish admit` is run for a task whose registered commit records no outcome awaiting a human
+- **THEN** nothing is fetched into the branch, neither ref moves, and the command says the task is not parked
+
+#### Scenario: A line that touches the factory's record is refused
+- **WHEN** the operator's line changes a path under `.gnomish-task/`
+- **THEN** nothing lands, neither ref moves, and the command names the path
+
+#### Scenario: A conflicting line admits nothing
+- **WHEN** the operator's line and the branch changed the same path since the commit they share
+- **THEN** nothing lands, neither ref moves, and the command names the paths and tells the operator to rebase the line onto the task branch
+
+#### Scenario: An admission run twice lands once
+- **WHEN** `gnomish admit` is run again for a line it already landed, or is killed after its ref transaction and run again
+- **THEN** no second commit is written, and the pair is pushed if origin lacks it
 
 ### Requirement: A range above the register is judged by whoever closes it
 Every commit that moves a task's register over a non-empty range above it SHALL be preceded, in the same step, by one inspection of that whole range as a gnome range: a lifecycle commit and a salvage as much as a closing admission. A range that fails SHALL be a boundary violation with neither ref moved; a range the clone took from origin SHALL be reported as not admitted by this clone. Host mode is exempt by name.
