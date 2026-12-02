@@ -222,7 +222,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `program` boxes — the attempt commit each is created at, with their guards, seed helpers and
   probes — is stamped here, and `LabelStampIdentitySpec` asserts it (FR8, FR11, G5, M4, D11,
   D14)
-- [ ] 4.2a The round's record without the box (D19), before task 4.3 stops the box:
+- [x] 4.2a The round's record without the box (D19), before task 4.3 stops the box:
   `EnvironmentAttemptPersistence.persist` builds the state commit from objects in the factory
   clone — the registered commit's tree with `state.json` and the trace replaced, that commit the
   only parent, the branch and the register in one ref transaction under a compare-and-swap; a
@@ -239,7 +239,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   trace is caught by read-back". Specs: the four new scenarios of that requirement, the one on a
   left process on a real daemon; the kill-point features of the state commit's row of design D9
   (FR8, G5, D7, D9, D18, D19)
-- [ ] 4.2b The salvage lands by content (D21, D18 row "Salvage import"). Verify first, with
+- [x] 4.2b The salvage lands by content (D21, D18 row "Salvage import"). Verify first, with
   `file:line`: (1) the third instance of D21 — a return without a reply over a box whose round
   was discarded — by a spec that fails before the change; (2) that today a kill between the
   helper's commit and the landing loses the commit (the "nothing left" early return of
