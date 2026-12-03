@@ -233,10 +233,10 @@ rather than reattached, is FR11.
   commit the factory writes, with the register, under the rules of FR18 and FR19; the command
   SHALL refuse a task with no such range and a range that fails the judgement, and SHALL change
   no record of the task.
-- FR23: A range above the register of a parked task SHALL be a named branch shape with one
-  recovery owner: a pickup that meets it SHALL park the task for a human on that first
-  classification, with no lifecycle commit and no abort counted, naming the first commit and the
-  admitting command. A range refused at a resume while a round was open SHALL park the same way.
+- FR23: A range above the register of a task that awaits a human — parked, or at a gate — SHALL
+  be a named branch shape with one recovery owner: a pickup that meets it after its reconcile
+  with origin SHALL park the task for a human on that first classification, with no lifecycle commit and no abort counted, naming the range and the admitting
+  command. A range refused at a resume while a round was open SHALL park the same way.
   A container clone SHALL keep such a range only while origin holds it.
 
 ### Non-Functional Reliability
@@ -294,8 +294,8 @@ rather than reattached, is FR11.
   command that shows what holds it.
 - UX4: A sweep action on an object names the object, its role, the stamp it carried and the
   reason.
-- UX5: A pickup stopped by a foreign range parks the task once and names the first commit of
-  the range, whether origin holds it, and the `gnomish admit` invocation; `gnomish admit` says
+- UX5: A pickup stopped by a foreign range parks the task once and names the register, the
+  tip and the `gnomish admit` invocation; `gnomish admit` says
   in one line what it landed, or what it refused and why.
 - UX6: An operator who has never used `gnomish admit` finds it from the README's command table
   and from the operator guide's section on answering an escalation, with a worked example and

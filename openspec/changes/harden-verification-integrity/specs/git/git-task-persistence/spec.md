@@ -328,7 +328,7 @@ A decision that writes a task's branch or register from origin's state SHALL use
 
 #### Scenario: An admitted range passes the next resume
 - **WHEN** an operator pushes commits that edit files of a parked task onto its branch, runs `gnomish admit` for it, and the task is resumed
-- **THEN** the branch tip before the resume is a commit the factory wrote whose only parent is the tip it found and whose trailer names the first and the last commit of the range, the branch and the register both name it at origin, and the resume proceeds
+- **THEN** the branch tip before the resume is a commit the factory wrote whose only parent is the tip it found and whose trailer names the registered commit the range stood on and the tip it ended at, the branch and the register both name it at origin, and the resume proceeds
 
 #### Scenario: A task with no foreign range takes no admission
 - **WHEN** `gnomish admit` is run for a task that is not parked, or for a parked task whose tip is its registered commit

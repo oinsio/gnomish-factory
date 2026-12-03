@@ -35,7 +35,8 @@ stateDiagram-v2
         ForeignRange
     }
     Parked --> F: commits pushed above the register
-    F --> Parked: operator admission, or the range removed at origin
+    AwaitingApproval --> F: commits pushed above the register
+    F --> Parked: operator admission, or the range removed at origin (the shape it had)
     note right of U: still no register after the read: quarantined on a claimed take
 ```
 **Implements**: FR10 of fix-terminal-receipt-convergence; FR11 of make-checkpoint-gate-durable; FR1, FR3, FR15, NFR-R2 of harden-task-branch-contract; FR1, FR2 of fix-claim-epoch-fence; FR14, NFR-R4 of fix-operator-blockers; FR1, FR2 of split-long-spec-requirements; FR23 of harden-verification-integrity
@@ -139,7 +140,7 @@ Every reader of task-branch state SHALL take the envelope, the position, the out
 - **THEN** the shape is the one that commit's envelope describes, exactly as a tip read would have described it before the register existed
 
 #### Scenario: A tip above the register is an open gnome range
-- **WHEN** the branch tip descends from the registered commit, is not equal to it, and the registered commit is not parked
+- **WHEN** the branch tip descends from the registered commit, is not equal to it, and the registered commit awaits no human
 - **THEN** the shape is the registered commit's, and the commits above the register are the open round's gnome range — salvaged or admitted by the round-close owner, never classified
 
 #### Scenario: A register that is not an ancestor of the tip quarantines
@@ -173,26 +174,39 @@ Every reader of task-branch state SHALL take the envelope, the position, the out
 ## ADDED Requirements
 
 ### Requirement: A range above a parked register is a foreign range
-A tip above a registered commit whose envelope classifies as `Parked` or `Answered` SHALL classify as `ForeignRange`, in both modes. A claimed pickup SHALL park such a task for a human on that first classification, with no lifecycle commit and no abort counted, naming the first commit of the range and the admitting command. A range refused at a resume while a round was open SHALL park the same way. A container clone SHALL keep a foreign range only while origin holds it.
+A tip above a registered commit that awaits a human (`Parked`, `AwaitingApproval`) SHALL classify as `ForeignRange`, in both modes. A claimed pickup SHALL park such a task on the first classification after its reconcile with origin, with no lifecycle commit and no abort counted, naming the range and the admitting command. A range refused at a resume while a round was open SHALL park the same way. A container clone SHALL keep a foreign range only while origin holds it.
 **Implements**: FR23 of harden-verification-integrity
-**Notes**: While a task is parked no factory writer moves the branch without its register, so the range is someone else's by the factory's own record (design D28); the admission is git-task-persistence, "An operator's edits land as a commit the factory writes".
+**Notes**: `Answered` is not such a state: the first round after an answer runs on the decision commit.
+**Notes**: While a task awaits a human no factory writer moves the branch without its register, so the range is someone else's by the factory's own record (design D28); the admission is git-task-persistence, "An operator's edits land as a commit the factory writes".
 
 #### Scenario: Commits pushed onto a parked task's branch are a foreign range
-- **WHEN** the registered commit records an outcome awaiting a human and the branch tip descends from it and is not equal to it
-- **THEN** the shape is `ForeignRange` with a diagnosis naming the register and the tip, on every reading path including `status`, take and serve, and never `Parked`, `Answered` or `Unknown`
+- **WHEN** the registered commit classifies as `Parked` or `AwaitingApproval` and the branch tip descends from it and is not equal to it
+- **THEN** the shape is `ForeignRange` with a diagnosis naming the register and the tip, on every reading path including `status`, take and serve, and never `Parked`, `AwaitingApproval` or `Unknown`
+
+#### Scenario: A round open on an answered register is not a foreign range
+- **WHEN** a run is killed in the first round after an answer, with gnome commits admitted above the decision commit the register names
+- **THEN** the shape is `Answered`, never `ForeignRange`, and the next pickup resumes the task
+
+#### Scenario: A push the clone had not fetched is met after the reconcile
+- **WHEN** an operator pushes commits onto a parked task's branch at origin, the clone's local branch still stands at its register, and an instance claims the returned task
+- **THEN** the pickup's reconcile adopts origin's line, the shape read after it is `ForeignRange`, and the task is parked before any lifecycle commit or push of that pickup
 
 #### Scenario: An unadmitted range parks the pickup once
 - **WHEN** an operator pushes commits onto a parked task's branch, returns the task to work without an admission, and an instance claims it
-- **THEN** no lifecycle commit lands, neither ref moves, the task is parked for a human with a diagnosis naming the first commit of the range and `gnomish admit`, and no abort is recorded
+- **THEN** no lifecycle commit lands, neither ref moves, the task is parked for a human with a diagnosis naming the register, the tip and `gnomish admit`, and no abort is recorded
 
 #### Scenario: A second pickup of the same range parks the same way
 - **WHEN** the task is returned to work again with the range still above the register
 - **THEN** the pickup parks it with the same diagnosis, and the abort accounting is as it was before the first pickup
 
 #### Scenario: A range removed at origin leaves the container clone
-- **WHEN** a container clone adopted a foreign range, the operator removes it from origin's branch, and the task is picked up again
-- **THEN** the clone's branch stands at origin's tip, one WARN names the commit it left, the shape is the registered commit's, and no push delivers the removed commits to origin
+- **WHEN** a container clone adopted a foreign range, the operator removes it from origin's branch, and an instance claims the task again
+- **THEN** the clone's branch stands at origin's tip, one WARN names the tip it left, the shape is the registered commit's, and no push delivers the removed commits to origin
 
 #### Scenario: A host worktree keeps a range origin does not hold
 - **WHEN** a host worktree's branch holds commits above a parked register that origin does not hold
-- **THEN** the branch is not moved, and the diagnosis says origin does not hold the range
+- **THEN** the branch is not moved, and a claimed pickup parks the task as a foreign range
+
+#### Scenario: A resume without a tracker refuses a foreign range
+- **WHEN** `gnomish run --resume` is started for a task whose branch classifies as `ForeignRange` after its reconcile
+- **THEN** no lifecycle commit lands, neither ref moves, and the command ends with the diagnosis and an exit code of its own
