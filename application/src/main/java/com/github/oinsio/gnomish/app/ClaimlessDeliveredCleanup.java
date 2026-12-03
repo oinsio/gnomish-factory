@@ -161,6 +161,7 @@ public final class ClaimlessDeliveredCleanup {
                     BranchShape.Parked(),
                     BranchShape.Answered(),
                     BranchShape.Delivered(),
+                    BranchShape.ForeignRange _,
                     BranchShape.UnsupportedVersion _,
                     BranchShape.Corrupt _,
                     BranchShape.Unknown _ ->

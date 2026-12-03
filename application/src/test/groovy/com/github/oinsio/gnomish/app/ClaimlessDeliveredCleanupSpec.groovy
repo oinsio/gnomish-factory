@@ -119,6 +119,8 @@ class ClaimlessDeliveredCleanupSpec extends ClaimlessDeliveredCleanupWorld {
             new BranchShape.Parked(),
             new BranchShape.Answered(),
             new BranchShape.Delivered(),
+            // FR23 of harden-verification-integrity: a foreign range is the operator's, never a cleanup
+            new BranchShape.ForeignRange('a' * 40, 'b' * 40),
             new BranchShape.UnsupportedVersion('state.json', 9, 1),
             new BranchShape.Corrupt('bad'),
             new BranchShape.Unknown('diverged')

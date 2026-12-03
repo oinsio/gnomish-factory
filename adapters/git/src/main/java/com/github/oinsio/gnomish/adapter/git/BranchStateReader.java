@@ -103,8 +103,8 @@ public final class BranchStateReader {
         BranchTipSource source = RefTipSource.at(runner, cloneDir, taskId, ref);
         return switch (tipEnvelopeReader.read(source)) {
             case TipEnvelopeRead.NoState(BranchShape shape) -> new BranchStateResult.Shaped(shape);
-            case TipEnvelopeRead.Loaded(BranchShape ignored, UntrustedText taskJson, UntrustedText stateJson) ->
-                new BranchStateResult.Found(readReport(taskJson, stateJson));
+            case TipEnvelopeRead.Loaded(BranchShape shape, UntrustedText taskJson, UntrustedText stateJson) ->
+                new BranchStateResult.Found(readReport(taskJson, stateJson), shape);
         };
     }
 

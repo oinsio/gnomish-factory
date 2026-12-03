@@ -15,7 +15,7 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape;
  * factory retried it four times", which is the first thing a diagnosis needs.
  *
  * <p>Implements FR15, NFR-O2, UX2 of harden-task-branch-contract; FR10 of
- * fix-terminal-receipt-convergence.
+ * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity.
  */
 public final class BranchQuarantineReport {
 
@@ -55,13 +55,19 @@ public final class BranchQuarantineReport {
      * the factory routed a fresh-claim shape into the resume table. Telling an operator to fix an
      * offending file there sends them looking for something that does not exist. {@link
      * BranchShape.Unregistered} names no file either: its remedy is a read that fetches the
-     * register (design D13 of fix-terminal-receipt-convergence).
+     * register (design D13 of fix-terminal-receipt-convergence). {@link BranchShape.ForeignRange}
+     * is the operator's to admit or remove (design D27, D28 of harden-verification-integrity).
      */
     private static String nextStep(String taskId, BranchShape shape) {
         if (shape instanceof BranchShape.Unregistered) {
             return " Next: run `gnomish status " + taskId + "` to fetch the task's factory register from origin"
                     + " beside its branch. A branch still Unregistered after it has no factory register at"
                     + " origin: inspect it before returning the task to the ready state.";
+        }
+        if (shape instanceof BranchShape.ForeignRange) {
+            return " Next: review the commits above the factory register on origin's branch. To keep them,"
+                    + " run `gnomish admit " + taskId + "` before returning the task to the ready state; otherwise"
+                    + " remove them from origin's branch and return the task.";
         }
         if (shape instanceof BranchShape.Bare) {
             return " Next: this branch carries no .gnomish-task/ files to inspect — nothing is wrong"

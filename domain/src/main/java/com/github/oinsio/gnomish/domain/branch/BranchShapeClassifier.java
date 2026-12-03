@@ -33,7 +33,13 @@ import org.jspecify.annotations.Nullable;
  *   <li>then the gate — a recorded {@code AwaitingApproval} position classifies as {@link
  *       BranchShape.AwaitingApproval} whatever the outcome says, so a lost park, a landed park and
  *       a stale earlier outcome all name the same owed step (FR11 of make-checkpoint-gate-durable);
- *   <li>then the content progression.
+ *   <li>then the content progression;
+ *   <li>last, the tip's place above it — a tip above a registered commit that awaits a human
+ *       ({@link BranchShape.Parked}, {@link BranchShape.AwaitingApproval}) is {@link
+ *       BranchShape.ForeignRange}: no factory writer puts a commit there, so the range is someone
+ *       else's by the factory's own pointer and record, never by a commit's author or message
+ *       (design D28 of harden-verification-integrity). {@link BranchShape.Answered} is not such a
+ *       state: the first round after an answer runs on the decision commit.
  * </ol>
  *
  * <p>The claim epoch stamped on the tip is not an input: a tip written by an earlier tenure
@@ -42,7 +48,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Implements FR1, FR2, FR3, FR13, FR15, NFR-R2 of harden-task-branch-contract; FR1, FR2 of
  * fix-claim-epoch-fence; FR11 of make-checkpoint-gate-durable; FR13, NFR-S2 of
- * tighten-spec-contract; FR10 of fix-terminal-receipt-convergence.
+ * tighten-spec-contract; FR10 of fix-terminal-receipt-convergence; FR23 of
+ * harden-verification-integrity.
  */
 public final class BranchShapeClassifier {
 
@@ -82,10 +89,23 @@ public final class BranchShapeClassifier {
                     ? new BranchShape.Bare()
                     : new BranchShape.Unknown(STATE_FILE + " present without " + TASK_FILE);
         }
-        if (facts.recordedPosition().orElse(null) instanceof Position.AwaitingApproval) {
-            return new BranchShape.AwaitingApproval();
+        BranchShape registered = facts.recordedPosition().orElse(null) instanceof Position.AwaitingApproval
+                ? new BranchShape.AwaitingApproval()
+                : progression(facts);
+        return foreign(registered, facts.tipRelation());
+    }
+
+    /**
+     * {@code registered} as the branch's shape, unless the tip stands above a registered commit that
+     * awaits a human — then the commits above it are a foreign range (design D28 rule 1).
+     */
+    private static BranchShape foreign(BranchShape registered, TipRelation relation) {
+        boolean awaitsHuman =
+                registered instanceof BranchShape.Parked || registered instanceof BranchShape.AwaitingApproval;
+        if (awaitsHuman && relation instanceof TipRelation.AboveRegister(String register, String tip)) {
+            return new BranchShape.ForeignRange(register, tip);
         }
-        return progression(facts);
+        return registered;
     }
 
     /**
@@ -95,7 +115,7 @@ public final class BranchShapeClassifier {
      */
     private static @Nullable BranchShape unregistered(TipRelation relation) {
         return switch (relation) {
-            case TipRelation.AtRegister(), TipRelation.AboveRegister() -> null;
+            case TipRelation.AtRegister(), TipRelation.AboveRegister _ -> null;
             case TipRelation.Diverged(String register, String tip) ->
                 new BranchShape.Unknown(
                         "the factory register " + register + " is not an ancestor of the branch tip " + tip);

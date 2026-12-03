@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.branch.BranchShapeDiagnosis;
 import com.github.oinsio.gnomish.app.git.TaskWorktreePath;
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult;
@@ -7,7 +8,6 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
 import com.github.oinsio.gnomish.domain.branch.RecoveryDisposition;
-import com.github.oinsio.gnomish.status.StatusReport;
 import com.github.oinsio.gnomish.status.StatusTextRenderer;
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper;
 import java.nio.file.Path;
@@ -52,7 +52,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>Implements FR13, FR6, UX3 of add-git-workflow; FR16, UX4 of harden-task-branch-contract;
  * FR13 of harden-logging-observability; FR5 of harden-untrusted-text-sinks; FR3, FR9 of
- * add-project-registry.
+ * add-project-registry; FR23 of harden-verification-integrity.
  */
 @Component
 final class StatusCommand {
@@ -110,7 +110,7 @@ final class StatusCommand {
         BranchStateResult result = git.branches().readState(dir, taskId);
         switch (result) {
             case BranchStateResult.NotFound ignored -> reportNotFound(taskId);
-            case BranchStateResult.Found found -> printFound(clone, taskId, found.report(), json);
+            case BranchStateResult.Found found -> printFound(clone, taskId, found, json);
             case BranchStateResult.Shaped(BranchShape shape) -> printShape(taskId, shape, json);
         }
     }
@@ -140,13 +140,26 @@ final class StatusCommand {
         }
     }
 
-    private void printFound(RegisteredClone clone, String taskId, StatusReport report, boolean json) {
+    private void printFound(RegisteredClone clone, String taskId, BranchStateResult.Found found, boolean json) {
         Path worktree = TaskWorktreePath.resolve(clone, taskId);
         if (json) {
-            console.printMachine(jsonMapper.serialize(report) + ConsoleIO.LINE_END);
+            console.printMachine(jsonMapper.serialize(found.report()) + ConsoleIO.LINE_END);
         } else {
-            console.print(textRenderer.renderFull(report) + ConsoleIO.LINE_END);
+            console.print(textRenderer.renderFull(found.report()) + ConsoleIO.LINE_END);
+            printDiagnosis(found.shape());
         }
         console.print("Worktree: " + worktree + ConsoleIO.LINE_END);
+    }
+
+    /**
+     * A readable report whose shape still needs a word — a foreign range (FR23 of
+     * harden-verification-integrity) — gets its diagnosis, so the operator learns what the next
+     * pickup will do and which command resolves it.
+     */
+    private void printDiagnosis(BranchShape shape) {
+        String diagnosis = BranchShapeDiagnosis.diagnosisFor(shape);
+        if (diagnosis != null) {
+            console.print("Branch: " + shape.label() + " — " + diagnosis + ConsoleIO.LINE_END);
+        }
     }
 }

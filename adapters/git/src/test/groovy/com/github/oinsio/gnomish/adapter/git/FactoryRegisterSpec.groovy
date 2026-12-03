@@ -27,7 +27,7 @@ class FactoryRegisterSpec extends Specification implements BareGitRepoFixture {
     def "FR13, FR19: a closing commit moves the branch and the register, each under the value the reading gave"() {
         given:
         def git = new ScriptedGit().answer(['update-ref'], 0)
-        def reading = reading(new TipRelation.AboveRegister())
+        def reading = reading(new TipRelation.AboveRegister(REGISTER, OLD))
 
         when:
         def result = new FactoryRegister(git).close(CLONE, 'T-1', NEW, reading, JudgedRange.hostUndefended(reading))
@@ -76,10 +76,10 @@ class FactoryRegisterSpec extends Specification implements BareGitRepoFixture {
 
         where:
         why | relation | judged
-        'the range was refused' | new TipRelation.AboveRegister() | { r ->
+        'the range was refused' | new TipRelation.AboveRegister(REGISTER, OLD) | { r ->
             JudgedRange.refused(r)
         }
-        'the judgement is for another reading' | new TipRelation.AboveRegister() | { r ->
+        'the judgement is for another reading' | new TipRelation.AboveRegister(REGISTER, OLD) | { r ->
             JudgedRange.hostUndefended(FactoryRegisterSpec.reading(new TipRelation.AtRegister()))
         }
         'the pair diverged' | new TipRelation.Diverged(REGISTER, OLD) | { r ->
@@ -92,7 +92,7 @@ class FactoryRegisterSpec extends Specification implements BareGitRepoFixture {
         def git = new ScriptedGit().answer(['update-ref'], 0)
 
         when:
-        new FactoryRegister(git).advance(CLONE, 'T-1', NEW, reading(new TipRelation.AboveRegister()))
+        new FactoryRegister(git).advance(CLONE, 'T-1', NEW, reading(new TipRelation.AboveRegister(REGISTER, OLD)))
 
         then:
         git.calls(['update-ref'])*.argv == [
@@ -129,7 +129,7 @@ class FactoryRegisterSpec extends Specification implements BareGitRepoFixture {
         given: 'the clone registered an ancestor of origin\'s register'
         def git = new ScriptedGit().answer(['merge-base'], 0).answer(['update-ref'], 0)
         def local = new FactoryRegisterRead.RegisterReading(
-                OLD, Optional.of(new RegisteredCommit(REGISTER)), new TipRelation.AboveRegister())
+                OLD, Optional.of(new RegisteredCommit(REGISTER)), new TipRelation.AboveRegister(REGISTER, OLD))
 
         when:
         new FactoryRegister(git).adopt(
@@ -171,7 +171,7 @@ class FactoryRegisterSpec extends Specification implements BareGitRepoFixture {
         assert runner.run(repo, 'update-ref', 'refs/gnomish-factory/T-1', first).exitCode() == 0
 
         when: 'the branch is expected somewhere it is not'
-        def stale = new FactoryRegisterRead.RegisterReading(second, Optional.of(new RegisteredCommit(first)), new TipRelation.AboveRegister())
+        def stale = new FactoryRegisterRead.RegisterReading(second, Optional.of(new RegisteredCommit(first)), new TipRelation.AboveRegister(first, second))
         def refused = new FactoryRegister(runner).close(repo, 'T-1', second, stale, JudgedRange.hostUndefended(stale))
 
         then:

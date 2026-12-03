@@ -19,7 +19,8 @@ import org.jspecify.annotations.Nullable;
  * quarantine shapes carry the diagnosis {@link BranchShapeDiagnosis} renders for every other
  * consumer — one bad branch is one row that says what is wrong with it, never a failed listing.
  *
- * <p>Implements FR13 of add-git-workflow; FR16, UX4 of harden-task-branch-contract.
+ * <p>Implements FR13 of add-git-workflow; FR16, UX4 of harden-task-branch-contract; FR23 of
+ * harden-verification-integrity.
  */
 final class TaskListRenderer {
 
@@ -53,20 +54,23 @@ final class TaskListRenderer {
     }
 
     /**
-     * The last column: the recorded outcome when there is one, the quarantine diagnosis when the
-     * branch refuses to be read, "in progress" for a readable tip with no outcome yet, and "-" for
+     * The last column: the quarantine diagnosis when the branch's shape quarantines (a foreign
+     * range included, whose recorded outcome is not what happens next), the recorded outcome when
+     * there is one, "in progress" for a readable tip with no outcome yet, and "-" for
      * a tip that carries no state to have an outcome in (delivered, bare, pre-contract).
      */
     private static String outcomeCell(TaskListRow row) {
+        // Deliberately the quarantine disposition rather than BranchShapeDiagnosis.diagnosisFor:
+        // this is the *outcome* column, and a bare branch has no outcome to report — its diagnosis
+        // belongs in the diagnosis field, which the JSON view fills from the shared owner. Ahead of
+        // the recorded outcome: a foreign range's registered outcome is not what the next pickup
+        // does (FR23 of harden-verification-integrity).
+        if (row.shape().disposition() == RecoveryDisposition.QUARANTINE) {
+            return BranchShapeDiagnosis.phrase(row.shape());
+        }
         String outcome = row.outcome();
         if (outcome != null) {
             return outcome;
-        }
-        // Deliberately the quarantine disposition rather than BranchShapeDiagnosis.diagnosisFor:
-        // this is the *outcome* column, and a bare branch has no outcome to report — its diagnosis
-        // belongs in the diagnosis field, which the JSON view fills from the shared owner.
-        if (row.shape().disposition() == RecoveryDisposition.QUARANTINE) {
-            return BranchShapeDiagnosis.phrase(row.shape());
         }
         return row.shape().tipCarriesState() ? "in progress" : "-";
     }

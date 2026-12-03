@@ -36,7 +36,7 @@ import org.jspecify.annotations.Nullable;
  *       closing commit; the mid-round push that follows still carries both refs (design D25 of
  *       harden-verification-integrity), the register unmoved.
  *   <li>{@link #adopt} — the replica reconciler's move of the local branch to origin's line
- *       (behind, or a discarded divergence), over origin's pair as the touchpoint observed it
+ *       (behind, a discarded divergence, or a foreign range origin no longer holds), over origin's pair as the touchpoint observed it
  *       ({@link OriginObservation}, design D24 of harden-verification-integrity): the register by
  *       the arms of {@link OriginRegisterArms}, in the same transaction.
  *   <li>{@link #follow} — the replica reconciler's catch-up of the register alone where the branch
@@ -120,7 +120,9 @@ final class FactoryRegister {
      * @param taskId the tracker's original taskId
      * @param local the clone's pair, one reading ({@link FactoryRegisterRead#at})
      * @param origin origin's pair as this touchpoint's own fetch observed it
-     * @param relation {@code BEHIND}, or {@code DIVERGED} under a tenure the caller verified
+     * @param relation {@code BEHIND}; {@code AHEAD}, a foreign range the caller's {@link
+     *     ForeignRangeRetreat} gave up under a tenure; or {@code DIVERGED} under a tenure the caller
+     *     verified
      * @return the transaction's result; a non-zero exit moved neither ref
      */
     GitCommandResult adopt(

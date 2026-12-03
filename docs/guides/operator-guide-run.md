@@ -182,6 +182,7 @@ The process exit code reports the outcome — anything `>= 10` means the engine 
 | 6    | task not found (`status`/`usage` only — no `gnomish/<task>` branch)                                                                                                                 |
 | 7    | branch shape refused on pickup (`status` on a branch in a quarantine shape)                                                                                                         |
 | 8    | operator precondition unmet — the clone's ref backend, the container runtime, the image contract or the image's git floor; one `[GF172]` line and the check's message, with the fix |
+| 9    | foreign range on `--resume` — commits above the factory register of a task awaiting a human; the line names both and `gnomish admit <task>`; nothing written                        |
 | 10   | escalated (attempts exhausted / undecidable); parked on the branch in git mode                                                                                                      |
 | 11   | paused at a manual checkpoint, awaiting approval; parked on the branch in git mode                                                                                                  |
 | 12   | aborted                                                                                                                                                                             |

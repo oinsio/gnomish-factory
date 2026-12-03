@@ -77,6 +77,21 @@ trait BranchShapeFixture implements SeededCloneFixture {
         assert runner.run(cloneDir, 'update-ref', '-d', 'refs/gnomish-factory/' + taskId).exitCode() == 0
     }
 
+    /**
+     * A parked task with one commit above its register that no factory writer made — the shape an
+     * operator's push onto a waiting task leaves (FR23 of harden-verification-integrity, D28).
+     *
+     * @return the foreign commit, the branch tip
+     */
+    String foreignRange(String taskId) {
+        branchOfShape('Parked', taskId)
+        def worktree = worktreeFor(taskId)
+        Files.writeString(worktree.resolve('operator.txt'), 'an edit the factory never wrote')
+        assert runner.run(worktree, 'add', '-A').exitCode() == 0
+        assert runner.run(worktree, '-c', 'user.email=o@b.c', '-c', 'user.name=o', 'commit', '-m', 'operator edit').exitCode() == 0
+        gitOutput(worktree, 'rev-parse', 'HEAD')
+    }
+
     static String versionTwo(Path file) {
         Files.readString(file).replaceFirst(/"version"\s*:\s*1/, '"version":2')
     }
@@ -102,6 +117,7 @@ trait BranchShapeFixture implements SeededCloneFixture {
                         Files.delete(dir.resolve('task.json'))
                     }
                     case 'Unregistered' -> unregistered(taskId)
+                    case 'ForeignRange' -> foreignRange(taskId)
                     case 'UnsupportedVersion' -> damaged(taskId) { Path dir ->
                         Files.writeString(dir.resolve('state.json'), versionTwo(dir.resolve('state.json')))
                     }

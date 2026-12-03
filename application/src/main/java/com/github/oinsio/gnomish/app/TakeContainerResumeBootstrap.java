@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.branch.ForeignRangeGate;
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption;
 import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
@@ -23,12 +24,14 @@ import org.slf4j.MDC;
  * container-mode resume step reads and writes through.
  *
  * <p>Kept in sync with {@link TakeResumeBootstrap}: both must require the clone's ref backend
- * ({@code requireRefFormat}), reconcile the remote on resume-start, and build the same resume
+ * ({@code requireRefFormat}), refuse a foreign range through {@link
+ * com.github.oinsio.gnomish.app.branch.ForeignRangeGate} after the reconcile, reconcile the remote
+ * on resume-start, and build the same resume
  * bundle shape (context, outcome, last escalation, base commit and the durable base pin) from the
  * loaded task record.
  *
  * <p>Implements FR1 of add-serve-sandbox-lifecycle; FR9 of add-tracker-port; FR8 of
- * fix-terminal-receipt-convergence.
+ * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity.
  *
  * @param git the task-git capability set: the clone's ref-backend check and branch
  *     reconciliation; never null
@@ -47,6 +50,8 @@ record TakeContainerResumeBootstrap(TaskGit git, ContainerTakeSupport containerT
      *     .gnomish-task/} at all — the delivered-and-cleaned shape {@link
      *     ResumeMechanics#loadBranch} reports for reconcile (design D8 of add-serve-sandbox-lifecycle)
      * @throws UsageException if no branch for {@code taskId} is found
+     * @throws com.github.oinsio.gnomish.app.branch.BranchQuarantineException if the reconciled
+     *     branch is a foreign range (design D28 of harden-verification-integrity)
      */
     @Nullable
     ContainerResumeBootstrap bootstrap(Path cloneDir, String taskId, PipelineDefinition definition) {
@@ -58,6 +63,9 @@ record TakeContainerResumeBootstrap(TaskGit git, ContainerTakeSupport containerT
                     case LocalTaskBranch local -> local;
                     case BranchAdoption.Nowhere() -> throw UsageException.branchNotFound(taskId);
                 };
+        // The pair as the reconcile left it decides a foreign range, before any push or write
+        // (design D28 rule 2 of harden-verification-integrity).
+        ForeignRangeGate.afterReconcile(git.branches(), cloneDir, taskId);
         // Resume-start touchpoint (FR3 of fix-lifecycle-push): ensureLocalTaskBranch above brings
         // local up to what origin holds; this pushes origin up to what local holds, delivering a
         // commit an earlier instance recorded but never got pushed. Best-effort, never blocking.

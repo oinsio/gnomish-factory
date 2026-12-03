@@ -83,7 +83,7 @@ public final class FactoryRegisterRead {
         // cannot walk — is no better: either way the tip is not above the register, so the branch
         // is quarantined rather than read.
         TipRelation relation =
-                ancestry.exitCode() == 0 ? new TipRelation.AboveRegister() : new TipRelation.Diverged(id, tip);
+                ancestry.exitCode() == 0 ? new TipRelation.AboveRegister(id, tip) : new TipRelation.Diverged(id, tip);
         return new RegisterReading(tip, registered, relation);
     }
 

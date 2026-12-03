@@ -649,9 +649,11 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
         1 * branches.requireRefFormat(CLONE_DIR)
         // The routing decision is one classification (FR2 of harden-task-branch-contract); the
         // resume bootstrap then locates the ref it materializes the worktree from. The second read
-        // is the completion's delivered cleanup classifying the tip it cleans (FR4 of
-        // fix-terminal-receipt-convergence).
-        2 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >>> [
+        // is the foreign-range gate after the reconcile (FR23 of harden-verification-integrity,
+        // D28 rule 2); the third is the completion's delivered cleanup classifying the tip it
+        // cleans (FR4 of fix-terminal-receipt-convergence).
+        3 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >>> [
+            new BranchShape.InProgress(),
             new BranchShape.InProgress(),
             new BranchShape.CompletedUncleaned()
         ]

@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
  * named here too (FR2).
  *
  * <p>Implements FR15, NFR-O2, UX2 of harden-task-branch-contract; FR10, UX3 of
- * fix-terminal-receipt-convergence.
+ * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity.
  */
 public final class BranchShapeDiagnosis {
 
@@ -23,7 +23,8 @@ public final class BranchShapeDiagnosis {
     /**
      * Describes {@code shape} as a noun phrase that fits after "classifies as", naming the offending
      * file and the observed versus expected content for the three envelope diagnoses, and the
-     * missing register with the command that fetches it for {@link BranchShape.Unregistered}.
+     * missing register with the command that fetches it for {@link BranchShape.Unregistered}, and
+     * the register, the tip and the admitting command for {@link BranchShape.ForeignRange}.
      *
      * @param shape the classifier's verdict; never null
      * @return the human-readable phrase; never blank
@@ -39,6 +40,13 @@ public final class BranchShapeDiagnosis {
             case BranchShape.Unregistered(String register, String tip) ->
                 "fetched without its factory register (" + register + " is absent in this clone, branch tip " + tip
                         + ") — `gnomish status <task>` fetches it";
+            // Someone else's commits above a register that awaits a human: the remedy is the
+            // operator's admission, or the range removed at origin (design D27, D28 of
+            // harden-verification-integrity).
+            case BranchShape.ForeignRange(String register, String tip) ->
+                "a foreign range: commits up to " + tip + " above the factory register " + register
+                        + ", which awaits a human, were not written by the factory — `gnomish admit <task>`"
+                        + " admits them, or remove them from origin's branch";
             // Bare is the one non-quarantine shape whose name explains nothing to an operator: it
             // is what `status` prints for a branch nobody has started work on, and "Bare" alone
             // reads as a fault rather than as the ordinary empty state it is.
@@ -61,7 +69,7 @@ public final class BranchShapeDiagnosis {
      * where it is — the one owner of that question, so the single-task renderer and the list
      * renderer cannot disagree about which shapes explain themselves.
      *
-     * <p>Two kinds qualify: the four {@link RecoveryDisposition#QUARANTINE} shapes, whose whole
+     * <p>Two kinds qualify: the five {@link RecoveryDisposition#QUARANTINE} shapes, whose whole
      * point is the observed-versus-expected detail, and {@link BranchShape.Bare}, an ordinary empty
      * state whose bare name reads to an operator like a fault.
      *

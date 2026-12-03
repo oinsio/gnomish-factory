@@ -97,4 +97,22 @@ class BranchQuarantineReportSpec extends Specification {
         report.toLowerCase().contains('ready')
         !report.contains('fix or remove the offending file')
     }
+
+    // FR23 of harden-verification-integrity (design D27, D28): a foreign range names no file
+    //     either — the operator admits the range or removes it at origin, and the admission comes
+    //     before the task is returned to ready.
+    def "FR23: a ForeignRange branch is told to admit the range or remove it at origin"() {
+        when:
+        def report = BranchQuarantineReport.of('PROJ-1', new BranchShape.ForeignRange('a' * 40, 'b' * 40), FACTS)
+
+        then: 'the diagnosis names the register and the tip'
+        report.contains('a foreign range')
+        report.contains('a' * 40)
+        report.contains('b' * 40)
+
+        and: 'the next step is the admission of this task, or the removal at origin'
+        report.contains('run `gnomish admit PROJ-1` before returning the task to the ready state')
+        report.contains("remove them from origin's branch")
+        !report.contains('fix or remove the offending file')
+    }
 }

@@ -25,7 +25,8 @@ class BranchShapeDiagnosisSpec extends Specification {
         new BranchShape.Corrupt('task.json: truncated'),
         new BranchShape.Unknown('state.json without task.json'),
         new BranchShape.UnsupportedVersion('state.json', 7, 1),
-        new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40)
+        new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40),
+        new BranchShape.ForeignRange('a' * 40, 'b' * 40)
     ]
 
     // FR2: the list above is the sealed set, so a new shape cannot slip past the totality feature.
@@ -63,7 +64,7 @@ class BranchShapeDiagnosisSpec extends Specification {
         ]
     }
 
-    // UX2: only the four quarantining shapes and Bare carry a diagnosis beside their name —
+    // UX2: only the five quarantining shapes and Bare carry a diagnosis beside their name —
     // Unregistered by its disposition alone (design D13 of fix-terminal-receipt-convergence).
     def "only the quarantining shapes and Bare carry a diagnosis"() {
         expect:
@@ -75,6 +76,7 @@ class BranchShapeDiagnosisSpec extends Specification {
         new BranchShape.Unknown('state without task') || true
         new BranchShape.UnsupportedVersion('state.json', 7, 1) || true
         new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40) || true
+        new BranchShape.ForeignRange('a' * 40, 'b' * 40) || true
         new BranchShape.Bare() || true
         new BranchShape.Created() || false
         new BranchShape.InProgress() || false
@@ -97,6 +99,21 @@ class BranchShapeDiagnosisSpec extends Specification {
         diagnosis.contains('refs/gnomish-factory/PROJ-1')
         diagnosis.contains('b' * 40)
         diagnosis.contains('`gnomish status <task>` fetches it')
+        !diagnosis.contains('unrecognized')
+    }
+
+    // FR23 of harden-verification-integrity (design D28 rule 2): a foreign range is named by the
+    //     register and the tip, with the command that admits it, the way Unregistered names the
+    //     command that fetches its register.
+    def "FR23: a ForeignRange's diagnosis names the register, the tip and gnomish admit"() {
+        when:
+        def diagnosis = BranchShapeDiagnosis.diagnosisFor(new BranchShape.ForeignRange('a' * 40, 'b' * 40))
+
+        then:
+        diagnosis.startsWith('a foreign range')
+        diagnosis.contains('a' * 40)
+        diagnosis.contains('b' * 40)
+        diagnosis.contains('`gnomish admit <task>`')
         !diagnosis.contains('unrecognized')
     }
 }

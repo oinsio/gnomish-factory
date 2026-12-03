@@ -4,7 +4,8 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import spock.lang.Specification
 
 /**
- * M2, FR1, NFR-R2 of harden-task-branch-contract, FR1 of fix-claim-epoch-fence:
+ * M2, FR1, NFR-R2 of harden-task-branch-contract, FR1 of fix-claim-epoch-fence, FR23 of
+ * harden-verification-integrity:
  * property-generated branch tips — every combination of envelope statuses, recorded outcomes,
  * recorded positions (FR11 of make-checkpoint-gate-durable) and content flags — classify to exactly one shape, and no generated input throws.
  *
@@ -33,7 +34,7 @@ class BranchShapeClassifierPropertySpec extends Specification {
     // FR13 of tighten-spec-contract: the tip's relation to the factory register is a fact too.
     private static final List<TipRelation> RELATIONS = [
         new TipRelation.AtRegister(),
-        new TipRelation.AboveRegister(),
+        new TipRelation.AboveRegister('a' * 40, 'b' * 40),
         new TipRelation.Diverged('a' * 40, 'b' * 40),
         new TipRelation.NoRegister('refs/gnomish-factory/PROJ-1', 'b' * 40, true),
         new TipRelation.NoRegister('refs/gnomish-factory/PROJ-1', 'b' * 40, false)
@@ -81,7 +82,7 @@ class BranchShapeClassifierPropertySpec extends Specification {
         shapes.every { it instanceof BranchShape }
         shapes.every { it.recoveryOwner() != null && it.disposition() != null }
 
-        and: 'no generated tip is left unnamed — every shape reached is one of the twelve'
+        and: 'no generated tip is left unnamed — every shape reached is one of the thirteen'
         shapes.collect {
             it.class
         }.toSet().every {
@@ -115,16 +116,18 @@ class BranchShapeClassifierPropertySpec extends Specification {
             BranchShape.CompletedUncleaned,
             BranchShape.Delivered,
             BranchShape.Unregistered,
+            BranchShape.ForeignRange,
             BranchShape.UnsupportedVersion,
             BranchShape.Corrupt,
             BranchShape.Unknown
         ])
-        reached.size() == 12
+        reached.size() == 13
     }
 
     // FR11 of make-checkpoint-gate-durable: whenever the tip is readable, carries task.json and is
-    // not delivered, a gate position classifies as AwaitingApproval whatever the outcome says.
-    def "every readable undelivered tip at a gate is AwaitingApproval"() {
+    // not delivered, a gate position classifies as AwaitingApproval whatever the outcome says — at
+    // the register; above it the same gate is a foreign range (FR23 of harden-verification-integrity).
+    def "every readable undelivered tip at a gate is AwaitingApproval, or a ForeignRange above it"() {
         given:
         def gates = everyTip().findAll {
             it.recordedPosition().orElse(null) instanceof Position.AwaitingApproval &&
@@ -135,9 +138,12 @@ class BranchShapeClassifierPropertySpec extends Specification {
         }
 
         expect:
-        !gates.isEmpty()
+        gates.any { it.tipRelation() instanceof TipRelation.AtRegister }
+        gates.any { it.tipRelation() instanceof TipRelation.AboveRegister }
         gates.every {
-            classifier.classify(it) == new BranchShape.AwaitingApproval()
+            classifier.classify(it) == (it.tipRelation() instanceof TipRelation.AtRegister
+            ? new BranchShape.AwaitingApproval()
+            : new BranchShape.ForeignRange('a' * 40, 'b' * 40))
         }
     }
 }

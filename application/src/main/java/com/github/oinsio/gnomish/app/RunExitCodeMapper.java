@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.branch.BranchQuarantineException;
 import com.github.oinsio.gnomish.app.port.git.BoxGitVersionRefusedException;
 import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException;
 import com.github.oinsio.gnomish.app.port.git.DivergedBranchException;
@@ -37,6 +38,10 @@ import org.springframework.stereotype.Component;
  *       {@link BoxGitVersionRefusedException}, {@link ImageContractRefusedException}</td><td>8</td>
  *       <td>an operator precondition the run could not meet, printed with its fix (FR14 of
  *       add-sandbox-base-image; {@code take}'s typed result shares the code)</td></tr>
+ *   <tr><td>{@link BranchQuarantineException}</td><td>9</td><td>{@code run --resume}: the branch,
+ *       as its reconcile with origin left it, is a foreign range — commits above a register that
+ *       awaits a human — which {@code gnomish admit} or a removal at origin resolves (FR23 of
+ *       harden-verification-integrity)</td></tr>
  *   <tr><td>{@link RunParkedException}, {@code Escalated}</td><td>10</td><td>the run stopped at an
  *       escalation, parked on its branch (FR1, FR7 of make-run-headless)</td></tr>
  *   <tr><td>{@link DecisionRequiredException}</td><td>10</td><td>a resume without {@code --decision}
@@ -56,7 +61,7 @@ import org.springframework.stereotype.Component;
  * <p>Implements FR9, FR12, FR13, UX3, D10 of add-git-workflow, add-manual-run; FR8, FR16 of
  * harden-task-branch-contract; FR5, FR8 of remove-interactive-console; FR4, FR7 of
  * make-run-headless; FR9 of supervise-daemon-loops-and-embed-dashboard; FR14 of add-sandbox-base-image;
- * FR6 of add-doctor-command.
+ * FR6 of add-doctor-command; FR23 of harden-verification-integrity.
  */
 @Component
 public final class RunExitCodeMapper implements ExitCodeExceptionMapper {
@@ -77,6 +82,7 @@ public final class RunExitCodeMapper implements ExitCodeExceptionMapper {
             case DivergedBranchException ignored -> 5;
             case TaskNotFoundException ignored -> 6;
             case BranchShapeRefusedException ignored -> 7;
+            case BranchQuarantineException ignored -> 9;
             case RunParkedException parked -> parked.checkpoint() ? 11 : 10;
             case DecisionRequiredException ignored -> 10;
             case AbortedException ignored -> 12;

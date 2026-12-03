@@ -51,6 +51,30 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
         'a branch without its register' | new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40) | 'fetched without its factory register'
     }
 
+    // FR23 of harden-verification-integrity (design D28 rule 2): the pickup's first read decides
+    //     nothing for a foreign range — it is taken before the reconcile — so the shape is routed
+    //     into the resume like Parked, and the gate's refusal after the reconcile leaves the repair
+    //     boundary as the quarantine it is, never as a failed recovery.
+    def "FR23: a ForeignRange is routed into the resume, and the gate's refusal stays a quarantine"() {
+        given:
+        def foreign = new BranchShape.ForeignRange('a' * 40, 'b' * 40)
+        def mechanics = Mock(ResumeMechanics)
+        def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
+
+        when:
+        new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
+                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), foreign)
+
+        then: 'the resume loads the branch, whose bootstrap gate refuses the range'
+        1 * mechanics.loadBranch(_, _) >> {
+            throw new BranchQuarantineException('PROJ-1', foreign)
+        }
+
+        and:
+        def refused = thrown(BranchQuarantineException)
+        refused.shape() == foreign
+    }
+
     // FR14 of harden-task-branch-contract: a failure while repairing a non-clean shape is named as
     // a failed recovery here — the one place that knows a repair was underway — so the crash
     // boundary can spend the right category of the unified accounting.

@@ -7,7 +7,8 @@ import spock.lang.Specification
  * task's registered commit, and the tip contributes one fact — its relation to that commit. A tip
  * above the register is the registered commit's shape; a register that is not an ancestor of the
  * tip quarantines with a diagnosis, and a missing one under a tip that carries an envelope is
- * Unregistered (FR10 of fix-terminal-receipt-convergence, design D13).
+ * Unregistered (FR10 of fix-terminal-receipt-convergence, design D13); a tip above a register that
+ * awaits a human is a ForeignRange (FR23 of harden-verification-integrity, design D28).
  */
 class BranchShapeRegisterSpec extends Specification {
 
@@ -29,16 +30,62 @@ class BranchShapeRegisterSpec extends Specification {
         }
     }
 
-    // FR13: the commits above the register are the open round's gnome range — never classified.
+    private static boolean awaitsHuman(BranchShape shape) {
+        shape instanceof BranchShape.Parked || shape instanceof BranchShape.AwaitingApproval
+    }
+
+    // FR13: the commits above the register are the open round's gnome range — never classified —
+    //     while the registered commit awaits no human (FR23 of harden-verification-integrity).
     // Scenario: lifecycle/task-branch-contract / A tip above the register is an open gnome range
-    def "FR13: a tip above the register classifies exactly as the registered commit does"() {
+    def "FR13: a tip above a register that awaits no human classifies exactly as the registered commit does"() {
         given:
-        def tips = atRegister()
+        def tips = atRegister().findAll {
+            !awaitsHuman(classifier.classify(it))
+        }
 
         expect:
         !tips.isEmpty()
         tips.every {
-            classifier.classify(withRelation(it, new TipRelation.AboveRegister())) == classifier.classify(it)
+            classifier.classify(withRelation(it, new TipRelation.AboveRegister(REGISTER_ID, TIP_ID))) == classifier.classify(it)
+        }
+    }
+
+    // FR23 of harden-verification-integrity (D28 rule 1): above a register that awaits a human no
+    //     factory writer put the commits, so the range is foreign, named by both ids, and never the
+    //     registered shape, never Unknown.
+    // Scenario: lifecycle/task-branch-contract / Commits pushed onto a parked task's branch are a foreign range
+    def "FR23: a tip above a Parked or AwaitingApproval register is a ForeignRange naming the register and the tip"() {
+        given:
+        def tips = atRegister().findAll { awaitsHuman(classifier.classify(it)) }
+
+        when:
+        def shapes = tips.collect {
+            classifier.classify(withRelation(it, new TipRelation.AboveRegister(REGISTER_ID, TIP_ID)))
+        }
+
+        then:
+        tips.collect {
+            classifier.classify(it).class
+        }.toSet() == [
+            BranchShape.Parked,
+            BranchShape.AwaitingApproval
+        ].toSet()
+        shapes.every { it == new BranchShape.ForeignRange(REGISTER_ID, TIP_ID) }
+    }
+
+    // FR23 (D28 rule 1, corrected 2026-12-03): the first round after an answer runs on the decision
+    //     commit, so gnome commits above an Answered register are an open round's range.
+    // Scenario: lifecycle/task-branch-contract / A round open on an answered register is not a foreign range
+    def "FR23: a tip above an Answered register stays Answered and is never a ForeignRange"() {
+        given:
+        def answered = atRegister().findAll {
+            classifier.classify(it) == new BranchShape.Answered()
+        }
+
+        expect:
+        !answered.isEmpty()
+        answered.every {
+            classifier.classify(withRelation(it, new TipRelation.AboveRegister(REGISTER_ID, TIP_ID))) == new BranchShape.Answered()
         }
     }
 

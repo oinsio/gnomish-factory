@@ -60,8 +60,9 @@ final class OriginRegisterArms {
      * @param taskId the task the register belongs to
      * @param local the clone's register, {@code L}
      * @param observed origin's pair as the touchpoint fetch observed it: its tip and {@code O}
-     * @param relation the local line against origin's: {@code BEHIND}, or {@code DIVERGED} under a
-     *     tenure the caller verified
+     * @param relation the local line against origin's: {@code BEHIND}; {@code AHEAD}, a foreign
+     *     range given up under a tenure (design D28 rule 3), origin's tip at or above {@code L}; or
+     *     {@code DIVERGED} under a tenure the caller verified
      * @param isAncestor whether its first argument is an ancestor of, or equal to, its second
      * @return the register's update, or empty when it stays as it is
      */
@@ -75,8 +76,10 @@ final class OriginRegisterArms {
         Optional<String> origin = observed.register();
         return switch (relation) {
             // Behind: forward only. Origin absent leaves L for the next closing push to restore at
-            // origin; L and O both absent leave the pair NoRegister, classified Unregistered.
-            case BEHIND ->
+            // origin; L and O both absent leave the pair NoRegister, classified Unregistered. A
+            // foreign range given up (AHEAD, D28 rule 3) is no divergence: origin's tip stands at or
+            // above L, so the register goes forward only, as from behind (FR19).
+            case BEHIND, AHEAD ->
                 origin.filter(o -> descends(taskId, local, o, isAncestor))
                         .map(o -> new RefTransaction.Update(name, o, expected(local, o)));
             // Diverged under a tenure, the named exception of D23 rule 2: the register follows
@@ -88,9 +91,9 @@ final class OriginRegisterArms {
                         ? Optional.of(new RefTransaction.Update(name, origin.get(), expected(local, origin.get())))
                         : local.filter(l -> !isAncestor.test(l, observed.tip()))
                                 .map(l -> RefTransaction.Update.deletion(name, l));
-            case EQUAL, AHEAD, NO_REMOTE_TRACKING_REF ->
-                throw new IllegalArgumentException(
-                        "the branch moves to origin's line only from behind or" + " diverged, not " + relation);
+            case EQUAL, NO_REMOTE_TRACKING_REF ->
+                throw new IllegalArgumentException("the branch moves to origin's line only from behind, from a"
+                        + " foreign range or diverged, not " + relation);
         };
     }
 

@@ -17,8 +17,9 @@ import org.slf4j.LoggerFactory;
  * The one reconciler of the clone-versus-origin replica pair (design D8, FR8, NFR-R3), replacing
  * the host and container twins that each carried their own copy of the relation and their own
  * policy. Both modes now run this: equal or ahead keep the local tip (a later push catches origin
- * up); behind fast-forwards to origin; true divergence discards the local line and continues from
- * origin, automatically and with no operator flag.
+ * up) — except a factory clone's foreign range origin no longer holds, discarded as a divergence is
+ * ({@link ForeignRangeRetreat}); behind fast-forwards to origin; true divergence discards the local
+ * line and continues from origin, automatically and with no operator flag.
  *
  * <p>Automatic discard is safe because the claim protocol made arbitration decidable: origin
  * advances only through legitimate lease holders, so a local commit that never reached origin is
@@ -78,6 +79,7 @@ final class ReplicaPairReconciler {
     private final TouchpointFetch touchpoint;
     private final FactoryRegister register;
     private final FactoryRegisterRead registerRead;
+    private final ForeignRangeRetreat foreignRange;
 
     private ReplicaPairReconciler(GitRunner runner, Path repo, boolean syncWorkingTree, ClaimEpochSource epochs) {
         this.runner = runner;
@@ -87,6 +89,7 @@ final class ReplicaPairReconciler {
         this.touchpoint = new TouchpointFetch(runner);
         this.register = new FactoryRegister(runner);
         this.registerRead = new FactoryRegisterRead(runner);
+        this.foreignRange = new ForeignRangeRetreat(runner, repo, epochs, !syncWorkingTree);
     }
 
     /**
@@ -148,7 +151,9 @@ final class ReplicaPairReconciler {
             RegisterReading local = registerRead.at(repo, taskId, localRef);
             String localTip = local.tip();
             DivergenceOutcome relation = ReplicaRelation.of(localTip, origin.tip(), this::isAncestor);
-            if (relation == DivergenceOutcome.EQUAL || relation == DivergenceOutcome.AHEAD) {
+            // Ahead keeps the clone's line, but for a foreign range origin no longer holds (D28 rule 3).
+            if (relation == DivergenceOutcome.EQUAL
+                    || (relation == DivergenceOutcome.AHEAD && !foreignRange.leavesClone(taskId, local, origin))) {
                 lastLostSwap = followOriginRegister(taskId, localRef, local, origin);
                 if (lastLostSwap == null) {
                     return relation;
@@ -256,10 +261,11 @@ final class ReplicaPairReconciler {
         if (swap.exitCode() != 0) {
             return swap.stderr().isBlank() ? "(no stderr)" : swap.stderr().forLog();
         }
-        if (relation == DivergenceOutcome.DIVERGED) {
-            // NFR-O1: every discard is named, with both tips and the tenure it ran under, so the
-            // repair is auditable. The tenure is present by construction — reconcile() refuses a
-            // claimless discard before reaching here — and is logged as the evidence of that.
+        if (relation != DivergenceOutcome.BEHIND) {
+            // NFR-O1: every discard — a diverged line, or a foreign range origin no longer holds
+            // (D28 rule 3) — is named, with both tips and the tenure it ran under. The tenure is
+            // present by construction (reconcile() refuses a claimless divergence, the retreat
+            // requires one) and is logged as the evidence of that.
             log.warn(
                     OperatorEvent.REPLICA_LOCAL_BRANCH_DISCARDED.head()
                             + "discarding the local task branch under the claim: taskId={}, branch={}, epoch={},"

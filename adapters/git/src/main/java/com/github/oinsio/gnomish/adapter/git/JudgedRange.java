@@ -148,8 +148,7 @@ final class JudgedRange {
         return switch (read.relation()) {
             case TipRelation.AtRegister ignored ->
                 Optional.of(read.registered().orElseThrow().id());
-            case TipRelation.AboveRegister ignored ->
-                Optional.of(read.registered().orElseThrow().id());
+            case TipRelation.AboveRegister(String register, String ignored) -> Optional.of(register);
             case TipRelation.NoRegister ignored -> Optional.empty();
             case TipRelation.Diverged ignored ->
                 throw new IllegalStateException(

@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.branch.ForeignRangeGate;
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption;
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState;
 import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch;
@@ -59,7 +60,8 @@ import org.slf4j.MDC;
  * divergence this pair guards against (UX2).
  *
  * <p>Implements FR6, FR17, FR21, FR25 of add-sandbox-core; FR3, FR9 of make-run-headless; FR11 of
- * make-checkpoint-gate-durable; FR4 of fix-terminal-receipt-convergence.
+ * make-checkpoint-gate-durable; FR4 of fix-terminal-receipt-convergence; FR23 of
+ * harden-verification-integrity.
  */
 final class ContainerResumeRunner {
 
@@ -92,6 +94,8 @@ final class ContainerResumeRunner {
      *
      * @throws UsageException if no branch for {@code taskId} is found, its last recorded outcome is
      *     Aborted, or a {@code decision} was given over an outcome that is not escalated (FR9)
+     * @throws com.github.oinsio.gnomish.app.branch.BranchQuarantineException if the reconciled
+     *     branch is a foreign range (design D28 of harden-verification-integrity)
      */
     void run(RunOrder order, String taskId, @Nullable String decision) {
         Path cloneDir = order.cloneDir();
@@ -106,6 +110,9 @@ final class ContainerResumeRunner {
                         throw new UsageException("no task branch found for \"" + taskId
                                 + "\" — locally, as a remote-tracking ref, or on origin; nothing to resume");
                 };
+        // The pair as the reconcile left it decides a foreign range, before any push or write
+        // (design D28 rule 2 of harden-verification-integrity); the same read names a delivered tip.
+        BranchShape shape = ForeignRangeGate.afterReconcile(git.branches(), cloneDir, taskId);
         // Resume-start touchpoint (FR3 of fix-lifecycle-push): the reconcile above brings local up
         // to what origin holds; this pushes origin up to what local holds, delivering a commit an
         // earlier instance recorded but never got pushed. Best-effort, never blocking.
@@ -113,7 +120,7 @@ final class ContainerResumeRunner {
         // A tip whose cleanup already landed carries no envelope to read: the classifier at the
         // registered commit names it, and the done report comes from history with no environment
         // and no write (FR4 of fix-terminal-receipt-convergence). Every other shape reads on.
-        if (git.branches().classifyShape(cloneDir, taskId) instanceof BranchShape.Delivered) {
+        if (shape instanceof BranchShape.Delivered) {
             DeliveredBranchState delivered = CompletedResume.readDelivered(git.branches(), cloneDir, taskId, decision);
             MDC.put(taskIdMdcKey, delivered.context().taskId());
             CompletedResume.print(assembly, delivered.context(), delivered.finalState());

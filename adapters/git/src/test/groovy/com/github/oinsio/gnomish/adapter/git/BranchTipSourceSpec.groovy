@@ -219,7 +219,7 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
 
         expect:
         allSources().every {
-            it.registeredCleanup() && it.tipRelation() == new TipRelation.AboveRegister()
+            it.registeredCleanup() && it.tipRelation() instanceof TipRelation.AboveRegister
         }
     }
 

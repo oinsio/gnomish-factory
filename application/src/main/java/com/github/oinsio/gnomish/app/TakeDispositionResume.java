@@ -27,7 +27,7 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape;
  * add-serve-sandbox-lifecycle; FR2, FR15 of harden-task-branch-contract; FR11 of
  * make-checkpoint-gate-durable (a gate loads the branch like any resumable shape; the loaded
  * routes decide approve-and-continue versus re-delivering a lost park); FR10 of
- * fix-terminal-receipt-convergence.
+ * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity.
  *
  * @param <B> the loaded-branch bundle {@code mechanics} produces
  * @param retry the bounded terminal-write retry every reconciled tracker write runs under — the
@@ -74,6 +74,11 @@ record TakeDispositionResume<B extends ResumedBranch>(
                     BranchShape.Answered(),
                     BranchShape.Parked(),
                     BranchShape.CompletedUncleaned() -> routes().route(order);
+            // The first read decides nothing for a foreign range (design D28 rule 2 of
+            // harden-verification-integrity): it is taken before the reconcile with origin, so a
+            // push not yet fetched is missing and a range removed at origin is still here. The
+            // resume bootstrap's gate classifies again after its reconcile and parks the task.
+            case BranchShape.ForeignRange ignoredForeign -> routes().route(order);
             // Bare is routed to the fresh-claim path before resume is ever reached (TakeWorkRouter),
             // so arriving here with it is a routing defect, not a branch state — and the four
             // non-recoverable shapes stop the run with their own diagnosis (FR15). Unregistered is
