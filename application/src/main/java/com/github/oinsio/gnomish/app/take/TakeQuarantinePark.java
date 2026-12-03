@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app.take;
 import com.github.oinsio.gnomish.app.TakeOrder;
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException;
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineReport;
+import com.github.oinsio.gnomish.app.port.git.BoundaryViolationException;
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
@@ -29,7 +30,12 @@ import org.slf4j.LoggerFactory;
  * tracker that cannot be written to must not turn the quarantine into an escaping exception — the
  * run has decided to stop for a human either way, and the report travels back in the result.
  *
- * <p>Implements FR15, NFR-O2, UX2 of harden-task-branch-contract.
+ * <p>A boundary violation raised outside a round takes the same park for the same reason, with the
+ * violation's sentence where a shape's diagnosis stands (design D28 rule 4 of
+ * harden-verification-integrity).
+ *
+ * <p>Implements FR15, NFR-O2, UX2 of harden-task-branch-contract; FR23 of
+ * harden-verification-integrity.
  */
 public final class TakeQuarantinePark {
 
@@ -49,10 +55,34 @@ public final class TakeQuarantinePark {
      * @return the terminal {@link TakeResult.AwaitingHuman} carrying the report
      */
     public static TakeResult onQuarantine(TakeOrder order, BranchQuarantineException quarantine) {
+        return park(
+                order,
+                BranchQuarantineReport.of(
+                        order.taskId(), quarantine.shape(), order.trackerTask().abortFacts()),
+                quarantine);
+    }
+
+    /**
+     * Parks the order's task as {@code AwaitingHuman(INFRA)} for a boundary violation raised outside
+     * a round — by the resume's lifecycle commit or its salvage — with the violation's own sentence
+     * as the diagnosis and no abort counted (design D28 rule 4 of harden-verification-integrity):
+     * the next pickup would read the same range or the same kept box and be refused the same way.
+     *
+     * @param order the take order whose resume was refused, as for {@link #onQuarantine}; never null
+     * @param violation the refusal that stopped the run; never null
+     * @return the terminal {@link TakeResult.AwaitingHuman} carrying the report
+     */
+    public static TakeResult onViolation(TakeOrder order, BoundaryViolationException violation) {
+        return park(
+                order,
+                BranchQuarantineReport.ofViolation(
+                        order.taskId(), violation.reason(), order.trackerTask().abortFacts()),
+                violation);
+    }
+
+    private static TakeResult park(TakeOrder order, String report, RuntimeException cause) {
         TaskRef ref = order.ref();
-        String report = BranchQuarantineReport.of(
-                order.taskId(), quarantine.shape(), order.trackerTask().abortFacts());
-        log.error(OperatorEvent.TASK_QUARANTINED.head() + "Quarantining task {}", ref.id(), quarantine);
+        log.error(OperatorEvent.TASK_QUARANTINED.head() + "Quarantining task {}", ref.id(), cause);
         parkBestEffort(order.tracker(), ref, report);
         TaskState finalState = TaskState.atStageStart(
                 order.run().definition().stages().getFirst().name());

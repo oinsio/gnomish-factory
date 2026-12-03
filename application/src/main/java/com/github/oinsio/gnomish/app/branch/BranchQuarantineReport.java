@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app.branch;
 
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 
 /**
  * The tracker-facing text of a quarantine: what was found on the branch, how much automatic
@@ -37,14 +38,43 @@ public final class BranchQuarantineReport {
                 + BranchShapeDiagnosis.phrase(shape)
                 + ", which no automatic recovery can converge — retrying it would read the same"
                 + " branch again, so the factory stops on the first classification instead of"
-                + " looping. Recovery attempts consumed so far: "
+                + " looping."
+                + consumed(facts)
+                + nextStep(taskId, shape);
+    }
+
+    /**
+     * Composes the {@code park(INFRA)} report text for a boundary violation raised outside a round
+     * (design D28 rule 4 of harden-verification-integrity): the violation's own sentence is the
+     * diagnosis — it names the commit or the path, and whether the range was admitted by this clone.
+     *
+     * @param taskId the parked task; never blank
+     * @param reason the violation's sentence; never null
+     * @param facts the unified recovery accounting as it stands, unchanged by this park; never null
+     * @return finished report text; never blank
+     */
+    public static String ofViolation(String taskId, UntrustedText reason, AbortFacts facts) {
+        return "Boundary violation: the resume of "
+                + taskId
+                + " was refused before anything landed — "
+                + reason.forCommentInline()
+                + ". Neither the task branch nor its factory register moved; retrying would read the same"
+                + " commits again, so the factory stops on the first refusal instead of looping."
+                + consumed(facts)
+                + " Next: remove the commit the refusal names from origin's task branch and return the task to"
+                + " the ready state; if it names a kept box's content, resume with `gnomish take "
+                + taskId
+                + " --discard-work` instead.";
+    }
+
+    private static String consumed(AbortFacts facts) {
+        return " Recovery attempts consumed so far: "
                 + facts.count()
                 + " ("
                 + facts.crashCount()
                 + " crashed runs, "
                 + facts.recoveryCount()
-                + " failed branch repairs); this quarantine spent none of them."
-                + nextStep(taskId, shape);
+                + " failed branch repairs); this quarantine spent none of them.";
     }
 
     /**

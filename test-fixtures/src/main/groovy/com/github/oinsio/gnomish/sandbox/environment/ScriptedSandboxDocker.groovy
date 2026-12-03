@@ -55,6 +55,15 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
     Closure<String> boxFile = { String path -> null }
 
     /**
+     * What a box's harvest lands in the task's quarantine, by the task branch's name: a revision of
+     * the clone. By default a scripted box changed nothing, so its harvest lands the branch's own
+     * tip, as a real harvest of an unchanged box does (design D18 of tighten-spec-contract); a
+     * scenario about what a kept box holds names the commit it made (design D28 rule 4 of
+     * harden-verification-integrity).
+     */
+    Closure<String> harvestedHead = { String branch -> 'refs/heads/' + branch }
+
+    /**
      * The exit code an exec answers with, empty output, or {@code null} — the default — for the
      * answers below. A scenario about a working copy git cannot read answers its command here
      * (design D21 of harden-verification-integrity: a salvage that read nothing keeps its box).
@@ -170,12 +179,9 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
                 new BoxEquipment(this, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(),
                 new SequentialBoxSuffixes()),
                 key,
-                // A scripted box changed nothing: its harvest lands the branch's own tip in the
-                // task's quarantine, as a real harvest of an unchanged box does (design D18 of
-                // tighten-spec-contract), so the admission finds the range already on the branch.
                 new BoxGitLink(sourceClone, { String container, String branch ->
                     new GitProcessRunner().run(sourceClone, 'update-ref',
-                    ContainerHarvestFetch.quarantine(branch).name(), 'refs/heads/' + branch)
+                    ContainerHarvestFetch.quarantine(branch).name(), harvestedHead(branch))
                 } as ContainerHarvest),
                 ChildEnvAllowlist.none(),
                 ownership,
@@ -192,23 +198,6 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
                 throw new IllegalStateException("no fake-agent scenario '${scenario}' on the test classpath")
             }
             resource.getText('UTF-8')
-        }
-    }
-
-    /**
-     * A finished child process with canned merged output — the exec seam's daemon-free stand-in.
-     * The output is fed through the fake's own pipe ({@code writeStdout}, then the exit's release),
-     * so it reads as a Linux pipe does (design D6 of make-pipe-reads-non-parking).
-     */
-    private static final class FakeExecProcess extends FakeProcess {
-
-        FakeExecProcess(int exitCode, String output) {
-            super(exitCode, output)
-        }
-
-        @Override
-        OutputStream getOutputStream() {
-            new ByteArrayOutputStream()
         }
     }
 }

@@ -26,7 +26,7 @@ class FakePipeGateSpec extends Specification {
     private static final Map<String, String> SUBCLASSES = [
         (DOCKER_TESTS + 'ScriptedDocker.groovy'): 'ScriptedProcess',
         (DOCKER_TESTS + 'ScriptedFileChannelDockerCli.groovy'): 'ScriptedFileChannelProcess',
-        (FIXTURES + 'ScriptedSandboxDocker.groovy'): 'FakeExecProcess',
+        (FIXTURES + 'FakeExecProcess.groovy'): 'FakeExecProcess',
     ]
 
     private static final Pattern EXTENDS_PROCESS = ~/\bextends\s+Process\b/
@@ -63,7 +63,7 @@ class FakePipeGateSpec extends Specification {
         where:
         file << [
             DOCKER_TESTS + 'ScriptedDocker.groovy',
-            FIXTURES + 'ScriptedSandboxDocker.groovy'
+            FIXTURES + 'FakeExecProcess.groovy'
         ]
         fake = SUBCLASSES[file]
     }

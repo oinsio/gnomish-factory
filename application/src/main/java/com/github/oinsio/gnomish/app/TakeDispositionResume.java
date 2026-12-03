@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException;
 import com.github.oinsio.gnomish.app.branch.BranchRecoveryFailedException;
+import com.github.oinsio.gnomish.app.port.git.BoundaryViolationException;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
@@ -53,10 +54,16 @@ record TakeDispositionResume<B extends ResumedBranch>(
         // below is a failed recovery, so it is named as one before it reaches the take's crash
         // boundary, where the two categories of the unified accounting are otherwise
         // indistinguishable (FR14). Deliberate control flow keeps its own meaning — a usage refusal
-        // still exits 2, and the two branch verdicts already carry their own classification.
+        // still exits 2, and the two branch verdicts already carry their own classification. So does a
+        // boundary violation of the resume's lifecycle commit or salvage: the next pickup reads the
+        // same range, so it parks rather than counts (design D28 rule 4 of
+        // harden-verification-integrity).
         try {
             return routeByShape(order, shape);
-        } catch (UsageException | BranchQuarantineException | BranchRecoveryFailedException classified) {
+        } catch (UsageException
+                | BranchQuarantineException
+                | BoundaryViolationException
+                | BranchRecoveryFailedException classified) {
             throw classified;
         } catch (RuntimeException failure) {
             throw new BranchRecoveryFailedException(order.taskId(), shape, failure);

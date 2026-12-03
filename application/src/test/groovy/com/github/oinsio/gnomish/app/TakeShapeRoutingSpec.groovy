@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException
 import com.github.oinsio.gnomish.app.branch.BranchRecoveryFailedException
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
+import com.github.oinsio.gnomish.app.port.git.SampleBoundaryViolation
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
@@ -96,6 +97,29 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
         failed.shape() instanceof BranchShape.Parked
         failed.cause.message == 'fetch exploded'
         failed.message.contains('PROJ-1')
+    }
+
+    // FR23 of harden-verification-integrity (design D28 rule 4): a boundary violation raised by the
+    //     resume's lifecycle commit or its salvage is as deterministic as a shape, so it leaves the
+    //     repair boundary as itself — for the quarantine arm — never as a failed recovery counted
+    //     against the unified accounting.
+    def "FR23: a boundary violation repairing a non-clean shape leaves the repair boundary unwrapped"() {
+        given:
+        def violation = SampleBoundaryViolation.mergeFromOrigin('PROJ-1', 'c' * 40)
+        def mechanics = Stub(ResumeMechanics) {
+            loadBranch(_, _) >> {
+                throw violation
+            }
+        }
+        def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
+
+        when:
+        new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
+                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Parked())
+
+        then:
+        def refused = thrown(SampleBoundaryViolation)
+        refused.is(violation)
     }
 
     // FR11 of make-checkpoint-gate-durable: a gate loads the branch like any resumable shape — the

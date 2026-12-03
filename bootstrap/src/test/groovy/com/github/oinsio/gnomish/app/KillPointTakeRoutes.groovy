@@ -97,10 +97,13 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
         def routes = new TakeLoadedBranchRoutes<B>(mechanics, new TakeDecisionResume<B>(mechanics), wiring.git(),
                 wiring.terminalWriteRetry())
         def disposition = new TakeDisposition(wiring, false, TakeoverConfirmation.UNAVAILABLE)
+        def claimedRun = new TakeClaimAndWork(wiring, new TakeResumeRunner(wiring), new TakeContainerResumeRunner(wiring))
         new Entries({ TakeOrder order ->
             routes.route(order)
         }, { TakeOrder order ->
             disposition.dispose(order)
+        }, { TakeOrder order ->
+            claimedRun.dispatchAfterClaim(order)
         })
     }
 
@@ -125,18 +128,22 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
     }
 
     /**
-     * One medium's two take entries, each {@code (TakeOrder) -> TakeResult}: {@link #route} for a
-     * task this order has claimed, {@link #dispose} for the explicit-mode disposition of a task as
-     * the order fetched it.
+     * One medium's take entries, each {@code (TakeOrder) -> TakeResult}: {@link #route} for a task
+     * this order has claimed, {@link #dispose} for the explicit-mode disposition of a task as the
+     * order fetched it, and {@link #claimed} for the whole claimed run as {@link TakeClaimAndWork}
+     * dispatches it — the classification, the mode's routing table, and every failure of the run
+     * through its one failure dispatch (design D28 rule 4 of harden-verification-integrity).
      */
     static final class Entries {
 
         final Closure<TakeResult> route
         final Closure<TakeResult> dispose
+        final Closure<TakeResult> claimed
 
-        Entries(Closure<TakeResult> route, Closure<TakeResult> dispose) {
+        Entries(Closure<TakeResult> route, Closure<TakeResult> dispose, Closure<TakeResult> claimed) {
             this.route = route
             this.dispose = dispose
+            this.claimed = claimed
         }
     }
 }

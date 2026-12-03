@@ -28,4 +28,27 @@ trait OperatorPushFixture implements BareGitRepoFixture {
         gitOutput(work, 'push', '-q', 'origin', "HEAD:refs/heads/${branch}")
         gitOutput(work, 'rev-parse', 'HEAD')
     }
+
+    /**
+     * A merge commit pushed onto the task branch at origin, as a pull request's "update branch"
+     * makes one: a side commit on origin's {@code base}, merged into the branch.
+     *
+     * @param parent the directory the reviewer's clone is made under
+     * @param origin the bare origin
+     * @param branch the task branch, e.g. {@code gnomish/PROJ-1}
+     * @param base the branch the side commit is made on
+     * @return the merge commit, origin's new tip
+     */
+    String mergedByReviewer(Path parent, Path origin, String branch, String base) {
+        Path work = parent.resolve('reviewer')
+        seedClone(parent, origin.toString(), work)
+        gitOutput(work, 'checkout', '-q', '-b', 'side', 'origin/' + base)
+        Files.writeString(work.resolve('side.txt'), 'side work')
+        gitOutput(work, 'add', '-A')
+        gitOutput(work, '-c', 'user.email=r@b.c', '-c', 'user.name=r', 'commit', '-q', '-m', 'side work')
+        gitOutput(work, 'checkout', '-q', '-b', 'task', 'origin/' + branch)
+        gitOutput(work, '-c', 'user.email=r@b.c', '-c', 'user.name=r', 'merge', '-q', '--no-ff', '-m', 'Merge base into task', 'side')
+        gitOutput(work, 'push', '-q', 'origin', "HEAD:refs/heads/${branch}")
+        gitOutput(work, 'rev-parse', 'HEAD')
+    }
 }

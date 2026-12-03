@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException;
+import com.github.oinsio.gnomish.app.port.git.BoundaryViolationException;
 import com.github.oinsio.gnomish.app.port.git.BoxGitVersionRefusedException;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException;
@@ -49,7 +50,12 @@ import org.slf4j.LoggerFactory;
  *   <li><b>A quarantined branch</b> — one that classifies to a non-recoverable shape — stops at
  *       {@link TakeQuarantinePark}, parking the task for a human on the first classification and
  *       spending no attempt of the unified recovery accounting (FR15 of
- *       harden-task-branch-contract).
+ *       harden-task-branch-contract). A boundary violation that reached here ({@link
+ *       BoundaryViolationException}) takes the same arm, with its own sentence as the diagnosis:
+ *       one raised inside a round never does — the engine turns it into the {@code Aborted}
+ *       outcome — so this one was raised by a resume's lifecycle commit or its salvage, and the
+ *       next pickup would read the same range or the same kept box (design D28 rule 4 of
+ *       harden-verification-integrity).
  *   <li><b>A task-branch lookup that could not reach origin</b> ({@link
  *       BranchLocationUnavailableException}) is a claim-time fetch outage: {@link
  *       TaskBranchLookupOutage} releases the claim plain, outside the abort accounting, exactly as a
@@ -62,7 +68,8 @@ import org.slf4j.LoggerFactory;
  * </ol>
  *
  * <p>Implements FR14, D16 of add-tracker-port; FR15 of harden-task-branch-contract; FR9 of
- * add-base-ref-resolution; FR5, FR14, NFR-O3 of add-sandbox-base-image.
+ * add-base-ref-resolution; FR5, FR14, NFR-O3 of add-sandbox-base-image; FR23 of
+ * harden-verification-integrity.
  */
 final class ClaimedRunFailureDispatch {
 
@@ -94,6 +101,7 @@ final class ClaimedRunFailureDispatch {
             case UsageException deliberate -> throw releaseBestEffort(order, deliberate);
             case DivergedBranchException deliberate -> throw releaseBestEffort(order, deliberate);
             case BranchQuarantineException quarantine -> TakeQuarantinePark.onQuarantine(order, quarantine);
+            case BoundaryViolationException violation -> TakeQuarantinePark.onViolation(order, violation);
             case BranchLocationUnavailableException outage ->
                 TaskBranchLookupOutage.release(order.tracker(), order.ref(), outage);
             default -> crashAbort.onCrash(order, failure);
