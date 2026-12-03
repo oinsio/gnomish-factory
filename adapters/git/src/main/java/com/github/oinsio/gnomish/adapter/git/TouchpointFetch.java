@@ -19,7 +19,10 @@ import org.slf4j.LoggerFactory;
  * <p>It is the one producer of {@link OriginObservation} (design D24 of
  * harden-verification-integrity): it answers what this fetch saw, never what the clone's tracking
  * names happen to hold. The branch's tracking name and the register's tracking copy are resolved
- * here, as the fetch's destinations; a decision that writes the pair takes the observation.
+ * here, as the fetch's destinations; a decision that writes the pair takes the observation. Both
+ * refspecs are forced, so origin's branch lands whether or not it fast-forwards (D24 as amended
+ * 2026-12-03); the fetch still fails, moving neither ref, when the clone cannot write the tracking
+ * ref (another writer's value under the fetch's read, or a ref standing under the branch's name).
  *
  * <p>One fallback, and only one: when origin carries no register for the task, git refuses the
  * whole fetch ("couldn't find remote ref" naming exactly the register, read under the runner's
@@ -76,7 +79,10 @@ final class TouchpointFetch {
     OriginObservation fetch(Path repo, String taskId, String branchName, Landing landing) {
         refFormat.require(repo);
         String tracking = TaskBranchRefs.tracking(taskId);
-        Refspec branch = new Refspec(branchName + ":" + tracking);
+        // Forced (design D24 as amended 2026-12-03): the tracking name is a copy of origin with no
+        // local floor under it, so origin's tip lands whether or not it fast-forwards — a rewritten
+        // origin is observed, never answered as unobserved.
+        Refspec branch = new Refspec("+" + branchName + ":" + tracking);
         boolean inPlace = landing == Landing.IN_PLACE;
         Refspec registerSpec =
                 inPlace ? FactoryRegisterRefs.fetchedInPlace(taskId) : FactoryRegisterRefs.fetchedTracking(taskId);

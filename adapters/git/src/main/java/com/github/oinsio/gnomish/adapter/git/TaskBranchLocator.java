@@ -22,9 +22,10 @@ import org.slf4j.LoggerFactory;
  * and must never create a local branch or touch the working copy itself — this locator never
  * checks out anything, so both callers get the same read-only guarantee for free.
  *
- * <p>The narrow fetch uses {@code git fetch origin <branch>:refs/remotes/origin/<branch>} — an
+ * <p>The narrow fetch uses {@code git fetch origin +<branch>:refs/remotes/origin/<branch>} — an
  * explicit source:destination refspec naming exactly one branch, never {@code --all} or a
- * wildcard — which both retrieves the one ref needed and leaves a proper {@code
+ * wildcard, forced so a stale tracking ref of an origin branch rewritten since is replaced rather
+ * than refused (design D24 of harden-verification-integrity, as amended 2026-12-03) — which both retrieves the one ref needed and leaves a proper {@code
  * refs/remotes/origin/...} tracking ref behind, verified empirically to be readable by both {@code
  * git show} and usable as a {@code git worktree add} start point. Its argv is the transfer
  * owner's ({@code GitTransfer.fetch} in {@code :gittransfer}, ADR 0008), the one construction site

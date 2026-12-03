@@ -11,7 +11,9 @@ import spock.lang.Specification
  * from {@code HarvestAdmission}) and the creation of an absent head ({@code createHead}, from {@code
  * TaskBranchAdoption}; the host's creation of a new task's branch, {@code git branch} in {@code
  * TaskBranchCreator}). {@code adopt}, the replica reconciler's move to origin's line, is pinned to its
- * one caller beside them. That a register moves only with a reading and a judgement is held by the
+ * one caller beside them — and with it the retreat from a foreign range origin no longer holds (design
+ * D28 rule 3): {@code ForeignRangeRetreat} decides, and the reconciler moves the pair through {@code
+ * adopt}; the decision holds no writer of its own. That a register moves only with a reading and a judgement is held by the
  * parameter types, not by this scan.
  *
  * <p>Every source is read with comments stripped; each named file is asserted reached, so a moved file
@@ -72,6 +74,19 @@ class BranchAloneWriteBoundarySpec extends Specification {
         callers(holders, 'advance') == ['HarvestAdmission.java'] as Set
         callers(holders, 'adopt') == ['ReplicaPairReconciler.java'] as Set
         callers(holders, 'createHead') == ['TaskBranchAdoption.java'] as Set
+
+        and: "the foreign range's retreat (D28 rule 3) is a decision: its move is the reconciler's adopt"
+        def retreat = RepoSourceTree.productionSources().find {
+            RepoSourceTree.relative(it) == GIT + 'ForeignRangeRetreat.java'
+        }
+        retreat != null
+        [
+            'new FactoryRegister(',
+            'RefTransaction',
+            '"update-ref"'
+        ].every {
+            !RepoSourceTree.code(retreat).contains(it)
+        }
 
         and: "the host's creation of a new task's branch is the one `git branch`"
         spellers(RepoSourceTree.productionSources(), 'runner.run(cloneDir, "branch",') ==

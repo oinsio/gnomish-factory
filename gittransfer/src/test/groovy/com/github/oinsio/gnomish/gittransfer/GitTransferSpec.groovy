@@ -85,7 +85,7 @@ class GitTransferSpec extends Specification {
         when:
         def transfer = GitTransfer.fetch(
                 TransferSource.ORIGIN,
-                new Refspec('gnomish/T-1:refs/remotes/origin/gnomish/T-1'),
+                new Refspec('+gnomish/T-1:refs/remotes/origin/gnomish/T-1'),
                 new Refspec('+refs/gnomish-factory/T-1:refs/gnomish-factory/T-1'))
 
         then:
@@ -98,7 +98,7 @@ class GitTransferSpec extends Specification {
             '--refmap=',
             '--end-of-options',
             'origin',
-            'gnomish/T-1:refs/remotes/origin/gnomish/T-1',
+            '+gnomish/T-1:refs/remotes/origin/gnomish/T-1',
             '+refs/gnomish-factory/T-1:refs/gnomish-factory/T-1',
         ]
     }

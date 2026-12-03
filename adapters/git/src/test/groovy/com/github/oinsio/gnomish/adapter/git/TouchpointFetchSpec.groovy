@@ -58,7 +58,7 @@ class TouchpointFetchSpec extends Specification {
         then:
         git.calls(['fetch']).size() == 1
         refspecsOf(git.calls(['fetch'])[0]) == [
-            'gnomish/T-1:refs/remotes/origin/gnomish/T-1',
+            '+gnomish/T-1:refs/remotes/origin/gnomish/T-1',
             "+refs/gnomish-factory/T-1:${destination}".toString()
         ]
         seen == new OriginObservation.Observed(TIP, Optional.of(REGISTERED))
@@ -88,7 +88,9 @@ class TouchpointFetchSpec extends Specification {
         why | exit | stderr | termination
         'unreachable' | 128 | 'fatal: unable to access origin\n' | Termination.EXITED
         'no branch at origin' | 128 | "fatal: couldn't find remote ref gnomish/T-1\n" | Termination.EXITED
-        'a rejected update' | 1 | ' ! [rejected] gnomish/T-1 (non-fast-forward)\n' | Termination.EXITED
+        // The branch refspec is forced (D24 as amended 2026-12-03), so a rejection that is still
+        // possible is a ref the clone cannot write: git's words for one standing under its name.
+        'a rejected update' | 254 | "error: 'refs/remotes/origin/gnomish/T-1/x' exists; cannot create 'refs/remotes/origin/gnomish/T-1'\n" | Termination.EXITED
         'cut off on deadline' | 0 | '' | Termination.TIMED_OUT
     }
 
@@ -105,7 +107,7 @@ class TouchpointFetchSpec extends Specification {
         seen == new OriginObservation.Observed(TIP, Optional.empty())
         git.calls(['fetch']).size() == 2
         refspecsOf(git.calls(['fetch'])[1]) == [
-            'gnomish/T-1:refs/remotes/origin/gnomish/T-1'
+            '+gnomish/T-1:refs/remotes/origin/gnomish/T-1'
         ]
 
         and: 'the copy is deleted under the value it was read at'
