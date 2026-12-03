@@ -1208,6 +1208,20 @@ Rules:
    sentence as the diagnosis, no abort counted. A violation raised while a round is being
    closed never reaches the dispatch: the engine turns it into the `Aborted` outcome, which
    stays its owner (D26).
+   One salvage runs outside a round with the claim already lost, and is excepted (amended
+   2026-12-03, task 4.2f step 4): the container revocation stop
+   (`TakeContainerEngineExecution.java:149` → `ContainerRunSupport.revocationSalvageAndPush` →
+   `NoSalvageOverVerification.inLiveBox` → `EnvironmentSalvage` → `SalvageImport`). A revoked
+   claim ends with a note and a release and never a park or an abort record — the rule
+   `RevocationHandler` states for both media — so the park of this rule there would be a
+   tracker write on a task this instance no longer holds. The stop catches the violation where
+   it calls the salvage, lands nothing, keeps the box, and goes on as today; `RevocationStopNote`
+   gains a third wording that carries the violation's sentence (its flag today means "discarded
+   over an interrupted verification", which is another fact). The duty is not lost: the kept
+   box is what the next holder's resume salvages (`NoSalvageOverVerification.overKeptBoxes`),
+   it meets the same content under a claim it holds, and parks once by this rule. The host
+   stop is safe as read: its salvage registers as `JudgedRange.hostUndefended`
+   (`WorktreeSalvage.java:102`) and raises no violation.
 
 What this decision does not cover, by construction: a task that waits for a human in the
 tracker alone — parked by the abort fuse or by a quarantine while its registered commit records

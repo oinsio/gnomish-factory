@@ -277,7 +277,11 @@ A container salvage SHALL read the branch tip and the register together and SHAL
 
 #### Scenario: The range above the register is judged before the register moves over it
 - **WHEN** the branch tip stands above the register and a commit of that range breaks the gnome range rule
-- **THEN** the salvage lands nothing, neither the branch nor the register moves, and the task is aborted as for any boundary violation
+- **THEN** the salvage lands nothing and neither the branch nor the register moves; at a resume the task is parked once with the violation as its diagnosis and no abort is recorded, and inside a round the engine aborts it as for any boundary violation
+
+#### Scenario: A violation at a revocation stop writes no park
+- **WHEN** a container run lost its claim and the salvage of its revocation stop meets a range or box content that breaks the gnome range rule
+- **THEN** nothing lands, the box is kept, the stop posts its one note naming the violation and releases the claim, and the task is neither parked nor counted as aborted by this instance
 
 #### Scenario: A branch that left its register takes no salvage
 - **WHEN** the registered commit is not an ancestor of the branch tip, or the clone holds no register for the task

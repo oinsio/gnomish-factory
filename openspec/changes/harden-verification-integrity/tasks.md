@@ -421,6 +421,15 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
      `RoundBoundaryViolationException`, the dispatch's quarantine arm ahead of the crash arm,
      the rethrow at `TakeDispositionResume.java:59`, and `TakeQuarantinePark`'s entry that takes
      the violation's sentence; a violation the engine turns into `Aborted` is untouched.
+  4a. The revocation stop (D28 rule 4, the exception added 2026-12-03): the container stop
+     catches the port-level violation around its salvage, lands nothing, keeps the box for the
+     next holder's resume, and posts the stop note in a third wording of `RevocationStopNote`
+     that carries the violation's sentence, then releases; no park, no abort record. Specs: the
+     marker of "A violation at a revocation stop writes no park" on the caller's path
+     (`TakeContainerEngineExecutionSpec`: the tracker received one note and one release and
+     nothing else) and the note's wording; the report shows with `file:line` that the box
+     survives the stop and that the next resume's salvage over it parks once. The host stop
+     needs no change (`WorktreeSalvage.java:102`); the report confirms it.
   5. `gnomish admit <task>` (D27): the reconcile and the classification after it, the refusal
      for any shape but `ForeignRange`, `LifecycleRange.judged`, the admission commit through
      `TaskLifecycleCommitWriter.commit` with no tree edit and its trailer, the pair push through
