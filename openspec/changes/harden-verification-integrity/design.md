@@ -936,6 +936,50 @@ the value it read before it writes, and the losing fetch fails with "cannot lock
 *Measured for this decision, same run:* a push does not refresh the clone's fetched copy of the
 register, and a plain `git fetch` moves the tracking branch and leaves that copy where it was —
 the stale copy this decision exists for.
+*Amended 2026-12-03 (task 4.2f, step 3): the fetch lands origin's branch whether or not it
+fast-forwards.* The branch refspec was unforced (`TouchpointFetch.java:79`,
+`<branch>:<tracking>`), a fact the atomic fetch inherited from `tighten-spec-contract` (design
+D13, "the branch refspec is unforced and can be rejected"), never a decision. So a clone whose
+tracking ref stood at a tip origin no longer has could not observe origin at all: git rejects
+the update as a non-fast-forward, `--atomic` lands nothing, and the answer is `Unobserved` for
+as long as origin stays rewritten (measured 2026-12-03, git 2.56.1, reftable: exit 1, the
+tracking ref unmoved; with `+` exit 0 and origin's tip landed). The class is a reader of
+origin's observation that cannot see a rewritten origin, and it has three instances:
+
+- the reconcile beside a local branch (`ReplicaPairReconciler.java:128-138`): nothing moves,
+  the run goes on on the clone's line, and its push is refused or restores what the operator
+  removed — D28 rule 3 could never fire;
+- the locate with no local branch (`TaskBranchLocator.java:114-160`): a stale tracking ref is
+  answered *unobserved*, the write paths refuse it, and the claim returns to the pool on every
+  pickup of that clone — a stall with no end and no park;
+- an origin branch deleted and created again under the same name: the same two, on a clone
+  that fetched the earlier one.
+
+The refspec is therefore forced, `+<branch>:<tracking>`, the argument this decision already
+makes for the register: a tracking name is a copy of origin with no local floor under it, and
+nothing decides from it but through the observation. `Observed(tip, …)` then names origin's
+tip as it is, and what follows is the policy that already exists: a clone behind follows, a
+diverged line is discarded under a tenure or handed back without one, a clone ahead keeps its
+line unless D28 rule 3 says it is a foreign range origin no longer holds, and every range above
+a register is judged by content before a register moves (D26). One limit stays and is stated:
+a rewind of origin that leaves the clone merely ahead, with no foreign range, reads exactly as
+a push origin never received, and the clone's next push puts the line back. A rejection that
+remains possible is the clone failing to write the tracking ref — another writer's value under
+the fetch's read, or a ref standing under the branch's name; `--atomic` still moves neither ref
+then (measured the same day, files and reftable: exit 254, the register's copy unmoved).
+*Alternative zero:* no branch refspec at all — read origin's tip from `FETCH_HEAD` or an
+`ls-remote`; the objects must land under a ref to survive, and D24's own alternative zero
+already priced the second request. *Alternative rejected:* keep the refspec unforced and answer
+a rejected non-fast-forward as a third observation — it is read from git's stderr, which is
+translated by the operator's locale, and it still does not say where origin's tip is, so each
+consumer would fetch again. *Alternative rejected:* prune or delete the tracking ref before the
+fetch — two steps where one forced write does the same, with a kill window between them.
+Single-owner: `TouchpointFetch` stays the one producer; the old way is the unforced spelling
+at `TouchpointFetch.java:79`, and the sweep `grep -rn 'new Refspec(' --include='*.java'
+adapters/git/src/main` shows every other refspec forced or unable to move (`BaseRefresh.java:121`
+forced, `CommitBaseFetch` by id, `TagBaseFetch` a tag). Enforced by two specs on a real bare
+origin: the reconcile and the locate, each over an origin rewound under a clone that holds the
+old tip.
 
 **D25 — Every push carries the pair.** (FR21; added 2026-12-02, same review.) Context: driven
 by FR21 from the proposal. `GitPush.branchOnly` and `RefspecPush` are deleted, and the mid-round
@@ -1152,6 +1196,8 @@ Rules:
    so is any claimless path; there the gate of rule 2 answers. Without this arm a range the
    operator removed at origin stays in the clone that adopted it, classifies as foreign on
    every later pickup there, and is delivered back to origin by that clone's resume-start push.
+   The arm sees origin's rewound tip only because the touchpoint fetch lands origin's branch
+   whether or not it fast-forwards (D24 as amended 2026-12-03).
 4. **A boundary violation at a resume takes the same arm.** One raised outside a round — by a
    resume's lifecycle commit over a range that failed, or by the salvage over a box's content
    (`SalvageImport.java:99-100`) — is as deterministic as a shape: the next pickup reads the

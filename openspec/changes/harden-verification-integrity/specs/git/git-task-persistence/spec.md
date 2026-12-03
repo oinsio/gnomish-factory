@@ -101,7 +101,7 @@ The factory SHALL keep, per task, the ref `refs/gnomish-factory/<task>` in origi
 - **THEN** the clone holds no register for it, the branch classifies `Unregistered` on a local read, and the next factory touchpoint of that task — a locate, a `status <task>`, or the `serve` janitor's branch pass — fetches the register in place and classifies the branch by its content
 
 #### Scenario: A rejected branch update leaves the register unmoved
-- **WHEN** a touchpoint fetch's branch refspec is rejected by the clone (origin's branch is not a descendant of the clone's tracking ref)
+- **WHEN** a touchpoint fetch cannot write the branch's remote-tracking ref in the clone (a ref stands under its name, or another writer moved it under the fetch)
 - **THEN** neither the tracking ref nor the register moves, and the fetch reports the rejection
 
 #### Scenario: The reconcile brings the register forward
@@ -301,13 +301,17 @@ Every write of a task's register in a clone SHALL be one ref transaction naming 
 - **THEN** the mid-round admission and the creation of an absent head are the only ones found, and one file builds every ref transaction over a task branch
 
 ### Requirement: Origin's pair is acted on only as observed
-A decision that writes a task's branch or register from origin's state SHALL use only what that touchpoint's own fetch landed. When the fetch did not deliver, the factory SHALL move neither ref, adopt no branch and park no task for it, and SHALL say that origin was not observed. When origin answered that it carries no register, the clone's fetched copy of one SHALL be removed in the same step.
+A decision that writes a task's branch or register from origin's state SHALL use only what that touchpoint's own fetch landed. When the fetch did not deliver, the factory SHALL move neither ref, adopt no branch and park no task for it, and SHALL say that origin was not observed. The fetch SHALL land origin's branch whether or not it fast-forwards. When origin answered that it carries no register, the clone's fetched copy of one SHALL be removed in the same step.
 **Implements**: FR20 of harden-verification-integrity
 **Notes**: A remote-tracking ref is a copy with no date: a plain `git fetch` moves the tracking branch and never the fetched register (design D24).
 
 #### Scenario: A tracking ref another fetch moved decides nothing
 - **WHEN** a plain `git fetch` moved the tracking branch ahead of the local one and the reconcile's own fetch fails
 - **THEN** neither the branch nor the register moves, one line says origin was not observed, and the run continues on the clone's pair
+
+#### Scenario: A rewritten origin branch is observed
+- **WHEN** origin's task branch no longer descends from the tip the clone's remote-tracking ref holds, and a touchpoint fetches it
+- **THEN** the fetch lands origin's tip and answers it as observed, with a local branch and with none, and no pickup of that clone answers "not observed" for it
 
 #### Scenario: A failed fetch parks no task
 - **WHEN** a take finds a task branch only as a remote-tracking ref and its touchpoint fetch does not deliver

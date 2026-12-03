@@ -385,6 +385,19 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   deleting the clone's task branch makes the next pickup take origin's line — the exit the
   operator guide gives for D28's second risk row; if it does not, the guide gives the exit that
   does and the report says so. Build, in this order:
+  0. The observation of a rewritten origin (D24 as amended 2026-12-03; this step comes before
+     step 3, which cannot be reached without it): `TouchpointFetch.java:79` spells the branch
+     refspec forced (`+<branch>:<tracking>`); the sweep `grep -rn 'new Refspec('
+     --include='*.java' adapters/git/src/main` ends the report with every hit forced or unable
+     to move. Specs: `TouchpointFetchSpec`'s row "a rejected update" stays as a failed fetch
+     with the words git prints for a ref it could not write; `TouchpointFetchAtomicitySpec`
+     keeps its marker and its title and stages the rejection that is still possible — a ref
+     standing under the tracking name (`refs/remotes/origin/<branch>/x`), measured to fail the
+     atomic fetch with the register's copy unmoved on both ref backends; two features on a real
+     bare origin carry the marker of "A rewritten origin branch is observed" — the reconcile
+     beside a local branch, and the locate with no local branch and a stale tracking ref, which
+     then adopts origin's line. With that locate green, point (f) is settled as written: the
+     clone's local task branch is deleted, nothing else.
   1. The shape (D28 rule 1): `TipRelation.AboveRegister(register, tip)` with its readers
      (`FactoryRegisterRead.java:86`, `FactoryRegister.java:102`, `BranchTipFactsReader.java:69`,
      `JudgedRange.java:79,151`, `BranchShapeClassifier.java:98`); `BranchShape.ForeignRange` in
