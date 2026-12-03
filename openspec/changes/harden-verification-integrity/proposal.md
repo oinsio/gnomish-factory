@@ -139,9 +139,10 @@ rather than reattached, is FR11.
 - U6 — Operator: runs `serve` for a day; no box of a task the daemon is running is stopped by
   the daemon's own sweep, and a box left by a crashed instance is stopped once its claim is
   removed.
-- U8 — Operator: a task escalates because its plan is wrong; the operator fixes the plan on a
-  line of their own, pushes it, runs `gnomish admit`, answers the escalation, and the resumed
-  attempt starts from a branch whose register names the admitted commit.
+- U8 — Operator: a task escalates because its plan is wrong; the operator fixes the plan,
+  pushes the commit onto the task branch, runs `gnomish admit`, answers the escalation, and the
+  resumed attempt starts from a branch whose register names the admission commit. An operator
+  who forgets the command finds the task parked again with the command named, and nothing lost.
 - U7 — Operator: the runtime's disk fills; `serve` reports the condition and takes no new task
   until space is back, and no attempt is charged for it.
 
@@ -227,11 +228,16 @@ rather than reattached, is FR11.
   answered it does not carry leaves no fetched copy in the clone.
 - FR21: Every push of a task SHALL carry the branch and the register in one atomic, unforced
   push; a mid-round push moves no register and delivers the one the clone holds.
-- FR22: An operator SHALL be able to add their own edits to a parked task's branch through a
-  factory command that takes a line the operator pushed under another name and lands its
-  content as a closing commit the factory writes, with the register, under the rules of FR17–FR19;
-  it SHALL refuse a task that is not parked, a line that changes a factory-owned path and a line
-  that conflicts with the branch, and SHALL change no record of the task.
+- FR22: An operator SHALL be able to add their own edits to a parked task's branch by pushing
+  them onto it and running a factory command that judges the pushed range and closes it with one
+  commit the factory writes, with the register, under the rules of FR18 and FR19; the command
+  SHALL refuse a task with no such range and a range that fails the judgement, and SHALL change
+  no record of the task.
+- FR23: A range above the register of a parked task SHALL be a named branch shape with one
+  recovery owner: a pickup that meets it SHALL park the task for a human on that first
+  classification, with no lifecycle commit and no abort counted, naming the first commit and the
+  admitting command. A range refused at a resume while a round was open SHALL park the same way.
+  A container clone SHALL keep such a range only while origin holds it.
 
 ### Non-Functional Reliability
 
@@ -288,8 +294,8 @@ rather than reattached, is FR11.
   command that shows what holds it.
 - UX4: A sweep action on an object names the object, its role, the stamp it carried and the
   reason.
-- UX5: A resume refused over a range the clone did not admit names the first commit of the range
-  and the `gnomish admit` invocation that would admit an operator's line; `gnomish admit` says
+- UX5: A pickup stopped by a foreign range parks the task once and names the first commit of
+  the range, whether origin holds it, and the `gnomish admit` invocation; `gnomish admit` says
   in one line what it landed, or what it refused and why.
 - UX6: An operator who has never used `gnomish admit` finds it from the README's command table
   and from the operator guide's section on answering an escalation, with a worked example and
@@ -311,8 +317,10 @@ rather than reattached, is FR11.
   the branch nor the register; a merge commit pushed to origin's task branch is refused by the
   resume's first closing commit; after a lost closing push and a mid-round push origin's register
   names the closing commit (specs on a real bare origin).
-- M8: A line admitted by `gnomish admit` passes the next resume, and the same line pushed onto
-  the task branch by hand is refused by it (spec on a real bare origin).
+- M8: A range admitted by `gnomish admit` passes the next resume; the same range left
+  unadmitted parks the task on its first pickup with neither ref moved and no abort recorded; a
+  merge commit pushed to origin parks it once instead of once per pickup (specs on a real bare
+  origin).
 
 ## Open Questions
 
@@ -333,7 +341,10 @@ rather than reattached, is FR11.
   writes on the branch tip), the denial cursor of a new box; the pair's writes ("Factory
   register ref", "Best-effort push" and "Push safety rules" restated for the push of both refs;
   three added requirements for the register's forward move, origin's observation and the
-  judgement of a range).
+  judgement of a range; the operator's admission of a foreign range).
+- `lifecycle/task-branch-contract`: a thirteenth shape, `ForeignRange`, for a range above a
+  parked register, with its recovery owner; "Total branch-shape classification" and
+  "Classification reads the factory register" restated for it.
 - `verification/verdict-executors`, `pipeline/pipeline-config`: the removed keys; "Repo
   declarations can only tighten" is restated as "Repo declarations cannot weaken isolation".
 - `lifecycle/claim-heartbeat`: the claim-loss record keyed by tenure.

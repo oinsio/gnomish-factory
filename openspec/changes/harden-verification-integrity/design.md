@@ -595,7 +595,7 @@ parse the check's output — every tool words it differently, and the gnome writ
 | The pair's writes (`FactoryRegister`, D23) | a move of the task branch, of its register, or of both, in one ref transaction naming both expected values | a `RegisterReading` (tip, registered commit, relation) from one `FactoryRegisterRead.at`; for a move of the register, a `JudgedRange` made for that reading (D26) | `HarvestAdmission.move` (closing and mid-round); `SalvageImport`; `RegisteredCommitWrite.land` (`EnvironmentAttemptPersistence`, `HostPendingCommit`); `TaskLifecycleCommitWriter.build` with its callers in `GitObjectsTaskRepository` and `GitObjectsTerminalCommits`; `WorktreeClosingCommit.close` with its four host callers; `ReplicaPairReconciler` (`adopt`, `follow`); `TaskBranchAdoption` (`createHead`) | a register written with no expected value (`FactoryRegister.close`, `adopt`, `CommitBuilder.transaction`); `CommitBuilder.advanceRef` without `alongside`; `RegisteredCommitWrite.landTree`; a landing that takes a commit id as text | the parameter types: no method moves a register without a reading and a `JudgedRange`, and `CommitRequest` has no form without `alongside`; architecture spec `BranchAloneWriteBoundarySpec` in `:bootstrap`: `new RefTransaction(` in one production file, and one production caller each of `advance`, `adopt` and `createHead`, scan asserted to reach them; race spec on real threads `PairWriteRaceSpec`: two closing writers of one pair, one lands and the other reads the pair again |
 | Origin's observation (`TouchpointFetch`, D24) | `OriginObservation`: unobserved, or the tip and the register one advertisement of origin landed, the register absent only as origin answered | the touchpoint fetch's own result | `ReplicaPairReconciler.reconcile` and `FactoryRegister.adopt`; `TaskBranchLocator` with `BranchLocation.RemoteTracking`; `TaskBranchAdoption.create`; the take disposition over an `Unregistered` branch | every read of a tracking name that decides a write: `FactoryRegister.originRegister`, `ReplicaPairReconciler.tipOf` of the two tracking names, `TaskBranchAdoption.create`'s `rev-parse` of the tracking ref, `TaskBranchLocator.fallBack` answering a present ref after a failed fetch — the task's sweep is `grep -rn "trackingName()\|TaskBranchRefs.tracking(" --include='*.java' adapters/git/src/main`, each hit routed through the observation or listed as a display-only read | the parameter type: `adopt` and `create` take the observation, not a ref name; architecture spec `OriginObservationBoundarySpec` in `:bootstrap`: the two tracking names are resolved in the files the sweep allowlists, each with its reason, scan asserted reached; spec on a real bare origin: a tracking branch moved by a plain fetch and a failed touchpoint fetch move neither the branch nor the register |
 | The task's push (`ClosingPush`, D25) | one atomic push of the branch and the register, both unforced | origin | the closing pushes (`BestEffortClosingPush`, `OriginReconciliation`, `ParkDeliveryFence`, `FirstPush`, `LifecyclePush`, `RemoteAttemptDelivery`); the mid-round pushes (`HarvestAdmission.pushAdmitted`; `BestEffortPush` from `MidRoundPushListener` and `GitAttemptPersistence`) | `GitPush.branchOnly` and `RefspecPush` — deleted | `GitPush` has one push form, so a branch cannot be pushed without its register; identity spec on a real bare origin, `PushedPairIdentitySpec`: after a lost closing push and a mid-round push, origin's register names the closing commit origin's branch contains, for both media |
-| The import by content (one class in `adapters/git`, extracted from `SalvageImport`; D21, D27) | a commit the factory writes on the tip from a quarantined commit's content, its trailer naming that commit, landed with the register | the quarantined commit; the pair's reading and its `JudgedRange`; for a salvage the tenure book's epoch | the salvage (`EnvironmentSalvage.salvageHarvested`, both environments); the operator admission (`gnomish admit`) | the operator's own commit and push on the task branch — no code path, a practice: the operator guide names the command, and D26 refuses the range | `SalvageImportBoundarySpec` keeps `merge-tree` in one production file after the extraction; the admission has no other way to write: it holds no `FactoryRegister`; spec on a real bare origin: an admitted line passes the next resume, and the same line pushed by hand is refused by it |
+| The foreign range (`BranchShapeClassifier`, D28; the admission of D27) | the shape `ForeignRange(register, tip)`; the park of a pickup that meets it; the admission commit that closes it, landed with the register | the tip's relation and the registered envelope (`Parked`, `Answered`), both already classifier inputs; for the admission a `JudgedRange` made by the real inspection in both modes | `TakeDispositionResume` (quarantine arm, beside `Unknown`); `gnomish admit`; `ReplicaPairReconciler` (the container clone follows origin back); every reader of the shape — `status`, the janitor's branch pass, `BranchShapeDiagnosis`, `BranchRepairLog` | a lifecycle commit that closes a range above a parked register (`GitObjectsTaskRepository.java:189,225,251` reached with such a pair); a resume-time boundary violation sent to the crash arm | the sealed set: a reader cannot ignore the thirteenth shape, and `BranchShapeOwnerSpec` and `BranchShapeSpec` count it; the pickup never reaches a lifecycle writer with it (spec on a real bare origin: an unadmitted push parks the task with neither ref moved and no abort recorded, an admitted one passes the resume); the admission holds no way to write but D23's owner; race spec on real threads: an admission beside a `take` of the same task, one lands and the other acts on the pair it reads again |
 | The judgement of a range (`GnomeRangeInspection`, D26) | `JudgedRange`: the reading it was made for, and that `register..tip` passed the gnome range rule, is empty, or was refused (the `Aborted` outcome's form) | a `RegisterReading` | every caller of the pair's register moves (the first row above); the host callers through `JudgedRange.hostUndefended` | a register moved over a range nobody inspected: the lifecycle commits, the salvage's landing, `adopt`'s import | the type has no public constructor outside the inspection; architecture spec `HostUndefendedRangeBoundarySpec` in `:bootstrap`: `hostUndefended(` is spelled only in the host files it allowlists, each with its reason, scan asserted reached; spec on a real bare origin: a foreign commit pushed to origin's task branch is refused by the first closing commit of the resume, with neither ref moved |
 
 Identity specs named above run on the real medium: `LabelStampIdentitySpec` (Docker), and the
@@ -983,9 +983,10 @@ one place every such range must pass, the move of the register, and it is a valu
   could not be written at all.
 - A violation is the existing boundary violation, raised before anything lands; neither ref
   moves. Nothing catches it by type: thrown inside the persistence the engine turns it into
-  the `Aborted` outcome, and thrown by a resume's lifecycle commit or its salvage it reaches
-  `ClaimedRunFailureDispatch` and ends the task through the crash arm of the abort protocol,
-  as the salvage import's violation does today (`SalvageImport.java:99-100`). A range taken from origin that fails it — a merge commit from a pull request's "update
+  the `Aborted` outcome, and thrown by a resume's lifecycle commit or its salvage it parks the task for a human on that
+  first refusal, through the quarantine arm and with no abort counted (D28 rule 4; as first
+  written this sentence sent it to the crash arm and said that ended the task, which
+  `TakeCrashAbort` does not do: it writes nothing to the branch and returns the task to the pool). A range taken from origin that fails it — a merge commit from a pull request's "update
   branch", a commit with a service subject — is reported with the reading and the fact that the
   range was not admitted by this clone, so the operator is not told the gnome wrote it.
 
@@ -1009,61 +1010,136 @@ reader, and nothing for a range that arrived any other way. *Alternative rejecte
 factory commit inside a range when its trailer names a known epoch — the trailer is text the
 gnome can write.
 
-**D27 — An operator's edits enter a task branch through the factory.** (FR22; added 2026-12-02,
-the operator's decision after D26.) Context: driven by FR22 from the proposal. Every answer to
-an escalation of this change so far was landed by the operator committing on the task branch
-and pushing it — commit `7edd9a82`, which carries D23–D26, is one. Under D26 such a push is a
-range this clone did not admit, and the next resume ends the task. The class is a writer with a
-legitimate reason to change the branch and no way to do it that the register can vouch for.
-Its instances: the operator revising the task's artifacts while it is parked, and a reviewer's
-"update branch" on the task's pull request, which stays refused.
+**D27 — An operator's edits are admitted by a factory command.** (FR22; added 2026-12-02,
+amended 2026-12-03 by the decision review of task 4.2f's blocker.) Context: driven by FR22 from
+the proposal. Every answer to an escalation of this change so far was landed by the operator
+committing on the task branch and pushing it — commit `7edd9a82`, which carries D23–D26, is one.
+As first written this decision said that under D26 such a push ends the next resume, and gave
+the operator a command that imported a line pushed under another name. The premise was false:
+D26 judges a range by content (`AdmissionRule.java:48`, `GnomeRangeInspection.java:109-124`),
+so an ordinary single-parent commit that edits project files passes it and is closed by the
+resume's lifecycle commit as if the gnome had written it. What the register cannot say about
+such a range is who wrote it, and D28 names that state. This decision is the operator's way
+through it.
 
-The operator gets the path a box already has (D21): *an operator proposes content; the factory
-writes the commit.* `gnomish admit <task> --from <ref>`:
+`gnomish admit <task>`:
 
-1. Refuses unless the task is parked — its registered commit records an outcome that awaits a
-   human (`Escalated`, `Paused`) — and no tenure of this instance holds it. A task being run is
-   written by its run alone.
-2. Fetches `<ref>` from origin into the task's quarantine, as a harvest lands a box's branch;
-   the operator pushes their line under any name but the task branch's.
-3. Reads the pair once and judges `register..tip` (D26), then imports by content exactly as the
-   salvage does (D21 steps 2–6): owed or not from the quarantined commit against the branch and
-   the trailers on it; the base as the merge base with the tip; the operator's range judged for
-   path ownership only; `merge-tree` in the factory clone; the factory-owned paths of the result
-   equal to the tip's.
-4. The factory authors the commit — the tip its only parent, a subject in the factory's
-   namespace naming an operator admission, the trailer naming the quarantined commit — and the
-   branch and the register move to it in one ref transaction through D23's owner.
-5. The pair is pushed (D25). A conflict, a changed factory-owned path or a lost push ends the
-   command with what it found and how to continue; nothing is forced.
+1. Reconciles the clone with origin through the touchpoint fetch (D24) and classifies the
+   branch. It refuses unless the shape is `ForeignRange` (D28) — a task that is not parked, or
+   a parked one with nothing above its register, takes no admission — and unless no tenure of
+   this instance holds the task.
+2. Reads the pair once and judges `register..tip` as a gnome range (D26: `JudgedRange.over`
+   under `AdmissionRule.gnomeRange()`), in both modes: the admission is the judgement host mode
+   otherwise skips. A range that fails is refused with the commit named and nothing moved; the
+   operator removes it from origin's branch.
+3. Writes one commit on the tip — the tip its only parent, the tree the tip's with every
+   factory-owned path as the registered commit carries it, a subject in the factory's namespace
+   naming an operator admission, a trailer naming the first and the last commit of the range —
+   and moves the branch and the register to it in one ref transaction through D23's owner.
+4. Pushes the pair (D25). A lost push ends the command with what it found; nothing is forced.
 
-The record is untouched: `task.json` and `state.json` are the tip's, so the branch keeps its
-parked shape and no new shape is added (NG11). The commit is one more kind of closing commit
-"on the tip, over the range above the register" (D22).
-Crash consistency: the steps are the salvage import's — objects first, one ref transaction, then
-the push. A kill before the transaction leaves a quarantined commit and nothing else, and the
-command run again repeats; after it, the trailer makes the second run owe nothing and only
-push; a push that never happened is delivered by the next touchpoint's origin reconciliation,
-the existing recovery owner. Across processes: the command holds no claim, like the delivered
-cleanup; the ref transaction is the first and only shared lock, and a `take` that resumed the
-task meanwhile wins or loses on the pair's compare-and-swap — the loser reads the pair again,
-finds the task no longer parked, and refuses.
+The record is untouched: `task.json` and `state.json` are the registered ones, so after the
+admission the branch classifies as the parked shape it had. The commit is one more kind of
+closing commit "on the tip, over the range above the register" (D22).
+Crash consistency: objects first, one ref transaction, then the push. A kill before the
+transaction leaves the foreign range as it was, and the command run again repeats; after it the
+shape is no longer `ForeignRange`, so a second run lands nothing and only delivers the pair if
+origin lacks it; a push that never happened is delivered by the next touchpoint's origin
+reconciliation, the existing recovery owner. Across processes: the command holds no claim, like
+the delivered cleanup; the ref transaction is the first and only shared lock, and a `take` that
+picked the task up meanwhile wins or loses on the pair's compare-and-swap — the loser reads the
+pair again and acts on what it finds.
 The command is documented where an operator looks for it — the README's command table, the
 operator guide's section on answering an escalation, the glossary and the CLI's own usage text —
-in the task that builds it (UX6): a path nobody can find leaves the hand push as the practice.
-The import by content gets its second consumer here, so it is extracted in this change
-(`manual-sync-pairs.md`, preference 1): one class owns the merge and the landing, and the
-salvage and the admission are its two callers, differing in the source, the subject and the
-precondition.
-*Alternative zero:* no operator edits on a task branch — every revision of a parked task's
-artifacts would need the task aborted and restarted, losing its rounds; the reference project's
-own escalations are answered this way.
-*Alternative rejected:* a marker in the operator's commit (a trailer, an author) that the range
-rule accepts — the gnome can write any text a commit carries, and in host mode it holds the
-operator's credentials. *Alternative rejected:* let the operator push the register with their
-commit — the register would name a commit the factory did not write, which is what it exists to
-exclude. *Alternative rejected:* ride the edits on the answer (`--decision`) — a decision is
-text recorded in the envelope, and a tree change needs a commit.
+in the task that builds it (UX6): a path nobody can find leaves the unadmitted push as the
+practice.
+*Alternative zero:* no command — the resume itself closes a clean foreign range, as the code
+before this amendment does. It costs nothing per run and loses the one fact the register exists
+for: the operator who returns a task to work vouches for commits they may never have seen, since
+anyone with write access to the repository can push them, and the record shows them as the
+gnome's. No surveyed system that owns a branch adopts a foreign write and keeps working on it
+without a human's act (D28).
+*Alternative rejected:* a line pushed under another name and imported by content, the first
+form of this decision — a second ref to name, a three-way merge and a conflict arm, for an
+operator who can push onto the task branch; the import by content keeps its one caller, the
+salvage, and nothing is extracted. *Alternative rejected:* a marker in the operator's commit (a
+trailer, an author) that the range rule accepts — the gnome can write any text a commit carries,
+and in host mode it holds the operator's credentials. *Alternative rejected:* let the operator
+push the register with their commit — the register would name a commit the factory did not
+write, which is what it exists to exclude. *Alternative rejected:* ride the edits on the answer
+(`--decision`) — a decision is text recorded in the envelope, and a tree change needs a commit.
+
+**D28 — A range above a parked register is a foreign range: a shape with one recovery owner.**
+(FR23; added 2026-12-03, same review.) Context: driven by FR23 from the proposal. `TipRelation`
+has one case, `AboveRegister`, for two states with two recoveries (`TipRelation.java:15-16`
+calls the commits above "the open round's gnome range"):
+
+| State of the registered commit | Who can have written the range | Recovery owner before this decision |
+|---|---|---|
+| a round is open (no outcome awaiting a human) | the gnome, admitted mid-round; or origin | the round close, the salvage, the `Aborted` outcome (D22, D26) |
+| parked (`Parked`, `Answered`) | nobody the factory runs: the park, the write confirmation and the salvage move both refs, and since D25 every push carries the pair | none |
+
+The second state had no name and no owner, and two defects came from it. A clean range was
+closed in silence by the resume (the blocker of task 4.2f). A range that failed the judgement
+was thrown as a boundary violation into the crash arm (`ClaimedRunFailureDispatch`, arm 5;
+`TakeCrashAbort` writes nothing to the branch), so every later pickup met the same range and
+the same refusal until the abort fuse parked the task as an instance crash, and a human's
+return started the cycle again — the crash loop `TakeQuarantinePark` exists to prevent, on a
+branch whose next read is guaranteed to be identical. The same loop held for a range that
+failed at a resume while a round was open.
+
+Rules:
+
+1. **The shape.** A tip above a registered commit whose envelope classifies as `Parked` or
+   `Answered` is `ForeignRange(register, tip)`, the thirteenth shape of the closed set, decided
+   by `BranchShapeClassifier` from the two facts it already takes (the tip's relation, the
+   registered envelope). Who wrote the range is read from the factory's own pointer and record,
+   never from a commit's author or message. Both modes: the shape is a fact of the branch; what
+   host mode is exempt from is the judgement at the register's move (D26), not the name.
+2. **Its recovery owner.** A claimed pickup that classifies `ForeignRange` parks the task for a
+   human on that first classification, through the existing quarantine arm
+   (`TakeDispositionResume` beside its `Unknown` case, `TakeQuarantinePark`): no lifecycle
+   commit, no round, no abort counted. The diagnosis names the register, the first commit of
+   the range, `gnomish admit <task>` (D27), and whether origin holds the range. The shape is not
+   clean and no automatic recovery converges it: the range is taken by the operator's admission
+   or removed by the operator at origin.
+3. **The clone keeps a foreign range only while origin does.** The reconciler adopts origin's
+   line as before (D24). When the clone's pair is a foreign range, origin was observed, and
+   origin's tip no longer holds the clone's tip but still stands at or above the clone's
+   register, the container clone's branch moves to origin's tip under the tip it read, and one
+   WARN names the commit it left; the factory clone is the factory's, and nothing but an
+   adoption put that range there. A host worktree is left as it is — its range may be the
+   operator's own unpushed commits — and the diagnosis of rule 2 says origin does not hold it.
+   Without this rule a range the operator removed at origin stays in the clone that adopted it,
+   classifies as foreign on every later pickup there, and would be delivered back to origin by
+   the first push of that clone (`ReplicaPairReconciler.java:151` treats a clone ahead of origin
+   as its own work).
+4. **A range refused at a resume takes the same arm.** A boundary violation raised by a
+   resume's lifecycle commit or by its salvage — a round was open, and the range failed the
+   judgement — reaches `ClaimedRunFailureDispatch` as a refusal the quarantine arm takes, by a
+   type declared at the port, and parks the task once with the violation as the diagnosis. The
+   `Aborted` outcome stays the owner of a violation found while a round is being closed (D26).
+
+Kill windows of the pickup: classification → park (tracker write). A kill between the two
+leaves the branch as it was, and the next pickup classifies and parks the same way; the park is
+idempotent by the tracker's own status. Rule 3's move is one compare-and-swap and precedes the
+classification, so a kill after it leaves a pair with nothing above the register.
+*Alternative zero:* no shape — keep D26's content judgement as the only answer. It leaves the
+clean range closed in silence and the failing range in the crash loop; "nobody" carries the
+duty of telling the operator, which is the finding. *Alternative rejected:* refuse inside the
+judgement (`JudgedRange.over` reads the envelope when the tip is above the register) — the
+refusal would still be an exception on the way to a lifecycle commit, in three writers instead
+of one classifier, and readers that never write (`status`, the janitor, the dashboard) would
+keep calling the branch `Parked`. *Alternative rejected:* fold the state into `Unknown`, as a
+diverged register is — the recovery differs (an admission, and a clone that follows origin
+back), and `crash-consistency.md` item 15 forbids one label for two recoveries.
+*Alternative rejected:* the factory reverts a failing range with a commit whose tree is the
+registered one — reverting a merge leaves the merged history in the branch, and the task's pull
+request would then show the removal of everything the merge brought in.
+Practice this follows: field ownership in Kubernetes server-side apply (provenance from the
+manager's own record, not from the value); Renovate and Dependabot, which stop on a branch
+someone else pushed to and say so; Terraform's refresh-only plan (detecting drift and accepting
+it are two acts); Zuul and merge queues, which drop the queue entry and never the change.
 
 ## Risks / Trade-offs
 
@@ -1115,14 +1191,18 @@ text recorded in the envelope, and a tree change needs a commit.
   commit and says the range was not admitted by this clone (D26); the operator publishes the
   register at that commit (`git push origin <commit>:refs/gnomish-factory/<task>`) and resumes.
   On the clone that made the commit nothing is refused: its own register already names it.
-- [A hand push to a task branch at origin — a pull request's "update branch", a reviewer's
-  commit — now ends the task's next resume as a boundary violation instead of being taken
-  silently] → that is the intended reading of the register; the message names the commit and
-  the command that admits an operator's line (D27), and the operator guide says a task branch
-  takes no hand push (task 10.2). Until task 4.2f lands the command, the operator keeps
-  answering escalations of this change by a hand push, which the code before task 4.2c accepts;
-  tasks 4.2c and 4.2f are therefore one delivery — no build of the factory runs with D26 and
-  without the command.
+- [A push onto a parked task's branch at origin — the operator's own edits, a reviewer's
+  commit, a pull request's "update branch" — is no longer closed in silence by the next resume]
+  → the pickup parks the task once, with no abort counted, and names the first commit and
+  `gnomish admit <task>` (D27, D28); a range that fails the judgement is removed by the operator
+  at origin, and the container clone follows origin back. The operator guide gives both paths
+  (task 4.2f). Until that task lands, the operator keeps answering escalations of this change by
+  a push the resume accepts; the shape, the park and the command are one delivery.
+- [A failing commit pushed onto a branch whose round a kill left open, adopted by a clone and
+  then removed at origin, stays in that clone: its range may hold the gnome's own admitted work,
+  so the clone does not follow origin back] → the pickup parks with the violation (D28 rule 4),
+  not in a loop; the operator deletes the clone's task branch and the next pickup takes origin's
+  line. Task 4.2f verifies that exit and the guide names it.
 - [An unobserved origin lets a run continue on a clone that is behind] → as before D24 for an
   unreachable origin: the run's next push is refused as a non-fast-forward, and the next
   touchpoint that reaches origin reconciles; what changes is that a tracking ref some other

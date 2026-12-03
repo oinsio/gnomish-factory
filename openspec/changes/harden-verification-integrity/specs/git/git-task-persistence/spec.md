@@ -322,32 +322,24 @@ A decision that writes a task's branch or register from origin's state SHALL use
 - **THEN** the branch moves to origin's tip, the clone's register stays, and the next push restores origin's register
 
 ### Requirement: An operator's edits land as a commit the factory writes
-`gnomish admit <task> --from <ref>` SHALL take a line the operator pushed to origin under a name other than the task branch's and land its content on the branch tip of a parked task as one commit the factory writes, with the register, by the rules of a container salvage. It SHALL refuse a task that is not parked, a line that changes a factory-owned path, and a line that conflicts with the branch, and SHALL leave `task.json` and `state.json` as they were.
+`gnomish admit <task>` SHALL close a foreign range — commits pushed onto a parked task's branch — with one commit the factory writes on the tip, with the register, after judging the range as a gnome range in both modes, and SHALL push the pair. It SHALL refuse a task with no foreign range and a range that fails the judgement, moving neither ref, and SHALL leave `task.json` and `state.json` as registered.
 **Implements**: FR22 of harden-verification-integrity
-**Notes**: An operator proposes content as a box does (design D21, D27); a hand push onto the task branch is a range no clone admitted and ends the next resume ("A range above the register is judged by whoever closes it").
+**Notes**: The shape and the park of a pickup that meets it are the task-branch contract's ("A range above a parked register is a foreign range"); the command is the operator's way through it (design D27, D28).
 
-#### Scenario: An admitted line passes the next resume
-- **WHEN** an operator pushes a line that edits files of a parked task, runs `gnomish admit` for it, and the task is resumed in container mode
-- **THEN** the branch tip is a commit the factory wrote whose only parent is the tip it found and whose trailer names the operator's commit, the branch and the register both name it at origin, and the resume proceeds
+#### Scenario: An admitted range passes the next resume
+- **WHEN** an operator pushes commits that edit files of a parked task onto its branch, runs `gnomish admit` for it, and the task is resumed
+- **THEN** the branch tip before the resume is a commit the factory wrote whose only parent is the tip it found and whose trailer names the first and the last commit of the range, the branch and the register both name it at origin, and the resume proceeds
 
-#### Scenario: The same line pushed by hand is refused
-- **WHEN** an operator pushes that line onto the task branch itself and the task is resumed in container mode
-- **THEN** the resume's first closing commit lands nothing, and the refusal names the first commit of the range and the `gnomish admit` invocation
+#### Scenario: A task with no foreign range takes no admission
+- **WHEN** `gnomish admit` is run for a task that is not parked, or for a parked task whose tip is its registered commit
+- **THEN** neither ref moves and the command says which of the two it found
 
-#### Scenario: A task that is not parked takes no admission
-- **WHEN** `gnomish admit` is run for a task whose registered commit records no outcome awaiting a human
-- **THEN** nothing is fetched into the branch, neither ref moves, and the command says the task is not parked
-
-#### Scenario: A line that touches the factory's record is refused
-- **WHEN** the operator's line changes a path under `.gnomish-task/`
-- **THEN** nothing lands, neither ref moves, and the command names the path
-
-#### Scenario: A conflicting line admits nothing
-- **WHEN** the operator's line and the branch changed the same path since the commit they share
-- **THEN** nothing lands, neither ref moves, and the command names the paths and tells the operator to rebase the line onto the task branch
+#### Scenario: A range that fails the judgement is refused
+- **WHEN** the range holds a merge commit, a commit with a `gnomish: ` subject, or a change under `.gnomish-task/` outside `decisions/`
+- **THEN** nothing lands, neither ref moves, and the command names the commit and says to remove it from origin's branch
 
 #### Scenario: An admission run twice lands once
-- **WHEN** `gnomish admit` is run again for a line it already landed, or is killed after its ref transaction and run again
+- **WHEN** `gnomish admit` is run again for a range it already closed, or is killed after its ref transaction and run again
 - **THEN** no second commit is written, and the pair is pushed if origin lacks it
 
 ### Requirement: A range above the register is judged by whoever closes it
@@ -357,8 +349,8 @@ Every commit that moves a task's register over a non-empty range above it SHALL 
 **Notes**: The one commit that closes a range that failed is the task's `Aborted` outcome, built from the registered envelope (design D18 of tighten-spec-contract).
 
 #### Scenario: A foreign commit at origin is refused by the resume's first closing commit
-- **WHEN** a merge commit is pushed to origin's task branch above the register and another instance resumes the task in container mode
-- **THEN** the resume's lifecycle commit lands nothing, neither the branch nor the register moves, and the boundary violation names the commit and says the range was not admitted by this clone
+- **WHEN** a merge commit is pushed to origin's task branch above the register of a task whose round a kill left open, and another instance resumes the task in container mode
+- **THEN** the resume's lifecycle commit lands nothing, neither the branch nor the register moves, the boundary violation names the commit and says the range was not admitted by this clone, and the task is parked for a human once, with no abort recorded
 
 #### Scenario: The abort of a refused range takes nothing from it
 - **WHEN** a range above the register fails the inspection and the task is aborted for it

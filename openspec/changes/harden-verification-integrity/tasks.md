@@ -285,9 +285,9 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `WorktreeClosingCommit.close` (expected: `GitAttemptPersistence`, `WorktreeSnapshot`,
   `WorktreeSalvage`, `GitTaskRepository`) and what range each judges today; (e) that nothing
   catches `RoundBoundaryViolationException` by type, so one raised by a resume's lifecycle commit
-  or salvage ends the task through the crash arm of `ClaimedRunFailureDispatch`, whose `Aborted`
-  outcome is written by `GitObjectsTaskRepository.recordOutcome` from the registered envelope
-  (`:257-260`). Then:
+  or salvage reaches the crash arm of `ClaimedRunFailureDispatch` (corrected 2026-12-03: that arm
+  writes nothing to the branch and returns the task to the pool, so the refusal repeated on every
+  pickup; D28 rule 4 and task 4.2f move it to the quarantine arm). Then:
   `FactoryRegisterRead.RegisterReading` carries the tip it read; `JudgedRange` is produced only
   by `GnomeRangeInspection` (a clean verdict over the reading's `register..tip` under the gnome
   range rule — commit rules and paths, the decisions subtree permitted, no factory top — or the
@@ -369,43 +369,66 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `PushedPairIdentitySpec` on a real bare origin for both media, by name through
   `scripts/linux-specs.sh` too — it is the Linux measurement of D25's three push facts (FR21,
   D7, D18, D25)
-- [ ] 4.2f The operator's admission (D27, D18 row "The import by content"); one delivery with
-  task 4.2c — the report of 4.2c is not final until this task is done, since D26 without the
-  command leaves the operator no way to revise a parked task. Verify first, with `file:line`:
-  (a) how a subcommand is declared and dispatched (`Subcommand`, `SubcommandDispatch`) and which
-  exit code a refused invocation of `take <ref>` returns, so the command follows it; (b) how a
-  reader tells a parked task from the registered envelope (the outcome `Escalated` or `Paused`
-  at the register) and how the delivered cleanup writes with no claim
-  (`ClaimlessDeliveredCleanup`), the precedent for a claimless closing commit; (c) the parts of
-  `SalvageImport` that do not depend on a box (the owed read, the merge base, the path
-  judgement, `merge-tree`, the owned-path equality, the landing) against those that do (the
-  epoch, the superseded-box warning). Then extract the import by content into one class with
-  two callers — the salvage, behaviour unchanged, and the admission — passing the source commit,
-  the subject and what a conflict means as the call's policy; `gnomish admit <task> --from
-  <ref>`: the parked check, the fetch of `<ref>` from origin into the task's quarantine through
-  the transfer owner, the import, the pair push through `ClosingPush`, one line on stdout
-  saying what landed or what was refused and why; the boundary violation of D26 names the
-  command when the range was not admitted by this clone. Old-way sweep: `grep -rn "merge-tree"
-  --include='*.java' */src/main */*/src/main` → one file; the report ends with the hits. Specs,
-  with their markers: the six scenarios of "An operator's edits land as a commit the factory
-  writes" on a real bare origin (the first two are one feature pair over the same line);
-  `SalvageImportBoundarySpec`, `SalvageImportRaceSpec` and `ContainerModeResumeE2ESpec` green
-  as written; a race feature on real threads: an admission beside a `take` resume of the same
-  task, one lands and the other refuses. User documentation, in the same task — the command is not delivered while a reader
-  of the docs cannot find it: the `README.md` command table (the row beside `gnomish status` /
-  `usage`, `README.md:148`); `docs/guides/operator-guide.md`, section "Escalation, Decision, and
+- [ ] 4.2f The foreign range and the operator's admission (D27, D28, D18 row "The foreign
+  range"); the shape, the park and the command are one delivery. Verify first, with `file:line`,
+  and stop with the five answers of `spec-mismatch.md` if one does not hold: (a) how a subcommand
+  is declared and dispatched (`Subcommand`, `SubcommandDispatch`) and which exit code a refused
+  invocation of `take <ref>` returns, so the command follows it; (b) that the classifier already
+  holds both facts — the tip's relation and the registered envelope's `Parked` / `Answered`
+  (`BranchShapeClassifier.java:69,98,133,148`) — and every exhaustive switch over `BranchShape`
+  (`BranchShape.java:105,122,147,167,192`, `TakeDispositionResume.java:82-86`,
+  `ClaimlessDeliveredCleanup`, `BranchShapeDiagnosis`, `BranchRepairLog`, and the specs
+  `BranchShapeSpec`, `BranchShapeOwnerSpec`, `BranchShapeClassifierPropertySpec`, which count
+  twelve); (c) every path that resumes or writes on a parked task — the take disposition, a
+  `run` resume, the write confirmation of `TakeReconcile`, the claimless delivered cleanup — and
+  that each classifies before its first lifecycle commit, so none reaches
+  `GitObjectsTaskRepository.java:189,225,251` with a foreign range; a path that does not is a
+  finding, not a second place to refuse; (d) how a `RoundBoundaryViolationException` raised by
+  `LifecycleRange` or `SalvageImport` at a resume reaches `ClaimedRunFailureDispatch` today (arm
+  5, `TakeCrashAbort`, nothing written to the branch) and which type declared under
+  `app.port.git` the quarantine arm can take without `:application` naming an adapter class; (e)
+  how `ReplicaPairReconciler` treats a clone ahead of origin (`:151`), where the resume-start and
+  terminal pushes run relative to the classification, and how the reconciler can learn that the
+  registered commit is parked through the register's existing reader, not a second parse; (f)
+  that deleting the clone's task branch makes the next pickup take origin's line (the exit of
+  the second risk row of D28's risks). Then: the shape `ForeignRange(register, tip)` in
+  `BranchShape` and the classifier, not clean, with its diagnosis and its arm in every switch of
+  (b); the quarantine arm for it and for a resume-time range refusal (D28 rules 2 and 4), the
+  diagnosis naming the first commit of the range, whether origin holds it, and `gnomish admit
+  <task>`; the reconciler's arm of D28 rule 3 (container clone only, one compare-and-swap, one
+  WARN with an operator event of its own); `gnomish admit <task>` per D27 — the reconcile, the
+  refusal for any shape but `ForeignRange`, the judgement by the real inspection in both modes,
+  the admission commit through D23's owner with its trailer, the pair push through
+  `ClosingPush`, one line on stdout saying what landed or what was refused and why. The import
+  by content is not extracted: `SalvageImport` keeps its one caller. Old-way sweep: `grep -rn
+  "BranchShape.Unknown" --include='*.java' */src/main */*/src/main` → every hit has a
+  `ForeignRange` neighbour or a stated reason; `grep -rn "RoundBoundaryViolationException"
+  application/src/main` → no hit; the report ends with both. Specs, with their markers: the
+  five scenarios of "A range above a parked register is a foreign range"
+  (task-branch-contract) and the four of "An operator's edits land as a commit the factory
+  writes", on a real bare origin where the scenario names origin; the modified scenarios of
+  "Total branch-shape classification" and "Classification reads the factory register"; "A
+  foreign commit at origin is refused by the resume's first closing commit" with its park and
+  its unchanged abort accounting; `RangeAboveRegisterSpec`'s "clean admitted range" feature
+  stands on a task whose round is open; a race feature on real threads: an admission beside a
+  `take` of the same task, one lands and the other acts on the pair it reads again; a kill
+  feature: the pickup killed between classification and park, the next pickup parks once. User
+  documentation, in the same task — the command is not delivered while a reader of the docs
+  cannot find it: the `README.md` command table (the row beside `gnomish status` / `usage`,
+  `README.md:148`); `docs/guides/operator-guide.md`, section "Escalation, Decision, and
   Acknowledgement Flow" (`:367`) — when an answer needs a change of the task's files, the three
-  steps (commit on a line of your own, push it under a name other than the task branch's,
-  `gnomish admit <task> --from <ref>`), one worked example with the command's output, each
-  refusal with its fix (not parked, a factory-owned path, a conflict → rebase the line onto the
-  task branch), and the sentence that a hand push onto a task branch ends the next resume;
+  steps (commit, push onto the task branch, `gnomish admit <task>`), one worked example with
+  the command's output, what a forgotten admission looks like (the task parked again, the
+  diagnosis quoted) and each refusal with its fix (no foreign range; a merge commit or a
+  factory-owned path → remove the commit from origin's branch, with the command; a pull
+  request's "update branch" is that case), and the exit of (f);
   `docs/guides/operator-guide-run.md`, "Resuming a task" (`:84`), a pointer to that section;
-  `docs/glossary.md`: operator admission; the CLI's own usage text and the unknown-subcommand
-  message list `admit` wherever they list `status` and `usage` (`Subcommand`,
-  `SubcommandDispatch`). Check: `grep -rn "gnomish admit" README.md docs/` hits each of the four
-  documents, and every flag and refusal the documents name exists in the command — the report
-  quotes the documented example run against the built command (FR22, UX5, UX6, M8, D18, D21,
-  D27)
+  `docs/glossary.md`: foreign range, operator admission, and the shape count in the entries that
+  state it; the CLI's own usage text and the unknown-subcommand message list `admit` wherever
+  they list `status` and `usage`. Check: `grep -rn "gnomish admit" README.md docs/` hits each of
+  the four documents, and every refusal the documents name exists in the command — the report
+  quotes the documented example run against the built command (FR22, FR23, UX5, UX6, M8, D18,
+  D26, D27, D28)
 - [ ] 4.3 Round box states (ADR 0021): stopped by its owner after the harvest and written to no
   more, disposed when the verdict lets the task continue, kept when it parks or when the run ends
   with no verdict read; never started again; `--discard-work` disposes without a salvage.
@@ -587,9 +610,9 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   retention, the stamp labels, the runtime-disk condition and its settings; the sections on
   `verify-in: fresh-box` and the round-boundary remainders are rewritten
   (`operator-guide-sandbox.md:286,633,636`; `docs/glossary.md:587,992` — the reference pipelines
-  and `docs/reference-pipelines.md` never carried the keys); the guide says a task branch takes
-  no hand push at origin — the section task 4.2f wrote on `gnomish admit` is linked from here,
-  not repeated (D27) — and how to publish a register that lags a closing commit (D25, D26); `docs/adr/0021-one-box-per-attempt.md` is
+  and `docs/reference-pipelines.md` never carried the keys); the guide says a push onto a parked
+  task's branch needs an admission — the section task 4.2f wrote on `gnomish admit` is linked
+  from here, not repeated (D27, D28) — and how to publish a register that lags a closing commit (D25, D26); `docs/adr/0021-one-box-per-attempt.md` is
   linked from the guide and the glossary (FR16)
 
 ## 11. Integration
