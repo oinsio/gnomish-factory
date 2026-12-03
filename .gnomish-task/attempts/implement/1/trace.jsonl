@@ -1,0 +1,12 @@
+{"seq":0,"tool":"Bash","start":"2026-12-03T11:20:24.972695Z","durationMillis":528}
+{"seq":1,"tool":"Bash","start":"2026-12-03T11:20:28.402215Z","durationMillis":62}
+{"seq":2,"tool":"Bash","start":"2026-12-03T11:20:31.657526Z","durationMillis":77}
+{"seq":3,"tool":"Bash","start":"2026-12-03T11:20:33.868382Z","durationMillis":75}
+{"seq":4,"tool":"Bash","start":"2026-12-03T11:20:36.685631Z","durationMillis":60}
+{"seq":5,"tool":"Bash","start":"2026-12-03T11:20:41.740232Z","durationMillis":88}
+{"seq":6,"tool":"Bash","start":"2026-12-03T11:20:45.371321Z","durationMillis":16982}
+{"seq":7,"tool":"Bash","start":"2026-12-03T11:21:05.151094Z","durationMillis":66}
+{"seq":8,"tool":"Bash","start":"2026-12-03T11:21:08.280451Z","durationMillis":75}
+{"seq":9,"tool":"Bash","start":"2026-12-03T11:21:13.825484Z","durationMillis":50}
+{"seq":10,"tool":"Agent","start":"2026-12-03T11:21:27.065960Z","durationMillis":40}
+{"seq":11,"tool":"Bash","start":"2026-12-03T11:21:29.295438Z","durationMillis":1095}
