@@ -29,13 +29,21 @@ lists it with its severity.
   the attempt record lists all three results with severities
 
 ### Requirement: A failure under the free-space condition is not a verdict
-When a round or a check ends in a failure, the engine SHALL ask the runtime's free-space probe once; while the free-space condition holds, the result SHALL be an infrastructure failure naming the runtime disk, and no stage attempt SHALL be burned.
+When a round ends with a failed result, of its executor or of a check, the engine SHALL ask the runtime's free-space probe once, before the round is recorded. While the free-space condition holds, the round SHALL NOT be recorded: the run SHALL end as an unmet operator precondition naming the runtime disk, with no stage attempt burned and no escalation.
 **Implements**: FR15 of harden-verification-integrity
 **Notes**: The class comes from the state of the runtime, never from the tool's output, which the gnome can write.
 
 #### Scenario: A check that fails on a full disk burns no attempt
 - **WHEN** a check ends non-zero while the runtime's free space is under its threshold
-- **THEN** the check resolves as cannot-verify naming the runtime disk, and the stage's attempt count is unchanged
+- **THEN** the round is not recorded and the run ends as an unmet operator precondition naming the runtime disk: the stage's attempt count is unchanged, the task is not escalated, and the next pickup verifies the same attempt commit again
+
+#### Scenario: A round that fails on a full disk is run again
+- **WHEN** a round's executor ends in a failure of any class while the runtime's free space is under its threshold
+- **THEN** the round is not recorded and the run ends as an unmet operator precondition naming the runtime disk, and the next pickup runs the round again under the same attempt number
+
+#### Scenario: A free-space probe that cannot be read leaves the failure its class
+- **WHEN** a round ends with a failed result and the free-space probe cannot be read
+- **THEN** the result keeps its class and one warning names the probe that could not be read
 
 #### Scenario: A failure with enough free space keeps its class
 - **WHEN** a check ends non-zero while the runtime's free space is above its threshold

@@ -200,8 +200,9 @@ rather than reattached, is FR11.
   condition holds, and charges no attempt. Met in mid-run it SHALL end the run as an unmet
   operator precondition with the registered round left to be re-verified; `take` and `run` SHALL
   report it as they report the other operator preconditions.
-- FR15: A round or check failure obtained while the free-space condition holds SHALL be an
-  infrastructure failure, never a quality verdict.
+- FR15: A round or check failure obtained while the free-space condition holds SHALL NOT be
+  recorded as a result of any class: the run SHALL end as the unmet operator precondition of
+  FR14, with no attempt burned and the round left to be verified or run again.
 - FR16: `docs/adr/0021-one-box-per-attempt.md` SHALL state the box states and transitions; the
   operator guide and the glossary follow it.
 - FR17: The work salvaged from a box SHALL reach the task branch as a commit the factory writes

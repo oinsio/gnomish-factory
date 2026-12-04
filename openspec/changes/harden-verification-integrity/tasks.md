@@ -369,7 +369,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `PushedPairIdentitySpec` on a real bare origin for both media, by name through
   `scripts/linux-specs.sh` too — it is the Linux measurement of D25's three push facts (FR21,
   D7, D18, D25)
-- [ ] 4.2f The foreign range and the operator's admission (D27, D28, D18 row "The foreign
+- [x] 4.2f The foreign range and the operator's admission (D27, D28, D18 row "The foreign
   range"); the shape, the gate and the command are one delivery. The premises below were read
   in code on 2026-12-03 and are cited in D27 and D28; confirm each as you reach it, and stop
   with the five answers of `spec-mismatch.md` only for one that does not hold. Open points this
@@ -467,7 +467,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   -rn "gnomish admit" README.md docs/` hits each of the four documents, and every refusal the
   documents name exists in the command — the report quotes the documented example run against
   the built command (FR22, FR23, UX5, UX6, M8, D18, D26, D27, D28)
-- [ ] 4.3 Round box states (ADR 0021): stopped by its owner after the harvest and written to no
+- [x] 4.3 Round box states (ADR 0021): stopped by its owner after the harvest and written to no
   more, disposed when the verdict lets the task continue, kept when it parks or when the run ends
   with no verdict read; never started again; `--discard-work` disposes without a salvage.
   The carriers are named in D13 as amended 2026-12-02; dispose and keep exist
@@ -492,7 +492,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   re-verified and released without a salvage), run the pickup, assert the state, the
   convergence and a no-op second pass; its features name the scenarios of "Box states and
   transitions" they cover, one marker each (FR16, NFR-R5, D9, D13)
-- [ ] 4.4 Remove the keys: delete `Sandbox.requiresFresh` and `VerifyCheck.VerifyIn` with their
+- [x] 4.4 Remove the keys: delete `Sandbox.requiresFresh` and `VerifyCheck.VerifyIn` with their
   readers — `StageDefinitionMapper`, `SandboxDto`, `VerifyCheckKnobs`, `VerifyCheckMapper`,
   `VerdictCheckRule`, `ProgramCheckPlacement`, and the readers the audit of 2026-12-02 found
   beyond that list (`VerifyCheckDto`, `PipelineMapper`, `ExecutorDto`, `ExecutorBlockShape`,
@@ -508,14 +508,14 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   claim means dead owner", "Tightening is accepted" — two of the five still carry a marker) and
   any exemption line naming them (FR10,
   D11)
-- [ ] 4.5 Old-way sweep for the group: `grep -rn "requiresFresh\|VerifyIn\|SAME_BOX\|FRESH_BOX\|
+- [x] 4.5 Old-way sweep for the group: `grep -rn "requiresFresh\|VerifyIn\|SAME_BOX\|FRESH_BOX\|
   verify-in\|requires-fresh\|Segment" --include='*.java' --include='*.groovy' --include='*.yaml'
   --include='*.md'` over the modules, `docs/` and `.gnomish/` — every hit removed or listed with
   its reason; the sweep result goes into the report (FR10, D18)
 
 ## 5. Free-space condition
 
-- [ ] 5.1 `RuntimeDiskProbe` (role interface in `:domain`, where the engine that asks it lives
+- [x] 5.1 `RuntimeDiskProbe` (role interface in `:domain`, where the engine that asks it lives
   — D17 as amended 2026-12-02; the adapter runs a one-shot
   `--rm` container of the sandbox image, no network, role `probe`, reporting free bytes and
   inodes of an anonymous volume mounted for it that carries the probe's labels and goes with the
@@ -539,9 +539,30 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `DaemonComponent`, the catalog code and the operator guide follow the existing conditions;
   the features name the six scenarios of "Too little runtime free space" they cover, one marker
   each (FR14, UX3, D14, D17)
-- [ ] 5.2 Failure classification: when a round or a check ends in a failure the engine asks the
-  probe once; under the condition the result is an infrastructure failure naming the runtime
-  disk and no attempt is burned; data-driven spec over (failure, headroom) (FR15, D17)
+- [ ] 5.2 Failed-round gate (D17 as amended 2026-12-04; FR15). One engine class holding the
+  `RuntimeDiskProbe` as a field (`StageAttemptLoop` and `RoundExecution` are at the file cap; the
+  probe reaches it through `EnginePorts`), asked by `StageAttemptLoop` once per round, between
+  `roundExecution.execute` (`StageAttemptLoop.java:105`) and the round's record — before either
+  `journal.commit` (`:108`, `:120`) and before the unrecorded arm returns (`:127`). It asks when
+  the round's outcome carries a failed result: the executor's result failed in any class, or any
+  check result of the round is not a pass (an advisory one included); a pass, a question and a
+  pending wait are not asked about. Under the thresholds it throws `RuntimeDiskRefusedException`
+  with that reading (`DiskHeadroom.require`); it reads only, no reclaim. A probe whose `read`
+  throws leaves the outcome as it is, with one WARN line by `logging.md`. Host mode is handed a
+  probe that always reads sufficient, a Local Default in `:domain`. The rethrows of task 5.1
+  stay. Verify first, with `file:line`, and report before coding if one fails: (a) no other place
+  turns a round's or a check's result into a record — the sweep is `grep -rn "journal.commit\|
+  recordQualityFailure(\|recordUnburnedRound(" --include='*.java' domain/src/main
+  application/src/main`; (b) nothing between the loop and `ClaimedRunFailureDispatch` catches
+  the refusal thrown from there; (c) the state of the round box on that exit, for a closed round
+  and for a discarded one, and the resume step that takes each. Specs: data-driven over (outcome,
+  headroom) on a faked probe — every failure class of the executor, a failed and a cannot-verify
+  check, an advisory failure under an overall pass, against sufficient, under, and unreadable —
+  asserting the probe is asked once, nothing is committed under the condition, and nothing is
+  asked for a pass; and on a real bare origin the two pickups: after a check failure the same
+  attempt commit is verified again, after an executor failure the round runs again under the same
+  attempt number, each with a no-op second pass. Markers for the four scenarios of "A failure
+  under the free-space condition is not a verdict"
 
 ## 6. Law tree wiring
 
