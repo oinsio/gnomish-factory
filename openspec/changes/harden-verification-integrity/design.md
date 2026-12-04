@@ -240,7 +240,7 @@ closures: the path rule of D1 and the separate verification box.
 | Owner | Value (type) | Consumers | Old way removed | Enforced by |
 |---|---|---|---|---|
 | `LawMaterializer` (adapters/law, over the environment port's `sealTree`) | `LawDir` (path inside the environment) | every production site that materializes an environment a round or a check runs in, each sealing the law right after its `materialize` through the role interface `EnvironmentLaw` (`sandbox/core`), which `LawMaterializer` implements: the round box (`RoundBox.java:59`, the live box's materializer, so once per box; the law is an argument of the call that may create the box, as amended 2026-12-04), the host round (`HostRoundEnvironmentSource.java:90`), the two check sources (`SandboxCheckEnvironmentSource.java:143`, `HostCheckEnvironmentSource.java:35`) and the host judge's environment (`AgentCheckBinding.java:96`); the two adapters' own child composition (`HostTaskExecutionEnvironment.java:129`, `ContainerTaskExecutionEnvironment.java:135`), which adds `GNOMISH_LAW_DIR` to every child of an environment that holds a sealed tree — agent, `shell`, `command`, `program` alike, and never from a caller's fragment | two paths keep going through the law source as text, not files, and are the named exemptions: the criteria read for the judge, and a stage's instructions read for the prompt (`ProgramRequests.java:56`, `ExecutorPromptBuilder.java:70`); task 6.2 lists them, and a third is a finding | the port contract spec `SealedTreeContractSpec`, run against both adapters: after a seal every child's environment carries `GNOMISH_LAW_DIR` naming the sealed directory, before one none does, and a caller's fragment cannot set it; architecture spec in `:bootstrap` (`LawContentBoundarySpec`): law content (`LawSource.list`/`read` results) enters an environment only through `LawMaterializer` — an allowlist of the files reading `LawSource` with the reason of each, a ban on `sealTree(` outside the materializer and the port's implementations — and every production file that calls `materialize(` on an environment also seals the law or is allowlisted with its reason (the live box and the self-check decorator, which delegate; the describe preflight `RunDescribe`, which runs no round and no check; the conformance kit, which has no task law), asserted to reach every allowlisted file; and, as amended 2026-12-04, `RunLaw.open(` has one production call site and `OpenedLaw` one production implementation, both asserted by the same spec, with the identity spec `OpenedLawIdentitySpec` (a working-tree law edited after the run's first seal: a later environment of the run holds the first reading, and the engine's frozen law is of the same opening) |
-| `ProtectedPathMatcher` (domain) | `ProtectedChanges` (paths with matching glob and change kind), carried to an executor as `roleInputs.protectedChanges` | `diff-scope` built-in, `verdict` request assembly (`CheckRound` in `:bootstrap`, the one place a `verdict` request's `RoleInputs` are built, `CheckRound.java:139-147`; `:domain` does not see `executor-contract`) | none (new); identity: the `roleInputs.protectedChanges` the judge receives equals the list `diff-scope` fails on, `ProtectedChangesIdentitySpec` on a real bare origin | parameter type; grep gate: `PathMatcher.*glob` in `domain/verification` → one file |
+| `ProtectedPathMatcher` over `ProtectedGlob`, the glob grammar (both in `domain/verification`, JDK-free) | `ProtectedGlob` (a glob the grammar read) and `ProtectedChanges` (paths with matching glob and change kind), carried to an executor as `roleInputs.protectedChanges` | the loader (`ProtectedDeclarations.checkGlob`, which reports a refused glob, and `PipelineMapper.java:150`, which fills the law model), `PipelineDefinition.protectedGlobs`, `diff-scope` built-in, `verdict` request assembly (`CheckRound` in `:bootstrap`, the one place a `verdict` request's `RoleInputs` are built, `CheckRound.java:139-147`; `:domain` does not see `executor-contract`) | none (new); identity: the `roleInputs.protectedChanges` the judge receives equals the list `diff-scope` fails on, `ProtectedChangesIdentitySpec` on a real bare origin | parameter type: the matcher is built from `ProtectedGlob` values only, and `ProtectedGlob.parse` is the one way to make one, so the law model, the loader, `diff-scope` and `CheckRound` cannot hold a glob the grammar did not read; `ProtectedGlobOwnerBoundarySpec` in `:bootstrap`: no production file spells `PathMatcher` or `getPathMatcher(`, the scan asserted to reach every module (as amended 2026-12-04, second amendment below) |
 | Repo-policy isolation (`AgentRoundRunner`) | `IsolationArgv` from `Describe` | every agent dialect through the runner | none today (the gap): the config directory and `--setting-sources=user` are declared but never passed; `--strict-mcp-config` stays the policy compilation's (`ClaudePolicyCompiler`) and leaves the describe, so no flag has two owners | load-time refusal without declaration or exemption; spec with the fake agent recording argv and `CLAUDE_CONFIG_DIR` (M2), asserting each flag appears once; grep gate: `--strict-mcp-config` in `adapters/agent/src/main` → one file (`ClaudePolicyCompiler.java`) |
 | Severity handling (`VerifyOrchestrator`) | `Severity` enum on the check | the attempt record (`StateCheckDto` in `adapters/git`, written to `state.json` and read back on a resume), the status view (`CheckDto` in `:application`), the tracker publication, and the ledger line — the last touches the declared pair `LedgerJsonMapper` ↔ `LedgerAggregator` + `SweepActionAggregator`, both ends in task 9.1 | none (new) | round-trip spec of each of the two record mappers; data-driven control-flow spec |
 
@@ -329,6 +329,59 @@ second route to a value the run already holds (`crash-consistency.md`, item 14),
 serve a working-tree law. *Precedent (from memory, not re-read for this amendment):* Seemann,
 "Design Smell: Temporal Coupling" — a member that must be called before the object works is
 replaced by a constructor argument or by an argument of the operation.
+
+*D8, `ProtectedPathMatcher` row, amended 2026-12-04 (pre-check of task 7.2): the factory owns the
+glob grammar, in the domain.* As first written the row's gate (`PathMatcher.*glob` in
+`domain/verification`) named the JDK's glob matcher as the mechanism. The code and a measurement
+refute that:
+
+- `DomainPuritySpec.groovy:48` bans every `java.nio.file..` dependency from `:domain`, so the JDK
+  matcher cannot live where the row puts the owner; no production file uses it today (grep for
+  `PathMatcher`, `getPathMatcher`, `glob:` over the Java sources, 2026-12-04: no hit).
+- The JDK glob misses paths a law author expects protected (measured 2026-12-04 on macOS, the
+  workstation's `java`): `**/*.java` does not match `Foo.java`, `src/**/x` does not match `src/x`,
+  `src/test` does not match `src/test/a`. A miss here is silent: the path is simply not protected.
+- The loader checks a glob's path form only (`ProtectedDeclarations.java:87-102`,
+  `RepoRelativePath.isNormalized`), so `src/[test/**` loads today, and the JDK refuses it only when
+  the first check runs.
+- `PipelineDefinition.java:52` carries the globs as `List<String>`, so nothing ties what the loader
+  accepted to what a matcher later compiles.
+
+The amended decision:
+
+1. **One grammar, read once.** `ProtectedGlob` in `domain/verification` is a glob the grammar has
+   read; `ProtectedGlob.parse` is its one constructor and answers a value or a refusal with its
+   reason. The loader calls it and reports a refusal as a located error at `protected[i]`; the law
+   model carries `ProtectedGlob` values, never strings; `ProtectedPathMatcher` is built from them.
+   The law-tree rule and the `allows-protected` rule stay in `ProtectedDeclarations`, which alone
+   sees the law root's name.
+2. **The grammar.** A glob is `/`-separated, non-empty segments. A segment that is exactly `**`
+   stands for zero or more whole segments. Inside any other segment `*` stands for zero or more
+   characters and `?` for exactly one, neither crossing `/`; every other character stands for
+   itself, compared exactly (no case folding, no Unicode normalization). `[`, `]`, `{`, `}`, `\`
+   and a `**` joined to other text in its segment are refused at load: they are reserved, so a law
+   written for another dialect fails loudly and the grammar can grow without changing a loaded
+   law's meaning. A file whose name holds a reserved character is named with `?` in its place.
+3. **A glob that matches a directory protects what lies beneath it.** A path is protected when a
+   glob matches the path or one of its ancestor directories, so `src/test`, `src/test/**` and
+   `src/*` all protect `src/test/a/B.groovy`. The broad reading is the visible one: an
+   over-protected path fails `diff-scope` with the glob named, and the author narrows the glob or
+   declares `allows-protected`; an under-protected path fails nothing.
+
+*Cost:* some sixty lines of matching in the domain and one typed field in the law model.
+*Alternative zero:* no globs, declared path prefixes only. What is lost is naming by file type
+(`**/*.snap`, `**/build.gradle`), which the protected set of a real project needs; rule 3 is
+borrowed from it. *Alternative rejected:* the matcher in an adapter over the JDK glob, the domain
+seeing a port. Steelman: no grammar to own, a documented dialect. It breaks on the three measured
+misses above, on the load-time check (the loader would need the adapter to learn whether a glob
+compiles) and on a dialect bound to the default file system of the machine the factory runs on.
+*Alternative rejected:* exempt the matcher from `DomainPuritySpec`; that weakens a gate to keep a
+mechanism whose semantics are the wrong ones. *Alternative rejected:* let git match, with
+`:(glob)` pathspecs on the diff `diff-scope` already runs (pathspec semantics from memory, not
+re-read for this amendment). The finding names the glob that matched, which costs one diff per
+glob or a matcher of the factory's own anyway; `CheckRound` would run the same diffs a second
+time, so the identity the row claims would rest on two runs; and the loader, which judges a glob
+by its text alone, would need a git process to refuse a malformed one.
 
 **D9 — Crash consistency.** The branch and the tracker gain no durable step: the law directory
 is rebuilt with each box; advisory results ride the existing attempt commit; `diff-scope` is pure

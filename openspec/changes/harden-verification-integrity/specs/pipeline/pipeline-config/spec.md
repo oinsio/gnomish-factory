@@ -5,7 +5,8 @@
 ### Requirement: Protected paths, allows-protected and severity
 The law MAY declare a top-level `protected:` list of globs; a stage MAY declare
 `allows-protected: true`; a check MAY declare `severity: blocking | advisory` (default
-`blocking`). The loader SHALL validate globs lexically and SHALL reject `allows-protected` on a
+`blocking`). The loader SHALL validate globs lexically, reading each through the factory's one
+glob grammar (capability `verification/sealed-assets`), and SHALL reject `allows-protected` on a
 stage with no `protected:` list in the law as a located error.
 **Implements**: FR2, FR6 of harden-verification-integrity
 

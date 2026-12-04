@@ -49,12 +49,31 @@ copy. In a box no directory on that path SHALL be writable by the task user.
 
 ### Requirement: Protected paths are declared in the law
 The law MAY declare `protected:` globs; the loader SHALL validate them lexically (no traversal,
-no absolute paths) and SHALL reject a glob matching the law tree itself as redundant.
+no absolute paths) and SHALL reject a glob matching the law tree itself as redundant. A glob
+SHALL be read by the factory's one glob grammar at load, a glob the grammar refuses SHALL be a
+located error, and a glob that matches a directory SHALL protect every path beneath it.
 **Implements**: FR2 of harden-verification-integrity
+**Notes**: The grammar (design D8, `ProtectedPathMatcher` row as amended 2026-12-04): `/`-separated non-empty segments; a segment `**` is zero or more whole segments; elsewhere `*` is zero or more characters and `?` exactly one, within a segment; other characters match themselves exactly; `[`, `]`, `{`, `}`, `\` and a `**` joined to other text are reserved and refused.
 
 #### Scenario: Traversal in a glob
 - **WHEN** `protected:` contains `../secrets/**`
 - **THEN** loading reports a located error naming the glob
+
+#### Scenario: A glob outside the grammar is refused at load
+- **WHEN** `protected:` contains `src/[test/**`
+- **THEN** loading reports a located error naming the glob and the reserved character
+
+#### Scenario: A double star stands for no directory too
+- **WHEN** `**/*.snap` is protected and the attempt edits `a.snap` at the repository root
+- **THEN** the path is a protected change by `**/*.snap`
+
+#### Scenario: A glob naming a directory protects what lies beneath it
+- **WHEN** `src/test` is protected and the attempt edits `src/test/a/FooSpec.groovy`
+- **THEN** the path is a protected change by `src/test`
+
+#### Scenario: A single star stays inside one segment
+- **WHEN** `src/*.java` is protected and the attempt edits `src/a/Foo.java`
+- **THEN** the path is not a protected change
 
 ### Requirement: diff-scope verdict executor
 The built-in `diff-scope` SHALL compare the attempt commit with the task base (the commit the

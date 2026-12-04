@@ -566,7 +566,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 
 ## 6. Law tree wiring
 
-- [ ] 6.1 Wire the law (D8 first row as amended 2026-12-02 and 2026-12-04). `EnvironmentLaw`, a
+- [x] 6.1 Wire the law (D8 first row as amended 2026-12-02 and 2026-12-04). `EnvironmentLaw`, a
   role interface in `sandbox/core` with the one operation "seal this run's law into this
   environment", which `LawMaterializer` implements. The three rules of the 2026-12-04 amendment:
   (1) one opening per run — `RunAssembly.openLaw(LawBinding)` returns the role interface
@@ -609,7 +609,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   (carried after a seal, absent before one, a fragment cannot set it) against both adapters;
   spec: a check running `$GNOMISH_LAW_DIR/verify/run-tests.sh` ignores the working-copy edit
   (FR1, M1, D8)
-- [ ] 6.2 Old-way sweep: `grep -rn "LawSource\|sealTree(" --include='*.java' */src/main
+- [x] 6.2 Old-way sweep: `grep -rn "LawSource\|sealTree(" --include='*.java' */src/main
   */*/src/main` (`adapters`, `sandbox/*`, `bootstrap`, `application`) → law content enters an
   environment only through `LawMaterializer`; architecture spec `LawContentBoundarySpec` in
   `:bootstrap` pinning it (allowlist with reasons, asserted reached), and
@@ -617,7 +617,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   law or is one of D8's named exemptions; the two text
   paths listed as the named exemptions — the judge criteria, and a stage's instructions read
   for the prompt (`ProgramRequests.java:56`, `ExecutorPromptBuilder.java:70`) (D8)
-- [ ] 6.3 Glossary: law directory, opened law (the one opening of a run's law: its binding, its
+- [x] 6.3 Glossary: law directory, opened law (the one opening of a run's law: its binding, its
   law commit and the tree every environment of the run is sealed with; D8 as amended 2026-12-04),
   protected path, `diff-scope`, advisory check (a check
   declaring `severity: advisory`; distinct from the below-threshold finding of a blocking check),
@@ -633,11 +633,34 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 
 ## 7. Protected paths and diff-scope
 
-- [ ] 7.1 Loader: `protected:` globs (lexical validation, law-tree glob rejected),
+- [x] 7.1 Loader: `protected:` globs (lexical validation, law-tree glob rejected),
   `allows-protected` (error without `protected:`), `severity` enum with round-trip spec (FR2,
   FR6)
-- [ ] 7.2 `ProtectedPathMatcher` in `domain/verification` producing `ProtectedChanges` from a
-  path list with change kinds; data-driven glob specs (D8)
+- [ ] 7.2 The glob grammar and the matcher, both in `domain/verification` and JDK-free (D8,
+  `ProtectedPathMatcher` row as amended 2026-12-04; `DomainPuritySpec` stays untouched):
+  - `ProtectedGlob`: `parse` is its one constructor and answers a value or a refusal with its
+    reason. The grammar is the three rules of the amendment: `/`-separated non-empty segments
+    (it calls `RepoRelativePath.isNormalized` for the path form); a segment `**` is zero or more
+    whole segments; elsewhere `*` is zero or more characters and `?` exactly one, within a
+    segment; other characters match exactly; `[`, `]`, `{`, `}`, `\` and a `**` joined to other
+    text are refused, the refusal naming the character.
+  - `ProtectedPathMatcher`, built from `ProtectedGlob` values only, producing `ProtectedChanges`
+    from a path list with change kinds; a path is protected when a glob matches it or one of its
+    ancestor directories, and the entry names the first declared glob that did.
+  - Consumers, each visited in this task: `ProtectedDeclarations.checkGlob` reports a refused
+    glob as a located error at `protected[i]` and keeps the law-tree and `allows-protected`
+    rules; `PipelineMapper.java:150` and `PipelineDefinition.protectedGlobs` carry
+    `List<ProtectedGlob>`, never strings. Verify first and report: how the mapper carries a
+    refused declaration to the error list while the model field is typed (name the precedent in
+    the mapper it follows). `diff-scope` (7.3) and `CheckRound` (7.4) take the matcher from the
+    law model.
+  - Old-way sweep: `grep -rn "PathMatcher\|getPathMatcher(\|glob:" --include='*.java'` over
+    production sources (no hit on 2026-12-04) and every reader of `protectedGlobs()`.
+  - Specs: data-driven grammar and match tables (every rule, every reserved character, zero and
+    many segments under `**`, the ancestor rule, exact case); the loader spec for the refusal;
+    `ProtectedGlobOwnerBoundarySpec` in `:bootstrap` (no production file spells `PathMatcher` or
+    `getPathMatcher(`, the scan asserted to reach every module). The glossary entry "protected
+    path" gains the grammar in one sentence and the ancestor rule.
 - [ ] 7.3 `diff-scope` built-in over `gitobjects`: attempt vs base diff (the base is the task
   record's `baseCommit`; report first how a box-less built-in that receives only the request
   reads it, what it answers for `BasePin.UNPINNED`, and what it answers in a git-less `run`,
