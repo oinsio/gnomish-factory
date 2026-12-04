@@ -636,7 +636,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 - [x] 7.1 Loader: `protected:` globs (lexical validation, law-tree glob rejected),
   `allows-protected` (error without `protected:`), `severity` enum with round-trip spec (FR2,
   FR6)
-- [ ] 7.2 The glob grammar and the matcher, both in `domain/verification` and JDK-free (D8,
+- [x] 7.2 The glob grammar and the matcher, both in `domain/verification` and JDK-free (D8,
   `ProtectedPathMatcher` row as amended 2026-12-04; `DomainPuritySpec` stays untouched):
   - `ProtectedGlob`: `parse` is its one constructor and answers a value or a refusal with its
     reason. The grammar is the three rules of the amendment: `/`-separated non-empty segments
@@ -661,21 +661,45 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
     `ProtectedGlobOwnerBoundarySpec` in `:bootstrap` (no production file spells `PathMatcher` or
     `getPathMatcher(`, the scan asserted to reach every module). The glossary entry "protected
     path" gains the grammar in one sentence and the ancestor rule.
-- [ ] 7.3 `diff-scope` built-in over `gitobjects`: attempt vs base diff (the base is the task
-  record's `baseCommit`; report first how a box-less built-in that receives only the request
-  reads it, what it answers for `BasePin.UNPINNED`, and what it answers in a git-less `run`,
-  which has neither an attempt commit nor a base — `GithubActionsExecutor` is the precedent for
-  the last), matcher, deletion rule,
-  size cap, SARIF findings "protected path changed: <path> (by <glob>)"; registered in
-  `ExecutorRegistry` and dispatched box-less like `github-actions` (no environment opened, no
-  describe field); specs on a real bare origin for each scenario (FR3, NFR-R2, UX1, M1, D2)
+- [ ] 7.3a The attempt's changes, one producer per run (D2 as amended 2026-12-04, D8 rows "Task
+  base read" and `AttemptChangesSource`; FR3, FR4, NFR-R2):
+  - Extract the base read of `TaskHistory.of` (`TaskHistory.java:69-79`: the envelope revision,
+    `TaskJsonMapper.readDto`, the object-id check) into one function; `TaskHistory` calls it.
+  - `gitobjects`: one operation listing what changed between two commits — paths with change
+    kinds, no rename detection, NUL-separated output — and the lines added and removed.
+  - `AttemptRange` and `AttemptChangesSource` (role in `:application`, implementation in
+    `adapters/git`), built once in `ExecutorAdapterSelector.stageRounds` over the run's round
+    cell on either branch medium; no range for the in-place run. No bootstrap passes a base in.
+  - Verify first and report: every production reader of `baseCommit()` (grep), and for each
+    whether it reads a range or another duty of the record; which read of the round cell yields
+    the attempt commit while a check round runs, on the host cell as on the container's.
+  - Specs: the source on a real bare origin, fresh and after a resume, on both media; a
+    malformed or missing `task.json` refuses; `AttemptChangesBoundarySpec` in `:bootstrap` (the
+    change listing has one production caller).
+- [ ] 7.3 `diff-scope` built-in in `adapters/check` (FR3, NFR-R2, NFR-O1, UX1, M1, D2 as
+  amended): judges the `AttemptChangesSource` answer through the law model's
+  `ProtectedPathMatcher`; one finding per protected path "protected path changed: <path> (by
+  <glob>)", level `note` when the stage allows it; a deletion fails regardless; the setting
+  `max-changed-lines` in its describe settings schema (positive integer, absent = no cap,
+  envelope paths not counted), a refusal naming the size and the cap; `failed` with class
+  `infrastructure` when the source has no range or cannot read it. It does not narrow the
+  working copy. The stage reaches it as a binding argument: `CheckBinding.bind`,
+  `RegistryEntry.bound`, `CheckDispatch.bind` and `CheckRoundRoute.bound` gain the request's
+  `StageDefinition`, and every existing binding is visited. Registered in `ExecutorRegistry`
+  and dispatched box-less like `github-actions` (no environment opened, no describe field).
+  Verify first and report: where a built-in's settings are checked against its describe schema
+  at load, so a non-positive cap is a located error. Specs on a real bare origin for each
+  scenario of the requirement, the host-run scenario included.
 - [ ] 7.4 Attach `ProtectedChanges` to every `verdict` request as the optional role input
   `roleInputs.protectedChanges`, at the one place a `verdict` request's role inputs are built
-  (`CheckRound.java:139-147` in `:bootstrap`, not the engine): `RoleInputs`,
+  (`CheckRound.java:139-147` in `:bootstrap`, not the engine), from the same
+  `AttemptChangesSource` and matcher `diff-scope` uses: `RoleInputs`,
   `executor-request.schema.json`, the reference
   executor and the conformance kit's wire check accept it (absent reads as empty); the judge
-  prompt renders it inside the data delimiters; `ProtectedChangesIdentitySpec`: the judge's list
-  equals `diff-scope`'s (FR4, D3, D8)
+  prompt renders it inside the data delimiters. A law with no `protected:` globs never calls the
+  source; a law with globs whose changes cannot be read sends no request and fails the check as
+  `infrastructure`. `ProtectedChangesIdentitySpec`: the judge's list equals `diff-scope`'s, on
+  the host and the container medium (FR4, D3, D8)
 
 ## 8. Repo-local policy isolation
 

@@ -130,8 +130,77 @@ field is added for it.
 rejected:* a `shell` check running `git diff` in the box — reads the gnome's git, not the
 factory's objects.
 
+*D2 and D3, amended 2026-12-04 (task 7.3 blocker): a check round's per-attempt facts have one
+producer per run.* As first written D2 said what `diff-scope` compares and not how the range, the
+stage or the cap reach a box-less built-in. The code shows they do not:
+
+- A check's binding receives the check, its reference and the working copy
+  (`CheckBinding.java:29`); its one caller drops the request's stage and context
+  (`CheckRoundRoute.java:55`), and `allows-protected` is a stage's field.
+- The attempt commit reaches a built-in through the working copy's type
+  (`GithubActionsExecutor.java:119`), which only the container builds
+  (`ContainerRunSupport.java:173`); a host git run hands a directory, though its round cell holds
+  the attempt commit as the container's does (`ExecutorAdapterSelector.java:109-110`).
+- No assembly site holds the task base. One reader already derives `<baseCommit>..<registered>`
+  from the record: `TaskHistory.of` reads `task.json` at the registered commit's envelope revision
+  through `TaskJsonMapper.readDto` and refuses a base that is no object id
+  (`TaskHistory.java:69-79`).
+- `gitobjects` has no operation that lists what changed between two commits
+  (`GitObjects.java`, public methods).
+- The "declared size cap" of FR3 is declared nowhere: no loader field, no setting, no unit.
+
+The amended decision:
+
+1. **The attempt range has one producer, the same on a fresh run and on a resume.**
+   `AttemptRange(base, attempt)` is built per run at `ExecutorAdapterSelector.stageRounds`, where
+   the round cell of either branch medium is already in hand: the attempt is the cell's closed
+   round's snapshot commit (the read `RecordedAttemptCommitWorkspace.java:43` uses), the base is
+   read from `task.json` at that commit through the read `TaskHistory.of` performs today,
+   extracted so the usage walk and the attempt range call one function. No bootstrap passes a
+   base in, so a resume has no second route to it (`crash-consistency.md`, items 11 and 14). The
+   in-place run has no cell and no range.
+2. **What the attempt changed is read by one owner.** `AttemptChangesSource` (role interface in
+   `:application`, implemented in `adapters/git` over the range and one new `gitobjects`
+   operation) answers the changed paths with their change kinds and the changed line count for
+   the current attempt, or that the run has no range. Renames are not detected, so a moved
+   protected file reads as a deletion and an addition. `diff-scope` and `CheckRound` both take
+   the answer from it and run it through the law model's `ProtectedPathMatcher`. Nothing is
+   cached: both commits are immutable, so two reads are equal, and a cache would be a per-run
+   holder with a subprocess behind it bought for one `git diff-tree` per check round. A law with
+   no `protected:` globs and no `diff-scope` check never calls the source.
+3. **The stage is a binding argument.** `CheckBinding.bind`, `RegistryEntry.bound`,
+   `CheckDispatch.bind` and `CheckRoundRoute.bound` gain the request's `StageDefinition`;
+   `diff-scope` reads `allowsProtected` from it, and a binding that needs no stage ignores it, as
+   one that needs no check reference ignores that.
+4. **The size cap is a setting of the check.** `diff-scope` declares `max-changed-lines` (a
+   positive integer) in its describe settings schema, as `shell` and `github-actions` declare
+   theirs (`ShellExecutor.java:138`, `GithubActionsExecutor.java:133`); absent means no cap. The
+   count is lines added plus lines removed over the range, the factory's own envelope paths left
+   out. A binary change adds no lines; the cap bounds what a reader must read, and a binary file
+   worth protecting is named in `protected:`.
+5. **No range, no verdict.** Where the source has no range (the in-place run) or cannot read it,
+   `diff-scope` answers `failed` with class `infrastructure` naming why, and a `verdict` request
+   of a law that declares `protected:` globs is refused the same way: a judge is never sent a
+   request whose protected list is unknown and reads as empty.
+
+`diff-scope` does not narrow the working copy to learn the attempt commit, so it judges on the
+host medium too; the built-ins that do (`github-actions`, `scm-status`, the pin-check) are left
+as they are.
+*Alternative zero:* no `diff-scope`. FR3, UX1 and M1 lose their owner, and FR4 still needs the
+same range and the same read. *Alternative rejected:* each bootstrap passes the base it read into
+the assembly. Steelman: no new read, the value is already in memory. It breaks on more than ten
+call sites across the fresh and resume paths, each a producer of its own, which is the second
+route `crash-consistency.md` item 14 forbids. *Alternative rejected:* the working copy carries
+the range, as it carries the attempt commit. Every host run would then fail `diff-scope` as
+infrastructure, and the stage and the cap would still have no route. *Alternative rejected:* the
+base and the stage travel in the wire request. That grows the executor contract with facts only
+one factory-side built-in reads. *Alternative rejected:* `diff-scope` judges from the
+`roleInputs.protectedChanges` of its own request. Steelman: the identity of D8 would be literal.
+It breaks because the line count and the stage still need another route; what is borrowed is that
+`CheckRound` and `diff-scope` share one source.
+
 **D3 — Protected-change list is a role input of every `verdict` request.** (FR4.)
-`ProtectedChanges` is computed once per attempt by the same matcher `diff-scope` uses and
+`ProtectedChanges` is computed from the one `AttemptChangesSource` (D2 as amended 2026-12-04) by the same matcher `diff-scope` uses and
 attached to every `verdict` request as an optional role input, `roleInputs.protectedChanges`
 (path, glob, change kind per entry), added to `RoleInputs` and `executor-request.schema.json`
 under the wire contract's additive-evolution rule: absent reads as empty, so an executor built
@@ -241,6 +310,8 @@ closures: the path rule of D1 and the separate verification box.
 |---|---|---|---|---|
 | `LawMaterializer` (adapters/law, over the environment port's `sealTree`) | `LawDir` (path inside the environment) | every production site that materializes an environment a round or a check runs in, each sealing the law right after its `materialize` through the role interface `EnvironmentLaw` (`sandbox/core`), which `LawMaterializer` implements: the round box (`RoundBox.java:59`, the live box's materializer, so once per box; the law is an argument of the call that may create the box, as amended 2026-12-04), the host round (`HostRoundEnvironmentSource.java:90`), the two check sources (`SandboxCheckEnvironmentSource.java:143`, `HostCheckEnvironmentSource.java:35`) and the host judge's environment (`AgentCheckBinding.java:96`); the two adapters' own child composition (`HostTaskExecutionEnvironment.java:129`, `ContainerTaskExecutionEnvironment.java:135`), which adds `GNOMISH_LAW_DIR` to every child of an environment that holds a sealed tree — agent, `shell`, `command`, `program` alike, and never from a caller's fragment | two paths keep going through the law source as text, not files, and are the named exemptions: the criteria read for the judge, and a stage's instructions read for the prompt (`ProgramRequests.java:56`, `ExecutorPromptBuilder.java:70`); task 6.2 lists them, and a third is a finding | the port contract spec `SealedTreeContractSpec`, run against both adapters: after a seal every child's environment carries `GNOMISH_LAW_DIR` naming the sealed directory, before one none does, and a caller's fragment cannot set it; architecture spec in `:bootstrap` (`LawContentBoundarySpec`): law content (`LawSource.list`/`read` results) enters an environment only through `LawMaterializer` — an allowlist of the files reading `LawSource` with the reason of each, a ban on `sealTree(` outside the materializer and the port's implementations — and every production file that calls `materialize(` on an environment also seals the law or is allowlisted with its reason (the live box and the self-check decorator, which delegate; the describe preflight `RunDescribe`, which runs no round and no check; the conformance kit, which has no task law), asserted to reach every allowlisted file; and, as amended 2026-12-04, `RunLaw.open(` has one production call site and `OpenedLaw` one production implementation, both asserted by the same spec, with the identity spec `OpenedLawIdentitySpec` (a working-tree law edited after the run's first seal: a later environment of the run holds the first reading, and the engine's frozen law is of the same opening) |
 | `ProtectedPathMatcher` over `ProtectedGlob`, the glob grammar (both in `domain/verification`, JDK-free) | `ProtectedGlob` (a glob the grammar read) and `ProtectedChanges` (paths with matching glob and change kind), carried to an executor as `roleInputs.protectedChanges` | the loader (`ProtectedDeclarations.checkGlob`, which reports a refused glob, and `PipelineMapper.java:150`, which fills the law model), `PipelineDefinition.protectedGlobs`, `diff-scope` built-in, `verdict` request assembly (`CheckRound` in `:bootstrap`, the one place a `verdict` request's `RoleInputs` are built, `CheckRound.java:139-147`; `:domain` does not see `executor-contract`) | none (new); identity: the `roleInputs.protectedChanges` the judge receives equals the list `diff-scope` fails on, `ProtectedChangesIdentitySpec` on a real bare origin | parameter type: the matcher is built from `ProtectedGlob` values only, and `ProtectedGlob.parse` is the one way to make one, so the law model, the loader, `diff-scope` and `CheckRound` cannot hold a glob the grammar did not read; `ProtectedGlobOwnerBoundarySpec` in `:bootstrap`: no production file spells `PathMatcher` or `getPathMatcher(`, the scan asserted to reach every module (as amended 2026-12-04, second amendment below) |
+| Task base read (extracted from `TaskHistory.of`, `adapters/git`) | the task's base commit, a checked object id read from `task.json` at a registered commit's envelope revision | `TaskHistory` (the usage walk), the attempt range | the read inlined in `TaskHistory.java:69-79` | one function both callers use; grep gate: `baseCommit()` is read for a range in that file only; the bootstraps' reads of the record for their own duties are listed in the task's report |
+| `AttemptChangesSource` (`:application` role; `adapters/git` implementation over `AttemptRange` and the `gitobjects` change listing), built once per run in `ExecutorAdapterSelector.stageRounds` | `AttemptRange(base, attempt)`; the attempt's changed paths with change kinds and the changed line count; or no range | `diff-scope` built-in; `CheckRound` (the `verdict` request's `protectedChanges`) | none (new) | the built-in and `CheckRound` have no other parameter that names a commit; `AttemptChangesBoundarySpec` in `:bootstrap`: the `gitobjects` change listing has one production caller; identity `ProtectedChangesIdentitySpec` on a real bare origin, on the host and the container medium |
 | Repo-policy isolation (`AgentRoundRunner`) | `IsolationArgv` from `Describe` | every agent dialect through the runner | none today (the gap): the config directory and `--setting-sources=user` are declared but never passed; `--strict-mcp-config` stays the policy compilation's (`ClaudePolicyCompiler`) and leaves the describe, so no flag has two owners | load-time refusal without declaration or exemption; spec with the fake agent recording argv and `CLAUDE_CONFIG_DIR` (M2), asserting each flag appears once; grep gate: `--strict-mcp-config` in `adapters/agent/src/main` → one file (`ClaudePolicyCompiler.java`) |
 | Severity handling (`VerifyOrchestrator`) | `Severity` enum on the check | the attempt record (`StateCheckDto` in `adapters/git`, written to `state.json` and read back on a resume), the status view (`CheckDto` in `:application`), the tracker publication, and the ledger line — the last touches the declared pair `LedgerJsonMapper` ↔ `LedgerAggregator` + `SweepActionAggregator`, both ends in task 9.1 | none (new) | round-trip spec of each of the two record mappers; data-driven control-flow spec |
 

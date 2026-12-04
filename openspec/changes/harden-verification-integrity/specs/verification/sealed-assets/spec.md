@@ -81,6 +81,19 @@ task branch was created from) from the factory clone's objects and SHALL fail wi
 declares `allows-protected`, SHALL fail on deletion of a protected file regardless, and SHALL
 fail when the diff exceeds the declared size cap. It needs no box.
 **Implements**: FR3, NFR-R2, NFR-O1, UX1, M1 of harden-verification-integrity
+**Notes**: The cap is the check's setting `max-changed-lines` (lines added plus lines removed over the range, the factory's envelope paths left out; a binary change adds none); absent means no cap. Renames are not detected: a moved protected file is a deletion and an addition (design D2 as amended 2026-12-04).
+
+#### Scenario: A moved protected file is a deletion
+- **WHEN** the attempt moves a protected file to another path
+- **THEN** the check fails naming the deletion of the old path
+
+#### Scenario: No cap declared
+- **WHEN** the check declares no `max-changed-lines` and the attempt changes any number of lines outside the protected paths
+- **THEN** the check passes
+
+#### Scenario: diff-scope judges a host run
+- **WHEN** `diff-scope` runs in a host git run whose attempt edits a protected file
+- **THEN** the check fails with the finding for that path
 
 #### Scenario: Relaxed test is caught
 - **WHEN** the attempt edits `src/test/FooSpec.groovy` and `src/test/**` is protected
@@ -99,13 +112,27 @@ fail when the diff exceeds the declared size cap. It needs no box.
 - **WHEN** the attempt diff exceeds the declared cap
 - **THEN** the check fails naming the size and the cap
 
+### Requirement: diff-scope without an attempt range
+In a run with no attempt commit, or when the attempt's range cannot be read, `diff-scope` SHALL
+answer `failed` with class `infrastructure`, naming what is missing.
+**Implements**: FR3 of harden-verification-integrity
+
+#### Scenario: A run with no attempt commit
+- **WHEN** `diff-scope` runs in an in-place run, which has neither an attempt commit nor a task base
+- **THEN** it answers `failed` with class `infrastructure`, naming the missing range
+
 ### Requirement: Judges know what protected paths changed
 Every `verdict` request SHALL carry, as delimited data, the list of protected paths the attempt
 changed (possibly empty), so a judge grades with that knowledge and never from the gnome's
-narrative alone.
+narrative alone. When the law declares `protected:` globs and the list cannot be computed, the
+request SHALL NOT be sent and the check SHALL fail with class `infrastructure`.
 **Implements**: FR4 of harden-verification-integrity
 **Notes**: The list travels as the wire contract's `roleInputs.protectedChanges` (capability `executor/wire-contract`).
 
 #### Scenario: Judge sees the protected change
 - **WHEN** an attempt edits a protected threshold file and a judge runs
 - **THEN** the judge's request carries that path inside the data delimiters
+
+#### Scenario: An unknown list is never sent as empty
+- **WHEN** the law declares `protected:` globs, a judge check runs and the attempt's changes cannot be read
+- **THEN** no request reaches the judge and the check fails with class `infrastructure`
