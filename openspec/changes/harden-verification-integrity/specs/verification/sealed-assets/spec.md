@@ -15,6 +15,12 @@ commit into the environment at a factory-owned path outside the working copy, ex
 copy. In a box no directory on that path SHALL be writable by the task user.
 **Implements**: FR1, NFR-S1, NFR-S3, NFR-R1, NFR-C1 of harden-verification-integrity
 **Notes**: Host mode keeps the directory outside the worktree and declares no isolation from the task user, who is the factory user there.
+**Notes**: A run whose law is bound to a working tree (the in-place mode, a manual run without a base) has no law commit: its law tree is read once, at the run's first seal and before its first round, and every environment of the run receives that reading (design D8 as amended 2026-12-04).
+
+#### Scenario: A working-tree law is sealed as the run first read it
+- **WHEN** a run's law is bound to a working tree, a law file is edited there after the run's
+  first environment was sealed, and a later round or check of the same run gets its environment
+- **THEN** the later environment's law directory holds the file as the first seal read it
 
 #### Scenario: Gnome edit to a script is irrelevant
 - **WHEN** the gnome rewrites `.gnomish/verify/run-tests.sh` in the working copy and a check runs

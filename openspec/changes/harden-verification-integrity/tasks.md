@@ -539,7 +539,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   `DaemonComponent`, the catalog code and the operator guide follow the existing conditions;
   the features name the six scenarios of "Too little runtime free space" they cover, one marker
   each (FR14, UX3, D14, D17)
-- [ ] 5.2 Failed-round gate (D17 as amended 2026-12-04; FR15). One engine class holding the
+- [x] 5.2 Failed-round gate (D17 as amended 2026-12-04; FR15). One engine class holding the
   `RuntimeDiskProbe` as a field (`StageAttemptLoop` and `RoundExecution` are at the file cap; the
   probe reaches it through `EnginePorts`), asked by `StageAttemptLoop` once per round, between
   `roundExecution.execute` (`StageAttemptLoop.java:105`) and the round's record — before either
@@ -566,14 +566,38 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 
 ## 6. Law tree wiring
 
-- [ ] 6.1 Wire the law (D8 first row as amended 2026-12-02). `EnvironmentLaw`, a role interface
-  in `sandbox/core` with the one operation "seal this run's law into this environment", which
-  `LawMaterializer` implements; built from the run's `RunLaw` where the run's sources are built
-  (`ExecutorAdapterSelector.java:93`, `ContainerRunSupport.java:154-156`, and the construction
-  of `ShellCommandCheckRunner`'s host check source, `ShellCommandCheckRunner.java:78`) — report
-  first if one of them is built before the run's law is known. Each production site that
+- [ ] 6.1 Wire the law (D8 first row as amended 2026-12-02 and 2026-12-04). `EnvironmentLaw`, a
+  role interface in `sandbox/core` with the one operation "seal this run's law into this
+  environment", which `LawMaterializer` implements. The three rules of the 2026-12-04 amendment:
+  (1) one opening per run — `RunAssembly.openLaw(LawBinding)` returns the role interface
+  `OpenedLaw` (`:application`: binding, law commit, `EnvironmentLaw`), implemented by `RunLaw`
+  alone; `describe` takes it in the binding's place, `DescribedLaw` carries it, `assemble` opens
+  nothing (`RunAssembler.java:79` goes), `lawCommitOf` is removed and `ManualRunLawBinding.bind`
+  returns the law it opened; every path opens where its binding is first known
+  (`TakeContainerFreshClaim` before `:106`, the callback of `ResumeLawBinding.resolve` at
+  `TakeContainerResumeRunner.java:82,101`, `ContainerGitModeRunner.java:75`, the container resume
+  outcomes, and the host twins `TakeEngineExecution.java:141`, `GitModeRunner`,
+  `GitResumeContinuation`, `ManualRunDescribe`, `ManualRunDrive.java:126`); (2) the law is an
+  argument — `SandboxRunSupport.firstBox(EnvironmentLaw)` and `pieces(pending, EnvironmentLaw)`,
+  `FirstBoxStep.makeLive` and the box medium of `RunDescribe.java:92` pass it,
+  `SandboxRoundEnvironmentSource` and `SandboxCheckEnvironmentSource` hold it as a field,
+  `RoundBox.first`/`forRound` take it and `LiveBox.environmentFor` takes the materializer with the
+  call; no set-once field, no nullable law, `ContainerSupportFactory.create` unchanged; the host
+  sources (`ExecutorAdapterSelector.java:93`, `ShellCommandCheckRunner.java:78`) take it from the
+  same opened law inside the assembly; (3) the tree is read once per run — collected at the first
+  seal, published once with no lock held across the read, written by every later seal. Verify
+  first, report before coding if one fails: (a) `grep -rn "RunLaw.open(\|lawCommitOf("
+  --include='*.java' */src/main` → after the task one call site of the first, none of the second;
+  (b) no path reaches `firstBox`, `pieces`, `describe` or a host source without an opened law in
+  hand — list each caller with the line its binding is known at; (c) where `:bootstrap` takes its
+  `RunLaw` back from an `OpenedLaw`, a foreign implementation is refused loudly, and
+  `LawContentBoundarySpec` pins the one implementation. Specs: `OpenedLawIdentitySpec` on a real
+  working tree (a law file edited after the first seal: the later environment holds the first
+  reading, and the engine's frozen law is of the same opening), with the marker of the scenario "A
+  working-tree law is sealed as the run first read it"; a real-thread spec of two first seals
+  racing (both write one reading; `lock-scope.md`). Each production site that
   materializes an environment for a round or a check seals right after its `materialize`:
-  `RoundBox.java:52` (inside the live box's materializer, so once per box),
+  `RoundBox.java:59` (inside the live box's materializer, so once per box),
   `HostRoundEnvironmentSource.java:90`, `SandboxCheckEnvironmentSource.java:143`,
   `HostCheckEnvironmentSource.java:35`, `AgentCheckBinding.java:96`; exempt, each named in the
   gate with its reason: `RunDescribe.java:96` (a describe preflight runs no round and no check)
@@ -593,7 +617,9 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   law or is one of D8's named exemptions; the two text
   paths listed as the named exemptions — the judge criteria, and a stage's instructions read
   for the prompt (`ProgramRequests.java:56`, `ExecutorPromptBuilder.java:70`) (D8)
-- [ ] 6.3 Glossary: law directory, protected path, `diff-scope`, advisory check (a check
+- [ ] 6.3 Glossary: law directory, opened law (the one opening of a run's law: its binding, its
+  law commit and the tree every environment of the run is sealed with; D8 as amended 2026-12-04),
+  protected path, `diff-scope`, advisory check (a check
   declaring `severity: advisory`; distinct from the below-threshold finding of a blocking check),
   task base (the task record's `baseCommit`, the commit the task branch was created from);
   origin observation, judged range, and the "Factory register" entry's sentence on pushes (every

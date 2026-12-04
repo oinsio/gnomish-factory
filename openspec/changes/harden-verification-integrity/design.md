@@ -239,7 +239,7 @@ closures: the path rule of D1 and the separate verification box.
 
 | Owner | Value (type) | Consumers | Old way removed | Enforced by |
 |---|---|---|---|---|
-| `LawMaterializer` (adapters/law, over the environment port's `sealTree`) | `LawDir` (path inside the environment) | every production site that materializes an environment a round or a check runs in, each sealing the law right after its `materialize` through the role interface `EnvironmentLaw` (`sandbox/core`), which `LawMaterializer` implements: the round box (`RoundBox.java:52`, the live box's materializer, so once per box), the host round (`HostRoundEnvironmentSource.java:90`), the two check sources (`SandboxCheckEnvironmentSource.java:143`, `HostCheckEnvironmentSource.java:35`) and the host judge's environment (`AgentCheckBinding.java:96`); the two adapters' own child composition (`HostTaskExecutionEnvironment.java:129`, `ContainerTaskExecutionEnvironment.java:135`), which adds `GNOMISH_LAW_DIR` to every child of an environment that holds a sealed tree — agent, `shell`, `command`, `program` alike, and never from a caller's fragment | two paths keep going through the law source as text, not files, and are the named exemptions: the criteria read for the judge, and a stage's instructions read for the prompt (`ProgramRequests.java:56`, `ExecutorPromptBuilder.java:70`); task 6.2 lists them, and a third is a finding | the port contract spec `SealedTreeContractSpec`, run against both adapters: after a seal every child's environment carries `GNOMISH_LAW_DIR` naming the sealed directory, before one none does, and a caller's fragment cannot set it; architecture spec in `:bootstrap` (`LawContentBoundarySpec`): law content (`LawSource.list`/`read` results) enters an environment only through `LawMaterializer` — an allowlist of the files reading `LawSource` with the reason of each, a ban on `sealTree(` outside the materializer and the port's implementations — and every production file that calls `materialize(` on an environment also seals the law or is allowlisted with its reason (the live box and the self-check decorator, which delegate; the describe preflight `RunDescribe`, which runs no round and no check; the conformance kit, which has no task law), asserted to reach every allowlisted file |
+| `LawMaterializer` (adapters/law, over the environment port's `sealTree`) | `LawDir` (path inside the environment) | every production site that materializes an environment a round or a check runs in, each sealing the law right after its `materialize` through the role interface `EnvironmentLaw` (`sandbox/core`), which `LawMaterializer` implements: the round box (`RoundBox.java:59`, the live box's materializer, so once per box; the law is an argument of the call that may create the box, as amended 2026-12-04), the host round (`HostRoundEnvironmentSource.java:90`), the two check sources (`SandboxCheckEnvironmentSource.java:143`, `HostCheckEnvironmentSource.java:35`) and the host judge's environment (`AgentCheckBinding.java:96`); the two adapters' own child composition (`HostTaskExecutionEnvironment.java:129`, `ContainerTaskExecutionEnvironment.java:135`), which adds `GNOMISH_LAW_DIR` to every child of an environment that holds a sealed tree — agent, `shell`, `command`, `program` alike, and never from a caller's fragment | two paths keep going through the law source as text, not files, and are the named exemptions: the criteria read for the judge, and a stage's instructions read for the prompt (`ProgramRequests.java:56`, `ExecutorPromptBuilder.java:70`); task 6.2 lists them, and a third is a finding | the port contract spec `SealedTreeContractSpec`, run against both adapters: after a seal every child's environment carries `GNOMISH_LAW_DIR` naming the sealed directory, before one none does, and a caller's fragment cannot set it; architecture spec in `:bootstrap` (`LawContentBoundarySpec`): law content (`LawSource.list`/`read` results) enters an environment only through `LawMaterializer` — an allowlist of the files reading `LawSource` with the reason of each, a ban on `sealTree(` outside the materializer and the port's implementations — and every production file that calls `materialize(` on an environment also seals the law or is allowlisted with its reason (the live box and the self-check decorator, which delegate; the describe preflight `RunDescribe`, which runs no round and no check; the conformance kit, which has no task law), asserted to reach every allowlisted file; and, as amended 2026-12-04, `RunLaw.open(` has one production call site and `OpenedLaw` one production implementation, both asserted by the same spec, with the identity spec `OpenedLawIdentitySpec` (a working-tree law edited after the run's first seal: a later environment of the run holds the first reading, and the engine's frozen law is of the same opening) |
 | `ProtectedPathMatcher` (domain) | `ProtectedChanges` (paths with matching glob and change kind), carried to an executor as `roleInputs.protectedChanges` | `diff-scope` built-in, `verdict` request assembly (`CheckRound` in `:bootstrap`, the one place a `verdict` request's `RoleInputs` are built, `CheckRound.java:139-147`; `:domain` does not see `executor-contract`) | none (new); identity: the `roleInputs.protectedChanges` the judge receives equals the list `diff-scope` fails on, `ProtectedChangesIdentitySpec` on a real bare origin | parameter type; grep gate: `PathMatcher.*glob` in `domain/verification` → one file |
 | Repo-policy isolation (`AgentRoundRunner`) | `IsolationArgv` from `Describe` | every agent dialect through the runner | none today (the gap): the config directory and `--setting-sources=user` are declared but never passed; `--strict-mcp-config` stays the policy compilation's (`ClaudePolicyCompiler`) and leaves the describe, so no flag has two owners | load-time refusal without declaration or exemption; spec with the fake agent recording argv and `CLAUDE_CONFIG_DIR` (M2), asserting each flag appears once; grep gate: `--strict-mcp-config` in `adapters/agent/src/main` → one file (`ClaudePolicyCompiler.java`) |
 | Severity handling (`VerifyOrchestrator`) | `Severity` enum on the check | the attempt record (`StateCheckDto` in `adapters/git`, written to `state.json` and read back on a resume), the status view (`CheckDto` in `:application`), the tracker publication, and the ledger line — the last touches the declared pair `LedgerJsonMapper` ↔ `LedgerAggregator` + `SweepActionAggregator`, both ends in task 9.1 | none (new) | round-trip spec of each of the two record mappers; data-driven control-flow spec |
@@ -254,6 +254,81 @@ of the two adapters, with the callers' fragments built in five more places. The 
 each consumer a role interface in the module both adapter modules already reach (ADR 0010: a
 consumer takes a role interface), and gives the variable to the environment that owns the
 sealed directory. No module edge is added.
+
+*D8, first row, amended 2026-12-04 (task 6.1 blocker): the run's law is opened once and reaches a
+box as an argument.* The row as amended on 2026-12-02 built the role interface "from the run's
+`RunLaw` where the run's sources are built". Read in code, that place does not exist for a box:
+
+- The run's law is opened in the engine assembly (`RunAssembler.java:79`). A container run has
+  created its first round box before that: `ContainerRunSupport` builds its `RoundBox` in its
+  constructor (`ContainerRunSupport.java:102`), `firstBox()` (`:232`) is called by the first-box
+  step (`FirstBoxStep.java:39`) and by the describe preflight in the box (`RunDescribe.java:92`),
+  and the first round takes that same box. The sandbox check source is built in `pieces()`
+  (`ContainerRunSupport.java:156`), also before the assembly.
+- On a resume the support exists before the binding can be known: it reads the task record the
+  binding comes from (`TakeContainerResumeBootstrap.java:74,77`; `ContainerResumeRunner.java:130-131`)
+  and salvages the earlier boxes (`TakeContainerResumeRunner.java:80`) before the binding is
+  resolved (`:82-85`), a step that may itself park or release the task
+  (`ResumeLawBinding.java:116-122`).
+- A law bound to a working tree is read from disk at every read
+  (`WorkingTreeLawSource.java:92,103`), and in the in-place mode that tree is the working copy
+  the gnome writes (`ManualRunDrive.java:126`). A tree read again at each seal would seal the
+  gnome's edit into the next check's environment, against FR1.
+- A manual run already opens its law twice, each opening peeling a base name anew: once for the
+  branch start point (`ManualRunAssembly.java:238`), once for the engine (`RunAssembler.java:79`;
+  the name: `ManualRunLawBinding.java:70`).
+
+So no object that creates a box can hold the law as a constructor field, and a second opening
+for the boxes would be a third reading of a law that must be one. Three rules replace the
+sentence:
+
+1. *One opening per run.* `RunLaw.open` is called once per run, where the run's binding is first
+   known, through one operation of the assembly port, `RunAssembly.openLaw(LawBinding)`. It
+   returns the **opened law** to the use-case layer as the role interface `OpenedLaw`
+   (`:application`): the binding, the law commit, and the run's `EnvironmentLaw`. The describe
+   preflight takes the opened law in the place of the binding, `DescribedLaw` carries it to the
+   engine assembly, which opens nothing, and `RunAssembly.lawCommitOf` is removed: the manual tier
+   reads the commit of the law it opened. `RunLaw` is the one implementation.
+2. *The law is an argument of the operation that may create a box.*
+   `SandboxRunSupport.firstBox` and `SandboxRunSupport.pieces` take the run's `EnvironmentLaw`;
+   the round source and the check source built in `pieces` hold it as a field for the run;
+   `RoundBox.first` and `RoundBox.forRound` take it and hand `LiveBox` the materializer with the
+   call (`LiveBox` has one production user, `RoundBox.java:59`). The support's constructor and
+   `ContainerSupportFactory.create` do not change, so the resume's record read and salvage, and
+   the claimless cleanup (`ClaimlessDeliveredCleanup.java:196`), which opens no law, stay as they
+   are. A box cannot be created for a round or a check without a law: the compiler refuses the
+   call, and no object has a state "law not set yet".
+3. *The tree is read once per run.* The opened law collects the law tree at its first seal and
+   every later seal of the run writes that reading. The reading is published once, with no lock
+   held across the read (D10); a seal that raced the first one writes the published reading,
+   never its own. For a law commit this changes nothing but the number of reads; for a working
+   tree it is what makes the tree frozen.
+
+*Cost:* one law tree held in memory per run, each file under the law source's read cap (NFR-C1
+unchanged), against one read of the tree per box before; the describe, the first-box step and
+the run's execution take the opened law where they took the binding. An unresolvable revision of
+a manual run is refused at the opening, before the first box, where it was refused at the
+assembly; the refusal is the same `UsageException`.
+
+*Alternative zero:* no seal in the round box. FR1 covers every round, and the round box is the
+only environment a container round runs in; the duty would have no owner. Rejected.
+*Alternative rejected:* a set-once field in the round box, bound at `firstBox()` and `pieces()`,
+refusing loudly while unset. For it: the smallest diff, no signature changes. It breaks on
+`process-invariants.md`, "Immutable after construction", which admits injection after
+construction only where an assembly cycle forces it: none does, since every caller of the two
+operations holds the law at the call. It also leaves a state the compiler cannot see and two
+places that must both remember to bind. *Alternative rejected:* know the binding before the
+support exists and pass the law to `create`. For it: the law becomes a constructor field. It
+breaks on the resume: the record read and the salvage run through the support before the binding
+is resolved, so the crash-ordered resume sequence (D9) would be reordered, and the claimless
+cleanup would need a second, law-less kind of support. *Alternative rejected:* seal at the round
+open, in the round source. The describe preflight runs the law's programs in the box before the
+first round, in a box with no law, and "once per box" becomes "once per round" in fact.
+*Alternative rejected:* the box reads its law from the task record's base commit. That is a
+second route to a value the run already holds (`crash-consistency.md`, item 14), and it cannot
+serve a working-tree law. *Precedent (from memory, not re-read for this amendment):* Seemann,
+"Design Smell: Temporal Coupling" — a member that must be called before the object works is
+replaced by a constructor argument or by an argument of the operation.
 
 **D9 — Crash consistency.** The branch and the tracker gain no durable step: the law directory
 is rebuilt with each box; advisory results ride the existing attempt commit; `diff-scope` is pure
