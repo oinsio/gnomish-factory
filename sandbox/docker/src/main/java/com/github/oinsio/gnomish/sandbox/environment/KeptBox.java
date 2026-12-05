@@ -2,10 +2,7 @@ package com.github.oinsio.gnomish.sandbox.environment;
 
 import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -19,11 +16,10 @@ import org.slf4j.LoggerFactory;
  * create; a box to run in is only ever created ({@link ContainerTaskExecutionEnvironment#materialize}).
  * Its salvage runs in a {@link SalvageHelper} over its volume (design D20), never in the box.
  *
- * <p>Two ways to obtain one, and no constructor outside this class: {@link #find}, which lists the
- * objects whose labels a {@link StampSelector} names and groups them by the suffix their creation
- * minted — a container, a guard, a volume or a network alone is enough, so a remnant whose
- * container is gone is found too; and {@link #rejected}, the box an environment created a moment ago
- * and keeps because its self-check rejected it. {@code BoxReentryBoundarySpec} pins both.
+ * <p>Two ways to obtain one, and no construction anywhere else: {@link KeptBoxes#find}, the finder
+ * that lists the objects whose labels a {@link StampSelector} names and groups them by the suffix
+ * their creation minted; and {@link #rejected}, the box an environment created a moment ago and keeps
+ * because its self-check rejected it. {@code BoxReentryBoundarySpec} pins both.
  *
  * <p>Implements FR9, NFR-R4 of harden-verification-integrity.
  */
@@ -32,57 +28,21 @@ public final class KeptBox {
 
     private static final Logger log = LoggerFactory.getLogger(KeptBox.class);
 
-    private static final List<String> PREFIXES = List.of(
-            FactoryDockerLabels.CONTAINER_PREFIX,
-            FactoryDockerLabels.GUARD_PREFIX,
-            FactoryDockerLabels.VOLUME_PREFIX,
-            FactoryDockerLabels.NETWORK_PREFIX);
+    /** The box's task container was found: one bit per kind of object that matters. */
+    static final int CONTAINER = 1;
 
-    private static final int CONTAINER = 1; // the box's objects found, one bit per kind that matters
-    private static final int VOLUME = 2;
+    /** The box's volume was found. */
+    static final int VOLUME = 2;
 
     private final DockerCli docker;
     private final BoxName name;
     private final int objects;
 
-    private KeptBox(DockerCli docker, BoxName name, int objects) {
+    /** Built only by {@link KeptBoxes#find} and {@link #rejected}; {@code BoxReentryBoundarySpec} pins both. */
+    KeptBox(DockerCli docker, BoxName name, int objects) {
         this.docker = docker;
         this.name = name;
         this.objects = objects;
-    }
-
-    /**
-     * The boxes whose objects carry the labels {@code selector} names, one per minted suffix, in the
-     * order the runtime lists them. A selector that excepts a tenure ({@link
-     * RunOwnership#boxesBefore}) leaves out every object its excepted selector also lists.
-     * Best-effort: a listing the runtime refuses or cannot answer finds nothing of that kind, with a
-     * trace naming the key.
-     */
-    static List<KeptBox> find(DockerCli docker, StampSelector selector) {
-        String key = selector.environmentKey();
-        Map<String, Integer> suffixes = new LinkedHashMap<>();
-        for (ObjectKind kind : ObjectKind.values()) {
-            List<String> names = new ArrayList<>(listed(docker, kind, selector));
-            selector.excluded().ifPresent(present -> names.removeAll(listed(docker, kind, present)));
-            for (String listed : names) {
-                for (String prefix : PREFIXES) {
-                    String head = prefix + key + "-";
-                    String suffix = listed.startsWith(head) ? listed.substring(head.length()) : "";
-                    if (BoxName.SUFFIX.matcher(suffix).matches()) {
-                        suffixes.merge(suffix, objectOf(prefix), (a, b) -> a | b);
-                    }
-                }
-            }
-        }
-        return suffixes.entrySet().stream()
-                .map(e -> new KeptBox(docker, BoxName.of(key, e.getKey()), e.getValue()))
-                .toList();
-    }
-
-    private static int objectOf(String prefix) {
-        return prefix.equals(FactoryDockerLabels.CONTAINER_PREFIX)
-                ? CONTAINER
-                : prefix.equals(FactoryDockerLabels.VOLUME_PREFIX) ? VOLUME : 0;
     }
 
     /**
@@ -175,31 +135,5 @@ public final class KeptBox {
     /** Removes the box's container, guard, volume and network by their names (best-effort, idempotent). */
     void dispose() {
         new ContainerEnvironmentDisposal(docker).dispose(name);
-    }
-
-    /**
-     * @return the names of the objects of {@code kind} the selector names, each held to a factory
-     *     prefix by the caller before it is read as a box's name; empty when the listing failed
-     */
-    private static List<String> listed(DockerCli docker, ObjectKind kind, StampSelector selector) {
-        DockerResult answer;
-        try {
-            answer = docker.run(DockerLifecycleCommands.listStamped(kind, selector));
-        } catch (RuntimeException e) {
-            log.debug("could not list the {} objects of {}; none is reached", kind, selector.environmentKey(), e);
-            return List.of();
-        }
-        if (!answer.ok()) {
-            log.debug(
-                    "the listing of the {} objects of {} was refused; none is reached: {}",
-                    kind,
-                    selector.environmentKey(),
-                    answer.stderr().forLog());
-            return List.of();
-        }
-        // @UntrustedParser warrant (design D11): the listing becomes box names, each held to a
-        //     factory prefix and the minted-suffix grammar before it goes back to docker as an
-        //     argument; none is shown to a reader.
-        return answer.stdout().forParsing().lines().map(String::strip).toList();
     }
 }

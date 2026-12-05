@@ -14,9 +14,9 @@ import spock.lang.Specification
  *
  * <p>The gate over every production source, comments stripped: no {@code reattach(}; no {@code
  * start} argv but the live box's own guard restart; the container-state inspect only in its definition and the OOM annotation of a
- * finished exec; the stamped listing only in its definition and {@code KeptBox}; the two creation
- * files reaching neither; {@code KeptBox}'s constructor, finder and rejected-box form each in its
- * allowlisted files; the keeper reached only through {@code KeptBox}, and by the container environment
+ * finished exec; the stamped listing only in its definition and the finder {@code KeptBoxes}; the
+ * two creation files reaching neither; {@code KeptBox}'s constructor (only in itself and the finder),
+ * the finder's construction and the rejected-box form each in its allowlisted files; the keeper reached only through {@code KeptBox}, and by the container environment
  * for the stop of the box it created itself (design D13 as amended 2026-12-02); the salvage helper created
  * only by {@code SalvageHelpers}, its commands naming the kept box by its volume alone (design D20). The scan asserts it reached
  * the whole production tree, {@code sandbox/docker/src/main} and every allowlisted file.
@@ -26,6 +26,9 @@ class BoxReentryBoundarySpec extends Specification {
     private static final String ENV = 'sandbox/docker/src/main/java/com/github/oinsio/gnomish/sandbox/environment/'
 
     private static final String KEPT_BOX = ENV + 'KeptBox.java'
+
+    /** The finder: the one file that lists stamped objects and builds a found {@code KeptBox}. */
+    private static final String KEPT_BOXES = ENV + 'KeptBoxes.java'
 
     private static final String HELPER_COMMANDS = ENV + 'SalvageHelperCommands.java'
 
@@ -51,10 +54,11 @@ class BoxReentryBoundarySpec extends Specification {
         ],
         (/\blistStamped\s*\(/): [
             ENV + 'DockerLifecycleCommands.java',
-            KEPT_BOX
+            KEPT_BOXES
         ],
-        (/\bnew\s+KeptBox\s*\(/): [KEPT_BOX],
-        (/\bKeptBox\s*\.\s*find\s*\(/): [
+        // the rejected-box form, and the finder building each box it found
+        (/\bnew\s+KeptBox\s*\(/): [KEPT_BOX, KEPT_BOXES],
+        (/\bnew\s+KeptBoxes\s*\(/): [
             // the run's keep, --discard-work disposal and the resume's salvage and release (D20),
             // and the sweep's key-scoped disposal
             ENV + 'KeptBoxSettlement.java',
@@ -89,7 +93,11 @@ class BoxReentryBoundarySpec extends Specification {
         expect: 'the scan reached the whole production tree, the container adapter and every allowlisted file'
         sources.size() > RepoSourceTree.KNOWN_PRODUCTION_SOURCES
         relative.any { it.startsWith(ENV) }
-        relative.containsAll(allowed + CREATION + [KEPT_BOX, HELPER_COMMANDS])
+        relative.containsAll(allowed + CREATION + [
+            KEPT_BOX,
+            KEPT_BOXES,
+            HELPER_COMMANDS
+        ])
 
         and: 'only the allowlisted files spell the shape'
         spelling == allowed.sort()
@@ -115,17 +123,22 @@ class BoxReentryBoundarySpec extends Specification {
     }
 
     // D12: the type has no exec — nothing can be run in a box an existing-box reach obtained
-    def "D12: KeptBox offers no exec, no file channel and no start, and no constructor outside itself"() {
+    //     the constructor is visible to its package only, and the scan above holds every spelling of
+    //     it to KeptBox and its finder
+    def "D12: KeptBox and its finder offer no exec, no file channel and no start, and no constructor outside the package"() {
         given:
-        def code = RepoSourceTree.code(RepoSourceTree.repoRoot().resolve(KEPT_BOX).toFile())
         def methods = KeptBox.declaredMethods.findAll { !it.synthetic }
 
         expect:
-        !(code =~ /\bexec\s*\(|ContainerExecLaunches|ContainerFileChannel|ExecHandle|"start"/)
+        [KEPT_BOX, KEPT_BOXES].every { path ->
+            !(code(path) =~ /\bexec\s*\(|ContainerExecLaunches|ContainerFileChannel|ExecHandle|"start"/)
+        }
         methods.every {
             it.returnType != ExecHandle && !it.name.toLowerCase().contains('exec')
         }
-        KeptBox.declaredConstructors.every { Modifier.isPrivate(it.modifiers) }
+        KeptBox.declaredConstructors.every {
+            !Modifier.isPublic(it.modifiers) && !Modifier.isProtected(it.modifiers)
+        }
     }
 
     // D20: the salvage runs in the helper, never in the old box — the helper's own argv composer
@@ -151,6 +164,6 @@ class BoxReentryBoundarySpec extends Specification {
         '// materializer.reattach(name, inspect, branch, pin);' | /\breattach\s*\(/ || false
         'return new KeptBox(docker, name, true);' | /\bnew\s+KeptBox\s*\(/ || true
         'docker.run(List.of("start", name));' | /List\.of\(\s*"start"/ || true
-        'KeptBox . find (docker, selector)' | /\bKeptBox\s*\.\s*find\s*\(/ || true
+        'new KeptBoxes (docker).find(selector)' | /\bnew\s+KeptBoxes\s*\(/ || true
     }
 }

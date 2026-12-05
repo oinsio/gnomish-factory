@@ -38,7 +38,7 @@ class CheckEnvironmentLawSpec extends Specification {
                 ({ String commit ->
                     box
                 } as Function<String, TaskExecutionEnvironment>),
-                ({ String commit, List<String> grant ->
+                RequestBoxesFixture.both({ String commit, List<String> grant ->
                     box
                 } as BiFunction<String, List<String>, TaskExecutionEnvironment>),
                 'gnomish/t',

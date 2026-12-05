@@ -78,7 +78,15 @@ class VerificationBoxWorld implements BareGitRepoFixture {
      * the newest box under the verification key, the box's entry carrying its {@code name} too.
      */
     Map<String, Map<String, String>> verificationLabels() {
-        def key = taskId + '-v'
+        labelsUnder(taskId + '-v')
+    }
+
+    /** {@link #verificationLabels} under the judge key (FR11 of harden-verification-integrity, D14). */
+    Map<String, Map<String, String>> judgeLabels() {
+        labelsUnder(taskId + '-j')
+    }
+
+    private static Map<String, Map<String, String>> labelsUnder(String key) {
         Map<String, Map<String, String>> objects = ['box', 'guard', 'vol', 'net'].collectEntries {
             [(it): ContainerE2eDocker.factoryLabelsOf(ContainerE2eDocker.named(it, key))]
         }

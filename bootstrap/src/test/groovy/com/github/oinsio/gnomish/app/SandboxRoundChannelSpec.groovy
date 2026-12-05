@@ -123,10 +123,12 @@ class SandboxRoundChannelSpec extends RoundFlowSpecBase {
         def workspace = new RecordedAttemptCommitWorkspace(rounds)
         def source = new SandboxCheckEnvironmentSource({ String commit ->
             recording()
-        } as Function<String, TaskExecutionEnvironment>, { String commit, List<String> grant ->
+        } as Function<String, TaskExecutionEnvironment>, new SandboxCheckEnvironmentSource.RequestBoxes({ String commit, List<String> grant ->
             recording()
-        } as BiFunction<String, List<String>, TaskExecutionEnvironment>, BRANCH, TestLaws.recording())
-        source.freshBox(workspace.attemptCommitSha(), [])
+        } as BiFunction<String, List<String>, TaskExecutionEnvironment>, { String commit, List<String> grant ->
+            recording()
+        } as BiFunction<String, List<String>, TaskExecutionEnvironment>), BRANCH, TestLaws.recording())
+        source.judgeBox(workspace.attemptCommitSha(), [])
         source.acquire(VerifyChecks.command('make check'), workspace)
 
         then: 'both are pinned at the factory\'s resolution of the harvested tip'

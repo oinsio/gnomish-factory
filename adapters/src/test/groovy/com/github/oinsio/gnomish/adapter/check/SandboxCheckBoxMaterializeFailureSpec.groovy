@@ -26,9 +26,7 @@ class SandboxCheckBoxMaterializeFailureSpec extends Specification {
 
     private static final String SHA = 'a'.repeat(40)
     private static final AttemptKey KEY = new AttemptKey('T-1', 'build', 0)
-    private static final BiFunction<String, List<String>, TaskExecutionEnvironment> NO_REQUEST_BOX = { String commit, List<String> grant ->
-        throw new IllegalStateException('no request box expected')
-    } as BiFunction<String, List<String>, TaskExecutionEnvironment>
+    private static final SandboxCheckEnvironmentSource.RequestBoxes NO_REQUEST_BOX = RequestBoxesFixture.none()
 
     List<TaskExecutionEnvironment> boxes = []
 
@@ -109,7 +107,7 @@ class SandboxCheckBoxMaterializeFailureSpec extends Specification {
         def checks = new SandboxCheckEnvironmentSource(({ String commit ->
             refused
         } as Function<String, TaskExecutionEnvironment>),
-        ({ String commit, List<String> grant ->
+        RequestBoxesFixture.both({ String commit, List<String> grant ->
             refused
         } as BiFunction<String, List<String>, TaskExecutionEnvironment>),
         'gnomish/t', TestLaws.recording())
@@ -135,5 +133,8 @@ class SandboxCheckBoxMaterializeFailureSpec extends Specification {
             s.acquire(VerifyChecks.command('true'), attemptWorkspace())
         }
         'request' | { SandboxCheckEnvironmentSource s -> s.freshBox(SHA, []) }
+        'judge request' | { SandboxCheckEnvironmentSource s ->
+            s.judgeBox(SHA, [])
+        }
     }
 }

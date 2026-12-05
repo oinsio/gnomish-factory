@@ -95,6 +95,44 @@ class AgentCheckBindingSpec extends AgentEntrySpecBase {
         box.disposed
     }
 
+    // FR11 of harden-verification-integrity; design D14: the agent's check request is the judge's,
+    //     so its box is the source's judge box, never a program check's box
+    def "FR11, D14: the check half asks the source for a judge box, never for a program check's box"() {
+        given:
+        def box = host()
+        List<String> asked = []
+        def acquired = new CheckEnvironmentSource.Acquired() {
+                    TaskExecutionEnvironment environment() {
+                        box
+                    }
+
+                    void close() {
+                        box.dispose()
+                    }
+                }
+        FreshBoxSource boxes = [
+            freshBox: { String commit, List<String> egress ->
+                asked << 'program'
+                throw new IllegalStateException('a judge request asked for a program check\'s box')
+            },
+            judgeBox: { String commit, List<String> egress ->
+                asked << 'judge'
+                acquired
+            }
+        ] as FreshBoxSource
+
+        when:
+        def bound = AgentCheckBinding.inFreshBoxes(runners(), boxes).bind({
+            -> 'abc123'
+        } as AttemptCommitWorkspace)
+        def result = bound.executor().start(RunnerFixture.request(Role.VERDICT))
+        bound.release().run()
+
+        then:
+        asked == ['judge']
+        result.status() == Status.COMPLETED
+    }
+
     // FR15, D13: a fresh box whose guard is dead makes the check request infrastructure, so the check cannot verify
     def "FR15: a check request in a fresh box whose guard is dead is failed/infrastructure naming the guard"() {
         given:

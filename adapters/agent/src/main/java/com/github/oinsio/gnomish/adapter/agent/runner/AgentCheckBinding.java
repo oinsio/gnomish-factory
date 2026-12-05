@@ -25,9 +25,10 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * The check half of an agent registry entry (FR14, FR15 of extract-agent-round-runner; design D2,
  * D12, D13): the {@link AgentRoundRunner} of one check request, bound to the environment the request
  * runs in and behind {@link GuardedExecutor}, the one owner of the guard probe. In a run that has
- * fresh boxes the request runs in a box of its own from the run's {@link FreshBoxSource},
- * materialized at the round's attempt commit, its guard admitting the operator's sandbox egress and
- * the hosts the dialect's describe declares; in a run that has none it runs in a host environment over
+ * fresh boxes the request runs in a judge box of its own from the run's {@link FreshBoxSource}
+ * (FR11 of harden-verification-integrity; design D14), materialized at the round's attempt commit,
+ * its guard admitting the operator's sandbox egress and the hosts the dialect's describe declares;
+ * in a run that has none it runs in a host environment over
  * the check's working copy — the judge's one stated exemption from "a verdict runs in a fresh box"
  * (D2), which {@code ProgramCheckPlacement} keeps refusing for a law's {@code program}. Either way the
  * check round releases the environment when the request ends. A host environment is sealed with the
@@ -119,7 +120,7 @@ public final class AgentCheckBinding {
         String commit = attempt.attemptCommitSha();
         CheckEnvironmentSource.Acquired box;
         try {
-            box = source.freshBox(commit, runners.describe().egress());
+            box = source.judgeBox(commit, runners.describe().egress());
         } catch (RuntimeDiskRefusedException refused) {
             throw refused; // the run's operator precondition, never this request's answer (D17 as amended)
         } catch (RuntimeException e) {

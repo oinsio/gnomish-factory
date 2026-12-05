@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Which existing boxes a reach asks for, by the labels their stamps carry (design D12, D14 of
  * harden-verification-integrity): the environment key the task label of every object of a box
- * holds, and optionally the project. It is the only way {@link KeptBox#find} finds a box — a
+ * holds, and optionally the project. It is the only way {@link KeptBoxes#find} finds a box — a
  * listing filtered by labels a creation stamped — so no caller computes the name of a box that
  * exists.
  *
@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  * else; {@link RunOwnership#boxesOf}, every box of a run's task key in its project; and {@link
  * RunOwnership#boxesBefore}, the same boxes except those the present tenure created (design D20):
  * docker cannot negate a label filter, so the exception is a second selector — the present
- * tenure's instance and epoch labels beside the key's — whose objects {@link KeptBox#find} lists
+ * tenure's instance and epoch labels beside the key's — whose objects {@link KeptBoxes#find} lists
  * and subtracts.
  *
  * <p>A class, not a record: PIT's in-place redefinition of a record's methods is refused by the JVM

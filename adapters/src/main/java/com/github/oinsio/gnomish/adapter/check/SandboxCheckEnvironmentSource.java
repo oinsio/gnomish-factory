@@ -38,7 +38,9 @@ import org.jspecify.annotations.Nullable;
  * <p>It is also the {@link FreshBoxSource} of a {@code program} or {@code judge} verdict check
  * (design D6, D11 as amended 2026-11-14 of migrate-verify-to-executor-contract): one box per
  * request, at the attempt commit the binding names, its guard admitting the operator's sandbox
- * egress and that one executor's grant — disposed at the request's close. Every box is created for
+ * egress and that one executor's grant — disposed at the request's close. A {@code judge} request's
+ * box is built under the judge role, a {@code program} request's under the verification role (FR11
+ * of harden-verification-integrity; design D14). Every box is created for
  * the attempt commit it is materialized at, its objects' served label (design D14 as amended), and
  * is sealed with the run's law right after its materialize (design D8 as amended 2026-12-04); a law
  * that cannot be sealed fails the box as a materialization does.
@@ -49,7 +51,7 @@ import org.jspecify.annotations.Nullable;
 public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSource, FreshBoxSource {
 
     private final Function<String, TaskExecutionEnvironment> verificationBoxes;
-    private final BiFunction<String, List<String>, TaskExecutionEnvironment> requestBoxes;
+    private final RequestBoxes requestBoxes;
     private final String branch;
     private final EnvironmentLaw law;
     private final AtomicReference<@Nullable HeldBox> held = new AtomicReference<>();
@@ -60,7 +62,11 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
      * @param law the run's opened law, sealed into every box this source creates; never null
      */
     public SandboxCheckEnvironmentSource(ContainerEnvironments environments, String branch, EnvironmentLaw law) {
-        this(environments::verificationEnvironment, environments::verificationEnvironment, branch, law);
+        this(
+                environments::verificationEnvironment,
+                new RequestBoxes(environments::verificationEnvironment, environments::judgeEnvironment),
+                branch,
+                law);
     }
 
     /**
@@ -69,11 +75,11 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
      *
      * @param verificationBoxes the verification box of an attempt's command checks, by the attempt
      *     commit it serves
-     * @param requestBoxes the box of one verdict request, by the attempt commit and the grant
+     * @param requestBoxes the box of one verdict request, by its requester's role
      */
     SandboxCheckEnvironmentSource(
             Function<String, TaskExecutionEnvironment> verificationBoxes,
-            BiFunction<String, List<String>, TaskExecutionEnvironment> requestBoxes,
+            RequestBoxes requestBoxes,
             String branch,
             EnvironmentLaw law) {
         this.verificationBoxes = verificationBoxes;
@@ -133,7 +139,16 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
 
     @Override
     public Acquired freshBox(String attemptCommit, List<String> egress) {
-        var box = materialized(requestBoxes.apply(attemptCommit, egress), attemptCommit);
+        return requestBox(requestBoxes.program().apply(attemptCommit, egress), attemptCommit);
+    }
+
+    @Override
+    public Acquired judgeBox(String attemptCommit, List<String> egress) {
+        return requestBox(requestBoxes.judge().apply(attemptCommit, egress), attemptCommit);
+    }
+
+    private Acquired requestBox(TaskExecutionEnvironment fresh, String attemptCommit) {
+        var box = materialized(fresh, attemptCommit);
         return new Acquired() {
 
             @Override
@@ -169,4 +184,12 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
 
     /** The verification box the source holds across a chain, with the attempt commit it serves. */
     private record HeldBox(String attemptCommit, TaskExecutionEnvironment environment) {}
+
+    /**
+     * The box of one verdict request by its requester's role, each by the attempt commit and the
+     * grant: a {@code program} request's verification box, a {@code judge} request's judge box.
+     */
+    record RequestBoxes(
+            BiFunction<String, List<String>, TaskExecutionEnvironment> program,
+            BiFunction<String, List<String>, TaskExecutionEnvironment> judge) {}
 }

@@ -245,8 +245,10 @@ class UntrustedTextGateSpec extends Specification {
         // FR9 of harden-verification-integrity (task 2.3): the stamped listing an existing box is
         //     found by, and the kept guard's log, read from the host.
         'com.github.oinsio.gnomish.sandbox.environment.KeptBox':
+        'a kept guard\'s log into denial findings; none is shown to a reader',
+        'com.github.oinsio.gnomish.sandbox.environment.KeptBoxes':
         'a stamped listing into box names, each held to a factory prefix and the minted-suffix' +
-        ' grammar, and a kept guard\'s log into denial findings; none is shown to a reader',
+        ' grammar; none is shown to a reader',
         'com.github.oinsio.gnomish.sandbox.environment.ImageContractCheck':
         'the sandbox image\'s contract label into whether it names the required version (a boolean)',
         'com.github.oinsio.gnomish.sandbox.environment.ImageFacts':

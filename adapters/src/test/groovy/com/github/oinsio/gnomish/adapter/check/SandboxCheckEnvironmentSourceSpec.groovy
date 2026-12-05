@@ -10,7 +10,6 @@ import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Path
-import java.util.function.BiFunction
 import java.util.function.Function
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -41,9 +40,7 @@ class SandboxCheckEnvironmentSourceSpec extends Specification {
         } as Function<String, TaskExecutionEnvironment>), NO_REQUEST_BOX, 'gnomish/t', TestLaws.recording())
     }
 
-    private static final BiFunction<String, List<String>, TaskExecutionEnvironment> NO_REQUEST_BOX = { String commit, List<String> grant ->
-        throw new IllegalStateException('no request box expected')
-    } as BiFunction<String, List<String>, TaskExecutionEnvironment>
+    private static final SandboxCheckEnvironmentSource.RequestBoxes NO_REQUEST_BOX = RequestBoxesFixture.none()
 
     private static Workspace attemptWorkspace(String sha = SHA) {
         new RecordedAttemptCommitWorkspace(ClosedRounds.at(sha))

@@ -9,7 +9,7 @@ import org.slf4j.LoggerFactory;
  * The container realization of {@link TaskEnvironmentDisposal} (factory-serve
  * delta, FR11, NFR-R2): removes a box's container, guard, volume and network by their names —
  * the box's {@link BoxName} in hand, or each box of a sanitized environment key found by its stamp
- * through {@link KeptBox} (design D12 of harden-verification-integrity) — the
+ * through {@link KeptBoxes} (design D12 of harden-verification-integrity) — the
  * container counterpart to {@code WorktreeEnvironmentDisposal}, so the serve
  * cleaner disposes container environments through the same seam it disposes host
  * worktrees through, with no live environment handle in hand.
@@ -49,14 +49,14 @@ record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironment
 
     /**
      * Removes every box of the environment key, each found by its stamp and removed by its own
-     * names ({@link KeptBox#find} over the key alone) — the sweep holds a key, never a
+     * names ({@link KeptBoxes#find} over the key alone) — the sweep holds a key, never a
      * box's name (design D12 of harden-verification-integrity). A box found with only a volume or a
      * network left (a remnant) is removed the same way. Each removed box logs its own disposal
      * anchor; a key with no box left logs none, since nothing was disposed.
      */
     @Override
     public void dispose(String environmentKey) {
-        KeptBox.find(docker, new StampSelector(environmentKey, null)).forEach(KeptBox::dispose);
+        new KeptBoxes(docker).find(new StampSelector(environmentKey, null)).forEach(KeptBox::dispose);
     }
 
     private static void disposed(String environmentKey) {

@@ -113,6 +113,9 @@ class BoxStampCreationSpec extends Specification {
         'verification' | { ContainerEnvironments e ->
             e.verificationEnvironment('f00d', ['api.acme.example'])
         }
+        'judge' | { ContainerEnvironments e ->
+            e.judgeEnvironment('f00d', ['api.acme.example'])
+        }
     }
 
     def "FR11: a manual run's objects carry role and instance and no epoch"() {

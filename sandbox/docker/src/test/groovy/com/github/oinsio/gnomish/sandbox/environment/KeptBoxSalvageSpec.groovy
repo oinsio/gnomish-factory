@@ -29,7 +29,7 @@ class KeptBoxSalvageSpec extends Specification {
             }
             DockerResult.of(0, kind == null ? '' : (listed[kind] ?: ''), '')
         }
-        def box = KeptBox.find(docker, selector).first()
+        def box = new KeptBoxes(docker).find(selector).first()
         docker.runs.clear()
         docker.onRun = { List<String> args -> DockerResult.of(0, '', '') }
         box
@@ -144,7 +144,7 @@ class KeptBoxSalvageSpec extends Specification {
         }
 
         expect: 'only the earlier tenure box is reached'
-        KeptBox.find(docker, before)*.name() == [old]
+        new KeptBoxes(docker).find(before)*.name() == [old]
 
         and: 'the excluded listing filters by the present tenure on top of the key and project'
         present.filterArgs() == before.filterArgs() + [

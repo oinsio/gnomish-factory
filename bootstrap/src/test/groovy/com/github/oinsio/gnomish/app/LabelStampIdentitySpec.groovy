@@ -172,31 +172,39 @@ class LabelStampIdentitySpec extends Specification implements BareGitRepoFixture
     }
 
     // FR11, D14 as amended (task 4.2): the boxes the run's one check source creates at the attempt
-    //     commit — the verification box and a verdict request's box — serve that commit.
+    //     commit — the verification box, a program request's box and a judge request's box — serve
+    //     that commit, the judge's under the judge role.
     def "FR11: the objects of a verification box and of a verdict request's box serve the attempt commit they were created at"() {
         given: 'a run\'s production check source over a real task, and its attempt commit'
         def world = new VerificationBoxWorld(tempDir.resolve('checks'), 'SERVED')
+        def boxes = world.support.pieces(null, TestLaws.empty()).freshBoxes()
 
-        when: 'a command check ran, its verification box held until the chain ends; then a request\'s box is held'
+        when: 'a command check ran, its verification box held until the chain ends; then each request\'s box is held'
         ShellCheckRounds.run(world.runner, VerifyChecks.command('true'), world.attempt())
         def verification = world.verificationLabels()
         world.checks.chainEnded(new AttemptKey(world.taskId, 'work', 0))
-        def request = world.support.pieces(null, TestLaws.empty()).freshBoxes().freshBox(world.tip(), [])
+        def request = boxes.freshBox(world.tip(), [])
         def requested = world.verificationLabels()
         request.close()
+        def judgeRequest = boxes.judgeBox(world.tip(), [])
+        def judged = world.judgeLabels()
+        judgeRequest.close()
 
-        then: 'every object of both, two distinct boxes, carries the attempt commit under its own role'
-        verification.box.name != requested.box.name
-        [verification, requested].every { Map<String, Map<String, String>> objects ->
+        then: 'every object of all three, distinct boxes, carries the attempt commit under its own role'
+        [
+            verification,
+            requested,
+            judged
+        ]*.box*.name.toSet().size() == 3
+        [
+            [verification, 'verification'],
+            [requested, 'verification'],
+            [judged, 'judge']
+        ].every { Map<String, Map<String, String>> objects, String role ->
             objects.values()*.get(LABEL + 'serves').toSet() == [world.tip()] as Set &&
             objects.collect {
                 it.value[LABEL + 'role']
-            } == [
-                'verification',
-                'guard',
-                'verification',
-                'verification'
-            ] &&
+            } == [role, 'guard', role, role] &&
             objects.values()*.get(LABEL + 'mode').toSet() == ['manual'] as Set &&
             objects.values()*.get(LABEL + 'instance').toSet().size() == 1
         }

@@ -38,6 +38,7 @@ final class KeptBoxSettlement {
     private final String baseKey;
     private final BoxGitLink link;
     private final Supplier<DenialRestoration> restoration;
+    private final KeptBoxes boxes;
 
     /**
      * The guard sources this run read from the recorded cursor. Written by the resume's thread before
@@ -57,6 +58,7 @@ final class KeptBoxSettlement {
         this.baseKey = baseKey;
         this.link = link;
         this.restoration = restoration;
+        this.boxes = new KeptBoxes(equipment.docker());
     }
 
     /**
@@ -65,12 +67,12 @@ final class KeptBoxSettlement {
      * reaches too.
      */
     void stopAll() {
-        KeptBox.find(equipment.docker(), ownership.boxesOf(baseKey)).forEach(KeptBox::stop);
+        boxes.find(ownership.boxesOf(baseKey)).forEach(KeptBox::stop);
     }
 
     /** Disposes every box of the key in the project, whoever created it ({@code --discard-work}). */
     void disposeAll() {
-        KeptBox.find(equipment.docker(), ownership.boxesOf(baseKey)).forEach(KeptBox::dispose);
+        boxes.find(ownership.boxesOf(baseKey)).forEach(KeptBox::dispose);
     }
 
     /** Stops, reads, salvages through a helper and disposes every box an earlier tenure left. */
@@ -86,7 +88,7 @@ final class KeptBoxSettlement {
 
     private void settle(Consumer<KeptBox> last) {
         DenialRestoration recorded = restoration.get();
-        for (KeptBox box : KeptBox.find(equipment.docker(), ownership.boxesBefore(baseKey))) {
+        for (KeptBox box : boxes.find(ownership.boxesBefore(baseKey))) {
             box.stop();
             readGuard(box, recorded);
             last.accept(box);

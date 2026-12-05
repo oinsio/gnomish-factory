@@ -13,12 +13,11 @@ import java.util.function.Supplier;
  * with its {@link EgressGuard} and mandatory {@link EnvironmentSelfCheck}, wrapped as a {@link
  * SelfCheckedEnvironment} so a materialized-but-unchecked box is impossible by construction (FR8, D5).
  *
- * <p>One task creates boxes in two roles — the round box and the verification box, the latter for an
- * attempt's command checks and for each {@code judge} or {@code program} request (design D11 of
- * harden-verification-integrity) — each created for what it serves (a round's token, an attempt
- * commit), each with its own environment key ({@code <key>}, {@code <key>-v}), the value its
- * objects' task label carries. The judge role ({@code <key>-j}) is still classified by the sweep;
- * no box of it is created any more. Every box's object names are built
+ * <p>One task creates boxes in three roles — the round box, the verification box, for an attempt's
+ * command checks and for each {@code program} request, and the judge box, for each {@code judge}
+ * request (design D11, D14 of harden-verification-integrity) — each created for what it serves (a
+ * round's token, an attempt commit), each with its own environment key ({@code <key>}, {@code
+ * <key>-v}, {@code <key>-j}), the value its objects' task label carries. Every box's object names are built
  * from a {@link BoxName} its materialize mints — the task key, the role and a suffix minted once
  * (design D12 of harden-verification-integrity) — so no two boxes share a name and each gets its
  * own network, volume, container and guard.
@@ -78,14 +77,9 @@ public final class ContainerEnvironments {
     }
 
     /**
-     * The installation's box timing this task's environments run on (design D22 of
-     * supervise-daemon-loops-and-embed-dashboard): the run that owns this seam reads its time
-     * equipment here — for its lifecycle store, its first push and its round source — instead of
-     * building one of its own, so a run and its boxes measure on one time source. A plain
-     * accessor: the timing carries no authority, only the root's time equipment and the docker
-     * command bound.
-     *
-     * @return the box timing; never null
+     * The installation's box timing (design D22 of supervise-daemon-loops-and-embed-dashboard): the
+     * run reads its time equipment here — for its lifecycle store, its first push and its round
+     * source — so a run and its boxes measure on one time source. It carries no authority.
      */
     public BoxTiming timing() {
         return equipment.timing();
@@ -94,9 +88,7 @@ public final class ContainerEnvironments {
     /**
      * The ownership mode stamped on every Docker object this seam creates (FR2 of
      * add-serve-sandbox-lifecycle) — {@code TRACKED} for {@code take}/{@code serve}, {@code MANUAL}
-     * for {@code gnomish run} — for a daemon-free spec of a composition root's wiring.
-     *
-     * @return the ownership mode every object of this task is labelled with; never null
+     * for {@code gnomish run} — for a daemon-free spec of a composition root's wiring; never null.
      */
     public OwnershipMode ownershipMode() {
         return ownership.mode();
@@ -136,9 +128,8 @@ public final class ContainerEnvironments {
 
     /**
      * A fresh verification-box environment ({@code <key>-v}) for one request of a {@code program}
-     * or {@code judge} verdict check (design D6, D11 as amended 2026-11-14 of
-     * migrate-verify-to-executor-contract): its guard admits the operator's {@code
-     * factory.egress.sandbox} and that executor's {@code grant}.
+     * verdict check (design D6, D11 as amended 2026-11-14 of migrate-verify-to-executor-contract):
+     * its guard admits the operator's {@code factory.egress.sandbox} and that executor's {@code grant}.
      *
      * @param served the attempt commit the box is created at, its served label (D14 as amended); never blank
      * @param grant the executor's granted hosts, in the guard's spelling; never null, may be empty
@@ -146,6 +137,15 @@ public final class ContainerEnvironments {
      */
     public SelfCheckedEnvironment verificationEnvironment(String served, List<String> grant) {
         return builder.buildGranted(baseKey, ObjectRole.VERIFICATION, served, grant);
+    }
+
+    /**
+     * {@link #verificationEnvironment(String, List)} for one request of a {@code judge} verdict
+     * check: a judge-box environment ({@code <key>-j}), every object stamped with the judge role
+     * (FR11 of harden-verification-integrity; design D14).
+     */
+    public SelfCheckedEnvironment judgeEnvironment(String served, List<String> grant) {
+        return builder.buildGranted(baseKey, ObjectRole.JUDGE, served, grant);
     }
 
     /** This run's free-space probe, the engine's failed-round gate asks (D17 as amended 2026-12-04). */
