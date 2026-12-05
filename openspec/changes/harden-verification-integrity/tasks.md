@@ -703,7 +703,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 
 ## 8. Repo-local policy isolation
 
-- [ ] 8.1 Runner: per-round factory-owned config directory, set the describe-declared variable,
+- [x] 8.1 Runner: per-round factory-owned config directory, set the describe-declared variable,
   append the declared flags; a round of a describe declaring neither is refused as
   `failed/infrastructure` before any process starts and before anything is written; no loader
   refusal and no `allow-repo-policy` key (D4 as amended 2026-12-05, NG13); a feature of
@@ -715,7 +715,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   factory-written content only and dies with the round; credentials reach the round only through
   the describe-declared variables, never a login under the operator's home; operator guide names
   the credential variables a host operator sets (FR5, NFR-S2, M2, D4)
-- [ ] 8.2 The Claude describe stops declaring `--strict-mcp-config` (the policy compilation keeps
+- [x] 8.2 The Claude describe stops declaring `--strict-mcp-config` (the policy compilation keeps
   rendering it; `ClaudeEnvironment.POLICY_DISABLING_FLAGS` and `ClaudeDialectDescribeSpec`
   updated) — the describe's `CLAUDE_CONFIG_DIR` and `--setting-sources=user` already landed in
   `extract-agent-round-runner`; grep gate `--strict-mcp-config` in `adapters/agent/src/main` →
@@ -726,12 +726,40 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 
 - [ ] 9.1 `VerifyOrchestrator`: record advisory results with severity, treat as passed for
   control flow — an advisory non-pass never stops the chain, a blocking one still does — infrastructure failure of an advisory check logged as
-  unavailable; tracker publication and ledger tag `advisory`; the severity is carried by the
+  unavailable; the report line and the ledger tag `advisory`; the severity is carried by the
   two record mappers (`StateCheckDto` in `adapters/git/.../state`, read back on a resume, and
   `status/json/CheckDto` in `:application`; say in the report whether `usage/json/CheckDto`
   needs it), each with a round-trip spec, and by both ends of the ledger pair
   (`LedgerJsonMapper` ↔ `LedgerAggregator` + `SweepActionAggregator`); data-driven control-flow
-  spec (FR6, UX2, D5, D8)
+  spec. The publication of the notes to the tracker is task 9.2 (FR6, UX2, D5, D8)
+- [ ] 9.2 Tracker reports list the recorded rounds (FR24, FR6, UX2, D5 as amended 2026-12-05, D8
+  "Recorded rounds of a task" row). Consumers, each shown to take the rounds from
+  `TaskStoreGit.usageHistory` and none from a state's round list: `TakeFinishReport.finish`
+  (fresh, through `TakeOutcomeDispatch`), `TakeReconcileFinish.deliverCompleted` and
+  `finishUncleaned` (recovered), `TakePauseExit.finish` (fresh, and recovered through
+  `TakeReconcile` and `TakeLoadedBranchRoutes`). The report builder takes the recorded rounds as
+  a type only the store's read produces — found, or unavailable with a reason — and has no
+  parameter for `TaskState.attempts()`; the collaborator that reads is a field of the exits'
+  owner, never a new parameter relayed down the take chain. The renderer lists stage by stage
+  (the stage is the record's own, `AttemptRecord.stage()`), each round with the check lines it
+  renders today, advisory notes and run URLs included. An unavailable history is one report
+  line with its reason and a WARN, and the tracker write goes on. The listing is budgeted: the
+  tracker comment limit becomes one constant that `AbortCauseBudget` and the report budget both
+  read; over the budget the oldest rounds keep their summary line, and one line gives the count
+  and names `gnomish usage`. Old-way sweep: `grep -rn 'StatusReport.build(' --include='*.java'`
+  — the two take exits go through the new builder; `RunnerOutcomeLoop`, `CompletedResume` and
+  `BranchStateReader` stay and are the exempt list of `TrackerReportRecordBoundarySpec`
+  (`:bootstrap`, each file asserted reached). `Engine.java:185` and `TaskState.advanceTo` are
+  not changed. Specs: the scenarios of "A tracker report lists the rounds the task branch
+  records" and "A tracker report's round listing is bounded" (`tracker/tracker-take`), "An
+  earlier stage's advisory note reaches the finish report" and the tracker half of "Lint
+  warnings do not block" (`verification/verification-hardening`; the `@PendingFeature` of
+  `TakeFinishReportAdvisorySpec` goes away); `TakeFinishReportRunUrlSpec` is rewritten over a
+  history the engine really records, never a hand-built end state with rounds; identity
+  `TrackerReportRecordIdentitySpec` on a real bare origin, host and container medium: a fresh
+  finish and one recovered after a kill behind the outcome commit post the same text with the
+  rounds of every stage. Say in the report where the container medium's clone holds the
+  register at the moment of the read, with `file:line`
 
 ## 10. Threat registry and docs
 

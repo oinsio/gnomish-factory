@@ -29,3 +29,44 @@
 #### Scenario: Host-mode take is unchanged
 - **WHEN** take claims a task whose stages are host-bound
 - **THEN** the pipeline runs in the task worktree as before, and no container object is created
+
+## ADDED Requirements
+
+### Requirement: A tracker report lists the rounds the task branch records
+The finish report and the checkpoint report SHALL list the task's rounds, stage by stage, as
+read from the task branch's history up to its registered commit, never from the state the run
+holds in memory. A history that cannot be read SHALL be named by a line of the report, and the
+report SHALL still be posted.
+**Implements**: FR24, UX2 of harden-verification-integrity; FR18, NFR-O1 of add-tracker-port
+**Notes**: The state file keeps the current stage's rounds only, and none at the pipeline's end; the read is the usage report's own walk of the history (design D5 as amended 2026-12-05).
+
+#### Scenario: The finish report lists every stage's rounds
+- **WHEN** a task completes after two stages that each passed in one round
+- **THEN** the finish report lists both stages, each with its round and that round's check results
+
+#### Scenario: A checkpoint report lists the stages before the gate
+- **WHEN** a stage passes and advances, and the next stage passes at a manual gate
+- **THEN** the checkpoint report lists both stages with their rounds
+
+#### Scenario: A recovered finish posts the same report
+- **WHEN** a run is killed after the completed outcome is recorded and before the tracker finish,
+  and a later pickup finishes the task
+- **THEN** the report it posts lists the same rounds, in the same words, as the report of a run
+  that was not killed
+
+#### Scenario: An unreadable round history is said, not hidden
+- **WHEN** the task's round history cannot be read at the finish
+- **THEN** the report carries a line saying the rounds are unavailable and why, and the task is
+  finished on the tracker
+
+### Requirement: A tracker report's round listing is bounded
+The round listing of a tracker report SHALL fit the factory's tracker comment budget. When the
+full listing does not fit, the oldest rounds SHALL be listed by their summary line only, and the
+report SHALL say how many rounds were shortened and name the `gnomish usage` command.
+**Implements**: FR24 of harden-verification-integrity
+**Notes**: The budget comes from the tightest comment limit among the supported trackers, the one the abort report's cause is already cut to.
+
+#### Scenario: A long history is shortened from its oldest round
+- **WHEN** a task's rounds render to more text than the budget holds
+- **THEN** the report fits the budget, its newest rounds are listed in full, its oldest by their
+  summary line, and one line gives the count of shortened rounds and names `gnomish usage`

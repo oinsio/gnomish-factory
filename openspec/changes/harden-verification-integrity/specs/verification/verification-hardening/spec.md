@@ -47,12 +47,18 @@ least one of the two, and the build SHALL fail on one that does not.
 A check declaring `severity: advisory` SHALL have its findings recorded in the attempt and
 published to the tracker tagged `advisory`, SHALL NOT fail the stage and SHALL NOT burn an
 attempt; `blocking` is the default and keeps today's behavior.
-**Implements**: FR6, UX2, G4 of harden-verification-integrity
+**Implements**: FR6, FR24, UX2, G4 of harden-verification-integrity
+**Notes**: The notes reach the tracker in the task's next checkpoint report or in its finish report, which list the recorded rounds of every stage (capability `tracker/tracker-take`, "A tracker report lists the rounds the task branch records"; design D5 as amended 2026-12-05).
 
 #### Scenario: Lint warnings do not block
 - **WHEN** an advisory `shell` check fails with three findings
 - **THEN** the stage proceeds, `attemptsUsed` is unchanged, and the three findings appear on the
   task tagged advisory
+
+#### Scenario: An earlier stage's advisory note reaches the finish report
+- **WHEN** an advisory check of a stage that is not the pipeline's last fails with a finding, and
+  the task later completes
+- **THEN** the finish report lists the finding under that stage's round, tagged advisory
 
 #### Scenario: Advisory infrastructure failure
 - **WHEN** an advisory check's executor returns `failed/infrastructure`

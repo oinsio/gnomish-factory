@@ -295,6 +295,62 @@ orchestrator records an advisory check's result with its severity and treats it 
 control flow; the tracker publication tags it. *Alternative rejected:* an advisory threshold
 (`note`) — conflates "what fails" with "whether failing matters".
 
+*D5, amended 2026-12-05 (task 9.1 blocker): a tracker report lists the rounds the branch
+records.* As written, "the tracker publication tags it" had no publication to tag for a completed
+run. Verified in code: the engine completes with `passed.state().advanceTo(new
+Position.PipelineEnd())` (`Engine.java:185`), and `advanceTo` empties the round list
+(`TaskState.java:122-123`), because the state file keeps the current stage's rounds only (FR14
+of `add-stage-engine`); the finish report renders that state (`TakeFinishReport.java:108`), and
+so does a recovered finish, whose state is read from a tip at the pipeline's end
+(`TakeReconcileFinish.java:57-59`). The checkpoint report renders the gate stage's rounds
+(`TakePauseExit.java:122`) and none of an earlier stage; the tracker port has no per-round
+publication. The class is a report built from a state its writer already emptied, and it is
+older than this change: the main spec promises a final report with "stages with attempts and
+results" (`tracker/tracker-take`, "Delivery posts a final report and ends the factory's
+involvement"), and the run URL of a passing external check (`verification/github-external-check`,
+"A green check is auditable from the tracker") reaches no finish report either —
+`TakeFinishReportRunUrlSpec` is green over a hand-built end state that carries rounds, which the
+engine never produces.
+
+Decision: the rounds of a tracker report are read from the record, never from the run's memory.
+The finish report and the checkpoint report list the task's rounds stage by stage, as the usage
+walk reads them from the first-parent history of `state.json` up to the registered commit
+(`UsageHistoryWalker` through `TaskStoreGit.usageHistory`, which gains its second consumer and
+stays the one reader of that history). The read happens before the exit's own outcome commit: the
+last round's commit already carries its record (`recordPassAndAdvance`), so the fresh exit and a
+recovering pickup read the same rows through the same parse and post the same text
+(`crash-consistency.md`, items 11 and 14). No durable step is added: the report is still the
+payload of the one tracker write the exit already makes. Cost: one `git log` and one `git show`
+per recorded round, once per finish or checkpoint.
+
+Two rules bound the new read. A history that cannot be read — no register, a failed git read —
+puts one line into the report naming that the rounds are unavailable and why, with a WARN, and the
+tracker write goes on: a finish that failed on its own report would stall the task for good, and
+an empty list would read as "no rounds". And the listing is budgeted: a full history is as long as
+the task, and a comment over the tracker's limit is refused on every retry. The budget is the one
+`AbortCauseBudget` already derives from the tightest tracker comment limit; the limit becomes one
+constant both read. Over the budget the oldest rounds keep their summary line only, and the report
+says how many were shortened and names `gnomish usage`.
+
+Not consumers, by decision: the escalation report, which describes why the task stopped (its
+earlier stages' notes reach the task with the next checkpoint or the finish report, and `gnomish
+usage` shows them meanwhile); and the console summary of `gnomish run` (`RunnerOutcomeLoop.java:111`,
+`CompletedResume.java:69`), which is no tracker publication, has no record at all in the in-place
+mode, and follows the round lines the same console already printed. Its pickup is the first
+requirement that a `run` summary list rounds.
+
+*Alternative zero:* no publication — the notes stay in `state.json` until the next stage's first
+round replaces the list, then only in history, `gnomish usage`, the ledger and the log; nobody
+carries "on the task", and UX2 is unmet. *Alternative rejected:* keep the last round in the
+completed state (`Engine.java:185`) — the last stage only, and a fresh report would differ from a
+recovered one unless the outcome commit's shape changes too. *Alternative rejected:* keep every
+stage's rounds in the state file — one in-memory source and no git read, but it reverses FR14,
+grows a file rewritten by every commit with what history already holds, and gives every reader
+of the list (retry feedback, attempt numbering, `status`) a stage filter to forget.
+*Alternative rejected:* a tracker note per round — a new external effect with its own
+intent, effect and receipt in every round, a comment per round on the task, and a tracker outage
+in the middle of a stage.
+
 **D6 — Threat registry edits.** (FR7.) #22: "closed by the law commit for criteria and
 manifests; for scripts, tests and limits by `GNOMISH_LAW_DIR` materialization, `protected:` +
 `diff-scope`". Two new rows, numbered with the next free numbers at the time of the edit (51 and
@@ -366,7 +422,8 @@ closures: the path rule of D1 and the separate verification box.
 | Task base read (extracted from `TaskHistory.of`, `adapters/git`) | the task's base commit, a checked object id read from `task.json` at a registered commit's envelope revision | `TaskHistory` (the usage walk), the attempt range | the read inlined in `TaskHistory.java:69-79` | one function both callers use; grep gate: `baseCommit()` is read for a range in that file only; the bootstraps' reads of the record for their own duties are listed in the task's report |
 | `AttemptChangesSource` (`:application` role; `adapters/git` implementation over `AttemptRange` and the `gitobjects` change listing), built once per run in `ExecutorAdapterSelector.stageRounds`; reached through the `AttemptClone` role that `HostGitRounds` and `SandboxRunPieces` carry, the attempt read as a `RegisteredCommit` the register owner `FactoryRegisterRead` mints from the cell's closed round (task 7.3a); held with the run's one matcher by `ProtectedAttemptChanges` (`:application`), whose `protectedIn` is the one step from a listing to its protected changes for both consumers (task 7.4) | `AttemptRange(base, attempt)`; the attempt's changed paths with change kinds and the changed line count; or no range | `diff-scope` built-in; `CheckRound` (the `verdict` request's `protectedChanges`) | none (new) | the built-in and `CheckRound` have no other parameter that names a commit; `AttemptChangesBoundarySpec` in `:bootstrap`: the `gitobjects` change listing has one production caller; identity `ProtectedChangesIdentitySpec` on a real bare origin, on the host and the container medium |
 | Repo-policy isolation (`AgentRoundRunner`) | `IsolationArgv` from `Describe` | every agent dialect through the runner | none today (the gap): the config directory and `--setting-sources=user` are declared but never passed; `--strict-mcp-config` stays the policy compilation's (`ClaudePolicyCompiler`) and leaves the describe, so no flag has two owners | the build: `RepoPolicyIsolationOwnerSpec` lists every production `AgentDialect` and asserts its describe declares a variable or a flag; the runner: a round of a describe declaring neither is refused (`IsolationArgv.declaresNone`); spec with the fake agent recording argv and `CLAUDE_CONFIG_DIR` (M2), asserting each flag appears once; grep gate: `--strict-mcp-config` in `adapters/agent/src/main` → one file (`ClaudePolicyCompiler.java`) |
-| Severity handling (`VerifyOrchestrator`) | `Severity` enum on the check | the attempt record (`StateCheckDto` in `adapters/git`, written to `state.json` and read back on a resume), the status view (`CheckDto` in `:application`), the tracker publication, and the ledger line — the last touches the declared pair `LedgerJsonMapper` ↔ `LedgerAggregator` + `SweepActionAggregator`, both ends in task 9.1 | none (new) | round-trip spec of each of the two record mappers; data-driven control-flow spec |
+| Severity handling (`VerifyOrchestrator`) | `Severity` enum on the check, carried on the recorded `CheckResult` (`severity`, with `failsStage()` / `advisoryNote()` the one judgement of whether a result gates) | the attempt record (`StateCheckDto` in `adapters/git`, through `StateCheckMapper`, written to `state.json` and read back on a resume), the status view (`CheckDto` in `:application`), the tracker publication (`StatusLineFormatter`, tagged `advisory`), and the ledger line — the last touches the declared pair `LedgerJsonMapper` ↔ `LedgerAggregator` + `SweepActionAggregator`, both ends in task 9.1; added in task 9.1: the round's overall verdict and retry feedback (`RoundRecords.overallVerdict`, `priorFailures`), the usage report (`usage/json/CheckDto`, the field-for-field mirror of `StateCheckDto`), and the round's INFO line (`LoggingEventListener`) | none (new) | the `CheckResult` constructor takes the severity (no shorter form), so no writer can drop it; round-trip spec of each record mapper (`StateCheckSeverityWireSpec`, `StatusCheckSeverityWireSpec`, the usage report's in `UsageReportJsonMapperSpec`); data-driven control-flow spec (`VerifyAdvisorySeveritySpec`) |
+| Recorded rounds of a task (`UsageHistoryWalker` in `adapters/git`, through `TaskStoreGit.usageHistory`) | the task's rounds as `AttemptRecord`s, oldest first, from the first-parent history of `state.json` up to the registered commit; or "unavailable" with its reason | the usage report (`UsageCommand`); the finish report (`TakeFinishReport`, fresh and both recovered forms in `TakeReconcileFinish`); the checkpoint report (`TakePauseExit`, fresh and recovered) | `StatusReport.build(context, state, …)` over the exit's in-memory state in `TakeFinishReport.java:108` and `TakePauseExit.java:122`; exempt, with the reason in D5 as amended: the console summaries of `RunnerOutcomeLoop` and `CompletedResume`, and `BranchStateReader` (the `status` view of the current stage) | the tracker report's builder takes the recorded rounds as a type only the store's read produces and has no parameter for a state's round list; `TrackerReportRecordBoundarySpec` in `:bootstrap`: `StatusReport.build(` is called in the three exempt files only, each asserted reached; identity `TrackerReportRecordIdentitySpec` on a real bare origin, host and container medium: a fresh finish and a finish recovered after a kill behind the outcome commit post the same text, with the rounds of every stage |
 
 *D8, first row, amended 2026-12-02 (premise audit after the task 4.2c blocker):* as first written
 the row wired `LawMaterializer` into the four environment sources and set the variable "in the

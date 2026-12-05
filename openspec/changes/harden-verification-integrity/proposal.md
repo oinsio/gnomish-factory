@@ -44,6 +44,8 @@ attempt its own box and the checks a box of their own (`docs/adr/0021-one-box-pe
   neither runs no round, and the build refuses a shipped dialect that declares neither.
 - **ADDED**: a `severity: blocking | advisory` attribute on checks; advisory findings reach the
   tracker and the attempt record, burn no attempt and never fail the stage.
+- **MODIFIED**: the finish report and the checkpoint report list the rounds of every stage, read
+  from the task branch's history; until now a finish report listed no round at all.
 - **ADDED**: **one box per attempt**: the gnome's round runs in a box created for that attempt
   from the branch tip, the attempt's command checks in a second box created from the attempt
   commit; a box is never entered again, and each object takes a name minted at its creation.
@@ -249,6 +251,11 @@ rather than reattached, is FR11.
   with origin SHALL park the task for a human on that first classification, with no lifecycle commit and no abort counted, naming the range and the admitting
   command. A range refused at a resume while a round was open SHALL park the same way.
   A container clone SHALL keep such a range only while origin holds it.
+- FR24: The finish report and the checkpoint report SHALL list the task's rounds, stage by stage,
+  as the task branch records them up to its registered commit, never from the state a run holds
+  in memory, so a recovering pickup posts the same report; a history that cannot be read SHALL
+  be named in the report, which is still posted; a listing over the tracker comment budget SHALL
+  be shortened from its oldest round, and the report SHALL say so.
 
 ### Non-Functional Reliability
 
@@ -347,6 +354,7 @@ rather than reattached, is FR11.
 - `sandbox/sandbox-lifecycle`: ownership stamp, derived ownership, retention.
 - `sandbox/sandbox-egress`, `tracker/tracker-take`, `observability/factory-logging`,
   `executor/wire-contract`: wording that named a reattached or same-box environment.
+- `tracker/tracker-take`: the finish and checkpoint reports list the rounds the branch records.
 - `git/git-task-persistence`: the sandboxed round protocol (the state commit is built in the
   factory clone), the salvage (through a helper over the volume, landed as a commit the factory
   writes on the branch tip), the denial cursor of a new box; the pair's writes ("Factory
