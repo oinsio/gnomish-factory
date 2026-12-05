@@ -1,0 +1,11 @@
+{"seq":0,"tool":"Bash","start":"2026-12-05T22:45:55.452497Z","durationMillis":619}
+{"seq":1,"tool":"Bash","start":"2026-12-05T22:45:59.288693Z","durationMillis":1242}
+{"seq":2,"tool":"Read","start":"2026-12-05T22:46:02.695813Z","durationMillis":341}
+{"seq":3,"tool":"Bash","start":"2026-12-05T22:46:07.747641Z","durationMillis":1553}
+{"seq":4,"tool":"Bash","start":"2026-12-05T22:46:26.863652Z","durationMillis":136}
+{"seq":5,"tool":"Bash","start":"2026-12-05T22:46:33.368562Z","durationMillis":67}
+{"seq":6,"tool":"Bash","start":"2026-12-05T22:46:37.351380Z","durationMillis":79}
+{"seq":7,"tool":"Bash","start":"2026-12-05T22:46:39.951920Z","durationMillis":868}
+{"seq":8,"tool":"Bash","start":"2026-12-05T22:46:51.787989Z","durationMillis":248}
+{"seq":9,"tool":"Bash","start":"2026-12-05T22:47:02.443173Z","durationMillis":3125}
+{"seq":10,"tool":"Bash","start":"2026-12-05T22:47:08.408766Z","durationMillis":94}

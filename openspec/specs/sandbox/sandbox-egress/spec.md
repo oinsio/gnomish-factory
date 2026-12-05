@@ -40,10 +40,11 @@ The box SHALL have no direct DNS access; name resolution SHALL happen at the gua
 - **THEN** the query gets no answer
 
 ### Requirement: Mandatory fail-closed self-check
-Before the first gnome-product process in every materialized sandboxed environment — round environments and fresh-box verification/judge environments alike; the probes themselves run via `exec()` — the factory SHALL verify from inside the box: the in-box process user is non-root, direct egress fails, a non-allowlisted destination is denied, an allowlisted destination succeeds, and the isolation mechanism in effect matches the adapter passport.
-**Implements**: FR8 of add-sandbox-core; FR3, NFR-R1, NFR-R2, NFR-O1, NFR-C1, UX3 of polish-sandbox-forensics
+Before the first gnome-product process in every materialized sandboxed environment — round, verification and judge boxes alike; the probes themselves run via `exec()` — the factory SHALL verify from inside the box: the in-box process user is non-root, direct egress fails, a non-allowlisted destination is denied, an allowlisted destination succeeds, and the isolation mechanism in effect matches the adapter passport.
+**Implements**: FR8 of add-sandbox-core; FR3, NFR-R1, NFR-R2, NFR-O1, NFR-C1, UX3 of polish-sandbox-forensics; FR8 of harden-verification-integrity
 **Notes**: The non-root user is the channel-write and commit identity design D16 depends on; a rejected box is kept so the operator can inspect why the self-check failed, and the keep-stop is best-effort forensics.
 **Notes**: Retention semantics of execution media other than the container adapter are owned by their own changes.
+**Notes**: A salvage helper and a probe are not materialized environments: they run with no network and no gnome-product process, so no self-check precedes them.
 
 #### Scenario: Silent protection degradation is caught
 - **WHEN** the internal network was created without the internal flag and direct egress unexpectedly succeeds
@@ -54,7 +55,7 @@ Before the first gnome-product process in every materialized sandboxed environme
 - **THEN** the self-check's non-root probe fails naming the probe, the environment is rejected, and no gnome-product process executes in it
 
 #### Scenario: Fresh judge environment is self-checked too
-- **WHEN** a fresh environment is materialized from the attempt commit for judge votes or a `verify-in: fresh-box` check and a self-check probe fails
+- **WHEN** a fresh environment is materialized from the attempt commit for judge votes or for the attempt's command checks and a self-check probe fails
 - **THEN** no vote or check process executes in it, and the check classifies as an infrastructure failure — retried per existing policy, no stage attempt burned
 
 #### Scenario: The failed box is kept for inspection
