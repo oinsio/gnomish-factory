@@ -18,15 +18,6 @@ stage with no `protected:` list in the law as a located error.
 - **WHEN** a stage declares `allows-protected: true` and the law has no `protected:`
 - **THEN** loading reports a located error naming the stage
 
-### Requirement: Agent executor isolation exemption is explicit
-The law MAY list `executors.<name>.allow-repo-policy: <reason>` to exempt an agent executor
-whose describe declares no isolation fields; a blank reason SHALL be a located error.
-**Implements**: FR5 of harden-verification-integrity
-
-#### Scenario: Exemption needs a reason
-- **WHEN** `allow-repo-policy` is declared with an empty value
-- **THEN** loading reports a located error naming the executor
-
 ### Requirement: Repo declarations cannot weaken isolation
 Validation SHALL reject any repo-side declaration that weakens isolation: requesting host execution, naming a concrete adapter binding, or relaxing limits. Adapter binding and any weakening SHALL exist only in factory installation config. Violations SHALL surface as located `ConfigError`s.
 **Implements**: FR14 of add-sandbox-core; FR10 of harden-verification-integrity

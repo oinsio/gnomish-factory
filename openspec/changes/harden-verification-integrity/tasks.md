@@ -661,7 +661,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
     `ProtectedGlobOwnerBoundarySpec` in `:bootstrap` (no production file spells `PathMatcher` or
     `getPathMatcher(`, the scan asserted to reach every module). The glossary entry "protected
     path" gains the grammar in one sentence and the ancestor rule.
-- [ ] 7.3a The attempt's changes, one producer per run (D2 as amended 2026-12-04, D8 rows "Task
+- [x] 7.3a The attempt's changes, one producer per run (D2 as amended 2026-12-04, D8 rows "Task
   base read" and `AttemptChangesSource`; FR3, FR4, NFR-R2):
   - Extract the base read of `TaskHistory.of` (`TaskHistory.java:69-79`: the envelope revision,
     `TaskJsonMapper.readDto`, the object-id check) into one function; `TaskHistory` calls it.
@@ -676,7 +676,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   - Specs: the source on a real bare origin, fresh and after a resume, on both media; a
     malformed or missing `task.json` refuses; `AttemptChangesBoundarySpec` in `:bootstrap` (the
     change listing has one production caller).
-- [ ] 7.3 `diff-scope` built-in in `adapters/check` (FR3, NFR-R2, NFR-O1, UX1, M1, D2 as
+- [x] 7.3 `diff-scope` built-in in `adapters/check` (FR3, NFR-R2, NFR-O1, UX1, M1, D2 as
   amended): judges the `AttemptChangesSource` answer through the law model's
   `ProtectedPathMatcher`; one finding per protected path "protected path changed: <path> (by
   <glob>)", level `note` when the stage allows it; a deletion fails regardless; the setting
@@ -690,7 +690,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   Verify first and report: where a built-in's settings are checked against its describe schema
   at load, so a non-positive cap is a located error. Specs on a real bare origin for each
   scenario of the requirement, the host-run scenario included.
-- [ ] 7.4 Attach `ProtectedChanges` to every `verdict` request as the optional role input
+- [x] 7.4 Attach `ProtectedChanges` to every `verdict` request as the optional role input
   `roleInputs.protectedChanges`, at the one place a `verdict` request's role inputs are built
   (`CheckRound.java:139-147` in `:bootstrap`, not the engine), from the same
   `AttemptChangesSource` and matcher `diff-scope` uses: `RoleInputs`,
@@ -704,8 +704,12 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 ## 8. Repo-local policy isolation
 
 - [ ] 8.1 Runner: per-round factory-owned config directory, set the describe-declared variable,
-  append the declared flags; loader refuses an agent executor with neither unless
-  `allow-repo-policy: <reason>` (blank reason is an error); specs with the fake agent recording
+  append the declared flags; a round of a describe declaring neither is refused as
+  `failed/infrastructure` before any process starts and before anything is written; no loader
+  refusal and no `allow-repo-policy` key (D4 as amended 2026-12-05, NG13); a feature of
+  `RepoPolicyIsolationOwnerSpec` lists every production `implements AgentDialect`, fails on an
+  unlisted one, and asserts each listed dialect's describe declares a variable or a flag (shown
+  red with a planted dialect that declares neither); specs with the fake agent recording
   argv and `CLAUDE_CONFIG_DIR`: attempt 2 after a widening `.claude/settings.json` has the same
   effective policy, each flag appears once on the argv; the directory starts each round with
   factory-written content only and dies with the round; credentials reach the round only through

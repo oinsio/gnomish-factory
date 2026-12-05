@@ -167,7 +167,10 @@ The amended decision:
    the answer from it and run it through the law model's `ProtectedPathMatcher`. Nothing is
    cached: both commits are immutable, so two reads are equal, and a cache would be a per-run
    holder with a subprocess behind it bought for one `git diff-tree` per check round. A law with
-   no `protected:` globs and no `diff-scope` check never calls the source.
+   no `protected:` globs and no `diff-scope` check never calls the source. The factory's own
+   envelope paths (`EnvelopePaths`) are left out of the changed paths as well as the line count
+   (task 7.3a): they are the factory's writes to the round commit, never the gnome's, and a glob
+   such as `**/*.json` would otherwise match every attempt.
 3. **The stage is a binding argument.** `CheckBinding.bind`, `RegistryEntry.bound`,
    `CheckDispatch.bind` and `CheckRoundRoute.bound` gain the request's `StageDefinition`;
    `diff-scope` reads `allowsProtected` from it, and a binding that needs no stage ignores it, as
@@ -178,6 +181,11 @@ The amended decision:
    count is lines added plus lines removed over the range, the factory's own envelope paths left
    out. A binary change adds no lines; the cap bounds what a reader must read, and a binary file
    worth protecting is named in `protected:`.
+   The setting is graded at load by the loader's check seam (`ExternalCheckSeamValidator`, the
+   map `BuiltInCheckConfiguration` builds), against the describe's own schema, since the describe
+   preflight judges law programs only (task 7.3). `diff-scope` is not a polled check
+   (`VerifyCheck.Executor.polled()`): it is never pending and reads the factory clone, so it
+   needs no poll timing and no delivered attempt, like `files-exist` and `shell`.
 5. **No range, no verdict.** Where the source has no range (the in-place run) or cannot read it,
    `diff-scope` answers `failed` with class `infrastructure` naming why, and a `verdict` request
    of a law that declares `protected:` globs is refused the same way: a judge is never sent a
@@ -212,8 +220,9 @@ identity of D8 row 2 on.
 
 **D4 — Repo-local policy isolation lives in the runner, from describe.** (FR5, NFR-S2.) The
 agent round runner creates a factory-owned config directory per round, sets the declared
-variable, appends the declared flags; the loader refuses an agent executor declaring neither
-unless `allow-repo-policy: <reason>` names it. The directory starts each round holding only
+variable, appends the declared flags; a describe declaring neither gets no round (the runner
+answers `failed/infrastructure` before any process starts), and the build fails on a shipped
+dialect that declares neither (amended 2026-12-05, below). The directory starts each round holding only
 factory-written settings; it is writable by the CLI, which writes its own state files there on
 every start (the measured fact above), and it is discarded with the round, so nothing a round
 writes there reaches the next one. In a box that holds because the box itself is new for the
@@ -228,7 +237,7 @@ a flag the dialect's policy compilation already renders on every round
 (`--strict-mcp-config`, owned by the `executor/claude-dialect` requirement "Policy compilation")
 is not also declared in the describe, so the Claude describe declares `--setting-sources=user`
 only. *Rationale:* the describe fields exist precisely for this; refusing by default makes a new
-dialect declare its isolation story. *Alternative rejected:* a Claude-only fix — Cursor,
+dialect declare its isolation story, at the build of the factory that ships it. *Alternative rejected:* a Claude-only fix — Cursor,
 OpenCode, Amp, Gemini and Codex have the same class of file. *Alternative rejected:* a read-only
 directory with only factory content — the CLI then fails its state write on every round
 ("continuing without persisting", measured). *Alternative rejected:* copying the operator's
@@ -236,6 +245,50 @@ credential file into the directory — a new plain-file secret channel to a chil
 secret channels of ADR 0017. *Alternative rejected:* the policy compiler stops rendering
 `--strict-mcp-config` and the runner renders it — reopens a landed stable requirement for no
 behavior gained.
+
+*D4, amended 2026-12-05 (task 8.1 blocker): the refusal belongs to the build and the runner, and
+no exemption exists.* D4 as first written put the refusal in the law loader and an exemption
+`executors.<name>.allow-repo-policy: <reason>` in the law. Neither can be built, and neither
+should be. Measured in code: a law cannot name a built-in (`ExecutorDeclarations.java:97-102`
+refuses the name as a `CONFIG` error); the only declarable type is `PROGRAM`
+(`ExecutorDeclaration.java:50-55`), and a program never runs through the agent round runner; the
+only production `AgentDialect` is `ClaudeDialect` (`ClaudeDialect.java:55`), built in code under
+a reserved name (`ClaudeEntry.java:72-78`); and the loader holds no dialect, whose `describe()`
+reads the run's allowlist and may throw (`ClaudeDialect.java:104-122`). So the key names an
+executor no law can declare, and the loader has no describe to judge. Beyond that, the key is a
+repo-side declaration that weakens isolation, which the requirement "Repo declarations cannot
+weaken isolation" of `pipeline-config` — in this change's own delta — forbids.
+
+The class: a law-side setting keyed by an executor name the law cannot declare. A search of the
+per-executor law keys found this one instance.
+
+What the refusal protects is one duty: no agent CLI runs against the working copy's policy
+files. It has two owners in time, both built from the describe and neither from the law:
+
+- **The build**, for every dialect the factory ships. A feature of
+  `RepoPolicyIsolationOwnerSpec` (`:bootstrap`) scans production for `implements AgentDialect`,
+  requires the set to equal its own list, and asserts each listed dialect's describe declares a
+  config-directory variable or a flag. A new dialect fails the build until it is listed and
+  declares its isolation. This is earlier than a load error: it stops the release, not the run.
+- **The runner**, for any describe that reaches a round (`IsolationArgv.declaresNone`): the round
+  is refused as `failed/infrastructure` naming the executor before any process starts and before
+  anything is written. It is the backstop for a describe the build did not see.
+
+No exemption is built: nothing can use one today, since the one dialect declares both fields,
+and a key with no reader is dead configuration. Deferred as NG13 of the proposal, with the
+pickup and the place (factory installation config, never the law).
+
+*Alternative zero:* the runner's refusal alone. It leaves the duty "a new dialect declares its
+isolation story" to the first round of the first run, at an operator's cost; the build feature
+takes it for one spec. *Alternative rejected:* judging at run assembly with a located
+`ConfigError`, and accepting `executors.claude: {allow-repo-policy: …}` as a non-declaration
+entry — it reads the dialect's base URL for every run, including runs with no agent round,
+against the dialect's own promise to resolve nothing until a round needs it; it opens the
+built-in-name refusal for one key; and the entry would exempt a dialect that needs no
+exemption. *Alternative rejected:* the exemption in factory installation config now — the right
+place, with no consumer; it is NG13's pickup. *Alternative rejected:* keeping the scenario as
+written and deferring its test — a promise no component can keep, in the main spec after the
+archive.
 
 **D5 — `severity` is a check attribute read by the engine, not by executors.** (FR6.) The verify
 orchestrator records an advisory check's result with its severity and treats it as passed for
@@ -309,10 +362,10 @@ closures: the path rule of D1 and the separate verification box.
 | Owner | Value (type) | Consumers | Old way removed | Enforced by |
 |---|---|---|---|---|
 | `LawMaterializer` (adapters/law, over the environment port's `sealTree`) | `LawDir` (path inside the environment) | every production site that materializes an environment a round or a check runs in, each sealing the law right after its `materialize` through the role interface `EnvironmentLaw` (`sandbox/core`), which `LawMaterializer` implements: the round box (`RoundBox.java:59`, the live box's materializer, so once per box; the law is an argument of the call that may create the box, as amended 2026-12-04), the host round (`HostRoundEnvironmentSource.java:90`), the two check sources (`SandboxCheckEnvironmentSource.java:143`, `HostCheckEnvironmentSource.java:35`) and the host judge's environment (`AgentCheckBinding.java:96`); the two adapters' own child composition (`HostTaskExecutionEnvironment.java:129`, `ContainerTaskExecutionEnvironment.java:135`), which adds `GNOMISH_LAW_DIR` to every child of an environment that holds a sealed tree — agent, `shell`, `command`, `program` alike, and never from a caller's fragment | two paths keep going through the law source as text, not files, and are the named exemptions: the criteria read for the judge, and a stage's instructions read for the prompt (`ProgramRequests.java:56`, `ExecutorPromptBuilder.java:70`); task 6.2 lists them, and a third is a finding | the port contract spec `SealedTreeContractSpec`, run against both adapters: after a seal every child's environment carries `GNOMISH_LAW_DIR` naming the sealed directory, before one none does, and a caller's fragment cannot set it; architecture spec in `:bootstrap` (`LawContentBoundarySpec`): law content (`LawSource.list`/`read` results) enters an environment only through `LawMaterializer` — an allowlist of the files reading `LawSource` with the reason of each, a ban on `sealTree(` outside the materializer and the port's implementations — and every production file that calls `materialize(` on an environment also seals the law or is allowlisted with its reason (the live box and the self-check decorator, which delegate; the describe preflight `RunDescribe`, which runs no round and no check; the conformance kit, which has no task law), asserted to reach every allowlisted file; and, as amended 2026-12-04, `RunLaw.open(` has one production call site and `OpenedLaw` one production implementation, both asserted by the same spec, with the identity spec `OpenedLawIdentitySpec` (a working-tree law edited after the run's first seal: a later environment of the run holds the first reading, and the engine's frozen law is of the same opening) |
-| `ProtectedPathMatcher` over `ProtectedGlob`, the glob grammar (both in `domain/verification`, JDK-free) | `ProtectedGlob` (a glob the grammar read) and `ProtectedChanges` (paths with matching glob and change kind), carried to an executor as `roleInputs.protectedChanges` | the loader (`ProtectedDeclarations.checkGlob`, which reports a refused glob, and `PipelineMapper.java:150`, which fills the law model), `PipelineDefinition.protectedGlobs`, `diff-scope` built-in, `verdict` request assembly (`CheckRound` in `:bootstrap`, the one place a `verdict` request's `RoleInputs` are built, `CheckRound.java:139-147`; `:domain` does not see `executor-contract`) | none (new); identity: the `roleInputs.protectedChanges` the judge receives equals the list `diff-scope` fails on, `ProtectedChangesIdentitySpec` on a real bare origin | parameter type: the matcher is built from `ProtectedGlob` values only, and `ProtectedGlob.parse` is the one way to make one, so the law model, the loader, `diff-scope` and `CheckRound` cannot hold a glob the grammar did not read; `ProtectedGlobOwnerBoundarySpec` in `:bootstrap`: no production file spells `PathMatcher` or `getPathMatcher(`, the scan asserted to reach every module (as amended 2026-12-04, second amendment below) |
+| `ProtectedPathMatcher` over `ProtectedGlob`, the glob grammar (both in `domain/verification`, JDK-free); one instance per run, held by `ProtectedAttemptChanges` beside the attempt-changes source and handed to `diff-scope` and the `verdict` request assembly alike (task 7.4) | `ProtectedGlob` (a glob the grammar read) and `ProtectedChanges` (paths with matching glob and change kind), carried to an executor as `roleInputs.protectedChanges` | the loader (`ProtectedDeclarations.checkGlob`, which reports a refused glob, and `PipelineMapper.java:150`, which fills the law model), `PipelineDefinition.protectedGlobs`, `diff-scope` built-in, `verdict` request assembly (`CheckRound` in `:bootstrap`, the one place a `verdict` request's `RoleInputs` are built, `CheckRound.java:139-147`; `:domain` does not see `executor-contract`) | none (new); identity: the `roleInputs.protectedChanges` the judge receives equals the list `diff-scope` fails on, `ProtectedChangesIdentitySpec` on a real bare origin | parameter type: the matcher is built from `ProtectedGlob` values only, and `ProtectedGlob.parse` is the one way to make one, so the law model, the loader, `diff-scope` and `CheckRound` cannot hold a glob the grammar did not read; `ProtectedGlobOwnerBoundarySpec` in `:bootstrap`: no production file spells `PathMatcher` or `getPathMatcher(`, the scan asserted to reach every module (as amended 2026-12-04, second amendment below) |
 | Task base read (extracted from `TaskHistory.of`, `adapters/git`) | the task's base commit, a checked object id read from `task.json` at a registered commit's envelope revision | `TaskHistory` (the usage walk), the attempt range | the read inlined in `TaskHistory.java:69-79` | one function both callers use; grep gate: `baseCommit()` is read for a range in that file only; the bootstraps' reads of the record for their own duties are listed in the task's report |
-| `AttemptChangesSource` (`:application` role; `adapters/git` implementation over `AttemptRange` and the `gitobjects` change listing), built once per run in `ExecutorAdapterSelector.stageRounds` | `AttemptRange(base, attempt)`; the attempt's changed paths with change kinds and the changed line count; or no range | `diff-scope` built-in; `CheckRound` (the `verdict` request's `protectedChanges`) | none (new) | the built-in and `CheckRound` have no other parameter that names a commit; `AttemptChangesBoundarySpec` in `:bootstrap`: the `gitobjects` change listing has one production caller; identity `ProtectedChangesIdentitySpec` on a real bare origin, on the host and the container medium |
-| Repo-policy isolation (`AgentRoundRunner`) | `IsolationArgv` from `Describe` | every agent dialect through the runner | none today (the gap): the config directory and `--setting-sources=user` are declared but never passed; `--strict-mcp-config` stays the policy compilation's (`ClaudePolicyCompiler`) and leaves the describe, so no flag has two owners | load-time refusal without declaration or exemption; spec with the fake agent recording argv and `CLAUDE_CONFIG_DIR` (M2), asserting each flag appears once; grep gate: `--strict-mcp-config` in `adapters/agent/src/main` → one file (`ClaudePolicyCompiler.java`) |
+| `AttemptChangesSource` (`:application` role; `adapters/git` implementation over `AttemptRange` and the `gitobjects` change listing), built once per run in `ExecutorAdapterSelector.stageRounds`; reached through the `AttemptClone` role that `HostGitRounds` and `SandboxRunPieces` carry, the attempt read as a `RegisteredCommit` the register owner `FactoryRegisterRead` mints from the cell's closed round (task 7.3a); held with the run's one matcher by `ProtectedAttemptChanges` (`:application`), whose `protectedIn` is the one step from a listing to its protected changes for both consumers (task 7.4) | `AttemptRange(base, attempt)`; the attempt's changed paths with change kinds and the changed line count; or no range | `diff-scope` built-in; `CheckRound` (the `verdict` request's `protectedChanges`) | none (new) | the built-in and `CheckRound` have no other parameter that names a commit; `AttemptChangesBoundarySpec` in `:bootstrap`: the `gitobjects` change listing has one production caller; identity `ProtectedChangesIdentitySpec` on a real bare origin, on the host and the container medium |
+| Repo-policy isolation (`AgentRoundRunner`) | `IsolationArgv` from `Describe` | every agent dialect through the runner | none today (the gap): the config directory and `--setting-sources=user` are declared but never passed; `--strict-mcp-config` stays the policy compilation's (`ClaudePolicyCompiler`) and leaves the describe, so no flag has two owners | the build: `RepoPolicyIsolationOwnerSpec` lists every production `AgentDialect` and asserts its describe declares a variable or a flag; the runner: a round of a describe declaring neither is refused (`IsolationArgv.declaresNone`); spec with the fake agent recording argv and `CLAUDE_CONFIG_DIR` (M2), asserting each flag appears once; grep gate: `--strict-mcp-config` in `adapters/agent/src/main` → one file (`ClaudePolicyCompiler.java`) |
 | Severity handling (`VerifyOrchestrator`) | `Severity` enum on the check | the attempt record (`StateCheckDto` in `adapters/git`, written to `state.json` and read back on a resume), the status view (`CheckDto` in `:application`), the tracker publication, and the ledger line — the last touches the declared pair `LedgerJsonMapper` ↔ `LedgerAggregator` + `SweepActionAggregator`, both ends in task 9.1 | none (new) | round-trip spec of each of the two record mappers; data-driven control-flow spec |
 
 *D8, first row, amended 2026-12-02 (premise audit after the task 4.2c blocker):* as first written

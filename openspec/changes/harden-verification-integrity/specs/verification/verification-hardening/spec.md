@@ -5,10 +5,8 @@
 ### Requirement: Repo-local agent policy cannot widen the gnome
 For every agent executor round the runner SHALL set the executor's declared config-directory
 variable to a factory-owned directory that starts each round with factory-written content only
-and is discarded with the round, and SHALL pass the declared repo-policy-disabling flags; an
-agent executor declaring neither SHALL be a located load error unless the law exempts it by name
-with a reason. A round's credentials SHALL reach it only through the describe-declared
-credential variables.
+and is discarded with the round, and SHALL pass the declared repo-policy-disabling flags. A round's
+credentials SHALL reach it only through the describe-declared credential variables.
 **Implements**: FR5, NFR-S2, M2 of harden-verification-integrity
 
 #### Scenario: Settings file in the working copy changes nothing
@@ -26,9 +24,24 @@ credential variables.
 - **THEN** the round's config directory holds no copy of that login, and the round receives
   credentials only through the describe-declared credential variables
 
+### Requirement: An agent executor without isolation runs no round
+A round of an agent executor whose describe declares neither a config-directory variable nor a
+repo-policy-disabling flag SHALL be refused before any process starts, as `failed` with class
+`infrastructure` naming the executor. Every agent dialect the factory ships SHALL declare at
+least one of the two, and the build SHALL fail on one that does not.
+**Implements**: FR5, NFR-S2 of harden-verification-integrity
+**Notes**: No exemption exists (NG13 of harden-verification-integrity; design D4 as amended 2026-12-05).
+
 #### Scenario: Executor without isolation fields is refused
-- **WHEN** an agent executor's describe declares no config-directory variable and no flags
-- **THEN** loading reports a located error naming the executor, unless the law exempts it
+- **WHEN** a round starts for an agent executor whose describe declares no config-directory
+  variable and no flags
+- **THEN** no process is started, nothing is written into the environment, and the round's
+  result is `failed` with class `infrastructure` naming the executor
+
+#### Scenario: Every shipped dialect declares its isolation
+- **WHEN** the build's architecture specs run
+- **THEN** every production agent dialect is listed by the gate and its describe declares a
+  config-directory variable or a policy-disabling flag
 
 ### Requirement: Advisory checks report without failing
 A check declaring `severity: advisory` SHALL have its findings recorded in the attempt and

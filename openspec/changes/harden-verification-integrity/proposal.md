@@ -41,7 +41,7 @@ attempt its own box and the checks a box of their own (`docs/adr/0021-one-box-pe
 - **ADDED**: **repo-local policy isolation** for agent executors: the runner points the
   executor's declared config-directory variable at a factory-owned directory and passes its
   declared repo-policy-disabling flags on every round; an agent executor whose describe declares
-  neither is refused at load unless the law exempts it by name.
+  neither runs no round, and the build refuses a shipped dialect that declares neither.
 - **ADDED**: a `severity: blocking | advisory` attribute on checks; advisory findings reach the
   tracker and the attempt record, burn no attempt and never fail the stage.
 - **ADDED**: **one box per attempt**: the gnome's round runs in a box created for that attempt
@@ -116,6 +116,15 @@ attempt its own box and the checks a box of their own (`docs/adr/0021-one-box-pe
   reads them in two, so a closing commit landing between the reads classifies a sound branch
   `Unknown` for that read. The salvage of FR18 reads again on a lost race and is not exposed.
   Pickup: the first task quarantined as `Unknown` whose pair reads consistent on the next read.
+- NG13: an exemption that lets an agent executor with no repo-policy isolation run, and a
+  load-time refusal of one. A law cannot name an agent executor (the only one is the built-in
+  `claude`, and a law may not declare a built-in's name), every shipped dialect is factory code
+  the build checks, and an exemption written in the law would be a repo-side declaration that
+  weakens isolation, which `pipeline-config` forbids. Pickup: the change that lets an operator
+  declare an agent executor the agent round runner runs (`externalize-claude-executor`, NG1 of
+  `extract-agent-round-runner`), or the first shipped dialect whose CLI offers neither
+  mechanism, whichever comes first; the exemption then belongs to factory installation config,
+  and the refusal to the step that reads that executor's describe.
 
 Deferrals taken up: NG7 of `add-sandbox-base-image` (the agent CLI's configuration carried into
 later rounds of one box) and its NG8 (a reset of the box at the round boundary: tool
@@ -162,8 +171,9 @@ rather than reattached, is FR11.
   attempt changed, so a judge grades with that knowledge.
 - FR5: For an agent executor the runner SHALL set the describe-declared config-directory variable
   to a factory-owned directory and pass the declared repo-policy-disabling flags on every round;
-  an agent executor declaring neither SHALL be a located load error unless exempted by name
-  in the law with a reason.
+  a round of an agent executor declaring neither SHALL be refused before any process starts,
+  as `failed` with class `infrastructure` naming the executor, and the build SHALL fail on a
+  dialect the factory ships that declares neither. No exemption exists (NG13).
 - FR6: A check MAY declare `severity: advisory`; its findings SHALL be recorded and published but
   SHALL NOT fail the stage nor burn an attempt; `blocking` is the default.
 - FR7: `docs/sandbox-threat-registry.md` SHALL reword #22, add rows for gnome-writable
@@ -352,7 +362,7 @@ rather than reattached, is FR11.
 - `serve/factory-serve`: the free-space condition.
 - `verification/verification-hardening`: repo-local policy isolation; judge receives the
   protected-change list.
-- `pipeline-config`: `protected:`, `allows-protected`, `severity`, executor isolation exemption.
+- `pipeline-config`: `protected:`, `allows-protected`, `severity`.
 - `stage-engine`: advisory severity handling.
 - `executor/wire-contract`: an optional protected-change list in a `verdict` request's role
   inputs.
