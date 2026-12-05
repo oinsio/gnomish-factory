@@ -37,6 +37,11 @@ class CliArgumentsContractSpec extends Specification implements ApplicationArgum
             parse : { ApplicationArguments a ->
                 new UsageArgumentsParser().parse(a, CLONE)
             }],
+        // FR22 of harden-verification-integrity: the operator's admission of a foreign range
+        (Subcommand.ADMIT) : [tokens: ['admit', 'task-1'], dirRequired: true,
+            parse : { ApplicationArguments a ->
+                new AdmitArgumentsParser().parse(a, CLONE)
+            }],
         (Subcommand.TAKE) : [tokens: ['take'], dirRequired: false,
             parse : { ApplicationArguments a ->
                 new TakeArgumentsParser().parse(a, CLONE)

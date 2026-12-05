@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutionResult;
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
+import com.github.oinsio.gnomish.domain.verification.ProtectedChanges;
 import com.github.oinsio.gnomish.executorcontract.Bounds;
 import com.github.oinsio.gnomish.executorcontract.Executor;
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
@@ -43,8 +44,14 @@ import org.jspecify.annotations.Nullable;
  * round of a run reaches this wrapper through {@link CheckRoundRoute} and {@link CheckDispatch} (task
  * 4.2f).
  *
+ * <p>This is the one place a {@code verdict} request's role inputs are built (design D3, D8 of
+ * harden-verification-integrity): the text {@link VerdictInput} renders and the protected paths the
+ * attempt changed, which the dispatch read for this request from the run's one source through the
+ * matcher {@code diff-scope} uses, carried as {@code roleInputs.protectedChanges} and, for a judge,
+ * rendered into its prompt's data block from the same list.
+ *
  * <p>Implements FR1, FR2, FR3, FR11, FR13, NFR-R1 of migrate-verify-to-executor-contract; FR4 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR4, NFR-O1 of harden-verification-integrity.
  */
 final class CheckRound implements StageExecutor {
 
@@ -57,10 +64,12 @@ final class CheckRound implements StageExecutor {
     private final VerifyCheck.Executor check;
     private final Runnable release;
     private final VerdictInput input;
+    private final ProtectedChanges protectedChanges;
 
     /**
      * A round over an executor bound in no environment of its own, of a run with no law: it releases
-     * nothing, and names the check by its identifier.
+     * nothing, names the check by its identifier, and names no protected change, since a run with no
+     * law declares no protected path.
      *
      * @param bound the executor bound to {@code check} and its working copy, behind its pin-check;
      *     never null
@@ -69,7 +78,7 @@ final class CheckRound implements StageExecutor {
      * @param check the check the round judges; never null
      */
     CheckRound(Executor bound, @Nullable PendingAdoption adoption, VerifyCheck.Executor check) {
-        this(bound, adoption, check, () -> {}, VerdictInput.IDENTIFIER_ONLY);
+        this(bound, adoption, check, () -> {}, VerdictInput.IDENTIFIER_ONLY, new ProtectedChanges(List.of()));
     }
 
     /**
@@ -81,19 +90,23 @@ final class CheckRound implements StageExecutor {
      * @param release what releases the environment the executor was bound in, run once when the
      *     request ends, whatever it answered or threw; never null
      * @param input the run's role input of a check's request; never null
+     * @param protectedChanges the protected paths the attempt changed, read for this request; never
+     *     null
      */
     CheckRound(
             Executor bound,
             @Nullable PendingAdoption adoption,
             VerifyCheck.Executor check,
             Runnable release,
-            VerdictInput input) {
+            VerdictInput input,
+            ProtectedChanges protectedChanges) {
         this.executor = check.executorName();
         this.bound = bound;
         this.adoption = adoption;
         this.check = check;
         this.release = release;
         this.input = input;
+        this.protectedChanges = protectedChanges;
     }
 
     /**
@@ -141,7 +154,9 @@ final class CheckRound implements StageExecutor {
                     Role.VERDICT,
                     new Workspace(WORKSPACE),
                     new Policy.ReadOnly(),
-                    RoleInputs.verdict(input.text(check, request.context())),
+                    RoleInputs.verdict(
+                            input.text(check, request.context(), protectedChanges),
+                            ProtectedChangesWire.of(protectedChanges)),
                     ExecutorContractJson.settingsTree(check.settings()),
                     Bounds.none(),
                     List.of(),

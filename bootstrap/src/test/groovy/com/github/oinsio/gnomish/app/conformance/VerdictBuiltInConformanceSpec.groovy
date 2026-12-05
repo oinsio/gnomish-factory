@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -47,7 +48,7 @@ class VerdictBuiltInConformanceSpec extends Specification {
         }
         def binding = { KitCase kase, Path workingCopy ->
             prepare(workingCopy)
-            entry.executor(check, CheckRef.of(0, check), new DirectoryWorkspace(workingCopy))
+            entry.executor(check, CheckRef.of(0, check), new DirectoryWorkspace(workingCopy), VerifyingStages.of([]))
         } as CaseBinding
         new ConformanceKit([:], { Duration d -> waits << d } as Sleeper)
         .run(new BuiltInCandidate(entry.describe(), binding, settings, scratch))

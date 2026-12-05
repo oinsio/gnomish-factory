@@ -100,15 +100,15 @@ class ContainerModeAgentCredentialE2ESpec extends Specification implements BareG
         ContainerE2eDocker.removeTaskObjects(taskId)
     }
 
-    /** One agent round, then a command check in the round's own box and one in a fresh box. */
+    /** One agent round, then two command checks, which share the attempt's verification box (D11). */
     private static StageDefinition stage() {
         new StageDefinition(
                 'work', 'purpose', [], [],
                 new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]),
                 'instructions.md',
                 (List<VerifyCheck>) [
-                    VerifyChecks.command(CREDENTIALS_ABSENT, VerifyCheck.VerifyIn.SAME_BOX),
-                    VerifyChecks.command(CREDENTIALS_ABSENT, VerifyCheck.VerifyIn.FRESH_BOX),
+                    VerifyChecks.command(CREDENTIALS_ABSENT),
+                    VerifyChecks.command(CREDENTIALS_ABSENT),
                 ],
                 new AutonomyLimits(1), AdvancementMode.AUTO)
     }
@@ -140,7 +140,7 @@ class ContainerModeAgentCredentialE2ESpec extends Specification implements BareG
             PRESENT_PASSTHROUGH,
             ABSENT_PASSTHROUGH
         ], false,
-        null, null, null, null)
+        null, null, null, null, null, null)
         def factoryProps = testProperties(agentCliBinary: FakeAgentSandboxImage.CREDENTIAL_CAPTURING_BINARY)
         def git = TaskGitFixture.real()
         def runner = new ContainerGitModeRunner(

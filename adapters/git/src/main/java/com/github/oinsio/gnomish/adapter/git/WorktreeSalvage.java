@@ -40,9 +40,9 @@ import org.slf4j.LoggerFactory;
  * commit; there from the {@code HEAD} of the kept box's working copy, with the import refusing a box
  * range that changed an owned path and a merge that would — and, past the guard that tolerates a
  * base with no state directory, FAIL the salvage when that restore fails, rather than letting the
- * working copy's factory files ride into the commit. Their degrade paths are symmetric too: a
- * discard that cannot reach or reset its working copy leaves the leftovers in place, and both ends
- * say so at WARN (FR5 of harden-logging-observability). And the salvage commit is a closing commit
+ * working copy's factory files ride into the commit. The discard is this end's alone: the container
+ * end disposes its boxes unsalvaged instead (design D13 of harden-verification-integrity, which
+ * removed its in-box discard). And the salvage commit is a closing commit
  * in both media, landed with its register in one ref transaction (design D13 of
  * tighten-spec-contract): this end through {@link WorktreeClosingCommit} with the range left
  * undefended by name ({@link JudgedRange#hostUndefended}), the container end through the pair's owner
@@ -52,7 +52,7 @@ import org.slf4j.LoggerFactory;
  * whose {@code HEAD} is the branch tip by construction, so its commit already stands on the
  * register; the container end runs its script in a salvage helper over the kept box's volume on a
  * resume (design D20 of harden-verification-integrity) and in the run's own live box on a
- * revocation, whose {@code HEAD} may stand behind the register, so the factory writes the salvage
+ * revocation while that box runs, whose {@code HEAD} may stand behind the register, so the factory writes the salvage
  * commit from the box's content ({@link SalvageImport}, design D21). This end needs no mirror of
  * either.
  *

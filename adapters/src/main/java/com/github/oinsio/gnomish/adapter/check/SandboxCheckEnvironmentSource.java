@@ -4,8 +4,10 @@ import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.sandbox.environment.ContainerEnvironments;
 import com.github.oinsio.gnomish.sandbox.environment.SelfCheckFailedException;
@@ -30,29 +32,35 @@ import org.jspecify.annotations.Nullable;
  * attempt burned (NFR-R1 of add-sandbox-core), and nothing is held. A box whose <em>self-check</em>
  * failed is the one materialize failure that is not disposed (FR3 of polish-sandbox-forensics): the
  * container adapter has already stopped and kept it as evidence, and the sweep bounds its retention.
+ * The runtime's too little free space is the one failure that leaves unwrapped: it is the run's
+ * operator precondition, never a check's (design D17 as amended of harden-verification-integrity).
  *
  * <p>It is also the {@link FreshBoxSource} of a {@code program} or {@code judge} verdict check
  * (design D6, D11 as amended 2026-11-14 of migrate-verify-to-executor-contract): one box per
  * request, at the attempt commit the binding names, its guard admitting the operator's sandbox
  * egress and that one executor's grant — disposed at the request's close. Every box is created for
- * the attempt commit it is materialized at, its objects' served label (design D14 as amended).
+ * the attempt commit it is materialized at, its objects' served label (design D14 as amended), and
+ * is sealed with the run's law right after its materialize (design D8 as amended 2026-12-04); a law
+ * that cannot be sealed fails the box as a materialization does.
  *
  * <p>Implements FR8, FR13, NFR-R1 of add-sandbox-core; FR3 of polish-sandbox-forensics; FR3, FR11,
- * NFR-S1 of migrate-verify-to-executor-contract; FR8, FR11 of harden-verification-integrity.
+ * NFR-S1 of migrate-verify-to-executor-contract; FR1, FR8, FR11, FR14 of harden-verification-integrity.
  */
 public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSource, FreshBoxSource {
 
     private final Function<String, TaskExecutionEnvironment> verificationBoxes;
     private final BiFunction<String, List<String>, TaskExecutionEnvironment> requestBoxes;
     private final String branch;
+    private final EnvironmentLaw law;
     private final AtomicReference<@Nullable HeldBox> held = new AtomicReference<>();
 
     /**
      * @param environments the per-task environment construction seam; never null
      * @param branch the task branch every box materializes from; never blank
+     * @param law the run's opened law, sealed into every box this source creates; never null
      */
-    public SandboxCheckEnvironmentSource(ContainerEnvironments environments, String branch) {
-        this(environments::verificationEnvironment, environments::verificationEnvironment, branch);
+    public SandboxCheckEnvironmentSource(ContainerEnvironments environments, String branch, EnvironmentLaw law) {
+        this(environments::verificationEnvironment, environments::verificationEnvironment, branch, law);
     }
 
     /**
@@ -66,10 +74,12 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
     SandboxCheckEnvironmentSource(
             Function<String, TaskExecutionEnvironment> verificationBoxes,
             BiFunction<String, List<String>, TaskExecutionEnvironment> requestBoxes,
-            String branch) {
+            String branch,
+            EnvironmentLaw law) {
         this.verificationBoxes = verificationBoxes;
         this.requestBoxes = requestBoxes;
         this.branch = branch;
+        this.law = law;
     }
 
     /**
@@ -141,6 +151,7 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
     private TaskExecutionEnvironment materialized(TaskExecutionEnvironment fresh, String attemptCommit) {
         try {
             fresh.materialize(branch, attemptCommit);
+            law.seal(fresh);
         } catch (SelfCheckFailedException e) {
             // FR3 of polish-sandbox-forensics: the box the self-check rejected IS the evidence —
             // the adapter already stopped and kept it, so disposing it here would destroy exactly
@@ -148,6 +159,9 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
             throw new CheckEnvironmentUnavailableException("check box could not be materialized: " + e, e);
         } catch (RuntimeException e) {
             fresh.dispose();
+            if (e instanceof RuntimeDiskRefusedException refused) {
+                throw refused; // the run's operator precondition, never the check's (D17 as amended)
+            }
             throw new CheckEnvironmentUnavailableException("check box could not be materialized: " + e, e);
         }
         return fresh;

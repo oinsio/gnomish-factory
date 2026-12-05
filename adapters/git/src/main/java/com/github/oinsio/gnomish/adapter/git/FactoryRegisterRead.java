@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.app.port.git.ClosedRound;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.branch.TipRelation;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -136,6 +137,17 @@ public final class FactoryRegisterRead {
                 registered.id(),
                 EnvelopePaths.TASK_JSON_PATH,
                 UntrustedText.factory("the registered commit carries no envelope and is not the cleanup commit")));
+    }
+
+    /**
+     * The registered commit a round recorded as its attempt: the cell's snapshot, which the cell
+     * holds only after the snapshot's ref transaction moved the register onto it, or restores from
+     * the register a resume read — the round's own value through the live path, never derived again
+     * by a read ({@code crash-consistency.md} item 14). The attempt range reads the task base at it
+     * (design D2 as amended 2026-12-04 of harden-verification-integrity).
+     */
+    static RegisteredCommit snapshotOf(ClosedRound round) {
+        return Optional.of(round.attemptCommit()).map(RegisteredCommit::new).orElseThrow();
     }
 
     /** Whether the tip's tree carries the envelope directory, for presence only. */

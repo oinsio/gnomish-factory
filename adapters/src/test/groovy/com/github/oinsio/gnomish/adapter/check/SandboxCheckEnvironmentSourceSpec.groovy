@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Path
 import java.util.function.BiFunction
 import java.util.function.Function
@@ -16,9 +17,8 @@ import spock.lang.TempDir
 
 /**
  * FR8, design D11 of harden-verification-integrity: every command check of an attempt runs, in
- * declaration order, in one verification box created from the attempt commit — whatever its
- * {@code verify-in} key says, the key's removal being task 4.4 — held by the source across the
- * chain: a check's close leaves it, the engine's report that the chain ended disposes it, and the
+ * declaration order, in one verification box created from the attempt commit — no check declares
+ * its box (FR10) — held by the source across the chain: a check's close leaves it, the engine's report that the chain ended disposes it, and the
  * next chain gets a new one; a check without an attempt-commit workspace refuses fail-closed. A
  * failed materialization is {@link SandboxCheckBoxMaterializeFailureSpec}'s.
  */
@@ -38,7 +38,7 @@ class SandboxCheckEnvironmentSourceSpec extends Specification {
         new SandboxCheckEnvironmentSource(({ String commit ->
             createdFor << commit
             boxes.removeFirst()
-        } as Function<String, TaskExecutionEnvironment>), NO_REQUEST_BOX, 'gnomish/t')
+        } as Function<String, TaskExecutionEnvironment>), NO_REQUEST_BOX, 'gnomish/t', TestLaws.recording())
     }
 
     private static final BiFunction<String, List<String>, TaskExecutionEnvironment> NO_REQUEST_BOX = { String commit, List<String> grant ->
@@ -51,21 +51,18 @@ class SandboxCheckEnvironmentSourceSpec extends Specification {
 
     // Scenario: git/git-task-persistence / Every check reads the attempt commit its own way
     // Scenario: sandbox/execution-environment / fresh-box verification proves branch self-sufficiency
-    def "FR8: a command check runs in a verification box created and materialized at the attempt commit, whatever its verify-in"() {
+    def "FR8: a command check runs in a verification box created and materialized at the attempt commit"() {
         given:
         def box = Mock(TaskExecutionEnvironment)
         boxes << box
 
         when:
-        def acquired = source().acquire(VerifyChecks.command('true', verifyIn), attemptWorkspace())
+        def acquired = source().acquire(VerifyChecks.command('true'), attemptWorkspace())
 
         then:
         1 * box.materialize('gnomish/t', SHA)
         acquired.environment().is(box)
         createdFor == [SHA]
-
-        where:
-        verifyIn << VerifyCheck.VerifyIn.values()
     }
 
     // Scenario: sandbox/execution-environment / Checks of one attempt share one verification box

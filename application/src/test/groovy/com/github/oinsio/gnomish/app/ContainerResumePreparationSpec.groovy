@@ -35,7 +35,7 @@ class ContainerResumePreparationSpec extends Specification {
 
         then:
         1 * support.salvageLeftovers('PROJ-1')
-        0 * support.firstBox()
+        0 * support.firstBox(_)
         0 * support.disposeExistingEnvironment()
         0 * support.releaseLeftovers()
         pending == null
@@ -57,7 +57,7 @@ class ContainerResumePreparationSpec extends Specification {
 
         then:
         1 * support.releaseLeftovers()
-        0 * support.firstBox()
+        0 * support.firstBox(_)
         0 * support.salvageLeftovers(_)
         0 * support.disposeExistingEnvironment()
         pending.is(recorded)
@@ -78,7 +78,7 @@ class ContainerResumePreparationSpec extends Specification {
 
         then:
         1 * support.disposeExistingEnvironment()
-        0 * support.firstBox()
+        0 * support.firstBox(_)
         0 * support.salvageLeftovers(_)
         0 * support.releaseLeftovers()
         pending.is(recorded)
@@ -92,7 +92,7 @@ class ContainerResumePreparationSpec extends Specification {
 
         then:
         1 * support.pendingVerification() >> Optional.empty()
-        0 * support.firstBox()
+        0 * support.firstBox(_)
         1 * support.salvageLeftovers('PROJ-1')
     }
 
@@ -103,7 +103,7 @@ class ContainerResumePreparationSpec extends Specification {
 
         then:
         1 * support.pendingVerification() >> Optional.empty()
-        0 * support.firstBox()
+        0 * support.firstBox(_)
         0 * support.salvageLeftovers(_)
         0 * support.releaseLeftovers()
         0 * support.disposeExistingEnvironment()
@@ -121,7 +121,7 @@ class ContainerResumePreparationSpec extends Specification {
 
         then:
         1 * support.pendingVerification() >> Optional.of(recorded)
-        0 * support.firstBox()
+        0 * support.firstBox(_)
         0 * support.salvageLeftovers(_)
         0 * support.releaseLeftovers()
         pending.is(recorded)

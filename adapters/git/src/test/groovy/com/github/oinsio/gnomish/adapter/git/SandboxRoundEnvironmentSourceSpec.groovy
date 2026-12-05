@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -73,7 +74,7 @@ class SandboxRoundEnvironmentSourceSpec extends Specification implements BareGit
     }
 
     private SandboxRoundEnvironmentSource source() {
-        new SandboxRoundEnvironmentSource(box, new GitProcessRunner(), cloneDir, TASK, rounds, new VirtualClock())
+        new SandboxRoundEnvironmentSource(box, TestLaws.empty(), new GitProcessRunner(), cloneDir, TASK, rounds, new VirtualClock())
     }
 
     private String branchTip() {
@@ -141,7 +142,7 @@ class SandboxRoundEnvironmentSourceSpec extends Specification implements BareGit
         def failing = new GitProcessRunner(gitFailingOn(tempDir, 'rev-parse').toString())
 
         when:
-        new SandboxRoundEnvironmentSource(box, failing, cloneDir, TASK, rounds, new VirtualClock())
+        new SandboxRoundEnvironmentSource(box, TestLaws.empty(), failing, cloneDir, TASK, rounds, new VirtualClock())
                 .openRound(request(1))
 
         then:

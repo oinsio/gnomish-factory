@@ -38,7 +38,7 @@ import org.jspecify.annotations.Nullable;
  *       its stage half and its check half over the agent round runner.
  * </ul>
  *
- * <p>A law that declares an executor under one of the seven {@link BuiltInExecutors} names is refused
+ * <p>A law that declares an executor under one of the eight {@link BuiltInExecutors} names is refused
  * at load; the refusal here, over the same set, is the safety net behind that load error, so neither
  * entry silently replaces the other. The agent entry serves every agent stage round, which {@link
  * ExecutorDispatch} resolves under its reserved name (task 5.1a of extract-agent-round-runner), and

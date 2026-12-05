@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.TaskSnapshot
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.app.serve.DaemonCondition
 import com.github.oinsio.gnomish.app.serve.DaemonConditions
 import com.github.oinsio.gnomish.app.serve.DirtyNotifier
@@ -46,6 +47,7 @@ import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
+import com.github.oinsio.gnomish.sandbox.environment.RecordingDockerCli
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -70,15 +72,19 @@ class SlotConditionReportSpec extends Specification implements BareGitRepoFixtur
         (OperatorEvent.CONDITION_CLONE_REF_FORMAT_OPENED.code()) : DaemonConditionKind.CLONE_REF_FORMAT,
         (OperatorEvent.CONDITION_CONTAINER_RUNTIME_OPENED.code()) : DaemonConditionKind.CONTAINER_RUNTIME,
         (OperatorEvent.CONDITION_IMAGE_CONTRACT_OPENED.code()) : DaemonConditionKind.IMAGE_CONTRACT,
-        (OperatorEvent.CONDITION_BOX_GIT_FLOOR_OPENED.code()) : DaemonConditionKind.BOX_GIT_FLOOR
+        (OperatorEvent.CONDITION_BOX_GIT_FLOOR_OPENED.code()) : DaemonConditionKind.BOX_GIT_FLOOR,
+        (OperatorEvent.CONDITION_RUNTIME_DISK_OPENED.code()) : DaemonConditionKind.RUNTIME_DISK
     ]
+
+    /** 100 GiB with 5 GiB free: under the default 10 % of bytes. */
+    private static final String FULL = RecordingDockerCli.dfReport(100L * 1024 * 1024, 5L * 1024 * 1024, 1_000_000, 500_000)
 
     @TempDir
     Path tempDir
 
     def git = TaskGitFixture.real()
     def docker = new ScriptedSandboxDocker()
-    def sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null)
+    def sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null, null, null)
     def tracker = new InMemoryTracker()
     def runtimeAnswers = true
     Path cloneDir
@@ -127,8 +133,37 @@ class SlotConditionReportSpec extends Specification implements BareGitRepoFixtur
         kind << [
             DaemonConditionKind.IMAGE_CONTRACT,
             DaemonConditionKind.BOX_GIT_FLOOR,
-            DaemonConditionKind.CLONE_REF_FORMAT
+            DaemonConditionKind.CLONE_REF_FORMAT,
+            DaemonConditionKind.RUNTIME_DISK
         ]
+    }
+
+    // FR14, design D17 of harden-verification-integrity: the slot's first box meets the full runtime
+    // after the run's own leftovers were reclaimed; the run ends on the typed refusal, the condition
+    // holds the feed, and the task goes back with no attempt burned.
+    // Scenario: serve/factory-serve / A full runtime holds the feed
+    def "FR14: a slot that finds the runtime full after reclaiming its leftovers opens RUNTIME_DISK and returns its task"() {
+        given:
+        int reclaims = 0
+        docker.reclaim = { -> reclaims++ } as LeftoverReclaim
+        docker.diskReport = { -> FULL }
+
+        expect: 'the condition of its kind holds the feed'
+        slotOpens() == [
+            DaemonConditionKind.RUNTIME_DISK
+        ] as Set
+        conditions.openPreconditions() == [
+            DaemonConditionKind.RUNTIME_DISK
+        ] as Set
+
+        and: 'the leftovers were reclaimed once before the refusal'
+        reclaims == 1
+
+        and: 'the task is released plain — no abort marker, no park — and no round ran'
+        def after = tracker.fetchTask(REF)
+        after.state() == new TrackerTaskState.Working(INSTANCE.value())
+        after.abortFacts().count() == 0
+        !docker.starts.any { it.contains('stream-json') }
     }
 
     /** Breaks {@code kind} the way an operator's change under a running daemon would. */
@@ -139,6 +174,9 @@ class SlotConditionReportSpec extends Specification implements BareGitRepoFixtur
                 break
             case DaemonConditionKind.BOX_GIT_FLOOR:
                 docker.boxGitVersion = 'git version 2.30.0'
+                break
+            case DaemonConditionKind.RUNTIME_DISK:
+                docker.diskReport = { -> FULL }
                 break
             default:
                 gitOutput(cloneDir, 'refs', 'migrate', '--ref-format=files')

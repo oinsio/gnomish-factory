@@ -38,7 +38,8 @@ class TakeOutcomeTransitionMapSpec extends Specification {
 
     private void dispatch(TaskOutcome outcome) {
         def dispatch = new TakeOutcomeDispatch(
-                VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, new VirtualClock()), FUSE))
+                VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, new VirtualClock()), FUSE),
+                RecordedHistoryFixtures.none())
         def transitions = new TerminalTransitions(
                 new ParkTransition.Fresh({
                     new ParkDeliveryVerdict.Delivered()

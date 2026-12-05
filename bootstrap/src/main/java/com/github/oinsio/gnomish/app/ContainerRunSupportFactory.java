@@ -8,7 +8,9 @@ import com.github.oinsio.gnomish.app.describe.ExecutorEgress;
 import com.github.oinsio.gnomish.app.git.ProjectIdentity;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass;
+import com.github.oinsio.gnomish.app.serve.SweepReclaim;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
@@ -32,8 +34,8 @@ import org.jspecify.annotations.NullMarked;
  * child-environment allowlist (passthrough, the built-ins' credential names, the secrets port as its
  * value source), the built-ins' subsections the pipeline's own check credentials are read through, the ownership label, the tenure record, the project scope the process's instance id is read through, the two property sets,
  * the installation's {@link ContainerEnvironmentFactory} and the sandbox lifecycle pass — each
- * fixed for the process. What varies per run — the clone, the task, the segment plan, the pipeline
- * and the tracker credentials — is the seam's own five parameters, so a runner has no property set
+ * fixed for the process. What varies per run — the clone, the task, the pipeline and the tracker
+ * credentials — is the seam's own four parameters, so a runner has no property set
  * to pass.
  *
  * <p>{@link ContainerSupports} builds one per ownership mode: {@code MANUAL} for {@code gnomish
@@ -67,7 +69,13 @@ import org.jspecify.annotations.NullMarked;
  *     bound-subprocess-commands)
  * @param environments the installation's box equipment, built with {@code ownershipMode}
  *     (design D12 of make-checkpoint-gate-durable)
- * @param sandboxLifecyclePass the runner-start orphan sweep every run of this mode shares
+ * @param sandboxLifecyclePass the runner-start orphan sweep every run of this mode shares, and
+ *     the pass a box creation that found too little free space reclaims the run's own unowned
+ *     leftovers through (design D17 of harden-verification-integrity)
+ * @param reclaimOwnership the ownership that reclaim judges tracked objects by: {@link
+ *     SweepOwnership#NONE} for {@code run}, which judges only its own {@code manual} objects by age,
+ *     and the invocation's {@code BoxOwnership} for {@code take} and {@code serve}, handed over
+ *     through {@link #reclaimingThrough} when their slot wiring is built
  */
 // Null-marked explicitly (JSpecify): this module carries no package-info, and the application
 // module's one does not reach this source root, so without the class-level marker the
@@ -82,7 +90,8 @@ record ContainerRunSupportFactory(
         SandboxProperties sandboxProperties,
         FactoryProperties factoryProperties,
         ContainerEnvironmentFactory environments,
-        SandboxLifecyclePass sandboxLifecyclePass)
+        SandboxLifecyclePass sandboxLifecyclePass,
+        SweepOwnership reclaimOwnership)
         implements ContainerSupportFactory {
 
     /**
@@ -115,8 +124,25 @@ record ContainerRunSupportFactory(
                         sandboxProperties,
                         new SandboxEgress(factoryProperties.egress().sandbox()),
                         new BoxTiming(time, factoryProperties.dockerCommandTimeout()),
-                        Path.of(Objects.requireNonNull(System.getProperty("java.io.tmpdir")), "gnomish-guard")),
-                SandboxLifecyclePassFactory.create(sandboxProperties, factoryProperties, time.clock()));
+                        Path.of(Objects.requireNonNull(System.getProperty("java.io.tmpdir")), "gnomish-guard"),
+                        sandboxProperties.diskThresholds()),
+                SandboxLifecyclePassFactory.create(sandboxProperties, factoryProperties, time.clock()),
+                SweepOwnership.NONE);
+    }
+
+    @Override
+    public ContainerRunSupportFactory reclaimingThrough(SweepOwnership ownership) {
+        return new ContainerRunSupportFactory(
+                childEnv,
+                subsections,
+                ownershipMode,
+                epochs,
+                scope,
+                sandboxProperties,
+                factoryProperties,
+                environments,
+                sandboxLifecyclePass,
+                ownership);
     }
 
     /**
@@ -156,7 +182,10 @@ record ContainerRunSupportFactory(
                 ContainerTipReader.restorations(runner, cloneDir, taskId),
                 // The hosts the law grants its program executors, which describe then confirms
                 // before the first round (design D10 of define-executor-contract).
-                ExecutorEgress.union(definition));
+                ExecutorEgress.union(definition),
+                // FR14, D17 of harden-verification-integrity: too little free space first disposes
+                // the run's own unowned leftovers through the sweep's matrix, then reads again.
+                new SweepReclaim(sandboxLifecyclePass, cloneDir, reclaimOwnership));
         return new ContainerRunSupport(runner, cloneDir, taskId, taskEnvironments, sandboxLifecyclePass, epochs);
     }
 }

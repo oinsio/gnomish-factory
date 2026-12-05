@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -68,7 +69,7 @@ class SandboxRoundContinuationSpec extends Specification implements BareGitRepoF
     }
 
     private SandboxRoundEnvironmentSource source() {
-        new SandboxRoundEnvironmentSource(box, new GitProcessRunner(), cloneDir, TASK, rounds, new VirtualClock())
+        new SandboxRoundEnvironmentSource(box, TestLaws.empty(), new GitProcessRunner(), cloneDir, TASK, rounds, new VirtualClock())
     }
 
     private String branchTip() {
@@ -123,7 +124,7 @@ class SandboxRoundContinuationSpec extends Specification implements BareGitRepoF
         def polled = source.continueRound(request())
 
         then:
-        polled.environment().is(box.forRound(token))
+        polled.environment().is(box.forRound(token, TestLaws.empty()))
         polled.answerFilePath().toString() == answerPath(token)
         polled.roundListener() instanceof MidRoundHarvestListener
         rounds.opened() == token

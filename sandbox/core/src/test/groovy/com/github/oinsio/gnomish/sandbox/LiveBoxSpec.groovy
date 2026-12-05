@@ -20,15 +20,18 @@ class LiveBoxSpec extends Specification {
     List<TaskExecutionEnvironment> boxes = []
     RuntimeException failNext = null
 
+    /** The materializer each request hands the live box with the call (D8 as amended 2026-12-04). */
+    LiveBox.Materializer<String> materializer = { env, key ->
+        events << "materialize-${boxes.findIndexOf { it.is(env) } + 1}:${key}"
+        if (failNext != null) {
+            def failure = failNext
+            failNext = null
+            throw failure
+        }
+    }
+
     private LiveBox<String> liveBox() {
-        new LiveBox<String>({ box(boxes.size() + 1) }, { env, key ->
-            events << "materialize-${boxes.findIndexOf { it.is(env) } + 1}:${key}"
-            if (failNext != null) {
-                def failure = failNext
-                failNext = null
-                throw failure
-            }
-        })
+        new LiveBox<String>({ box(boxes.size() + 1) })
     }
 
     private static final long BOUND_SECONDS = 5
@@ -71,8 +74,8 @@ class LiveBoxSpec extends Specification {
         def live = liveBox()
 
         when:
-        def first = promptly { live.environmentFor('a') }
-        def second = promptly { live.environmentFor('a') }
+        def first = promptly { live.environmentFor('a', materializer) }
+        def second = promptly { live.environmentFor('a', materializer) }
 
         then:
         first.is(second)
@@ -84,10 +87,10 @@ class LiveBoxSpec extends Specification {
     def "FR21: a new key disposes the previous box before building the new one"() {
         given:
         def live = liveBox()
-        def first = promptly { live.environmentFor('a') }
+        def first = promptly { live.environmentFor('a', materializer) }
 
         when:
-        def second = promptly { live.environmentFor('b') }
+        def second = promptly { live.environmentFor('b', materializer) }
 
         then:
         !second.is(first)
@@ -107,7 +110,7 @@ class LiveBoxSpec extends Specification {
         failNext = failure
 
         when:
-        promptly { live.environmentFor('a') }
+        promptly { live.environmentFor('a', materializer) }
 
         then:
         def thrownFailure = thrown(IllegalStateException)
@@ -115,7 +118,7 @@ class LiveBoxSpec extends Specification {
         live.current().isEmpty()
 
         when:
-        def retried = promptly { live.environmentFor('a') }
+        def retried = promptly { live.environmentFor('a', materializer) }
 
         then: 'the claim was cleared: a second build runs and is recorded'
         events == [
@@ -131,7 +134,7 @@ class LiveBoxSpec extends Specification {
         failNext = new IllegalStateException('self-check failed')
 
         when:
-        promptly { live.environmentFor('a') }
+        promptly { live.environmentFor('a', materializer) }
 
         then:
         thrown(IllegalStateException)
@@ -151,7 +154,7 @@ class LiveBoxSpec extends Specification {
         live.current().isEmpty()
 
         when:
-        def box = promptly { live.environmentFor('a') }
+        def box = promptly { live.environmentFor('a', materializer) }
 
         then:
         live.current().get().is(box)
@@ -161,7 +164,7 @@ class LiveBoxSpec extends Specification {
     def "FR21: dispose is idempotent and empties the record"() {
         given:
         def live = liveBox()
-        promptly { live.environmentFor('a') }
+        promptly { live.environmentFor('a', materializer) }
 
         when:
         promptly { live.dispose() }

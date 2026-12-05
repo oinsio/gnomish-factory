@@ -2,7 +2,9 @@ package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.adapter.git.ContainerHarvestFetch
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
@@ -88,6 +90,13 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
 
     /** The id every guard not named in {@link #guardIds} answers with. */
     static final String GUARD_ID = 'sha256:guard-container'
+
+    /**
+     * The run's disposal of its own unowned leftovers, asked by a box creation that found too little
+     * free space before it reads again (design D17 of harden-verification-integrity): none by default;
+     * a scenario about the reclaim counts or frees space here.
+     */
+    LeftoverReclaim reclaim = LeftoverReclaim.NONE
 
     /** The objects the scripted daemon holds with their labels: what a stamped listing selects. */
     final ScriptedDockerObjects objects = new ScriptedDockerObjects()
@@ -175,9 +184,10 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
                         // A fixed instant git accepts as a commit date (the epoch is rejected), never the
                         // wall clock (FR21 of supervise-daemon-loops-and-embed-dashboard).
                         new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), { d -> } as Sleeper), DEFAULT_COMMAND_TIMEOUT)
+        def headroom = new BoxHeadroom(DiskThresholds.DEFAULTS, reclaim)
         new ContainerEnvironments(
                 new BoxEquipment(this, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(),
-                new SequentialBoxSuffixes()),
+                new SequentialBoxSuffixes(), headroom),
                 key,
                 new BoxGitLink(sourceClone, { String container, String branch ->
                     new GitProcessRunner().run(sourceClone, 'update-ref',

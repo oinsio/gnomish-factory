@@ -2,11 +2,8 @@ package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.adapter.git.state.MalformedStateFileException;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
-import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto;
-import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import com.github.oinsio.gnomish.usage.wire.UsageSnapshotWire;
 import java.nio.file.Path;
 
@@ -18,7 +15,9 @@ import java.nio.file.Path;
  *
  * <p>All three are read at the register's envelope revision ({@link
  * FactoryRegisterRead#envelopeRevision}): the range and the task id from {@code task.json} through
- * the task-json reader, the snapshot from {@code state.json} through the state-file reader. The
+ * the one task base read, {@link TaskBase} (design D8 of harden-verification-integrity, the row
+ * "Task base read"), the snapshot from {@code state.json} through the state-file reader at the same
+ * revision. The
  * snapshot is the round writers' figure; the walk's rows are the records of every round — two
  * sources, so the comparison is a check, never a value compared with its own re-read. {@code baseCommit} is the
  * identity the factory recorded at creation — never a {@code merge-base}, which recomputes and
@@ -67,21 +66,10 @@ final class TaskHistory {
      *     either file cannot be read
      */
     static TaskHistory of(GitRunner runner, Path cloneDir, RegisteredCommit registered) {
-        RegisteredCommit envelope = new FactoryRegisterRead(runner).envelopeRevision(cloneDir, registered);
-        GitShowTip reader = new GitShowTip(runner, cloneDir, envelope);
-        TaskJsonDto task = TaskJsonMapper.readDto(read(reader, envelope, EnvelopePaths.TASK_JSON_PATH));
-        if (!VerifiedTip.isObjectId(task.baseCommit())) {
-            throw new MalformedStateFileException(EnvelopePaths.TASK_FILE, "baseCommit is not a full object id");
-        }
+        TaskBase base = TaskBase.read(runner, cloneDir, registered);
         UsageSnapshot totals =
-                UsageSnapshotWire.fromDto(StateJsonMapper.readDto(read(reader, envelope, EnvelopePaths.STATE_JSON_PATH))
+                UsageSnapshotWire.fromDto(StateJsonMapper.readDto(base.readEnvelope(EnvelopePaths.STATE_JSON_PATH))
                         .totals());
-        return new TaskHistory(task.taskId(), task.baseCommit() + ".." + registered.id(), totals);
-    }
-
-    private static UntrustedText read(GitShowTip reader, RegisteredCommit envelope, String path) {
-        return reader.readAtRegister(path)
-                .orElseThrow(() -> new BranchStateFileMissingException(
-                        envelope.id(), path, UntrustedText.factory("the envelope revision carries no " + path)));
+        return new TaskHistory(base.taskId(), base.commit() + ".." + registered.id(), totals);
     }
 }

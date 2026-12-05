@@ -50,6 +50,7 @@ import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.subprocess.Drain
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -95,7 +96,7 @@ class ProgramCredentialDeliverySpec extends CredentialDeliverySpecBase {
         def law = ProgramInBox.law()
         def installation = ChildEnvAllowlist.of([], [], SECRETS)
         def support = startTask(law, installation)
-        def box = support.roundBox().first()
+        def box = support.roundBox().first(TestLaws.empty())
 
         when: 'the preflight describes acme in the box'
         def outcome = new DescribePreflight(new VirtualClock(), ProgramBounds.DEFAULTS, installation.programGrant())
@@ -128,9 +129,9 @@ class ProgramCredentialDeliverySpec extends CredentialDeliverySpecBase {
         result.reason().forLog().split(';')[1] == VALUE
 
         when: 'a command check of the attempt runs, in its verification box (design D11 of harden-verification-integrity)'
-        def checks = support.pieces(null).checkEnvironments()
+        def checks = support.pieces(null, TestLaws.empty()).checkEnvironments()
         def verdict = ShellCheckRounds.run(new ShellCommandCheckRunner(new VirtualClock())
-                .withChildEnv(installation)
+                .forRun(installation, TestLaws.empty())
                 .withEnvironments(checks),
                 VerifyChecks.command('test -z "${ACME_API_KEY:-}"'), new RecordedAttemptCommitWorkspace(
                         ClosedRounds.at(gitOutput(project, 'rev-parse', "gnomish/${taskId}"))))
@@ -151,12 +152,12 @@ class ProgramCredentialDeliverySpec extends CredentialDeliverySpecBase {
         def law = ProgramInBox.verdictLaw()
         def installation = ChildEnvAllowlist.of([], [], SECRETS)
         def support = startTask(law, installation)
-        def round = support.roundBox().first()
+        def round = support.roundBox().first(TestLaws.empty())
         String head = gitOutput(project, 'rev-parse', "gnomish/${taskId}")
         def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, ProgramInBox.realTime(), installation.programGrant(),
                 Files.createDirectories(tempDir.resolve('stderr')), LastRegisteredCommit.NONE)
         def binding = new ProgramCheckBinding(new DescribedProgram(law.executors()[0], ProgramInBox.describe(), ['ACME_API_KEY']),
-        equipment, new PendingRuns(), support.pieces(null).freshBoxes())
+        equipment, new PendingRuns(), support.pieces(null, TestLaws.empty()).freshBoxes())
 
         when: 'the program check\'s start runs in the box its binding materialized at the attempt commit'
         def bound = binding.bind(CheckRef.of(0, law.stages()[0].verify()[0]), {
@@ -175,7 +176,7 @@ class ProgramCredentialDeliverySpec extends CredentialDeliverySpecBase {
         grantedGuard == '["example.com","api.acme.example"]'
 
         when: 'a built-in check\'s fresh box, and the round box'
-        def fresh = support.pieces(null).freshBoxes().freshBox(head, [])
+        def fresh = support.pieces(null, TestLaws.empty()).freshBoxes().freshBox(head, [])
         def inFresh = names(fresh.environment(), [:])
         fresh.close()
         def inRound = names(round, [:])

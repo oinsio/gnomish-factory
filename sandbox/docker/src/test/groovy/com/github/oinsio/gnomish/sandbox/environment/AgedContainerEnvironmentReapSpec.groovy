@@ -117,7 +117,8 @@ class AgedContainerEnvironmentReapSpec extends Specification {
 
         then: 'a box is only ever created: a fresh network, volume and box, the working copy seeded from the task branch'
         def created = docker.runs.findAll {
-            it != DockerCommands.inspectImageConfig(IMAGE) && it.takeRight(2) != ['git', '--version']
+            it != DockerCommands.inspectImageConfig(IMAGE) && it.takeRight(2) != ['git', '--version'] &&
+            !RecordingDockerCli.isDiskProbe(it)
         }
         created.take(3) == [
             DockerCommands.createNetwork(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP)),

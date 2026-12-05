@@ -3,6 +3,8 @@ package com.github.oinsio.gnomish.dashboard
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
+import com.github.oinsio.gnomish.serveobservability.json.LedgerJsonMapper
+import com.github.oinsio.gnomish.serveobservability.json.RoundOutcomeLineMapperSpec
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -117,6 +119,19 @@ class SweepActionAggregatorSpec extends Specification {
 
         then:
         window.rows()*.objectName() == ['box-1']
+    }
+
+    // FR6 of harden-verification-integrity: the reader end of the ledger pair — an advisory check's
+    //     roundOutcome line, written by the real mapper with its severity, is not this section's
+    def "an advisory check's roundOutcome line is ignored"() {
+        given:
+        writeLedgerFile(TODAY, [
+            new LedgerJsonMapper().serialize(RoundOutcomeLineMapperSpec.checkLine(null)),
+            actionLine('stoppedOrphan', 'box-1', 'tracked', 'task-1', 5)
+        ])
+
+        expect:
+        aggregator.aggregate(tempDir, TODAY, 1).rows()*.objectName() == ['box-1']
     }
 
     // NFR-O3: a line from a newer factory version must never crash the render.

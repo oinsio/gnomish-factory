@@ -3,7 +3,9 @@ package com.github.oinsio.gnomish.sandbox.environment
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.BaseTag
 import com.github.oinsio.gnomish.app.port.run.ImageContractRefusedException
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.ResourceLimits
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
@@ -55,7 +57,7 @@ class BoxImageContractSpec extends Specification {
                 docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock())
         def equipment = new BoxEquipment(fixture.docker(), fixture.sandbox(), SandboxEgress.none(), fixture.timing(),
                 fixture.guardConfigRoot(),
-                new ImageContractCheck(REQUIRES_TWO, Optional.of(new BaseTag('0.3'))), new SequentialBoxSuffixes())
+                new ImageContractCheck(REQUIRES_TWO, Optional.of(new BaseTag('0.3'))), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE))
         new ContainerTaskExecutionEnvironment(equipment, BoxNames.cell(KEY),
                 new BoxGitLink(Path.of('/factory/clone'), { String c, String b -> } as ContainerHarvest),
                 ChildEnvAllowlist.none(), OWNERSHIP)

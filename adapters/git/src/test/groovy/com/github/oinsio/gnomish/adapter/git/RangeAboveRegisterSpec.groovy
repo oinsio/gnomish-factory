@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.RoundToken
@@ -148,11 +149,21 @@ class RangeAboveRegisterSpec extends Specification implements BareGitRepoFixture
 
     // Scenario: git/git-task-persistence / A clean admitted range passes the resume
     def "FR18: a range the clone's own mid-round admission took passes the resume's lifecycle commit"() {
-        given: 'a gnome commit admitted mid-round: the branch above the register'
+        given: "the task's round is open: the escalation consumed, the register at the resumed commit"
+        repository.resumeFrom(TASK, TaskState.atStageStart('implement'))
+        def resumed = gitOutput(clone, 'rev-parse', REGISTER)
+
+        and: 'a gnome commit admitted mid-round: the branch above the register'
         def admitted = admitMidRound()
 
-        when:
-        repository.resumeFrom(TASK, TaskState.atStageStart('implement'))
+        expect: 'a range above an open round (no round recorded yet) is its gnome range, not a foreign range (FR23)'
+        new GitTaskBranches(new GitProcessRunner(), ClaimEpochSource.NONE, VirtualTimeGitRetries.gitInfrastructure())
+                .classifyShape(clone, TASK) == new BranchShape.Created()
+        gitOutput(clone, 'rev-parse', REGISTER) == resumed
+
+        when: "the resume's lifecycle commit closes the round"
+        repository.recordOutcome(TASK, new TaskOutcome.Paused(TaskState.atStageStart('implement'), 'implement'),
+                TrackerWrite.NONE)
 
         then: 'the commit lands on the tip, and the branch and the register both name it'
         def tip = gitOutput(clone, 'rev-parse', HEAD)

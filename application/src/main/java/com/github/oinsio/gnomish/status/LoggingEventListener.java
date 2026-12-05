@@ -41,7 +41,8 @@ import org.slf4j.LoggerFactory;
  * defensive exception handling to satisfy the port's "never throw past {@code onEvent}" contract.
  *
  * <p>Implements NFR-O2 of add-manual-run; NFR-O2, UX3 of define-executor-contract; NFR-O1, UX1 of
- * migrate-verify-to-executor-contract; NFR-C2, UX3 of extract-agent-round-runner.
+ * migrate-verify-to-executor-contract; NFR-C2, UX3 of extract-agent-round-runner; FR6 of
+ * harden-verification-integrity (a finished check's line names its severity).
  */
 public final class LoggingEventListener implements EngineEventListener {
 
@@ -79,9 +80,10 @@ public final class LoggingEventListener implements EngineEventListener {
             case EngineEvent.PendingTimedOut timedOut -> logTimedOut(timedOut);
             case EngineEvent.CheckFinished finished ->
                 log.info(
-                        "check finished: {} -> {}",
+                        "check finished: {} -> {} ({})",
                         finished.result().checkRef().label().forLog(),
-                        finished.result().verdict().getClass().getSimpleName());
+                        finished.result().verdict().getClass().getSimpleName(),
+                        finished.result().severity().wire());
             case EngineEvent.AttemptFinished finished ->
                 log.info(
                         "attempt finished: attemptsUsed={}", finished.newState().attemptsUsed());

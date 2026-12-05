@@ -116,6 +116,19 @@ public interface TaskExecutionEnvironment {
      */
     void harvest();
 
+    /**
+     * Stops the environment and keeps it (design D13 of harden-verification-integrity, as amended
+     * 2026-12-02; ADR 0021, AwaitingVerdict): no process of it runs any more, and what it holds stays
+     * for {@link #dispose()} or for the keep. A second call is a no-op, and a stopped environment is
+     * never started again: the factory writes nothing into it and runs nothing in it afterwards.
+     *
+     * <p>Container adapter: the box's container is stopped, its volume and network kept, as the keep
+     * stops one box. Host adapter: nothing to do — a host round leaves no process behind its exec.
+     *
+     * <p>Implements FR8, NFR-R5 of harden-verification-integrity.
+     */
+    void stop();
+
     /** Tears the environment down; SHALL be idempotent and remove all scratch content (NFR-R2). */
     void dispose();
 

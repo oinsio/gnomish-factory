@@ -49,6 +49,19 @@ terms) live in `.claude/rules/process-invariants.md`.
 ## Task coordination
 
 - **Claim** — the tracker-visible record that a factory instance holds a task.
+- **Instance id** — the identity of one running factory process,
+  `<project>-<instance name>-<suffix>`: the registered clone's project, the
+  configured `factory.instance-name`, and a random six-character suffix that
+  keeps two processes under one name apart. One per process: a single bean
+  generates it once, and every reader of the process — the claim and every
+  tracker marker, the board and dashboard readers, the **box stamp** of every
+  box the process creates, and the sweep's **ownership verdict** — reads that
+  same value through `ProjectScope.instanceId()`. A restart is a new instance,
+  so the claims of an earlier process are never adopted. Type: `InstanceId`,
+  built by `ProcessInstanceConfiguration` (one id per process since
+  `harden-verification-integrity`, design D14; it was minted per command
+  before). *Not:* a lock or a registry entry — claim races are decided by the
+  tracker, never by the id.
 - **Lease** — the claim's liveness contract: it must be re-asserted by beats
   or it goes stale (ADR 0002).
 - **Beat** — one heartbeat: a PATCH to the instance's own claim comment,
@@ -237,11 +250,12 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   envelope, only a staged copy of one).
 - **Branch shape** — the classification of a task branch: the file set and
   envelope versions of its **registered commit** mapped to exactly one name
-  from a closed set. Classified at the registered commit, never at the tip;
+  from a closed set of thirteen. Classified at the registered commit, never at the tip;
   the tip contributes one fact, its relation to the register (at it, above it,
   diverged from it, or no register at all — type `TipRelation`). A diverged
   tip classifies `Unknown` with a diagnosis; a missing register over an
-  envelope classifies `Unregistered`, and over no envelope `Bare`. Classified by content alone — the claim epoch is
+  envelope classifies `Unregistered`, and over no envelope `Bare`; a tip above
+  a register that awaits a human classifies as a **foreign range**. Classified by content alone — the claim epoch is
   provenance, not an input. Total by construction — every combination classifies, `Unknown`
   included, and classification never throws on content. The closed set and the
   meaning of each name are owned by the `task-branch-contract` capability, in
@@ -268,6 +282,37 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   `fix-terminal-receipt-convergence`, design D13). *Not:* `Unknown`, which is a
   present and diverged pair (or a legal but unrecognized combination); *Not:*
   `Bare`, whose tip carries no envelope at all.
+- **Foreign range** — the **branch shape** of a task branch whose tip stands
+  above a **registered commit** that awaits a human (`Parked`,
+  `AwaitingApproval`): while a task waits for a human no factory writer moves
+  the branch without its register, so the commits above it — an operator's
+  edits, a reviewer's commit, a pull request's "update branch" — are someone
+  else's by the factory's own record, never by a commit's author or message.
+  Both modes. A claimed pickup reads the shape again after its reconcile with
+  origin and parks the task once, with no lifecycle commit and no abort
+  counted; `run --resume` stops with exit 9. Its one recovery owner is the
+  **operator admission**, or the range removed at origin, which a container
+  clone follows back. A task parked by the abort fuse or by a quarantine while
+  its registered commit records an open round is not in this shape: a push
+  there is a push onto an open round, judged by content. Type:
+  `BranchShape.ForeignRange(register, tip)` (introduced by
+  `harden-verification-integrity`, design D28). *Not:* `Unknown`, whose
+  register is not an ancestor of the tip; *Not:* an open round's gnome range,
+  above a register that awaits no human (`Answered` included).
+- **Operator admission** — `gnomish admit <task>`: the factory's commit that
+  closes a **foreign range**, written after the operator reviewed it. The
+  command reconciles as a resume of the task does (through the task's
+  worktree when the clone has one, the clone's refs otherwise), judges the
+  range under the gnome range rule, and writes one lifecycle commit on the tip
+  (`gnomish: task admitted`) with the tip's tree and a trailer
+  `Gnomish-Admitted-Range: <register>..<tip>`; the branch and the register
+  move to it in one ref transaction, and the pair is pushed atomically. The
+  record is untouched, so the branch then classifies as the parked shape it
+  had. It holds no claim. Owner: `GitOperatorAdmission` behind the port
+  `OperatorAdmissionGit`; event `TaskLifecycleEvent.ADMITTED` (introduced by
+  `harden-verification-integrity`, design D27). *Not:* a **harvest
+  admission**, which takes a box's content in; *Not:* a decision, which is
+  text recorded in the envelope.
 - **Branch adoption** — making a task branch that a clone holds only as a
   remote-tracking ref (`refs/remotes/origin/gnomish/<task>`) a local branch,
   by one compare-and-swap ref create: one `git update-ref --stdin` transaction
@@ -312,8 +357,15 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   task; moved only by the factory, only together with a closing commit — one
   ref transaction in the factory clone (`git update-ref --stdin`, atomic on
   disk because the clone is on the reftable ref backend), one
-  `git push --atomic` of branch and register at origin. A mid-round push or an
-  admitted gnome range moves the branch alone. `git clone` does not carry it:
+  `git push --atomic` of branch and register at origin. In the clone an
+  admitted gnome range moves the branch alone, over a **judged range**. Every
+  push carries the pair: closing and mid-round pushes alike are one
+  `git push --atomic` of the branch and the register, both unforced, through
+  `ClosingPush`; a mid-round push sends the register at the closing commit it
+  already names, so origin's register is never behind a closing commit
+  origin's branch contains, and a register that would move backwards is
+  refused by origin with the whole push (design D25 of
+  `harden-verification-integrity`). `git clone` does not carry it:
   a clone receives it through the touchpoint fetch, which fetches branch and
   register together. It is the trust anchor of the branch's record in the
   container tier; in host mode the gnome can move it, so it carries no
@@ -331,6 +383,34 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   a reader handed one cannot be pointed at the tip. Type: `RegisteredCommit`,
   produced only by `FactoryRegisterRead` (introduced by
   `tighten-spec-contract`, design D13).
+- **Judged range** — the proof, held by whoever moves a task's **factory
+  register**, that the commits between the register and the tip were judged:
+  made for one reading of the pair (tip, registered commit and their relation)
+  and accepted by the pair's writers only for that reading. Four forms and no
+  other: *inspected* (the one **gnome range inspection** ran over
+  `register..tip` and passed — the only way to a judged range that holds
+  commits), *nothing above* (the tip is the registered commit), *refused* (the
+  range failed, and the only commit that may close it is the task's `Aborted`
+  outcome), and *host undefended* (host mode judges no range when the register
+  moves, since the gnome can move the register there). A register therefore
+  never moves over a range nobody inspected, whatever put the range on the
+  branch. Type: `JudgedRange`, whose constructor is private (introduced by
+  `harden-verification-integrity`, design D26). *Not:* the gnome range
+  inspection itself, which is the rule the proof records was applied.
+- **Origin observation** — what one touchpoint fetch saw of origin's pair:
+  *unobserved* (the fetch did not complete, for any reason other than origin
+  holding no register; nothing in the clone's remote-tracking refs is then
+  evidence), or *observed* — the tip and the register landed from one
+  advertisement of origin, the register absent only when origin answered that
+  it holds none, in which case the fetch drops the clone's stale copy of it in
+  the same step. Every decision that writes a task's branch or register from
+  origin's state takes this value, never the clone's remote-tracking refs,
+  which carry no date: an operator's or an IDE's plain `git fetch` moves the
+  tracking branch and never the tracking register. On *unobserved* nothing is
+  moved and one WARN says so. Type: `OriginObservation`, produced only by
+  `TouchpointFetch` (introduced by `harden-verification-integrity`, design
+  D24). *Not:* **origin contact** of Base ref resolution, which records whether
+  a base refresh reached origin or answered from the clone alone.
 - **Closing commit** — a commit by which the factory closes a step of the
   task's record: task started, a round's state commit, the round snapshot, a
   **pending commit**, an outcome, an approval, an appended decision, a resumed write, a salvage, the
@@ -540,6 +620,45 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   (see `.claude/rules/stage-description.md`).
 - **The law** — the `.gnomish/` pipeline definition and rules, taken from the
   factory's trusted clone; the gnome cannot edit its own acceptance criteria.
+- **Law directory** — the law tree sealed into one environment: every file of
+  the law's `.gnomish/` tree, copied from the **law commit** (never from the
+  working copy) and made read-only for the task user, at a factory-owned path
+  outside the working copy — `/gnomish-law` in a box, owned by root at mode
+  0555 under a root-owned parent, so the task user can neither write it nor
+  rename it aside; on the host a directory `law` in the environment's scratch
+  area, at mode 0555, which is a permission and not a boundary there, since
+  the host task user is the factory's own user. Every child of an environment
+  that holds a sealed tree — an agent round, a `shell`, `command` or
+  `program` run — finds it in `GNOMISH_LAW_DIR`, which the environment sets
+  itself and no caller's environment fragment can set or override. It is
+  sealed once per environment, right after the environment is created: once
+  per **round box**, once per **verification box**, once per judge or
+  `program` request's box, once per host round or check environment. Each
+  file is read under the law source's per-file read cap; a link or a
+  submodule is left out; a file that cannot be read whole as UTF-8 text fails
+  the seal as an infrastructure failure. Not secret: a round can read it, it
+  just cannot change it. Types: `LawDir` (`LawDir.VARIABLE`), sealed by
+  `TaskExecutionEnvironment.sealTree`, written only through `LawMaterializer`
+  (introduced by `harden-verification-integrity`, design D1, D8). *Not:* the
+  **law root**, which is where file references of the manifest resolve when
+  the factory itself reads them; *Not:* the working copy's own `.gnomish/`
+  directory, which the gnome can edit.
+- **Opened law** — the one opening of a run's law: the law binding the run
+  was started under, the **law commit** that binding peeled to (none for a
+  law bound to a working tree that is no repository), and the run's
+  environment law, which seals the **law directory** into every environment
+  of the run. A run opens its law once, where its binding is first known,
+  and hands the value on; nothing opens it a second time, and every operation
+  that may create a box takes the environment law as an argument, so no box
+  can be created without it. The law tree is read once per run, at the first
+  seal, and every later environment of the run receives that reading — so a
+  law bound to a working tree (the in-place mode, a manual run without
+  `--base`) is frozen as the run first read it, whatever is edited there
+  afterwards. Types: `OpenedLaw` (`:application`), implemented only by
+  `RunLaw` and opened through `RunAssembly.openLaw`; its environment law is
+  the role interface `EnvironmentLaw`, implemented by `LawMaterializer`
+  (introduced by `harden-verification-integrity`, design D8 as amended
+  2026-12-04).
 - **Executor** — any mechanism that does one unit of work for the engine in one
   **executor role**, and speaks the **executor contract**: the agent CLI that
   changes the working copy, or a **verdict executor** that a **verify check**
@@ -584,7 +703,7 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   its `provider` names (default `github-actions`) — and `executor: <name>`
   names one directly, a built-in or a law-declared program. Beside the
   executor's settings a check carries its `interval`, `timeout` and timeout
-  class, its pin paths, `verify-in`, its **verdict threshold** and, for
+  class, its pin paths, its **verdict threshold** and, for
   `scm-status`, its **expected contexts**. A `judge` check names its executor
   by the executor block a stage declares, beside its criteria file (see
   **Judge**). Type: `VerifyCheck` (`Executor` and `Judge`). Checks as
@@ -597,8 +716,8 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   the law, and the task's briefing are rendered into the request's `verdict`
   role input; the answer is a SARIF verdict judged by the engine's one verdict
   derivation, and an answer that is no verdict makes the check cannot-verify,
-  burning no attempt. In a run with fresh boxes the request runs in a box of
-  its own. There are no votes: a second opinion is a second `judge` check,
+  burning no attempt. In container mode the request runs in a box of its own,
+  created from the attempt commit (see **Verification box**). There are no votes: a second opinion is a second `judge` check,
   requested only after the first passes; a manifest that still carries
   `votes`, or a `model` or `settings` key beside the check, is refused at
   load. In a usage record a judge is a `verdict` **participant usage** entry
@@ -607,6 +726,65 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   `VerifyCheck.Judge`. One verdict request per check introduced by
   `extract-agent-round-runner` (design D2, D12). *Not:* a gnome grading its own work — the judge's executor is
   declared by its own block, never inherited from the stage.
+- **Protected path** — a repository path matched by one of the globs the law
+  declares in the top-level `protected:` list of its `config.yaml` (tests, build files, wrappers,
+  thresholds kept in the repository): a path the gnome's work may not change
+  unless its stage declares `allows-protected: true`, and may never delete.
+  A glob is read by the factory's one glob grammar (`ProtectedGlob`): `/`-separated
+  non-empty segments, where a segment `**` stands for zero or more whole segments,
+  `*` for zero or more characters and `?` for exactly one inside a segment, every
+  other character for itself (case included), and `[`, `]`, `{`, `}`, `\` or a
+  `**` joined to other text are refused as reserved. A glob that matches a
+  directory protects every path beneath it, so `src/test`, `src/test/**` and
+  `src/*` all protect `src/test/a/B.groovy`.
+  The loader validates each glob by its text alone — the grammar, no `..`, no absolute
+  path — and refuses a glob that matches the law tree, which the **law
+  directory** already protects; `allows-protected` on a stage of a law with no
+  `protected:` list is a load error. What enforces it is the `diff-scope`
+  check, and every `verdict` request carries the protected paths the attempt
+  changed (path, glob, change kind) as its role input `protectedChanges`, so a
+  judge sees them as data rather than reading the gnome's account of its work.
+  There is no default list. Introduced by `harden-verification-integrity`
+  (design D2, D3, D8). *Not:* a factory-owned path of the **envelope**,
+  which the factory writes and the gnome may never touch whatever the law
+  says.
+- **`diff-scope`** — the built-in **verdict executor** that enforces the
+  **protected paths**: it diffs the attempt commit against the **task base**
+  from the factory clone's objects (not from the gnome's git) and fails with
+  one finding per protected path changed — "protected path changed: <path>
+  (by <glob>)" — unless the stage declares `allows-protected`, in which case
+  each change is a finding of level `note`; it fails on a deleted protected
+  file in every stage, and on a diff larger than the check's setting
+  `max-changed-lines` (lines added plus lines removed, the **envelope** paths
+  left out; absent means no cap). It reads the **attempt range**'s one source,
+  and a run with no range (the in-place run) or a range that cannot be read
+  fails it as infrastructure, never as an empty diff. It
+  runs without a box, like the other box-less built-ins (`github-actions`,
+  `scm-status`), and by the fail-fast rule it belongs first in a check list.
+  Introduced by `harden-verification-integrity` (design D2). *Not:* a `shell`
+  check running `git diff` in a box, which would read the gnome's own git.
+- **Attempt range** — the pair (**task base**, attempt commit) a check round's
+  changes are read over: the attempt commit is the round cell's closed round's
+  snapshot, and the base is read from `task.json` at that commit. One source
+  per run reads it, built at the run's assembly over the round cell, and
+  answers the changed paths with their change kinds and the changed line
+  count — the factory's envelope paths left out, renames read as a deletion
+  and an addition — or that the run has no range (the in-place run), or that
+  the range cannot be read; an unknown list is never read as an empty one.
+  `diff-scope` and the protected changes of every `verdict` request take the
+  answer from it. Introduced by `harden-verification-integrity` (design D2 as
+  amended 2026-12-04). *Not:* a `merge-base`, which recomputes and moves.
+- **Advisory check** — a **verify check** that declares `severity: advisory`
+  (the default is `blocking`). Its verdict and findings are recorded in the
+  attempt and published to the tracker tagged `advisory`, but for control flow
+  it counts as passed: a non-pass never stops the check list, never fails the
+  stage and never burns an attempt, and an infrastructure failure of it is
+  recorded as unavailable and the stage proceeds. The engine reads the
+  severity; executors never see it. Introduced by
+  `harden-verification-integrity` (design D5). *Not:* a finding below the
+  **verdict threshold** of a blocking check — that finding is kept but its
+  check still decides the chain, while an advisory check decides nothing
+  whatever it reports.
 - **Findings** — structured, machine-readable observations reported to the
   tracker: message, optional location, optional details. Most come from a
   failed or noteworthy check and are fed back to the gnome on retry; a
@@ -894,6 +1072,26 @@ external; the decisions are ADR 0020.
   Claude dialect is the one built. Type: `AgentDialect`. Introduced by
   `extract-agent-round-runner` (design D1, D4, D15). *Not:* an executor — a
   dialect becomes one only inside the **agent round runner**.
+- **Repo-policy isolation** — what keeps an agent CLI from reading policy out
+  of the working copy (a `.claude/settings.json`, a `.mcp.json` a gnome could
+  write): the **describe** declares a configuration-directory variable and the
+  flags that switch repo-local policy sources off, and the **agent round
+  runner** applies both on every round — the flags appended to the dialect's
+  argv, the variable naming the **round configuration directory**. A describe
+  declaring neither is refused. The Claude dialect declares `CLAUDE_CONFIG_DIR`
+  and `--setting-sources=user`; `--strict-mcp-config` is its policy
+  compilation's, rendered on every round, so no flag has two owners. Type:
+  `IsolationArgv`. Introduced by `harden-verification-integrity` (design D4).
+- **Round configuration directory** — the directory an agent round's
+  configuration-directory variable names: a fresh path in the round
+  environment's scratch area, holding only the factory's empty `settings.json`
+  when the CLI starts. The CLI writes its own state there during the round; no
+  later round is handed it, and it leaves with the scratch area (the host
+  round's environment at the round's end, the box with its attempt). No login
+  file from the operator's home is copied in: a round's credentials are the
+  describe's credential variables only. Introduced by
+  `harden-verification-integrity` (design D4). *Not:* the operator's
+  `~/.claude`.
 - **Answer form** — how an agent dialect's agent hands over its answer in one
   role, declared by the dialect: *schema-enforced* (the CLI is handed the
   answer's schema, returns a validated object as its final reply and repairs a
@@ -988,8 +1186,9 @@ external; the decisions are ADR 0020.
   engine then owns the wait through the **pending key**. A `program` verdict
   executor declaring credentials runs in a fresh box whose egress allowlist is
   the law's `executors.<name>.egress` grant, bounded by its describe (a granted
-  host the describe does not declare is refused before the first round), and
-  `verify-in: same-box` on such a check is a located load error; a credentialed
+  host the describe does not declare is refused before the first round) — no
+  check runs in the round's box, and a manifest declaring the removed
+  `verifyIn` key is a located load error naming its removal; a credentialed
   built-in runs in the factory process under the in-process egress guard,
   admitted by its operator connection, the connection's `egress` list, the
   operator's `factory.egress.in-process` scope and its describe's `egress`, and
@@ -1071,6 +1270,15 @@ trusted/task tier split, and the law-root rule.
   neither redirects nor parks the task. The SHA is not a second way of
   finding the base — it *is* the commit the task branch was created from,
   read once from the refresh's destination ref (`docs/adr/0006`).
+- **Task base** — the commit the task branch was created from, recorded once
+  in the task record (`task.json`) as `baseCommit` when the branch is created,
+  and read at the **registered commit**. It is what "the task's whole work"
+  is measured against: `diff-scope` diffs the attempt commit against it, and
+  the usage history walks `<baseCommit>..<registered commit>`. *Not:* the
+  **base pin** — the pin records the base's resolved name, kind and rule
+  beside the same commit, and a base ref may move on afterwards while the task
+  base never does; *Not:* the registered commit, which is the factory's latest
+  record, not the task's start.
 - **Law commit** — the commit a task's pipeline law (`.gnomish/` stage
   manifests, stage instructions, judge criteria) is read from once a ref has
   been resolved for it: the pinned SHA on a fresh start, the current tip of
@@ -1109,13 +1317,14 @@ trusted/task tier split, and the law-root rule.
 - **Daemon condition** — one precondition a running `serve` daemon holds the feed
   on: the remote (the remote outage gate below) or an operator precondition — the
   container runtime, the clone's ref format, the image contract, the image's git
-  floor. While any is open the feed claims nothing and reads nothing from the
+  floor, the tracker's egress, the runtime's free space (`RUNTIME_DISK`). While any is open the feed claims nothing and reads nothing from the
   tracker; each is probed by the check that opened it, and only a passing probe
   closes it. Owned by `DaemonConditions`; opened only by a typed refusal. ADR
   0019. *Not:* a task failure — no abort is charged.
 - **Operator precondition** — something the factory needs from the operator's
   setup and cannot fix itself (a reftable clone, a reachable container runtime,
-  an image with this factory's contract and git floor). Assessed by `serve`
+  an image with this factory's contract and git floor, enough free space in the
+  runtime for a box — met wherever in a run a box is created). Assessed by `serve`
   before its first claim; met after a claim, it is
   `TakeResult.OperatorPreconditionUnmet` (exit 8) and, under `serve`, a daemon
   condition. Its truth is the same for every task; a precondition whose truth
@@ -1136,9 +1345,14 @@ trusted/task tier split, and the law-root rule.
 
 ## Sandbox
 
-- **Box** — the disposable isolated execution environment a gnome runs in;
-  destroyed after the task. *Not:* a synonym for container — a box may be a
-  container or a VM.
+- **Box** — the disposable isolated execution environment a gnome's round or
+  a check runs in, created for one attempt or one request and never entered
+  again once its work is taken: a **round box** for the round, a
+  **verification box** for the checks; the states a box passes through and
+  who moves it are decided in
+  [ADR 0021](adr/0021-one-box-per-attempt.md), and the operator's view is in
+  [the sandbox guide](guides/operator-guide-sandbox.md#one-box-per-attempt-and-the-verification-box).
+  *Not:* a synonym for container — a box may be a container or a VM.
 - **Declared volume** — a path an image's Dockerfile marks with `VOLUME`. The
   factory makes every declared path ephemeral (a size-bounded `tmpfs`) unless
   it already mounts that path explicitly, so no anonymous volume is ever
@@ -1260,7 +1474,8 @@ trusted/task tier split, and the law-root rule.
   object: `checked-alive`, `kept-under-threshold`, `stopped-orphan`,
   `disposed-aged`, `disposed-reconstructible`, or `skipped-no-verdict`.
 - **Skipped-verdict source** — where a `skipped-no-verdict` failed: `tracker`
-  (the liveness oracle reached no verdict, so ownership is unknown) or
+  (the **ownership verdict** needed a tracker listing and got none, so
+  ownership is unknown) or
   `runtime` (the container runtime refused the stop or dispose, or the object
   could not be inspected). The snapshot's sweep entry carries the last one of
   the last tick, and the dashboard's stall alarm names it.
@@ -1268,17 +1483,43 @@ trusted/task tier split, and the law-root rule.
   environments (stopped boxes, container-less remnants) past the configured
   reap age. *Not:* the **reaper** of Task coordination above, which reaps
   stale tracker claims, not Docker objects. The two govern disjoint
-  populations and neither can act on the other's, but they are not fully
-  independent: on `serve` the sweep's **liveness oracle** reads the claim
-  reaper's most recent open-task listing and its staleness memory rather than
-  issuing a tracker call of its own, so a claim reaper that cannot list leaves
-  the sweep with no verdict (fail-closed) until it lists again.
-- **Kept environment** — a task's stopped box with its volume and network
-  retained, deliberately or after a sweep-initiated stop, so a later resume
-  can salvage it. *Not:* a running environment (that is simply "alive"), and
-  not a disposed one.
-- **Salvage** — recovering un-harvested work from a kept environment's volume
-  on resume, rather than starting over from the branch's last commit.
+  populations and neither can act on the other's. Staleness has one judge,
+  the claim reaper: the sweep's **ownership verdict** never ages a claim
+  itself, so a dead owner's box is judged on the first pass after the reaper
+  removed its claim.
+- **Kept box (kept environment)** — a **round box** stopped and retained with
+  its volume and network: by its owner when the task parks (escalation,
+  pause, abort) or when the run ends before the verdict is read, by the sweep
+  or the next owner when it was left running. It is kept for an operator to
+  inspect and for the next resume to salvage, and is never started again.
+  Reached only through its **box stamp**, as a value that can be stopped,
+  salvaged through a **salvage helper**, read for its guard's denials and
+  disposed — nothing else, no exec. Retention is
+  `factory.sandbox.kept-reap-age`, measured from the stop; a kept box whose
+  task awaits a human is not aged at all. Type: `KeptBox` (introduced by
+  `harden-verification-integrity`, design D12, D13). *Not:* a running box
+  (that is simply "alive"), and not a disposed one.
+- **Salvage** — recovering an interrupted round's un-harvested work from a
+  **kept box**'s volume at resume, rather than starting over from the
+  branch's last commit. The salvage script commits the leftovers in a
+  **salvage helper** over the volume, the commit is harvested into the
+  factory clone, and the factory writes the salvage commit itself, by
+  content: a three-way merge of the box's `HEAD` onto the branch tip, the tip
+  its only parent, a trailer naming the box's `HEAD`, landed with the
+  register in one ref transaction. What is owed is read from the box's `HEAD`
+  against the branch, so a second salvage of the same box owes nothing. Owner
+  of the landing: `SalvageImport` (introduced by
+  `harden-verification-integrity`, design D20, D21). *Not:* a harvest
+  admission — no commit object of the box enters the branch.
+- **Superseded box** — a **kept box** whose changes the salvage could not
+  join with the branch: the three-way merge reports a conflict, because the
+  branch changed a path the box also changed, which only another box's round
+  can have done. Nothing is admitted; one WARN (`SALVAGE_SUPERSEDED`, GF192)
+  names the task, the box's `HEAD` and the paths; the resume continues from the
+  branch; and the box stays kept as evidence until the retention age.
+  Introduced by `harden-verification-integrity` (design D21; ADR 0021).
+  *Not:* a box with nothing left to salvage, which owes nothing and is
+  disposed.
 - **Ownership mode** — the `tracked` (claimed through the tracker — `take`,
   `serve`) or `manual` (`gnomish run`, no tracker) label stamped on every
   object at creation, deciding whether the sweep judges it by claim liveness
@@ -1319,16 +1560,40 @@ trusted/task tier split, and the law-root rule.
   Built by the **container supports**. Type: `ContainerEnvironmentFactory`
   (introduced by `make-checkpoint-gate-durable`, D12). *Not:* the per-task
   seam `ContainerEnvironments` it builds.
-- **Live box** — the one materialized **box** of a role (a round box per
-  segment, a judge box per attempt commit), kept while its key is unchanged
+- **Live box** — the one materialized **box** of the round role, keyed by
+  the **round token** of the round it serves, kept while its key is unchanged
   and rebuilt — the previous box disposed, a fresh one materialized — when the
   key changes. Concurrent requests for the key being built join that one build;
   a reader asking for the current box sees the last recorded one and never
   waits on a build in flight. No blocking work runs under its lock
   (`.claude/rules/lock-scope.md`). Type: `LiveBox` (introduced by
-  `make-checkpoint-gate-durable`, D13). *Never:* "lease" for it — **lease** is
-  the claim's liveness contract; the class name `EnvironmentLease` predates
-  this rule and is kept.
+  `make-checkpoint-gate-durable`, D13; one role, keyed by the round, since
+  `harden-verification-integrity`, D11). *Never:* "lease" for it — **lease**
+  is the claim's liveness contract.
+- **Round box** — the **box** one round runs in: the round role's **live
+  box**, keyed by the round's **round token**. A round that opens gets a box
+  created at the commit its token names (the branch tip it opens on); a round
+  restored from its pending record keeps its token and gets a box created at
+  the round's last registered commit. The **law directory** is sealed into it
+  right after it is created. After the round's closing harvest its owner stops
+  it and nothing is written into it again — the round's record is built in the
+  factory clone; when the verdict is read the box is disposed (a pass, or a
+  further attempt) or kept (a park, or a run that ends before the verdict).
+  Docker role label `main`. Type: `RoundBox`, over `LiveBox` (introduced by
+  `harden-verification-integrity`, design D11, D13, D19; ADR 0021). *Not:* a
+  box per stage — no box outlives its round.
+- **Verification box** — the one box the `shell` and `command` checks of an
+  attempt run in, in declaration order, created at the attempt commit — what a
+  human will merge — so a later check sees what an earlier one installed and
+  nothing the round left behind. The check environment source holds it across
+  the chain and disposes it when the engine reports that the attempt's chain
+  ended, whatever the outcome; a chain run again (a resumed verification) gets
+  a new one. A `judge` or `program` request gets a box created for that request
+  alone and disposed at its close; each of these boxes carries the Docker role
+  label `verification`. Held by `SandboxCheckEnvironmentSource`, released
+  through `VerifyChainEnd.chainEnded` (introduced by
+  `harden-verification-integrity`, design D11; ADR 0021). *Not:* the **round
+  box** — a check never runs in the box the gnome worked in.
 - **Task container settings** — the operator configuration one task container
   is created with: the image, the runtime, the resource bounds and the
   disk-quota opt-in, read off the sandbox settings once and carried whole
@@ -1382,11 +1647,83 @@ trusted/task tier split, and the law-root rule.
 - **Minimum age** — the grace period after creation during which an object is
   never touched by a sweep regardless of verdict, protecting a still-launching
   slot from a concurrent tick.
-- **Liveness oracle** — the sweep's source of truth for whether a `tracked`
-  object's task is alive: the claim-heartbeat lease (fresh heartbeat = alive,
-  stale = dead), the same mechanism the claim reaper already uses. *Never:* an
-  instance registry or lock file — the sweep has no liveness source beyond
-  the tracker's own claim heartbeat.
+- **Box stamp** — the labels every factory Docker object carries from its
+  creation, fixed for its lifetime: beside the factory, the **ownership
+  mode**, the **project identity** and the environment key of the box it
+  belongs to, three *decision fields* — the object's Docker role (`main`,
+  `verification`, `judge`, `guard`, `seed-helper`, `salvage-helper`,
+  `probe`), the creating
+  process's **instance id**, and the **claim epoch** of the tenure that
+  created it — and one *descriptive* field, the served value: the round token
+  a round box was created for (on the box, its guard, its seed helper and a
+  probe asked for it), or the attempt commit a verification box or a request's
+  box was created for. Every ownership decision reads the decision fields only;
+  the served value saves an operator the lookup of a kept box's round. Three
+  forms and no other: `tracked` (cannot be built without an epoch), `manual`
+  (no epoch by its mode), and a probe asked for no task (role and instance
+  only). Labels hold identifiers only, never a path, a host name or a
+  credential. Type: `BoxStamp`, built by **run ownership** or
+  `BoxStamp.readinessProbe`; its role is `ObjectRole`, read back from the
+  label alone (introduced by `harden-verification-integrity`, design D14).
+- **Run ownership** — whose one run's Docker objects are: the ownership mode,
+  the project identity, the process's instance id, the task, and the
+  **tenure book**. Built once per run where the run's container support is
+  built; every creation of the run takes its **box stamp** from it at the
+  moment it creates, reading the tenure book each time, so a box created
+  after a re-claim carries the new tenure's epoch. A `tracked` creation for a
+  task whose book holds no epoch is refused before any object exists. Type:
+  `RunOwnership`, its one method for stamps `stampFor` (introduced by
+  `harden-verification-integrity`, design D14).
+- **Tenure book** — the instance's live tenures: for each task this instance
+  holds, the **claim epoch** the tracker issued at the claim. Written at the
+  claim and at the tenure's end (the `finally` every claim-holding run passes
+  through, or a release or a lost claim), read by every writer that stamps a
+  commit or a tracker write with its tenure. It is also the owner's lease on
+  its Docker objects: every object of a tracked run is stamped with the epoch
+  read here at its creation, and is this instance's own for exactly as long as
+  that tenure is live. A run that ends with no keep and no dispose leaves what
+  a killed process leaves, and the sweep converges it. One per process,
+  shared by every slot and the sweep thread. Type: `ClaimEpochBook`, its read
+  side for the sweep `LiveTenures` (the owner's lease since
+  `harden-verification-integrity`, design D15). *Not:* a list of box names —
+  ownership is judged by stamp, never by name.
+- **Ownership verdict** — the sweep's answer, per listed `tracked` object, to
+  "whose is this?", derived on every pass from three sources read in order:
+  this instance's live tenures from its **tenure book**, the object's **box
+  stamp**, and one tracker listing made by the pass itself only when an object
+  that is no probe carries no epoch of a live tenure of this instance. The
+  rows of [ADR 0021](adr/0021-one-box-per-attempt.md#what-the-sweep-may-judge)'s
+  table ("What the sweep may judge") are read top down and
+  the first match decides: too young, owned by a live tenure, unstamped, a
+  probe, no listing, task awaiting a human, task under claim repair, a
+  leftover of this instance, owned by another instance's listed claim, or
+  unowned. An unowned object then follows the sweep's decision matrix. Type:
+  `OwnershipVerdict`, computed by `BoxOwnership` (introduced by
+  `harden-verification-integrity`, design D15; it replaced the liveness
+  oracle, which read the claim reaper's listing). *Not:* a judgement of
+  staleness — that is the claim reaper's alone.
+- **Salvage helper** — a container created over a **kept box**'s volume, in
+  which that box's **salvage** runs: the sandbox image's clean layer, no
+  network, the task user, the old box's working copy at the same path, and
+  `--rm`. It can run the salvage script and serve the harvest's fetch, and
+  nothing else; it holds no process of the old box, which stays stopped. It
+  is stamped with the role `salvage-helper` under the present tenure, created
+  by `SalvageHelpers.over` and disposed by its creator once the salvage
+  returns or throws; the sweep disposes an unowned one on sight. Type:
+  `SalvageHelper` (introduced by `harden-verification-integrity`, design
+  D20). *Not:* the kept box itself, which is never started again.
+- **Probe** (sandbox lifecycle) — a one-shot container (`docker run --rm`)
+  that reads one fact about the container runtime and exits: the git version
+  probe of a box image (`BoxGitFloor.versionProbe`) and the free-space probe
+  (`RuntimeDiskProbe`, run by `DockerRuntimeDiskProbe`), which reports the
+  free bytes and inodes of an anonymous volume mounted and labelled for it.
+  Role label `probe`. A probe asked for a box carries that box's stamp; one
+  asked for no task carries role and instance only. The sweep judges a probe
+  by its role, not its epoch: past the **minimum age** it is a leftover and is
+  disposed. Introduced as a role by `harden-verification-integrity` (design
+  D14, D17). *Not:* the receipt probe of Crash consistency, which reads a
+  medium; *Not:* the container-runtime probe of **execution mode**
+  (`ContainerRuntimeProbe`), which asks whether the runtime answers.
 
 ## Subprocess supervision
 

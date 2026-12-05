@@ -22,6 +22,8 @@ class LiveBoxLockScopeSpec extends Specification {
     private final CountDownLatch releaseDispose = new CountDownLatch(1)
     private final List<String> lockHeldDuring = [].asSynchronized()
     private LiveBox<String> live
+    /** The materializer each request hands the live box with the call (D8 as amended 2026-12-04). */
+    private LiveBox.Materializer<String> materializer = { env, key -> }
 
     /** A box whose dispose records whether the monitor is held, then blocks until released. */
     private TaskExecutionEnvironment blockingBox() {
@@ -46,8 +48,8 @@ class LiveBoxLockScopeSpec extends Specification {
     def "FR21: a reader asking for the current box returns at once while dispose() is blocked in the box's teardown"() {
         given: 'a recorded box whose teardown blocks'
         def box = blockingBox()
-        live = new LiveBox<String>({ box }, { env, key -> })
-        live.environmentFor('a')
+        live = new LiveBox<String>({ box })
+        live.environmentFor('a', materializer)
         // Recorded and settled before anything waits on it: a build that never settles fails here
         //     at once rather than as a hang the mutation gate counts as TIMED_OUT.
         assert live.current().isPresent()
@@ -70,12 +72,14 @@ class LiveBoxLockScopeSpec extends Specification {
         def first = blockingBox()
         def second = Stub(TaskExecutionEnvironment)
         def boxes = [first, second].iterator()
-        live = new LiveBox<String>({ boxes.next() }, { env, key -> })
-        live.environmentFor('a')
+        live = new LiveBox<String>({ boxes.next() })
+        live.environmentFor('a', materializer)
         assert live.current().isPresent()
 
         when: 'a request for key b is blocked inside box 1’s dispose'
-        def rebuilding = Thread.ofPlatform().start { live.environmentFor('b') }
+        def rebuilding = Thread.ofPlatform().start {
+            live.environmentFor('b', materializer)
+        }
         assert disposeEntered.await(GENEROUSLY.toSeconds(), TimeUnit.SECONDS)
 
         then: 'the reader is answered promptly, without waiting for the disposal'
@@ -105,15 +109,16 @@ class LiveBoxLockScopeSpec extends Specification {
                     }
                 }
             }
-        }, { env, key ->
+        })
+        materializer = { env, key ->
             if (Thread.holdsLock(live)) {
                 lockHeldDuring << 'materialize'
             }
-        })
+        }
 
         when: 'a box is built, replaced on a key change, and disposed'
-        live.environmentFor('a')
-        def replacement = live.environmentFor('b')
+        live.environmentFor('a', materializer)
+        def replacement = live.environmentFor('b', materializer)
         def recordedAfterReplace = live.current()
         live.dispose()
 

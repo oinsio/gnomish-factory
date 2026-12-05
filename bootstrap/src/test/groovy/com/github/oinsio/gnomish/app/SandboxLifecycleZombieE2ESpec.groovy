@@ -121,7 +121,7 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
     // something this spec is proving (that is SandboxLifecycleLaunchRaceE2ESpec's job, task 7.3).
     private static SandboxProperties sandboxProperties(String scenario) {
         new SandboxProperties(FakeAgentSandboxImage.ensureBuilt(scenario), null, null, null, [], false, null,
-        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24))
+        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24), null, null)
     }
 
     // Unlike ContainerSupportFixture.real() (deliberately manual-owned, for run-mode

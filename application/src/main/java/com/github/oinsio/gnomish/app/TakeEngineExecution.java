@@ -129,16 +129,17 @@ record TakeEngineExecution(
         var taskRepository = git.store().taskRepository(registeredClone);
         // The run's one round cell (design D22 of migrate-verify-to-executor-contract), built before
         // both its readers: the persistence below and the host-git decoration the assembly attaches.
-        var run = RunRound.of(pending);
+        var run = RunRound.of(cloneDir, pending);
         var delegate = git.store().attemptPersistence(worktree, taskId, run.rounds());
         var persistence = new RevocationCheckingAttemptPersistence(
                 delegate, order.tracker(), order.ref(), order.instanceId(), claimLossFlag, git.epochs());
         var workspace = assembly.workspaceAt(worktree);
         // D5 of define-executor-contract: the describe preflight, on the host, over the worktree
         // the rounds run in, after the law is bound and before the engine. Fresh and resume both
-        // funnel through here; every failure parks the task as an invalid law does.
+        // funnel through here; every failure parks the task as an invalid law does. The law opens here, once (D8).
+        var law = assembly.openLaw(lawBinding);
         var described =
-                assembly.describe(order.run(), new DescribeMedium.Host(worktree), credentialEnvVarsToScrub, lawBinding);
+                assembly.describe(order.run(), new DescribeMedium.Host(worktree), credentialEnvVarsToScrub, law);
         if (described instanceof LawDescription.Refused(var errors)) {
             return TaskTierLaw.parkUndescribed(lawBinding, errors, order, state);
         }

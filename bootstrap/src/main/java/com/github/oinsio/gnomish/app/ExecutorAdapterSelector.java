@@ -9,15 +9,19 @@ import com.github.oinsio.gnomish.adapter.check.http.HttpRunContext;
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw;
 import com.github.oinsio.gnomish.app.describe.ProgramBounds;
 import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource;
+import com.github.oinsio.gnomish.app.port.git.AttemptChangesSource;
 import com.github.oinsio.gnomish.app.port.git.CurrentRound;
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
+import com.github.oinsio.gnomish.app.port.git.ProtectedAttemptChanges;
 import com.github.oinsio.gnomish.app.port.git.RunRound;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces;
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.verification.ProtectedPathMatcher;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -36,7 +40,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Implements FR7, D6, D10 of add-agent-executor; FR2 of remove-interactive-console; FR6 of
  * make-run-headless; FR9, FR10, FR14, FR21 of define-executor-contract; FR8 of add-command-executor;
- * FR1, FR13, FR19 of migrate-verify-to-executor-contract; FR1, FR4, FR14, M3 of extract-agent-round-runner.
+ * FR1, FR13, FR19 of migrate-verify-to-executor-contract; FR1, FR4, FR14, M3 of extract-agent-round-runner; FR3, FR4 of
+ * harden-verification-integrity.
  */
 final class ExecutorAdapterSelector {
 
@@ -90,7 +95,10 @@ final class ExecutorAdapterSelector {
         // double-wire its rounds. A git-mode host run carries its round identity with the decoration
         // (design D22 of migrate-verify-to-executor-contract); the in-place run carries neither, and
         // its undecorated source names the in-place identity.
-        RoundEnvironmentSource host = new HostRoundEnvironmentSource(assembly.time.clock(), childEnv);
+        // The run's law, opened once before the describe, is sealed into every environment a round or
+        // a check of the run materializes (design D8 as amended 2026-12-04 of harden-verification-integrity).
+        EnvironmentLaw environmentLaw = described.law().environmentLaw();
+        RoundEnvironmentSource host = new HostRoundEnvironmentSource(assembly.time.clock(), childEnv, environmentLaw);
         RoundEnvironmentSource rounds;
         if (sandbox != null) {
             rounds = sandbox.executorRounds();
@@ -104,18 +112,28 @@ final class ExecutorAdapterSelector {
         // when it lands on the cell's last registered commit; the in-place run has no cell.
         LastRegisteredCommit registered =
                 sandbox != null ? sandbox.rounds() : hostRun != null ? hostRun.rounds() : LastRegisteredCommit.NONE;
+        // The run's one attempt-changes source (D2 as amended 2026-12-04 of harden-verification-integrity)
+        // over the cell the resume restores below; the in-place run has no cell, so no range.
+        AttemptChangesSource changes = sandbox != null
+                ? sandbox.attemptClone().changes(sandbox.rounds())
+                : hostRun != null
+                        ? assembly.hostGitPush.attemptClone(hostRun.clonePath()).changes(hostRun.rounds())
+                        : AttemptChangesSource.NONE;
+        // With the law's one matcher: diff-scope and every verdict request's protected changes take both
+        // from here, so the list one fails on is the list the other carries (D3, D8 of the same change).
+        var attempt = new ProtectedAttemptChanges(changes, new ProtectedPathMatcher(definition.protectedGlobs()));
         var equipment = new ProgramRoundEquipment(
                 ProgramBounds.DEFAULTS,
                 assembly.time,
                 childEnv.programGrant(),
                 RoundScratchDirectory.HOST_TEMP,
                 registered);
-        var builtIns =
-                assembly.checks.builtIns(childEnv, sandbox, runContext, assembly.time.clock(), equipment.bounds());
+        var builtIns = assembly.checks.builtIns(
+                childEnv, sandbox, runContext, assembly.time.clock(), equipment.bounds(), environmentLaw, attempt);
         var freshBoxes = sandbox == null ? null : sandbox.freshBoxes();
         // The claude entry (task 4.0a of extract-agent-round-runner): an agent judge check's executor
         // (task 4.1) and every agent stage round's (task 5.1a).
-        var claude = ClaudeEntry.of(assembly.factoryProperties, childEnv, law, equipment, freshBoxes);
+        var claude = ClaudeEntry.of(assembly.factoryProperties, childEnv, law, equipment, freshBoxes, environmentLaw);
         var registry = ExecutorRegistry.of(described, definition, law, equipment, builtIns, freshBoxes, claude);
         StageExecutor dispatch = new ExecutorDispatch(registry, rounds);
         StageExecutor executor;
@@ -134,7 +152,8 @@ final class ExecutorAdapterSelector {
         } else {
             executor = dispatch;
         }
-        return new StageRounds(executor, rounds.identity(), new CheckDispatch(registry, pins, VerdictInput.of(law)));
+        var checks = new CheckDispatch(registry, pins, VerdictInput.of(law, attempt));
+        return new StageRounds(executor, rounds.identity(), checks, changes);
     }
 
     /**
@@ -160,8 +179,11 @@ final class ExecutorAdapterSelector {
      * @param executor the run's stage chain: the dispatch with its decorators; never null
      * @param identity where the engine takes each recorded round's token; never null
      * @param checks the run's check dispatch; never null
+     * @param attemptChanges the run's one source of what the current attempt changed, over the round
+     *     cell the executor's rounds close (D2 as amended 2026-12-04 of harden-verification-integrity)
      */
-    record StageRounds(StageExecutor executor, RoundIdentity identity, CheckDispatch checks) {
+    record StageRounds(
+            StageExecutor executor, RoundIdentity identity, CheckDispatch checks, AttemptChangesSource attemptChanges) {
 
         /**
          * The engine's one port over both: a check round to the check dispatch, every other round to

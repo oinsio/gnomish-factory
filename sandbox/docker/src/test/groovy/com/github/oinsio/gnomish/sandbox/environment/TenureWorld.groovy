@@ -54,7 +54,7 @@ abstract class TenureWorld extends Specification {
     }
 
     protected ContainerEnvironments environments() {
-        def sandbox = new SandboxProperties('gnomish/img', null, null, null, null, false, null, null, null, null)
+        def sandbox = new SandboxProperties('gnomish/img', null, null, null, null, false, null, null, null, null, null, null)
         def ownership = RunOwnership.of(OwnershipMode.TRACKED, ScriptedSandboxDocker.PROJECT, StampFixture.INSTANCE, TASK_ID, book)
         docker.environments(KEY, tempDir.resolve('clone'), sandbox, tempDir.resolve('guards'), ownership)
     }

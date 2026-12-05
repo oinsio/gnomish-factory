@@ -21,7 +21,7 @@ import org.slf4j.LoggerFactory;
  * A {@link TaskExecutionEnvironment} decorator enforcing the mandatory
  * fail-closed self-check (FR8, design D5) by construction: {@link #materialize}
  * delegates and then runs the environment's self-check before returning, so no
- * caller — round lease, fresh judge box, fresh-box verification — can obtain a
+ * caller — round box, fresh judge box, verification box — can obtain a
  * materialized guarded environment that has not proven its cage from inside.
  * A failed probe propagates as {@link SelfCheckFailedException} (an
  * infrastructure failure) and no gnome-product process ever executes in the
@@ -131,6 +131,11 @@ public final class SelfCheckedEnvironment implements TaskExecutionEnvironment {
     @Override
     public void harvest() {
         delegate.harvest();
+    }
+
+    @Override
+    public void stop() {
+        delegate.stop();
     }
 
     @Override

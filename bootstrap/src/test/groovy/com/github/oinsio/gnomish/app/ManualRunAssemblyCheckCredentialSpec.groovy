@@ -68,7 +68,7 @@ class ManualRunAssemblyCheckCredentialSpec extends Specification implements AppA
                 new CheckEquipment(new FilesExistCheckRunner(), new ShellCommandCheckRunner(time.clock()), secrets, properties),
                 time,
                 properties,
-                new SandboxProperties(null, null, null, null, passthrough, false, null, null, null, null),
+                new SandboxProperties(null, null, null, null, passthrough, false, null, null, null, null, null, null),
                 new DirectoryWorkspaceFactory())
     }
 
@@ -89,7 +89,7 @@ class ManualRunAssemblyCheckCredentialSpec extends Specification implements AppA
                 TaskState.atStageStart('build'),
                 new InMemoryAttemptPersistence(),
                 [],
-                new DescribedLaw(LawBinding.workingTree(Path.of('').toAbsolutePath()), [:]))
+                new DescribedLaw(RunLaw.open(LawBinding.workingTree(Path.of('').toAbsolutePath())), [:]))
 
         then:
         resolved.isEmpty()
@@ -116,7 +116,7 @@ class ManualRunAssemblyCheckCredentialSpec extends Specification implements AppA
                 TaskState.atStageStart('build'),
                 new InMemoryAttemptPersistence(),
                 [],
-                new DescribedLaw(LawBinding.workingTree(Path.of('').toAbsolutePath()), [:]))
+                new DescribedLaw(RunLaw.open(LawBinding.workingTree(Path.of('').toAbsolutePath())), [:]))
 
         then:
         def e = thrown(IllegalArgumentException)

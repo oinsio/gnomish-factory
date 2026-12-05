@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
@@ -9,14 +10,13 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * The round mechanics the {@link StageAttemptLoop} delegates one round to: build the
- * {@link AttemptKey}, assemble the executor request with the prior attempts' failed check
- * results as feedback (FR4), run the round's requests through {@link TransformRound} — its {@code
- * start}, and its polls when it went {@code pending} on an executor declaring {@code poll} (design D11
- * of extract-agent-round-runner) — and shape the {@link ExecutionResult} it ended on
- * into a sealed {@link RoundOutcome} by the {@link AttemptAccounting} the {@link
- * ExecutorOutcomeClassifier} gives it — the one place a status is classified (FR7 of
- * define-executor-contract, design D10). This class switches over the accounting only:
+ * The round mechanics the {@link StageAttemptLoop} delegates one round to: build the {@link AttemptKey}, assemble the
+ * executor request with the prior attempts' failed check results as feedback (FR4), run the round's requests through
+ * {@link TransformRound} — its {@code start}, and its polls when it went {@code pending} on an executor declaring
+ * {@code poll} (design D11 of extract-agent-round-runner) — and shape the {@link ExecutionResult} it ended on into a
+ * sealed {@link RoundOutcome} by the {@link AttemptAccounting} the {@link ExecutorOutcomeClassifier} gives it — the
+ * one place a status is classified (FR7 of define-executor-contract, design D10). This class switches over the
+ * accounting only:
  *
  * <ul>
  *   <li>{@link AttemptAccounting.Proceed} runs the verify chain through the {@link
@@ -29,29 +29,28 @@ import java.util.List;
  *   <li>{@link AttemptAccounting.Escalate} records nothing ({@link RoundOutcome.Unrecorded}).
  * </ul>
  *
- * <p>A throw of the executor port is caught, logged at ERROR and turned into the {@code
- * failed/infrastructure} result the classifier takes (FR10, NFR-O1); an adapter whose round died
- * reports a result instead, with the round's egress denials (FR1 of fix-denial-attribution-durability;
- * FR7 of define-executor-contract). {@link RoundFailures} writes the one operator line of a thrown and
- * of a reported failure alike; a check-adapter throw is {@link VerifyOrchestrator}'s. Every executed round — recorded or not, a thrown failure as
- * the {@code failed/infrastructure} result it stands for — emits {@link EngineEvent.ExecutionFinished}
- * through {@link Events#emit} BEFORE any verify chain (FR12), naming the executor that ran it and the
- * status it reached, so the round's log and ledger lines cover every run (NFR-O2, UX3 of
- * define-executor-contract). Reentrant: it holds only immutable collaborators (NFR-R1). The {@code startedAt} instant the loop captured is threaded onto every {@link AttemptRecord}
- * (FR15 of add-manual-run, design D11). The round's denials ride the result onto the record and
- * are never consulted by a verdict (FR2, FR3 of fix-denial-report-attachment). Every recorded round
- * names itself: its task, stage and number from the {@link AttemptKey}, its round token taken once
- * from the run's {@link RoundIdentity} — never re-derived from the position or the history (FR14,
- * FR21 of define-executor-contract, design D13), through the round's one {@link RoundTokenTake}, so
- * a pending round's entry and its record carry one token. An unrecorded round that never went
- * pending takes no token. The verify chain gets that same token with the state the round ran from,
- * so a pending entry names its round by it (design D21 of migrate-verify-to-executor-contract).
+ * <p>A throw of the executor port is caught, logged at ERROR and turned into the {@code failed/infrastructure} result
+ * the classifier takes (FR10, NFR-O1); an adapter whose round died reports a result instead, with the round's egress
+ * denials (FR1 of fix-denial-attribution-durability; FR7 of define-executor-contract). {@link RoundFailures} writes
+ * the one operator line of a thrown and of a reported failure alike; a check-adapter throw is {@link
+ * VerifyOrchestrator}'s. Every executed round — recorded or not, a thrown failure as the {@code
+ * failed/infrastructure} result it stands for — emits {@link EngineEvent.ExecutionFinished} through {@link
+ * Events#emit} BEFORE any verify chain (FR12), naming the executor that ran it and the status it reached, so the
+ * round's log and ledger lines cover every run (NFR-O2, UX3 of define-executor-contract). Reentrant: it holds only
+ * immutable collaborators (NFR-R1). The {@code startedAt} instant the loop captured is threaded onto every {@link
+ * AttemptRecord} (FR15 of add-manual-run, design D11). The round's denials ride the result onto the record and are
+ * never consulted by a verdict (FR2, FR3 of fix-denial-report-attachment). Every recorded round names itself: its
+ * task, stage and number from the {@link AttemptKey}, its round token taken once from the run's {@link RoundIdentity}
+ * — never re-derived from the position or the history (FR14, FR21 of define-executor-contract, design D13), through
+ * the round's one {@link RoundTokenTake}, so a pending round's entry and its record carry one token. An unrecorded
+ * round that never went pending takes no token. The verify chain gets that same token with the state the round ran
+ * from, so a pending entry names its round by it (design D21 of migrate-verify-to-executor-contract).
  *
- * <p>Implements FR4, FR6, FR10, FR12, FR13, NFR-O1 of add-stage-engine; FR15 of add-manual-run;
- * FR2, FR3 of fix-denial-report-attachment; FR1 of fix-denial-attribution-durability;
- * FR5 of split-logtext-leaves; FR5 of make-checkpoint-gate-durable; FR20 of
- * fix-terminal-receipt-convergence; FR7 of define-executor-contract; FR20 of
- * migrate-verify-to-executor-contract; FR10, NFR-O2, UX3 of extract-agent-round-runner.
+ * <p>Implements FR4, FR6, FR10, FR12, FR13, NFR-O1 of add-stage-engine; FR15 of add-manual-run; FR2, FR3 of
+ * fix-denial-report-attachment; FR1 of fix-denial-attribution-durability; FR5 of split-logtext-leaves; FR5 of
+ * make-checkpoint-gate-durable; FR20 of fix-terminal-receipt-convergence; FR7 of define-executor-contract; FR20 of
+ * migrate-verify-to-executor-contract; FR10, NFR-O2, UX3 of extract-agent-round-runner; FR14 of
+ * harden-verification-integrity.
  */
 final class RoundExecution {
 
@@ -80,13 +79,13 @@ final class RoundExecution {
     }
 
     /**
-     * Executes one round of {@code stage} from {@code state} and shapes the result it ended on into a
-     * sealed {@link RoundOutcome}. The round number is the size (0-based) of the stage's own history
-     * in the {@link Engine#resumedFrom} view; the feedback is the failed check results of all prior
-     * attempts (FR4). A {@link RuntimeException} the requests throw is caught, logged at ERROR naming
-     * the round key, and classified as the {@code failed/infrastructure} result it stands for (FR10,
-     * NFR-O1), with no denials. {@code state} is the last persisted state: the round's and the verify
-     * chain's pending writes carry it unchanged but for their entries (D21 item 12 of
+     * Executes one round of {@code stage} from {@code state} and shapes the result it ended on into a sealed {@link
+     * RoundOutcome}. The round number is the size (0-based) of the stage's own history in the {@link
+     * Engine#resumedFrom} view; the feedback is the failed check results of all prior attempts (FR4). A {@link
+     * RuntimeException} the requests throw is caught, logged at ERROR naming the round key, and classified as the
+     * {@code failed/infrastructure} result it stands for (FR10, NFR-O1), with no denials — but a {@link
+     * RuntimeDiskRefusedException}, which is rethrown first. {@code state} is the last persisted state: the round's
+     * and the verify chain's pending writes carry it unchanged but for their entries (D21 item 12 of
      * migrate-verify-to-executor-contract).
      *
      * <p>Implements FR4, FR6, FR10, FR12, FR13, NFR-O1 of add-stage-engine; FR7 of
@@ -112,6 +111,8 @@ final class RoundExecution {
         try {
             run = transform.run(
                     new StageExecutor.Request(context, stage, workspace, key.attempt(), feedback), key, state, token);
+        } catch (RuntimeDiskRefusedException refused) {
+            throw refused; // the run's operator precondition, never the round's failure (D17 as amended)
         } catch (RuntimeException ex) {
             var failed = RoundFailures.thrown(key, ex);
             var thrown = new PendingRun(failed, null, null, List.of(failed.usage()));
@@ -130,11 +131,10 @@ final class RoundExecution {
     private record Round(AttemptKey key, Instant startedAt, RoundTokenTake token, AttemptAccounting accounting) {}
 
     /**
-     * Shapes the round from its accounting, the variant the class javadoc lists. Exhaustive
-     * switch, no {@code default}. Every round emits {@link EngineEvent.ExecutionFinished} before any
-     * verify chain (FR12), naming the key a pending round went pending with or was resumed by (UX3 of
-     * extract-agent-round-runner); its record carries one {@code transform} entry per request
-     * (NFR-O2 of extract-agent-round-runner).
+     * Shapes the round from its accounting, the variant the class javadoc lists. Exhaustive switch, no {@code
+     * default}. Every round emits {@link EngineEvent.ExecutionFinished} before any verify chain (FR12), naming the
+     * key a pending round went pending with or was resumed by (UX3 of extract-agent-round-runner); its record carries
+     * one {@code transform} entry per request (NFR-O2 of extract-agent-round-runner).
      */
     private RoundOutcome shape(
             TaskContext context,

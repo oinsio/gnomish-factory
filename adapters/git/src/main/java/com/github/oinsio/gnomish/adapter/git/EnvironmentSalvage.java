@@ -46,11 +46,10 @@ import org.slf4j.LoggerFactory;
  * killed between the helper's commit and the landing is finished by the next one, and a landed
  * salvage owes nothing (design D9, D21 of harden-verification-integrity).
  *
- * <p>{@code --discard-work} ({@link #discard}) instead resets the working copy
- * to the last recorded round: the caller disposes this environment and
- * materializes a fresh one from the branch, so there is nothing to reset
- * in-box; the method exists for symmetry with {@link WorktreeSalvage#discard}
- * and degrades the same way.
+ * <p>{@code --discard-work} has no counterpart here: the resume disposes every box of the task
+ * unsalvaged and creates the next one from the branch (design D13 of
+ * harden-verification-integrity), so nothing is reset in a box; the host's
+ * {@link WorktreeSalvage#discard} resets its worktree instead.
  *
  * <p>The factory's own {@code .gnomish-task/} files are restored from the in-box HEAD before
  * anything is staged, per the shared ownership policy in {@link FactoryOwnedPaths} (FR5, design
@@ -62,9 +61,7 @@ import org.slf4j.LoggerFactory;
  * the import refusing a box range that changed an owned path and a merge that would; there from the
  * registered commit itself — and, past the guard that tolerates a base with no state directory, FAIL
  * the salvage when that restore fails, rather than letting the working copy's factory files ride
- * into the commit. Their degrade paths are symmetric too: a discard that cannot reach or reset its
- * working copy leaves the leftovers in place, and both ends say so at WARN (FR5 of
- * harden-logging-observability). And the salvage commit is a closing commit in both media, landed
+ * into the commit. And the salvage commit is a closing commit in both media, landed
  * with its register in one ref transaction (design D13 of tighten-spec-contract): the host end
  * through {@link WorktreeClosingCommit}, this end through the pair's owner ({@link PairCommitWrite}),
  * the factory writing it from the box's content on the tip, over the range above the register it
@@ -144,22 +141,6 @@ public record EnvironmentSalvage(TaskExecutionEnvironment environment, ClaimEpoc
         return List.copyOf(arguments);
     }
 
-    /**
-     * True iff the in-box working copy has any uncommitted change. A dead
-     * environment reports {@code false} — there is nothing reachable to salvage.
-     */
-    public boolean hasLeftovers() {
-        try {
-            InBoxGitCommand.Outcome status = exec(STATUS);
-            return status.succeeded() && !status.output().isBlank();
-        } catch (ProcessStartException | UncheckedIOException e) {
-            log.warn(
-                    OperatorEvent.SALVAGE_PROBE_UNREACHABLE.head() + "salvage probe could not reach the environment",
-                    e);
-            return false;
-        }
-    }
-
     @Override
     public void salvage(String taskId) {
         salvageHarvested(taskId);
@@ -205,18 +186,6 @@ public record EnvironmentSalvage(TaskExecutionEnvironment environment, ClaimEpoc
                 taskId,
                 cause);
         return SalvageOutcome.ENVIRONMENT_LOST;
-    }
-
-    /** Resets the in-box working copy to {@code HEAD}, discarding leftovers; degrades like salvage. */
-    public void discard() {
-        try {
-            exec("git reset --hard HEAD && git clean -fd");
-        } catch (ProcessStartException | UncheckedIOException e) {
-            log.warn(
-                    OperatorEvent.DISCARD_SKIPPED_ENVIRONMENT_LOST.head()
-                            + "discard skipped: environment lost, uncommitted leftovers stay in the box",
-                    e);
-        }
     }
 
     /**

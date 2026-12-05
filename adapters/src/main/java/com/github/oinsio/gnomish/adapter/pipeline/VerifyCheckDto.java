@@ -26,7 +26,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Implements FR2 (DTO shapes), D2, D5, D5a of load-pipeline-config; FR1, UX2 of
  * migrate-verify-to-executor-contract; FR13 of extract-agent-round-runner (the judge's executor
- * block).
+ * block); FR6 of harden-verification-integrity (the {@code severity} every check form may declare,
+ * {@code blocking} or {@code advisory}, parsed by the mapper).
  */
 @JsonDeserialize(using = VerifyCheckDtoDeserializer.class)
 public sealed interface VerifyCheckDto {
@@ -37,31 +38,24 @@ public sealed interface VerifyCheckDto {
      *
      * @param name the engine check identifier, or {@code null} when omitted
      * @param params the declarative parameters; {@code null}/absent means none
+     * @param severity the raw severity, or {@code null} when omitted
      */
     @JsonDeserialize(using = JsonDeserializer.None.class)
-    record Builtin(@Nullable String name, @Nullable Map<String, Object> params) implements VerifyCheckDto {}
+    record Builtin(
+            @Nullable String name,
+            @Nullable Map<String, Object> params,
+            @Nullable String severity) implements VerifyCheckDto {}
 
     /**
-     * A {@code command} check: the executable command line plus the optional
-     * {@code verifyIn} freshness knob ({@code same-box}/{@code fresh-box}, FR13
-     * of add-sandbox-core). {@code verifyIn} is a raw string so an unknown value
-     * becomes a located error the mapper reports (task 2.1); absent defaults to
-     * same-box.
+     * A {@code command} check: the executable command line. The former {@code verifyIn} key is
+     * not a field: the loader refuses it by name ({@link RemovedManifestKeys}, FR10 of
+     * harden-verification-integrity).
      *
      * @param command the command line, or {@code null} when omitted
-     * @param verifyIn the raw freshness knob ({@code same-box}/{@code
-     *     fresh-box}), or {@code null} when omitted (defaults to same-box, FR13
-     *     of add-sandbox-core); parsing and the unknown-value error are the
-     *     mapper's concern
+     * @param severity the raw severity, or {@code null} when omitted
      */
     @JsonDeserialize(using = JsonDeserializer.None.class)
-    record Command(@Nullable String command, @Nullable String verifyIn) implements VerifyCheckDto {
-
-        /** Convenience for construction outside Jackson binding (e.g. tests): no {@code verifyIn}. */
-        Command(@Nullable String command) {
-            this(command, null);
-        }
-    }
+    record Command(@Nullable String command, @Nullable String severity) implements VerifyCheckDto {}
 
     /**
      * An {@code external} check: an identifier plus raw polling-timing strings
@@ -88,6 +82,7 @@ public sealed interface VerifyCheckDto {
      *     means none declared (the adapter's own contributed paths still apply).
      *     Repo-relative data the loader never reads; lexical form is validated
      *     by {@code StageSanityRule}
+     * @param severity the raw severity, or {@code null} when omitted
      */
     @JsonDeserialize(using = JsonDeserializer.None.class)
     record External(
@@ -97,12 +92,13 @@ public sealed interface VerifyCheckDto {
             @Nullable String interval,
             @Nullable String timeout,
             @Nullable String timeoutClass,
-            @Nullable List<String> pinPaths)
+            @Nullable List<String> pinPaths,
+            @Nullable String severity)
             implements VerifyCheckDto {
 
         /**
          * Convenience for construction outside Jackson binding (e.g. tests): no
-         * {@code provider}, {@code params} or {@code pinPaths} — the pre-provider
+         * {@code provider}, {@code params}, {@code pinPaths} or {@code severity} — the pre-provider
          * manifest shape.
          */
         External(
@@ -110,7 +106,7 @@ public sealed interface VerifyCheckDto {
                 @Nullable String interval,
                 @Nullable String timeout,
                 @Nullable String timeoutClass) {
-            this(checkId, null, null, interval, timeout, timeoutClass, null);
+            this(checkId, null, null, interval, timeout, timeoutClass, null, null);
         }
     }
 
@@ -124,9 +120,13 @@ public sealed interface VerifyCheckDto {
      * @param criteriaFile the acceptance-criteria file path, or {@code null} when omitted
      * @param executor the check's executor block, or {@code null} when omitted (a located load
      *     error: no judge is defaulted)
+     * @param severity the raw severity, or {@code null} when omitted
      */
     @JsonDeserialize(using = JsonDeserializer.None.class)
-    record Judge(@Nullable String criteriaFile, @Nullable ExecutorDto executor) implements VerifyCheckDto {}
+    record Judge(
+            @Nullable String criteriaFile,
+            @Nullable ExecutorDto executor,
+            @Nullable String severity) implements VerifyCheckDto {}
 
     /**
      * The explicit {@code executor: <name>} form (FR1 of migrate-verify-to-executor-contract): a
@@ -140,10 +140,10 @@ public sealed interface VerifyCheckDto {
      * @param timeout the raw poll-timeout string, or {@code null} when omitted
      * @param timeoutClass the raw timeout-class string, or {@code null} when omitted
      * @param pinPaths the law-declared pin paths, or {@code null} when none
-     * @param verifyIn the raw freshness knob, or {@code null} when omitted
      * @param threshold the raw threshold ({@code error}, {@code warning}, {@code note}), or
      *     {@code null} when omitted (defaults to {@code error})
      * @param expected the expected context names, or {@code null} when none
+     * @param severity the raw severity, or {@code null} when omitted
      */
     @JsonDeserialize(using = JsonDeserializer.None.class)
     record Executor(
@@ -154,8 +154,8 @@ public sealed interface VerifyCheckDto {
             @Nullable String timeout,
             @Nullable String timeoutClass,
             @Nullable List<String> pinPaths,
-            @Nullable String verifyIn,
             @Nullable String threshold,
-            @Nullable List<String> expected)
+            @Nullable List<String> expected,
+            @Nullable String severity)
             implements VerifyCheckDto {}
 }

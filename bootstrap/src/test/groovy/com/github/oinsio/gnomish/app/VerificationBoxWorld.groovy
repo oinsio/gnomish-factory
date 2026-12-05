@@ -18,6 +18,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -39,7 +40,7 @@ class VerificationBoxWorld implements BareGitRepoFixture {
 
     VerificationBoxWorld(Path tempDir, String label) {
         def image = FakeAgentSandboxImage.ensureBuilt('plain-round')
-        def sandbox = new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        def sandbox = new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
         taskId = "CTN-${label}-${System.nanoTime() % 100000}"
         project = initWorkingRepo(tempDir, 'verification-box-project')
         Files.createDirectories(project.resolve('.gnomish'))
@@ -53,7 +54,7 @@ class VerificationBoxWorld implements BareGitRepoFixture {
                 TaskStart.commit(project, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
         // The branch's first push needs no origin; project identity is derived from the URL added after it.
         addRemote(project, 'origin', 'https://example.invalid/org/verification-box-project.git')
-        checks = support.pieces(null).checkEnvironments()
+        checks = support.pieces(null, TestLaws.empty()).checkEnvironments()
         runner = new ShellCommandCheckRunner(new VirtualClock()).withEnvironments(checks)
     }
 

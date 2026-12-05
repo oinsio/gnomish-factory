@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.sandbox.environment.FakeProcess
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch
 import com.github.oinsio.gnomish.subprocess.StdinSource
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
@@ -51,7 +52,7 @@ class ShellCheckRoundTimeoutSpec extends Specification {
             process.writeStdout('hung-output\n')
             process
         } as ProcessLaunch
-        def runner = new ShellCommandCheckRunner(new VirtualClock()).withCheckTimeout(Duration.ofMillis(300))
+        def runner = new ShellCommandCheckRunner(new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty()).withCheckTimeout(Duration.ofMillis(300))
                 .withEnvironments(hostEnvironments(launch))
         def check = VerifyChecks.command('the-hung-check')
         def round = new CheckRound(new ShellExecutor(runner, check, new DirectoryWorkspace(tempDir)), null, check)

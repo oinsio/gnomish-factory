@@ -76,7 +76,9 @@ class UnrefreshedTrackingReadSpec extends Specification implements BareGitRepoFi
         'usage' | { Path c ->
             new UsageHistoryWalker(new GitProcessRunner(), VirtualTimeGitRetries.gitInfrastructure()).walk(c, TASK)
         } | {
-            it instanceof UsageHistoryResult.Found
+            // Shown: located, whether or not this clone holds the register (FR24 of
+            //     harden-verification-integrity names that case Unregistered).
+            !(it instanceof UsageHistoryResult.NotFound)
         }
     }
 

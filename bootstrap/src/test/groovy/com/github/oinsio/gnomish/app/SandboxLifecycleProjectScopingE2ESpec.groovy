@@ -21,6 +21,7 @@ import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -105,7 +106,7 @@ class SandboxLifecycleProjectScopingE2ESpec extends Specification implements Bar
         FixtureGitConfig.removeRemote(cloneDir, 'origin')
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         addRemote(cloneDir, 'origin', originUrl)
-        support.roundBox().first()
+        support.roundBox().first(TestLaws.empty())
         def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
         Thread.sleep(1500) // clear the tiny minimum-age threshold below with real margin
@@ -120,7 +121,7 @@ class SandboxLifecycleProjectScopingE2ESpec extends Specification implements Bar
         given: 'two projects on one host, each with its own origin remote (and so its own project identity)'
         def image = FakeAgentSandboxImage.ensureBuilt('plain-round')
         def tinyMinAge = new SandboxProperties(image, null, null, null, [], false, null,
-        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24))
+        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24), null, null)
         def projectA = cloneWithOrigin('project-a', 'https://example.invalid/org/project-a.git')
         def projectB = cloneWithOrigin('project-b', 'https://example.invalid/org/project-b.git')
         def taskA = "CTN-SCOPEA-${System.nanoTime() % 100000}"
@@ -150,7 +151,7 @@ class SandboxLifecycleProjectScopingE2ESpec extends Specification implements Bar
         given: 'a manual-mode box (as gnomish run creates), well under the default 24h running-stop age'
         def image = FakeAgentSandboxImage.ensureBuilt('plain-round')
         def tinyMinAge = new SandboxProperties(image, null, null, null, [], false, null,
-        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24))
+        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24), null, null)
         def project = cloneWithOrigin('project-manual', 'https://example.invalid/org/project-manual.git')
         def taskId = "CTN-MANUAL-${System.nanoTime() % 100000}"
         def box = materializeRunningBox(project, taskId, tinyMinAge, OwnershipMode.MANUAL)

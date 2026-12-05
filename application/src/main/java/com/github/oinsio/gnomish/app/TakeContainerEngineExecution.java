@@ -94,8 +94,9 @@ import org.jspecify.annotations.Nullable;
  *     never null
  * @param epochs the run's tenure book, under whose epoch for the task the flag is consulted (design
  *     D16 of harden-verification-integrity); never null
- * @param lawBinding which repository and tree this task's pipeline law and external-check pin are
- *     read from (design D12 of add-base-ref-resolution); never null
+ * @param law the run's law, opened once where its binding was first known — which repository and
+ *     tree this task's pipeline law and external-check pin are read from (design D12 of
+ *     add-base-ref-resolution; D8 as amended 2026-12-04 of harden-verification-integrity); never null
  */
 record TakeContainerEngineExecution(
         RunAssembly assembly,
@@ -104,7 +105,7 @@ record TakeContainerEngineExecution(
         List<String> credentialEnvVarsToScrub,
         ClaimLossFlag claimLossFlag,
         ClaimEpochSource epochs,
-        LawBinding lawBinding) {
+        OpenedLaw law) {
 
     /**
      * Runs the engine exactly once against {@code support} (see class javadoc).
@@ -134,20 +135,22 @@ record TakeContainerEngineExecution(
         // first-box step (fresh) or the reattach (resume), before the engine; every failure parks
         // the task as an invalid law does, the box kept stopped as every park keeps it.
         var described = assembly.describe(
-                order.run(), DescribeMedium.box(support, state.position()), credentialEnvVarsToScrub, lawBinding);
+                order.run(), DescribeMedium.box(support, state.position()), credentialEnvVarsToScrub, law);
         if (described instanceof LawDescription.Refused(var errors)) {
             support.keepStopped();
-            return TaskTierLaw.parkUndescribed(lawBinding, errors, order, state);
+            return TaskTierLaw.parkUndescribed(law.binding(), errors, order, state);
         }
-        var assembled = assembly.withSandbox(support.pieces(pending))
+        var assembled = assembly.withSandbox(support.pieces(pending, law.environmentLaw()))
                 .assemble(order.run(), context, state, persistence, credentialEnvVarsToScrub, (DescribedLaw) described);
 
         TaskOutcome outcome = new Engine().run(definition, context, state, support.workspace(), assembled.ports());
 
         var revocation = persistence.revocation();
         if (revocation.isPresent()) {
-            boolean kept = support.revocationSalvageAndPush(order.taskId());
-            String note = RevocationStopNote.of(RevocationDetectedException.reasonFor(revocation.get()), kept);
+            // A salvage the gnome range rule refused is answered here, not thrown: the claim is lost,
+            // so the stop posts its note and releases and never parks (D28 rule 4, the exception).
+            var leftovers = support.revocationSalvageAndPush(order.taskId());
+            String note = RevocationStopNote.of(RevocationDetectedException.reasonFor(revocation.get()), leftovers);
             order.tracker().postNote(order.ref(), note);
             order.tracker().release(order.ref());
             return new TakeResult.Revoked(outcome.finalState(), UntrustedText.factory(note));

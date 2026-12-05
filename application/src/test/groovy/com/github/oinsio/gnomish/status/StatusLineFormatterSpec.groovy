@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -62,8 +63,8 @@ class StatusLineFormatterSpec extends Specification {
     def "checkHighlight reports the exact summed millisecond total across all checks"() {
         given:
         def checks = [
-            new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(120)),
-            new CheckResult(new CheckRef(1, UntrustedText.manifest('command:./gradlew test')), new Verdict.Pass(null, []), Duration.ofMillis(380))
+            new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(120), Severity.BLOCKING),
+            new CheckResult(new CheckRef(1, UntrustedText.manifest('command:./gradlew test')), new Verdict.Pass(null, []), Duration.ofMillis(380), Severity.BLOCKING)
         ]
         def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, checks, ExecutorUsage.none(), [], Stop.none())
 

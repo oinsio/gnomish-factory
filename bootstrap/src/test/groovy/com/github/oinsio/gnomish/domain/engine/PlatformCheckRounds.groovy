@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.adapter.scm.ScmConnectionReader
 import com.github.oinsio.gnomish.app.AgentEntryFixture
 import com.github.oinsio.gnomish.app.BuiltInConnections
 import com.github.oinsio.gnomish.app.BuiltInEntries
+import com.github.oinsio.gnomish.app.BuiltInEntriesFixture
 import com.github.oinsio.gnomish.app.CheckDispatch
 import com.github.oinsio.gnomish.app.CheckRoundRoute
 import com.github.oinsio.gnomish.app.ConnectionProfiles
@@ -73,7 +74,8 @@ class PlatformCheckRounds implements GitObjectsFixture {
         def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, VirtualTimeEquipment.create(),
                 TestChildEnvironment.hostAllowlist().programGrant(), Path.of('/tmp'), LastRegisteredCommit.NONE)
         def builtIns = new BuiltInEntries(new FilesExistCheckRunner(), shell,
-                HttpCheckProbe.guarded(new OperatorEgress(inProcessEgress), secrets, HttpRunContext.none()), secrets, clock, equipment.bounds())
+                HttpCheckProbe.guarded(new OperatorEgress(inProcessEgress), secrets, HttpRunContext.none()), secrets, clock, equipment.bounds(),
+                BuiltInEntriesFixture.NO_CHANGES)
         def registry = ExecutorRegistry.of(DescribedLaws.connected((admission as BuiltInConnections.Admission.Admitted).connections()),
                 definition, PipelineLaw.ofContent([:]), equipment, builtIns, null, AgentEntryFixture.idle(equipment))
         def stages = { request ->

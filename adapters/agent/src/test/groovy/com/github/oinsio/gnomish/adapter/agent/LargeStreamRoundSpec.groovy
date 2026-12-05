@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.ModelUsages
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -92,7 +93,7 @@ class LargeStreamRoundSpec extends Specification {
             new CheckResult(new CheckRef(0, UntrustedText.manifest('command:make check')),
             new Verdict.Fail([
                 new Finding("finding ${it}: " + ('x' * 1000), null, null)
-            ]), Duration.ZERO)
+            ]), Duration.ZERO, Severity.BLOCKING)
         }
         def request = new StageExecutor.Request(first.context(), first.stage(), first.workspace(), 3, history)
         def prompt = new ExecutorPromptBuilder(EXECUTOR_LAW).build(request, ClaudeStages.answerInstruction())

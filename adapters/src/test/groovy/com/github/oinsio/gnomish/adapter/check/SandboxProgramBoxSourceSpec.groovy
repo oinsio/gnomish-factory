@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.check
 
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.util.function.BiFunction
 import java.util.function.Function
 import spock.lang.Specification
@@ -32,7 +33,7 @@ class SandboxProgramBoxSourceSpec extends Specification {
                     served << commit
                     grants << grant
                     fresh
-                } as BiFunction<String, List<String>, TaskExecutionEnvironment>), 'gnomish/t')
+                } as BiFunction<String, List<String>, TaskExecutionEnvironment>), 'gnomish/t', TestLaws.recording())
 
         when:
         def acquired = source.freshBox(SHA, ['api.acme.example'])
@@ -57,7 +58,7 @@ class SandboxProgramBoxSourceSpec extends Specification {
         def source = new SandboxCheckEnvironmentSource(NO_VERIFICATION_BOX,
                 ({ String commit, List<String> grant ->
                     fresh
-                } as BiFunction<String, List<String>, TaskExecutionEnvironment>), 'gnomish/t')
+                } as BiFunction<String, List<String>, TaskExecutionEnvironment>), 'gnomish/t', TestLaws.recording())
 
         when:
         source.freshBox(SHA, [])

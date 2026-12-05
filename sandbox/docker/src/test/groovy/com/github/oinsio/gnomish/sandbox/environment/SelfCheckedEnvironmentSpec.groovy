@@ -155,6 +155,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
         environment.putFile('a.txt', 'x'.bytes)
         def seenContent = environment.readFile('a.txt', 10)
         environment.harvest()
+        environment.stop()
         environment.dispose()
         def seenScratch = environment.scratchRoot()
         def seenPassport = environment.passport()
@@ -163,6 +164,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
         1 * delegate.putFile('a.txt', _)
         1 * delegate.readFile('a.txt', 10) >> Optional.of(content)
         1 * delegate.harvest()
+        1 * delegate.stop()
         1 * delegate.dispose()
         1 * delegate.scratchRoot() >> '/real/scratch'
         1 * delegate.passport() >> passport

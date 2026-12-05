@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -39,7 +40,7 @@ class TakeProgramPlacementRefusalSpec extends TakeResumeSpecBase {
         def program = StandIn.recording(Files.createDirectories(cloneDir.resolveSibling('bin-9')), 'reference-recorded')
         def check = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'acme', 'lint', [:],
         Duration.ofSeconds(1), Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [],
-        VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, [])
+        Threshold.ERROR, [], Severity.DEFAULT)
         def stage = new StageDefinition('build', 'purpose', [], [],
         new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]), 'instructions.md',
         [check], new AutonomyLimits(1), AdvancementMode.AUTO)

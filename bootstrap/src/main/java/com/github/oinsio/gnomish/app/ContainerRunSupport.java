@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.check.SandboxCheckEnvironmentSource;
 import com.github.oinsio.gnomish.adapter.git.BestEffortClosingPush;
 import com.github.oinsio.gnomish.adapter.git.EnvironmentAttemptPersistence;
 import com.github.oinsio.gnomish.adapter.git.EnvironmentSalvage;
+import com.github.oinsio.gnomish.adapter.git.GitAttemptChanges;
 import com.github.oinsio.gnomish.adapter.git.GitInfrastructureRetry;
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository;
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner;
@@ -19,6 +20,7 @@ import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.CurrentRound;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces;
@@ -32,6 +34,7 @@ import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.sandbox.DenialCursor;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.sandbox.environment.ContainerEnvironments;
 import com.github.oinsio.gnomish.sandbox.environment.LeasedEnvironment;
@@ -149,18 +152,22 @@ final class ContainerRunSupport implements SandboxRunSupport {
 
     /** The adapter bundle {@link RunAssembly#withSandbox} swaps in. */
     @Override
-    public SandboxRunPieces pieces(@Nullable PendingVerification pendingVerification) {
+    public SandboxRunPieces pieces(@Nullable PendingVerification pendingVerification, EnvironmentLaw law) {
         // One source per run: the attempt's verification box of its command checks, held until the
-        // engine reports the chain's end, and each request's box of a program or judge check (D11).
-        var checkEnvironments = new SandboxCheckEnvironmentSource(environments, branch);
+        // engine reports the chain's end, and each request's box of a program or judge check (D11);
+        // both sources seal the run's law into every box they have created (D8 as amended 2026-12-04).
+        var checkEnvironments = new SandboxCheckEnvironmentSource(environments, branch, law);
         return new SandboxRunPieces(
-                new SandboxRoundEnvironmentSource(roundBox, runner, cloneDir, taskId, rounds, time.clock()),
+                new SandboxRoundEnvironmentSource(roundBox, law, runner, cloneDir, taskId, rounds, time.clock()),
                 checkEnvironments,
                 checkEnvironments,
                 gitObjects,
                 new RemoteAttemptDelivery(runner, cloneDir, taskId),
                 rounds,
-                pendingVerification);
+                pendingVerification,
+                environments.diskProbe(),
+                // The clone the harvest lands each snapshot in (D2 as amended 2026-12-04).
+                GitAttemptChanges.in(runner, cloneDir));
     }
 
     /** The engine workspace of a sandboxed run: the round cell, never a host path (D15). */
@@ -191,10 +198,15 @@ final class ContainerRunSupport implements SandboxRunSupport {
      * The salvage in the run's own live box, the one this tenure created and still holds — the
      * revocation stop's (FR15 of add-tracker-port), never a resume's: a resume reaches an earlier
      * tenure's box only through a salvage helper ({@link #salvageLeftovers}, design D20 of
-     * harden-verification-integrity). See {@link #roundBox()} on visibility.
+     * harden-verification-integrity). Present only while the round box runs: once it was stopped
+     * after its closing harvest it is no box to write into (design D13 as amended 2026-12-02). See
+     * {@link #roundBox()} on visibility.
      */
-    EnvironmentSalvage salvage() {
-        return new EnvironmentSalvage(new LeasedEnvironment(roundBox::requireCurrent), epochs, salvageImport());
+    Optional<EnvironmentSalvage> liveSalvage() {
+        return roundBox.running().isPresent()
+                ? Optional.of(new EnvironmentSalvage(
+                        new LeasedEnvironment(roundBox::requireCurrent), epochs, salvageImport()))
+                : Optional.empty();
     }
 
     /**
@@ -221,8 +233,8 @@ final class ContainerRunSupport implements SandboxRunSupport {
      * is never entered again (design D11, D12 of harden-verification-integrity).
      */
     @Override
-    public TaskExecutionEnvironment firstBox() {
-        return roundBox.first();
+    public TaskExecutionEnvironment firstBox(EnvironmentLaw law) {
+        return roundBox.first(law);
     }
 
     /**
@@ -324,7 +336,8 @@ final class ContainerRunSupport implements SandboxRunSupport {
 
     /**
      * The tracker-take revocation salvage protocol (FR15 of add-tracker-port), its leftovers settled
-     * by the one no-salvage rule (design D22 of migrate-verify-to-executor-contract).
+     * by the one no-salvage rule (design D22 of migrate-verify-to-executor-contract): a salvage in the
+     * live box only while it runs, and after its stop a push with no salvage (design D13 as amended).
      *
      * <p>{@code @DoNotMutate} for the "out-of-process delegation" reason of
      * `.claude/rules/testing.md`: both calls are real Docker/git subprocess delegations whose
@@ -338,9 +351,10 @@ final class ContainerRunSupport implements SandboxRunSupport {
      */
     @Override
     @DoNotMutate
-    public boolean revocationSalvageAndPush(String taskId) {
-        boolean kept = NoSalvageOverVerification.inLiveBox(salvage(), pendingVerification(), taskId);
+    public RevocationLeftovers revocationSalvageAndPush(String taskId) {
+        RevocationLeftovers leftovers =
+                NoSalvageOverVerification.inLiveBox(liveSalvage(), pendingVerification(), taskId);
         push.pushBestEffort(cloneDir, taskId);
-        return kept;
+        return leftovers;
     }
 }

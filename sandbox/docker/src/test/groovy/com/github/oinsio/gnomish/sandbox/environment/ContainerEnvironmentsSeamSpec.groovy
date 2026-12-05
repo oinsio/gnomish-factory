@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
@@ -24,9 +26,10 @@ class ContainerEnvironmentsSeamSpec extends Specification implements ContainerEn
     static final String KEY = 'org-repo-9'
 
     private ContainerEnvironments factoryBuilt(OwnershipMode mode, ChildEnvAllowlist allowlist) {
-        new ContainerEnvironmentFactory(sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config')).forTask(
+        new ContainerEnvironmentFactory(sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'),
+                DiskThresholds.DEFAULTS).forTask(
                 KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), allowlist, StampFixture.of(mode),
-                { -> DenialRestoration.none() }, [])
+                { -> DenialRestoration.none() }, [], LeftoverReclaim.NONE)
     }
 
     // FR19 of make-checkpoint-gate-durable: the app-layer assemblies construct through the
@@ -76,7 +79,7 @@ class ContainerEnvironmentsSeamSpec extends Specification implements ContainerEn
 
         and:
         new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), ImageContractCheck.current(), new SequentialBoxSuffixes()),
+                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
                 KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.manual(),
                 { -> DenialRestoration.none() }, [])
                 .ownershipMode() == OwnershipMode.MANUAL

@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.app.take.AbortFuse;
@@ -97,6 +98,6 @@ public record SlotWiring(
      *     one, since both members are immutable and derived from this wiring; never null
      */
     TakeOutcomeDispatch outcomeDispatch() {
-        return new TakeOutcomeDispatch(terminalWriteRetry(), abort);
+        return new TakeOutcomeDispatch(terminalWriteRetry(), abort, new RecordedRoundsRead(git.store()));
     }
 }

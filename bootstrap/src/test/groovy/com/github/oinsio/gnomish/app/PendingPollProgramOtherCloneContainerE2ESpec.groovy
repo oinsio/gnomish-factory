@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -43,12 +44,12 @@ class PendingPollProgramOtherCloneContainerE2ESpec extends PendingPollOtherClone
 
     @Override
     SandboxProperties sandbox() {
-        new SandboxProperties(FakeAgentSandboxImage.ensureBuiltWithVerdictProgram(), null, null, null, [], false, null, null, null, null)
+        new SandboxProperties(FakeAgentSandboxImage.ensureBuiltWithVerdictProgram(), null, null, null, [], false, null, null, null, null, null, null)
     }
 
     static PipelineDefinition law() {
         def check = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'judge-bot', 'judge', [:], Duration.ofSeconds(1),
-        Duration.ofMinutes(5), VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, [])
+        Duration.ofMinutes(5), VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT)
         def stage = new StageDefinition('work', 'purpose', [], [], new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]),
         'instructions.md', [check], new AutonomyLimits(1), AdvancementMode.AUTO)
         new PipelineDefinition('1', new AutonomyLimits(1), [stage], null, [

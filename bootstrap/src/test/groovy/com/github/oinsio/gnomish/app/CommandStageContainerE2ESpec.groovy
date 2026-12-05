@@ -80,7 +80,7 @@ class CommandStageContainerE2ESpec extends Specification implements BareGitRepoF
     def "FR9, NFR-R1, G2: in container mode a flaky command stage retries with its finding, each round's effects harvested and committed, classified as on the host"() {
         given: 'a container-mode runner over the fake-agent sandbox image'
         def image = FakeAgentSandboxImage.ensureBuilt('plain-round')
-        def sandbox = new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        def sandbox = new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
         def factoryProps = testProperties(agentCliBinary: FakeAgentSandboxImage.BINARY)
         def git = TaskGitFixture.real()
         def runner = new ContainerGitModeRunner(

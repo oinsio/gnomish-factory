@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -37,7 +38,7 @@ import java.time.Duration
 /**
  * A pollable {@code program} verdict check on the container medium without a daemon (task 5.3 of
  * migrate-verify-to-executor-contract; design D11 as amended 2026-11-14, D14): the law declares the
- * {@code verdict-scripted} stand-in as its one executor, its check verifies {@code fresh-box}, and the
+ * {@code verdict-scripted} stand-in as its one executor, its check runs in a fresh box, and the
  * pickup's check dispatch binds it through the production registry entry with a fresh box per request
  * — each a {@link LocalBoxEnvironment} seeded from the factory clone and put on the commit the
  * binding names. The program answers the script a row writes and records, per request, its operation,
@@ -65,7 +66,7 @@ final class ContainerProgramChecks {
     /** The fresh-box check of the law's program. */
     VerifyCheck.Executor check() {
         new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, NAME, 'judge', [:], Duration.ofSeconds(30),
-        Duration.ofMinutes(10), VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, [])
+        Duration.ofMinutes(10), VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT)
     }
 
     /** One automatic stage {@code build}, verified by the program's check; the program declared and granted one host. */

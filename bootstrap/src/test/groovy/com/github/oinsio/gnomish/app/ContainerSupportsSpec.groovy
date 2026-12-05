@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.adapter.sandbox.DiscoveredBindings
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeProbe
 import com.github.oinsio.gnomish.app.port.secrets.SecretsProvider
 import com.github.oinsio.gnomish.app.port.secrets.fake.MapSecretsProvider
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
@@ -43,7 +44,7 @@ class ContainerSupportsSpec extends Specification implements BareGitRepoFixture,
 
     Path cloneDir
 
-    SandboxProperties sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null)
+    SandboxProperties sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null, null, null)
 
     TimeEquipment time = VirtualTimeEquipment.create()
 
@@ -144,6 +145,38 @@ class ContainerSupportsSpec extends Specification implements BareGitRepoFixture,
             supports.takeSupport().containerSupportFactory()
         ].every {
             ((ContainerRunSupportFactory) it).childEnv().compose(['PATH', 'UNSET_IN_PORT'], [:]) == [PATH: '/from-the-port']
+        }
+    }
+
+    // FR14, design D17 of harden-verification-integrity: a box creation that finds too little free
+    // space reclaims the run's own leftovers — run's by age alone, take's and serve's by the
+    // ownership their slot wiring hands over; everything else of the factory stays as it was.
+    def "FR14: each mode reclaims by no ownership until one is handed over, and the hand-over keeps the rest"() {
+        given:
+        def supports = newSupports()
+        def ownership = Mock(SweepOwnership)
+
+        when:
+        def manual = (ContainerRunSupportFactory) supports.manualSupport()
+        def take = (ContainerRunSupportFactory) supports.takeSupport().containerSupportFactory()
+        def handed = (ContainerRunSupportFactory) take.reclaimingThrough(ownership)
+
+        then:
+        manual.reclaimOwnership().is(SweepOwnership.NONE)
+        take.reclaimOwnership().is(SweepOwnership.NONE)
+        handed.reclaimOwnership().is(ownership)
+        [
+            'childEnv',
+            'subsections',
+            'ownershipMode',
+            'epochs',
+            'scope',
+            'sandboxProperties',
+            'factoryProperties',
+            'environments',
+            'sandboxLifecyclePass'
+        ].every {
+            handed."$it"().is(take."$it"())
         }
     }
 

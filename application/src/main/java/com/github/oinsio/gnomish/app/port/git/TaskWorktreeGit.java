@@ -18,7 +18,7 @@ import java.util.Optional;
  *
  * <p>Implements FR9, FR10, FR15, NFR-R3 of add-git-workflow; FR12b of split-into-modules; FR9,
  * NFR-R2 of add-project-registry; FR8 of fix-terminal-receipt-convergence; FR19 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR22 of harden-verification-integrity.
  */
 public interface TaskWorktreeGit {
 
@@ -36,6 +36,18 @@ public interface TaskWorktreeGit {
      * @return the worktree's path; never null
      */
     Path ensureWorktree(RegisteredClone clone, LocalTaskBranch branch);
+
+    /**
+     * The task's worktree, when the clone already has one registered — never creating it: a reader
+     * that must reconcile the way a host resume does, through the worktree, when one exists, and
+     * through the clone's refs otherwise (the operator's admission, design D27 of
+     * harden-verification-integrity).
+     *
+     * @param clone the registered clone the worktree would be linked to; never null
+     * @param taskId the tracker's original taskId; never null
+     * @return the worktree's path, or empty when the clone registers none for the task
+     */
+    Optional<Path> existingWorktree(RegisteredClone clone, String taskId);
 
     /**
      * Reconciles a task's local branch against its remote-tracking counterpart.

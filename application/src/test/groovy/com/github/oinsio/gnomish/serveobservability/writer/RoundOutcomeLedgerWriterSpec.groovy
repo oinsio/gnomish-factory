@@ -133,9 +133,11 @@ class RoundOutcomeLedgerWriterSpec extends Specification implements RotatingLedg
             status : 'completed',
             check : null,
             resumedKey : null,
-            pendingKey : null
+            pendingKey : null,
+            severity : null
         ]
-        lines[1] == lines[0] + [executor: VerifyCheck.Executor.FILES_EXIST + '@built-in', role: 'verdict', check: 0]
+        lines[1] == lines[0] + [executor: VerifyCheck.Executor.FILES_EXIST + '@built-in', role: 'verdict', check: 0,
+            severity: 'blocking']
     }
 
     // Scenario: pipeline/stage-engine / Completed poll closes the round

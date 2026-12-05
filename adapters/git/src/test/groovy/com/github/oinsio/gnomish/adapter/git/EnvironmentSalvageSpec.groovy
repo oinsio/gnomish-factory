@@ -20,11 +20,10 @@ import spock.lang.Specification
 import spock.lang.TempDir
 
 /**
- * FR6 of add-sandbox-core, "Salvage of interrupted rounds" of
- * git-task-persistence: {@link EnvironmentSalvage}'s leftover probe answers
- * from the in-box working copy — dirty means salvageable, clean means nothing
- * to do — and a lost environment degrades to "nothing reachable to salvage"
- * instead of throwing or pretending there is work to commit.
+ * FR6 of add-sandbox-core, "Salvage of interrupted rounds" of git-task-persistence: {@link
+ * EnvironmentSalvage} commits the in-box leftovers and harvests them, and a lost environment
+ * degrades to "nothing reachable to salvage" with a trace instead of throwing or pretending there is
+ * work to commit.
  */
 class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture {
 
@@ -58,46 +57,6 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         def box = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('box')))
         box.materialize(BRANCH, null)
         box
-    }
-
-    def "FR6: an uncommitted in-box change is a leftover to salvage"() {
-        given:
-        def box = materializedBox()
-        new File(box.workingCopy.toFile(), 'work.txt').text = 'interrupted round'
-
-        expect:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).hasLeftovers()
-    }
-
-    def "FR6: a clean in-box working copy has no leftovers"() {
-        expect:
-        !new EnvironmentSalvage(materializedBox(), ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).hasLeftovers()
-    }
-
-    // FR5 of harden-logging-observability, the environment half of WorktreeSalvage's degrade
-    // specs: every one of this class's four lost-environment fallbacks returns a degraded answer,
-    // and a degraded answer that leaves no trace is indistinguishable from a healthy one.
-    def "FR5: a dead environment probes as having nothing reachable to salvage, and says so"() {
-        given: 'an environment whose exec cannot even start'
-        def dead = [exec: { ExecCommand command ->
-                throw new ProcessStartException('container gone', new IOException('no runtime'))
-            }] as TaskExecutionEnvironment
-        def logs = LogCaptureSupport.attach(EnvironmentSalvage)
-
-        when: 'the probe degrades to false — resume continues from the last harvested state'
-        def leftovers = new EnvironmentSalvage(dead, ClaimEpochSource.NONE, SalvageImports.over(tempDir)).hasLeftovers()
-        def events = List.copyOf(logs.list)
-        logs.detach()
-
-        then:
-        !leftovers
-
-        and: 'the unreachable environment is named at WARN, with the cause attached'
-        def warnings = events.findAll { it.level == Level.WARN }
-        warnings.size() == 1
-        warnings[0].formattedMessage.startsWith(OperatorEvent.SALVAGE_PROBE_UNREACHABLE.head())
-        warnings[0].formattedMessage.contains('salvage probe could not reach the environment')
-        warnings[0].throwableProxy.className == ProcessStartException.name
     }
 
     // FR5: the environment died between the probe and the commit — the leftovers are real but
@@ -144,33 +103,6 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         gitOutput(cloneDir, 'log', '--format=%s', 'refs/heads/' + BRANCH) == 'init'
     }
 
-    // FR5, mirrored on WorktreeSalvage's own discard degrade path: a discard that could not run
-    // leaves the very leftovers it exists to remove, so the next round starts on a working copy
-    // nobody expects. The taskId rides the MDC here, as it does for every line of a working task.
-    def "FR5: discard() warns that the leftovers stay when the environment is gone"() {
-        given:
-        def dead = [exec: { ExecCommand command ->
-                throw new ProcessStartException('container gone', new IOException('no runtime'))
-            }] as TaskExecutionEnvironment
-        def logs = LogCaptureSupport.attach(EnvironmentSalvage)
-
-        when:
-        new EnvironmentSalvage(dead, ClaimEpochSource.NONE, SalvageImports.over(tempDir)).discard()
-        def events = List.copyOf(logs.list)
-        logs.detach()
-
-        then:
-        noExceptionThrown()
-
-        and:
-        def warnings = events.findAll { it.level == Level.WARN }
-        warnings.size() == 1
-        warnings[0].formattedMessage.startsWith(OperatorEvent.DISCARD_SKIPPED_ENVIRONMENT_LOST.head())
-        warnings[0].formattedMessage.contains('discard skipped')
-        warnings[0].formattedMessage.contains('leftovers stay in the box')
-        warnings[0].throwableProxy.className == ProcessStartException.name
-    }
-
     def "FR6: salvage() commits and harvests a leftover into the factory clone"() {
         given:
         def box = materializedBox()
@@ -187,7 +119,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         gitOutput(cloneDir, 'show', tipAfter + ':work.txt') == 'interrupted round'
 
         and: 'the box is clean afterwards'
-        !new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).hasLeftovers()
+        gitOutput(box.workingCopy, 'status', '--porcelain').isEmpty()
     }
 
     // FR5, design D11 of harden-task-branch-contract: the in-box salvage applies the SAME
@@ -392,7 +324,7 @@ class EnvironmentSalvageSpec extends Specification implements BareGitRepoFixture
         warnings[0].throwableProxy.className == HarvestFailedException.name
 
         and: 'the in-box commit did land even though the harvest afterward failed'
-        !new EnvironmentSalvage(flakyBox, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).hasLeftovers()
+        gitOutput(flakyBox.workingCopy, 'status', '--porcelain').isEmpty()
 
         and: 'but the factory clone never saw it, since the harvest failed'
         gitOutput(cloneDir, 'log', '--format=%s', 'refs/heads/' + BRANCH) == 'init'

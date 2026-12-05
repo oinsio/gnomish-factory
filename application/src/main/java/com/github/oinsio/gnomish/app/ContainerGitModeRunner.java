@@ -83,6 +83,6 @@ record ContainerGitModeRunner(
                 initialState);
         // D22 of add-sandbox-base-image: the first box is live before the engine, after the
         // runner-start sweep, so an operator precondition refusal exits 8 rather than parking.
-        ContainerTerminalDrive.runFresh(assembly, support, order, context, initialState, law.binding());
+        ContainerTerminalDrive.runFresh(assembly, support, order, context, initialState, law.law());
     }
 }

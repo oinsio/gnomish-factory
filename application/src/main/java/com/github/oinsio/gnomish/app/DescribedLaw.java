@@ -23,11 +23,12 @@ import java.util.Optional;
  * <p>The constructor is package-private: in production only the assembly's describe step builds
  * one ({@code DescribedLawOwnerSpec} in {@code :bootstrap} pins the one file that does).
  *
- * <p>Implements FR4, FR9, FR13 of define-executor-contract; FR13 of migrate-verify-to-executor-contract.
+ * <p>Implements FR4, FR9, FR13 of define-executor-contract; FR13 of migrate-verify-to-executor-contract;
+ * FR1 of harden-verification-integrity.
  */
 public final class DescribedLaw implements LawDescription {
 
-    private final LawBinding binding;
+    private final OpenedLaw law;
     private final Map<String, Describe> answers;
     private final DescribedExecutors executors;
     private final Map<String, AdmittedConnection> connections;
@@ -35,31 +36,40 @@ public final class DescribedLaw implements LawDescription {
     /**
      * A described law whose checks name no credentialed built-in.
      *
-     * @param binding which repository and tree the law is frozen from; never null
+     * @param law the run's opened law, the one the run is frozen from; never null
      * @param answers the describe answer of every described executor, by its law name; never null,
      *     empty when the law declares no executor or the run runs no stage
      */
-    DescribedLaw(LawBinding binding, Map<String, Describe> answers) {
-        this(binding, answers, Map.of());
+    DescribedLaw(OpenedLaw law, Map<String, Describe> answers) {
+        this(law, answers, Map.of());
     }
 
     /**
-     * @param binding which repository and tree the law is frozen from; never null
+     * @param law the run's opened law, the one the run is frozen from; never null
      * @param answers the describe answer of every described executor, by its law name; never null,
      *     empty when the law declares no executor or the run runs no stage
      * @param connections the admitted connection of every credentialed built-in the law's checks
      *     name, by the built-in's name (design D18 of migrate-verify-to-executor-contract); never null
      */
-    DescribedLaw(LawBinding binding, Map<String, Describe> answers, Map<String, AdmittedConnection> connections) {
-        this.binding = Objects.requireNonNull(binding, "binding");
+    DescribedLaw(OpenedLaw law, Map<String, Describe> answers, Map<String, AdmittedConnection> connections) {
+        this.law = Objects.requireNonNull(law, "law");
         this.answers = Collections.unmodifiableMap(new LinkedHashMap<>(answers));
         this.executors = DescribeOutcome.Described.executorsOf(this.answers);
         this.connections = Map.copyOf(connections);
     }
 
+    /**
+     * The run's law as it was opened, once, before the describe (design D8 as amended 2026-12-04 of
+     * harden-verification-integrity): the engine assembly freezes the run's law from it and opens
+     * nothing itself.
+     */
+    public OpenedLaw law() {
+        return law;
+    }
+
     /** Which repository and tree the law is frozen from. */
     public LawBinding binding() {
-        return binding;
+        return law.binding();
     }
 
     /** The describe version and granted credential names of every described executor. */

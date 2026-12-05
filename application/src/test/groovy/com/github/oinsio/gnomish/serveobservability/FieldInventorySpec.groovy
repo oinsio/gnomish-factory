@@ -140,6 +140,9 @@ class FieldInventorySpec extends Specification {
         // a pending transform round's roundOutcome line (extract-agent-round-runner, UX3): the shown
         // prefix of the key its start returned
         pendingKey : FieldCategory.IDENTIFIER,
+        // an executor check's roundOutcome line (harden-verification-integrity, FR6): the check's
+        // severity token, blocking or advisory
+        severity : FieldCategory.STATE,
     ]
 
     /**

@@ -19,19 +19,13 @@ import java.time.Instant
 import org.jspecify.annotations.Nullable
 
 /**
- * A daemon-free {@link TaskExecutionEnvironment} test double with container
- * semantics over local directories: materialize is a real {@code git clone
- * --no-hardlinks} from the factory clone, exec runs a local subprocess in the
- * box working copy, the file channel is plain files, and harvest is a real
- * fetch from the box into the factory clone's quarantine — the same
- * git transport contract as the container adapter, minus Docker. Lets the
- * snapshot-first round protocol (FR21/FR22) and the boundary checks run as
- * fast local-bare-repo specs (task 5.5/5.6) with the identical git mechanics
- * the Docker-gated suite proves end-to-end.
- *
- * <p>Shared from {@code :test-fixtures} since task 7.7 of make-checkpoint-gate-durable: {@code
- * :bootstrap}'s {@code RoundTokenIdentitySpec} drives a whole round — agent, in-box snapshot,
- * harvest, state commit — through the same box the {@code adapters/git} protocol specs use.
+ * A daemon-free {@link TaskExecutionEnvironment} test double with container semantics over local
+ * directories: materialize is a real {@code git clone --no-hardlinks} from the factory clone, exec
+ * runs a local subprocess in the box working copy, the file channel is plain files, and harvest is a
+ * real fetch from the box into the factory clone's quarantine — the same git transport contract as
+ * the container adapter, minus Docker, so the round protocol runs as fast local-bare-repo specs with
+ * the git mechanics the Docker-gated suite proves end-to-end. Shared from {@code :test-fixtures}
+ * (task 7.7 of make-checkpoint-gate-durable) by the {@code adapters/git} and {@code :bootstrap} specs.
  */
 class LocalBoxEnvironment implements TaskExecutionEnvironment, SeedTransferFixture {
 
@@ -51,8 +45,12 @@ class LocalBoxEnvironment implements TaskExecutionEnvironment, SeedTransferFixtu
     DenialCursor denialCursor
     private Path scratch
     private String branch
+    /** The last seal's directory, handed to every child as the production adapters hand it. */
+    private volatile LawDir sealed
     /** How many times this double was materialized: each materialize is a box of its own. */
     private int materialized
+    /** Stopped since its last materialize (D13 of harden-verification-integrity): runs and receives nothing. */
+    boolean stopped
 
     LocalBoxEnvironment(Path cloneDir, Path boxRoot) {
         this.cloneDir = cloneDir
@@ -68,6 +66,8 @@ class LocalBoxEnvironment implements TaskExecutionEnvironment, SeedTransferFixtu
     @Override
     void materialize(String branch, @Nullable String commitPin) {
         this.branch = branch
+        stopped = false
+        sealed = null
         String suffix = materialized++ == 0 ? '' : '-' + materialized
         workingCopy = boxRoot.resolve('work' + suffix)
         seedClone(boxRoot, cloneDir.toString(), workingCopy, '--no-hardlinks', '--single-branch', '--branch', branch)
@@ -85,14 +85,15 @@ class LocalBoxEnvironment implements TaskExecutionEnvironment, SeedTransferFixtu
 
     @Override
     ExecHandle exec(ExecCommand command) {
+        assert !stopped: 'a stopped box runs nothing'
         def builder = new ProcessBuilder(command.command())
         builder.directory(workingCopy.toFile())
         command.stderr().applyTo(builder)
-        // The production host adapter's composition, not a copy of it (design D14 of
-        // make-checkpoint-gate-durable): nothing of the test JVM's environment is inherited — a
-        // GNOMISH_ANSWER_FILE the test run was handed never reaches the fake agent.
+        // The production host adapter's composition, not a copy of it (D14 of make-checkpoint-gate-durable):
+        // nothing of the test JVM's environment is inherited; then the sealed law directory (D8 as amended).
         builder.environment().clear()
-        builder.environment().putAll(TestChildEnvironment.hostAllowlist().compose(HostTaskExecutionEnvironment.BASE_ENV_NAMES, command.env()))
+        def composed = TestChildEnvironment.hostAllowlist().compose(HostTaskExecutionEnvironment.BASE_ENV_NAMES, command.env())
+        builder.environment().putAll(LawDir.carried(composed, sealed))
         def process = builder.start()
         if (command.stdin() != null) {
             process.outputStream.withStream {
@@ -106,6 +107,7 @@ class LocalBoxEnvironment implements TaskExecutionEnvironment, SeedTransferFixtu
 
     @Override
     void putFile(String path, byte[] content) {
+        assert !stopped: 'a stopped box receives nothing'
         def resolved = workingCopy.resolve(path)
         Files.createDirectories(resolved.parent)
         Files.write(resolved, content)
@@ -133,7 +135,7 @@ class LocalBoxEnvironment implements TaskExecutionEnvironment, SeedTransferFixtu
             Files.write(file, tree.content(path))
         }
         Files.createDirectories(dir)
-        new LawDir(dir.toAbsolutePath().toString())
+        sealed = new LawDir(dir.toAbsolutePath().toString())
     }
 
     /**
@@ -144,11 +146,17 @@ class LocalBoxEnvironment implements TaskExecutionEnvironment, SeedTransferFixtu
      */
     @Override
     void harvest() {
+        assert !stopped: 'nothing is fetched from a stopped box'
         def refspec = ContainerHarvestFetch.quarantine(branch).harvestRefspec(branch).value()
         def fetch = seedFetch(cloneDir, workingCopy.toString(), refspec, '--no-recurse-submodules')
         if (fetch.exitCode() != 0) {
             throw new HarvestFailedException(branch, fetch.stderr())
         }
+    }
+
+    @Override
+    void stop() {
+        stopped = true
     }
 
     @Override

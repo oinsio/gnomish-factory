@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -36,7 +37,7 @@ class TakeBuiltInConnectionRefusalSpec extends TakeResumeSpecBase {
         persistOneRound(taskId, state)
         def status = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, executor, 'ci-status', [:],
         Duration.ofSeconds(1), Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [],
-        VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, ['build'])
+        Threshold.ERROR, ['build'], Severity.DEFAULT)
         def stage = new StageDefinition('build', 'purpose', [], [],
         new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]), 'instructions.md',
         [status], new AutonomyLimits(1), AdvancementMode.AUTO)

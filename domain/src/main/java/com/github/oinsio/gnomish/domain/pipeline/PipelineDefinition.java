@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.pipeline;
 
 import com.github.oinsio.gnomish.DoNotMutate;
+import com.github.oinsio.gnomish.domain.verification.ProtectedGlob;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -21,7 +22,8 @@ import org.jspecify.annotations.Nullable;
  * before a validator could see and report it.
  *
  * <p>Implements FR1 of load-pipeline-config; FR17 of add-tracker-port (the
- * {@code tracker} field); FR9 of define-executor-contract (the {@code executors} field).
+ * {@code tracker} field); FR9 of define-executor-contract (the {@code executors} field); FR2 of
+ * harden-verification-integrity (the {@code protectedGlobs} field).
  *
  * @param schemaVersion the version declared in {@code config.yaml} for the
  *     whole {@code .gnomish/} tree (FR9); supported-ness validated by task
@@ -38,17 +40,38 @@ import org.jspecify.annotations.Nullable;
  * @param executors the {@code executors:} declarations of {@code config.yaml}, in declaration
  *     order; empty when the section is absent (FR9 of define-executor-contract); that every
  *     stage's {@code executor.name} names one of them is {@code ExecutorReferenceRule}'s concern
+ * @param protectedGlobs the {@code protected:} globs of {@code config.yaml}, in declaration order;
+ *     empty when the law declares none (FR2 of harden-verification-integrity); each one read by
+ *     the factory's one glob grammar ({@link ProtectedGlob#parse}, design D8), so the model cannot
+ *     hold a glob the grammar refused; the law-tree refusal is judged at load, not here
  */
 public record PipelineDefinition(
         String schemaVersion,
         AutonomyLimits defaultLimits,
         List<StageDefinition> stages,
         @Nullable TrackerConfig tracker,
-        List<ExecutorDeclaration> executors) {
+        List<ExecutorDeclaration> executors,
+        List<ProtectedGlob> protectedGlobs) {
 
     public PipelineDefinition {
         stages = List.copyOf(stages);
         executors = List.copyOf(executors);
+        protectedGlobs = List.copyOf(protectedGlobs);
+    }
+
+    /**
+     * Convenience constructor for callers whose law declares no {@code protected:} list, with
+     * {@link #protectedGlobs()} defaulting to empty.
+     *
+     * <p>Implements FR2 of harden-verification-integrity.
+     */
+    public PipelineDefinition(
+            String schemaVersion,
+            AutonomyLimits defaultLimits,
+            List<StageDefinition> stages,
+            @Nullable TrackerConfig tracker,
+            List<ExecutorDeclaration> executors) {
+        this(schemaVersion, defaultLimits, stages, tracker, executors, List.of());
     }
 
     /**

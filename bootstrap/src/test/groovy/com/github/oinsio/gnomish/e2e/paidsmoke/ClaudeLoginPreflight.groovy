@@ -27,6 +27,11 @@ import java.time.InstantSource
  * blocking on stdin), or "no result event parsed" is treated as "not logged in" and reported with a
  * specific, actionable reason — never a hang, never a bare stack trace.
  *
+ * <p>It proves the login of a CLI launched directly, with no configuration-directory variable. A
+ * round the factory runs gets a fresh configuration directory, which the operator's login does not
+ * reach (NFR-S2 of harden-verification-integrity), so a spec whose rounds run through the factory
+ * checks {@link PaidSmokeCredentials#required} instead.
+ *
  * <p>Implements M4, D11, Q1 of add-agent-executor; FR4, FR24 of add-sandbox-core.
  *
  * <p>Statically compiled: the paid layer runs only by hand, so a production signature it calls

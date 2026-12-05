@@ -96,7 +96,7 @@ class PipelineMapperDurationSpec extends Specification implements PipelineMapper
         def s1 = new StageDto('p', null, [new ArtifactOutputDto('o1')],
         new ExecutorDto('api', 'm', null), 'i.md',
         [
-            new VerifyCheckDto.Command('x'),
+            new VerifyCheckDto.Command('x', null),
             new VerifyCheckDto.External('b', '1s', 'bad2', null),
         ] as List<VerifyCheckDto>, null, 'auto')
 

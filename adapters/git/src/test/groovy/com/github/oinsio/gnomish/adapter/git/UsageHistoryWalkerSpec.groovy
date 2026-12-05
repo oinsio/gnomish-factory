@@ -167,7 +167,9 @@ class UsageHistoryWalkerSpec extends Specification implements UsageHistoryFixtur
 
     // FR13 of tighten-spec-contract: the walk starts at the registered commit, so a branch the
     //     factory never registered records no round — even one whose tip carries round commits.
-    def "FR13: a task branch with no factory register yields an empty history"() {
+    // FR24 of harden-verification-integrity: said apart from an empty history, so a tracker report
+    //     names the rounds unavailable rather than listing none.
+    def "FR13, FR24: a task branch with no factory register is told apart as unregistered"() {
         given:
         persistRound('PROJ-8', TaskState.atStageStart('implement').recordUnburnedRound(round('PROJ-8', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50), ExecutorVersions.none()))
         assert runner.run(cloneDir, 'update-ref', '-d', 'refs/gnomish-factory/PROJ-8').exitCode() == 0
@@ -176,7 +178,6 @@ class UsageHistoryWalkerSpec extends Specification implements UsageHistoryFixtur
         def result = walker.walk(cloneDir, 'PROJ-8')
 
         then:
-        result instanceof UsageHistoryResult.Found
-        (result as UsageHistoryResult.Found).rows().isEmpty()
+        result instanceof UsageHistoryResult.Unregistered
     }
 }

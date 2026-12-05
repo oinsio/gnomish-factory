@@ -54,6 +54,11 @@ public final class GitTaskWorktrees implements TaskWorktreeGit {
     }
 
     @Override
+    public Optional<Path> existingWorktree(RegisteredClone clone, String taskId) {
+        return new TaskWorktreeManager(runner, clone).existing(taskId);
+    }
+
+    @Override
     public DivergenceOutcome reconcile(Path worktreeRoot, String taskId, String branchName) {
         return ReplicaPairReconciler.forWorktree(runner, worktreeRoot, epochs).reconcile(taskId, branchName);
     }

@@ -401,6 +401,110 @@ the stage's attempts and clears the recorded outcome in one branch commit
 (`gnomish: task resumed`) before any round runs, so a run killed after that
 point does not grant a second fresh attempt budget to the next claim.
 
+### Answering with edits: `gnomish admit`
+
+Some answers are not text: the task needs a file changed — a missing fixture, a wrong
+configuration value, a hint in the code. You make that change as commits on the task branch,
+and the factory has to be told that you wrote them. While a task awaits a human, no factory
+writer moves its branch without its factory register (`refs/gnomish-factory/<task>`), so any
+commit above the register is someone else's by the factory's own record — a **foreign range**.
+The next pickup will not continue over a foreign range until you admit it. Three steps, in
+this order, before you return the task to work:
+
+1. **Commit** your edits on the task branch, in a clone of your own
+   (`git checkout -b fix origin/gnomish/<task>`, edit, `git commit`).
+2. **Push** onto the task branch at origin (`git push origin HEAD:refs/heads/gnomish/<task>`).
+3. **Admit** them: `gnomish admit --dir=<clone> <task>`, where `<clone>` is the registered
+   clone the factory works in.
+
+Then reply with the decision, if one is asked for, and move the task back to ready.
+
+`gnomish admit` reconciles with origin as a resume of the task does — through the task's
+worktree when the clone has one, through the clone's refs otherwise — reads the branch, and
+judges the range as it judges a gnome's commits: one parent each, no `gnomish: ` subject, and
+no change under `.gnomish-task/` except its `decisions/` folder. A clean range is closed by
+one commit the factory writes on the tip, `gnomish: task admitted`, with the tip's own tree
+(no file changes) and a trailer `Gnomish-Admitted-Range: <register>..<tip>` naming what you
+vouched for; the branch and the register move to it together and are pushed to origin as one
+atomic push. The task's record is untouched, so the task is still parked exactly as it was.
+The command holds no claim; it is safe beside a running `take` or `serve` — the two meet only
+at the ref update, and whichever comes second reads the branch again.
+
+A worked example: the task `manual-20261203-133838-4k` escalated because its stage's check
+wants a file `widget.txt` the stage never writes; the operator adds it, admits it, and resumes
+(the output below is a real run).
+
+```console
+$ git clone -q git@example.com:acme/widgets.git op && cd op
+$ git checkout -q -b fix origin/gnomish/manual-20261203-133838-4k
+$ echo widget > widget.txt && git add widget.txt
+$ git commit -q -m "Add the widget file the check expects"
+$ git push -q origin HEAD:refs/heads/gnomish/manual-20261203-133838-4k
+$ gnomish admit --dir=/work/widgets manual-20261203-133838-4k
+admitted task manual-20261203-133838-4k: the range 952f269f33fcbb80ef46d97a6155212ca426fde6..193c4d483157f834ad0acaa0fe937fbe5d78d41c is closed by the factory's commit f1ca6e7e4f6201614dd8a09081b0d9f7e7355830, which the branch and the register name; origin holds the pair
+$ echo $?
+0
+$ git -C /work/widgets log -3 --format='%h %s%n%(trailers)' gnomish/manual-20261203-133838-4k
+f1ca6e7 gnomish: task admitted
+Gnomish-Admitted-Range: 952f269f33fcbb80ef46d97a6155212ca426fde6..193c4d483157f834ad0acaa0fe937fbe5d78d41c
+193c4d4 Add the widget file the check expects
+
+952f269 gnomish: task escalated
+
+$ gnomish admit --dir=/work/widgets manual-20261203-133838-4k
+no admission for task manual-20261203-133838-4k: it awaits a human (Parked) with nothing above its factory register f1ca6e7e4f6201614dd8a09081b0d9f7e7355830; origin holds the pair
+$ echo $?
+15
+```
+
+Run again, the command finds nothing left to admit and writes nothing (exit 15). The task is
+then returned to work as usual: here `gnomish run --dir=/work/widgets --resume=manual-20261203-133838-4k`
+continued over the admission and completed (exit 0); for a tracker task, move it back to ready.
+
+**Each refusal and its fix.** A refusal prints one line, moves nothing, and exits 15:
+
+| The line says                                                     | What it means and the fix                                                                                                                                                                                                                                                                                         |
+|-------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `it awaits a human (Parked) with nothing above its factory register <commit>` | No foreign range: nothing was pushed, or the range is already admitted. The line ends with whether origin holds the branch and its register; running the command again after a lost push delivers it. Nothing to fix.                                                                                    |
+| `it awaits no human — its branch classifies as <shape>`           | The task is not waiting for a human at its registered commit: a round is open, it was answered, or it is delivered. An admission is not the way through; a push onto an open round is judged by content at the next closing commit. A task parked by the abort fuse or by a quarantine while its registered commit records an open round is in this case too. |
+| `commit <id> has a second parent (history was merged in)`         | A merge commit — a pull request's "update branch" makes one. Remove the range from origin's branch with the command the line prints (`git push --force-with-lease=gnomish/<task>:<tip> origin <register>:gnomish/<task>`), then push your edits again as ordinary commits on top of the register and admit again.                                     |
+| `commit <id> carries a service subject the factory did not write` | A commit whose subject starts `gnomish: `. Remove the range the same way, and reword the commit.                                                                                                                                                                                                                    |
+| `.gnomish-task/ was modified by the gnome: <id> <path>`           | A commit changed a factory-owned file outside `.gnomish-task/decisions/`. Remove the range the same way and leave the task record to the factory; an answer goes in the reply, not in `task.json`.                                                                                                                  |
+
+A `gnomish admit` whose admission landed in the clone but whose push to origin did not land
+exits 16 and says so; nothing is forced. Run it again: it writes no second commit and pushes the
+pair. Exit 6 means no `gnomish/<task>` branch exists anywhere; exit 5 means the clone's branch
+and origin's diverged, which the command, holding no claim, does not resolve — the same exit
+`gnomish run --resume` gives.
+
+**A forgotten admission.** If the task is returned to work with the commits pushed and not
+admitted, the pickup reconciles with origin, reads the branch again, and parks the task for a
+human (`needs-human`, `take` exit 13) before any round or branch write. The park report says:
+
+```text
+Branch quarantined: the task branch for <task> classifies as a foreign range: commits up to
+<tip> above the factory register <register>, which awaits a human, were not written by the
+factory — `gnomish admit <task>` admits them, or remove them from origin's branch, ...
+Next: review the commits above the factory register on origin's branch. To keep them, run
+`gnomish admit <task>` before returning the task to the ready state; otherwise remove them from
+origin's branch and return the task.
+```
+
+No abort is counted, and your reply is not consumed — no "acting on decision" ack is posted —
+so after `gnomish admit` and another return to ready it is picked up as written. Returning the
+task again without an admission parks it again the same way. `gnomish status <task>` shows the
+same diagnosis beforehand. `gnomish run --resume` stops on the same branch with exit 9.
+
+**A range removed at origin.** If you remove the commits from origin's branch instead of
+admitting them, a container-mode clone follows origin back on its next pickup. Two cases keep
+a range in the clone: a host worktree whose branch holds commits origin does not (they may be
+your own unpushed work — the pickup parks it as a foreign range), and a commit that breaks the
+range rule on the branch of a task whose round a kill left open, which a clone adopted before
+you removed it at origin (the pickup parks with the boundary violation). In both, delete the
+clone's local task branch — `git -C <clone> branch -D gnomish/<task>`, after
+`git -C <clone> worktree remove <worktree>` if a worktree has it checked out — and the next
+pickup takes origin's line.
+
 ### Manual checkpoints: awaiting approval
 
 A stage marked `manual` that passes stops the task **at** that stage: the

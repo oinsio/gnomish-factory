@@ -35,6 +35,7 @@ class RoundBoundsOwnerSpec extends Specification {
     private static final String RUNNER = AGENT + 'runner/'
     private static final String OWNER = RUNNER + 'RoundBounds.java'
     private static final String ROUND = RUNNER + 'AgentRound.java'
+    private static final String ROUND_RUNNER = RUNNER + 'AgentRoundRunner.java'
     private static final String COMMAND = AGENT + 'command/CommandStageExecutor.java'
     private static final String PROGRAM_WAIT = AGENT + 'program/ProgramInvocation.java'
     private static final String SHAPES = 'adapters/src/main/java/com/github/oinsio/gnomish/adapter/settings/RoundTimeout.java'
@@ -56,6 +57,7 @@ class RoundBoundsOwnerSpec extends Specification {
         }.containsAll([
             OWNER,
             ROUND,
+            ROUND_RUNNER,
             COMMAND,
             PROGRAM_WAIT,
             SHAPES,
@@ -139,6 +141,9 @@ class RoundBoundsOwnerSpec extends Specification {
         def round = RepoSourceTree.code(sources.find {
             RepoSourceTree.relative(it) == ROUND
         })
+        def runner = RepoSourceTree.code(sources.find {
+            RepoSourceTree.relative(it) == ROUND_RUNNER
+        })
 
         expect: 'the one render is of the hinted request'
         round.count('.render(') == 1
@@ -146,6 +151,11 @@ class RoundBoundsOwnerSpec extends Specification {
 
         and: "the factory's bounds are read once, as the resolution's input"
         round.count('equipment.bounds()') == 1
-        round.contains('RoundBounds.of(equipment.bounds(), dialect.describe(), request)')
+        round.contains('RoundBounds.of(equipment.bounds(), describe, request)')
+
+        and: "the describe resolved over is the dialect's, read once by the runner and handed to every run of the round (task 8.1 of harden-verification-integrity)"
+        runner.contains('Describe describe = dialect.describe();')
+        runner.count('round.run(') == runner.count('round.run(request, describe, isolation)')
+        runner.count('round.run(') >= 1
     }
 }

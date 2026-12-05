@@ -55,7 +55,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Implements FR1, FR2, FR4, FR9, NFR-S3 of add-sandbox-core; FR18, FR23 of
  * fix-terminal-receipt-convergence; FR1 of harden-verification-integrity ({@link #sealTree} over
- * {@link HostSealedTree}).
+ * {@link HostSealedTree}, and {@link LawDir#VARIABLE} for every child once sealed).
  */
 public final class HostTaskExecutionEnvironment implements TaskExecutionEnvironment {
 
@@ -123,10 +123,13 @@ public final class HostTaskExecutionEnvironment implements TaskExecutionEnvironm
         ProcessBuilder builder = new ProcessBuilder(command.command());
         builder.directory(workingCopy.toFile());
         command.stderr().applyTo(builder);
-        // Positive allowlist, nothing inherited (D6, FR9): clear the inherited factory
-        // environment, then put exactly the composed base ∪ passthrough ∪ factory-set map.
+        // Positive allowlist, nothing inherited (D6, FR9): clear the inherited factory environment,
+        // put exactly base ∪ passthrough ∪ factory-set, then the sealed law directory (D8 as amended).
+        HostScratchArea area = scratch;
         builder.environment().clear();
-        builder.environment().putAll(allowlist.compose(BASE_ENV_NAMES, command.env()));
+        builder.environment()
+                .putAll(LawDir.carried(
+                        allowlist.compose(BASE_ENV_NAMES, command.env()), area == null ? null : area.sealed()));
         String input = command.stdin();
         StdinSource stdin = input == null ? StdinSource.NONE : StdinSource.of(input.getBytes(StandardCharsets.UTF_8));
         Process process = start(builder, stdin, command.command());
@@ -161,6 +164,10 @@ public final class HostTaskExecutionEnvironment implements TaskExecutionEnvironm
     public void harvest() {
         // Host mode: the task branch is already in the factory clone — harvest is a no-op (FR5).
     }
+
+    /** Host mode: a host round leaves no process behind its exec, so there is nothing to stop (D13). */
+    @Override
+    public void stop() {}
 
     @Override
     public void dispose() {

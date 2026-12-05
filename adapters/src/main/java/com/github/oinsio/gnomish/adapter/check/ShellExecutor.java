@@ -27,8 +27,8 @@ import org.jspecify.annotations.Nullable;
  * {@link ShellCommandCheckRunner}'s run of the check's command — the shared command-run core through
  * the bound task environment, with the installation's check timeout and the layered allowlist —
  * wrapped in the executor contract. It is built over the check it judges and the check's working
- * copy, as {@code files-exist} is built over its workspace: the command line and the {@code
- * verify-in} knob that picks the environment are the check's own.
+ * copy, as {@code files-exist} is built over its workspace: the command line is the check's own,
+ * and the environment is the check-environment source's (design D11 of harden-verification-integrity).
  *
  * <p>A {@code verdict} run reports status and a SARIF answer, never a verdict (design D5 as amended
  * 2026-11-08), rendering the {@link ShellOutcome} the runner judged: an answered run is {@code

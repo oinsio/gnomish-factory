@@ -60,7 +60,7 @@ class ManualRunRunnerSpec extends Specification implements AppAssemblyFixture, M
     // (FR6 of remove-interactive-console), so stdin carries only the operator dialogs.
     private ManualRunRunner newRunner(String scenario = 'plain-round') {
         newManualRunRunner(projectRoot, homeDir,
-                new SandboxProperties(null, null, null, null, null, false, null, null, null, null),
+                new SandboxProperties(null, null, null, null, null, false, null, null, null, null, null, null),
                 new BindingProperties('host', [:]), TaskGitFixture.real(), FakeAgentSupport.propertiesFor(scenario))
     }
 
@@ -430,7 +430,7 @@ advancement: auto
 
         when: 'the runner is built over that bundle'
         def runner = newManualRunRunner(projectRoot, homeDir,
-                new SandboxProperties(null, null, null, null, null, false, null, null, null, null),
+                new SandboxProperties(null, null, null, null, null, false, null, null, null, null, null, null),
                 new BindingProperties('host', [:]), git)
 
         then: 'the shared assembly in-place assembles from still decorates nothing'

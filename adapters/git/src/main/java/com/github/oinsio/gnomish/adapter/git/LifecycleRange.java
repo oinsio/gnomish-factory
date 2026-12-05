@@ -15,11 +15,12 @@ import java.nio.file.Path;
  * above it — a mid-round admission a kill left open, or a range the clone took from origin — so it
  * owes the same judgement as the closing admission.
  *
- * <p>A range that fails is the boundary violation, thrown before anything lands; nothing catches it
- * by type, so a resume's lifecycle commit ends the task through the crash arm of the abort protocol.
+ * <p>A range that fails is the boundary violation, thrown before anything lands: raised by a resume's
+ * lifecycle commit it reaches the claimed run's failure dispatch as its port type, which parks the
+ * task (design D28 rule 4), and the operator's admission answers it as a refusal (design D27).
  * Its {@code Aborted} outcome is the one commit that closes such a range ({@link #ofOutcome}).
  *
- * <p>Implements FR18, FR19 of harden-verification-integrity.
+ * <p>Implements FR18, FR19, FR22 of harden-verification-integrity.
  */
 final class LifecycleRange {
 
@@ -64,7 +65,17 @@ final class LifecycleRange {
      *     commit
      */
     Closing judged(String taskId, TaskLifecycleEvent event) {
-        return closing(taskId, event, false);
+        return judged(taskId, event, read(runner, cloneDir, taskId, event));
+    }
+
+    /**
+     * As {@link #judged(String, TaskLifecycleEvent)}, over a reading the caller already made, so a
+     * decision taken on that reading and the commit it leads to stand on one read of the pair
+     * ({@code crash-consistency.md} item 14): the operator's admission classifies the reading it
+     * then closes (design D27 of harden-verification-integrity).
+     */
+    Closing judged(String taskId, TaskLifecycleEvent event, RegisterReading reading) {
+        return closing(taskId, event, false, reading);
     }
 
     /**
@@ -72,11 +83,10 @@ final class LifecycleRange {
      * failed as {@link JudgedRange#refused}, taking nothing from it; any other outcome cannot.
      */
     Closing ofOutcome(String taskId, TaskLifecycleEvent event) {
-        return closing(taskId, event, event == TaskLifecycleEvent.ABORTED);
+        return closing(taskId, event, event == TaskLifecycleEvent.ABORTED, read(runner, cloneDir, taskId, event));
     }
 
-    private Closing closing(String taskId, TaskLifecycleEvent event, boolean abort) {
-        RegisterReading reading = read(runner, cloneDir, taskId, event);
+    private Closing closing(String taskId, TaskLifecycleEvent event, boolean abort, RegisterReading reading) {
         return switch (JudgedRange.over(inspection, reading)) {
             case JudgedRange.Judgement.Passed passed -> new Closing(reading, passed.range());
             case JudgedRange.Judgement.Violated ignored

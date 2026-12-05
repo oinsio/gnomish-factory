@@ -49,19 +49,12 @@ class VerifyCheckSpec extends Specification {
         Threshold.values()*.name() == ['ERROR', 'WARNING', 'NOTE']
     }
 
-    // FR13 (add-sandbox-core): the freshness knob is a closed two-value enum
-    def "VerifyIn is a closed two-value enum"() {
-        expect: 'exactly same-box and fresh-box, in that order'
-        VerifyCheck.VerifyIn.values()*.name() == ['SAME_BOX', 'FRESH_BOX']
-    }
-
     // FR1: the executor check carries every field of the request beside its token
     def "an executor check exposes its token, executor name, check id, settings and engine-common fields"() {
         when:
         def check = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'sonarqube', 'quality-gate',
                 [project: 'acme'], Duration.ofSeconds(30), Duration.ofMinutes(15),
-                VerifyCheck.TimeoutClass.INFRASTRUCTURE, ['sonar-project.properties'],
-                VerifyCheck.VerifyIn.FRESH_BOX, Threshold.WARNING, ['sonar/gate'])
+                VerifyCheck.TimeoutClass.INFRASTRUCTURE, ['sonar-project.properties'], Threshold.WARNING, ['sonar/gate'], Severity.DEFAULT)
 
         then:
         check.token() == VerifyCheck.Token.EXECUTOR
@@ -72,7 +65,6 @@ class VerifyCheckSpec extends Specification {
         check.timeout() == Duration.ofMinutes(15)
         check.timeoutClass() == VerifyCheck.TimeoutClass.INFRASTRUCTURE
         check.pinPaths() == ['sonar-project.properties']
-        check.verifyIn() == VerifyCheck.VerifyIn.FRESH_BOX
         check.threshold() == Threshold.WARNING
         check.expected() == ['sonar/gate']
     }
@@ -97,7 +89,7 @@ class VerifyCheckSpec extends Specification {
         when:
         def check = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'scm-status', 'ci', settings,
                 Duration.ofSeconds(30), Duration.ofMinutes(5), VerifyCheck.TimeoutClass.QUALITY, pins,
-                VerifyCheck.VerifyIn.SAME_BOX, Threshold.ERROR, expected)
+                Threshold.ERROR, expected, Severity.DEFAULT)
         settings.intruder = 'later noise'
         pins << 'later-noise'
         expected << 'later-noise'
@@ -113,7 +105,7 @@ class VerifyCheckSpec extends Specification {
         given:
         def check = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'scm-status', 'ci', [a: 1],
         Duration.ofSeconds(30), Duration.ofMinutes(5), VerifyCheck.TimeoutClass.QUALITY, ['ci.yml'],
-        VerifyCheck.VerifyIn.SAME_BOX, Threshold.ERROR, ['ci/build'])
+        Threshold.ERROR, ['ci/build'], Severity.DEFAULT)
 
         when:
         mutate(check)
@@ -150,13 +142,13 @@ class VerifyCheckSpec extends Specification {
         Duration.ofMinutes(10) | Duration.ofMinutes(5) | 'interval above timeout'
     }
 
-    // FR1, UX2: every external check and every check naming an executor other than the two
-    // in-process built-ins is polled, and so carries the polled timing rules
+    // FR1, UX2: every external check and every check naming an executor other than the three
+    // built-ins that answer at once is polled, and so carries the polled timing rules; FR3 of
+    // harden-verification-integrity: diff-scope is never pending
     def "a check is polled when #reason"() {
         expect:
         new VerifyCheck.Executor(token, name, 'id', [:], Duration.ZERO, Duration.ZERO,
-        VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.SAME_BOX,
-        Threshold.ERROR, []).polled() == polled
+        VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT).polled() == polled
 
         where:
         token | name | polled | reason
@@ -166,13 +158,14 @@ class VerifyCheckSpec extends Specification {
         VerifyCheck.Token.EXTERNAL | 'shell' | true | 'always, for an external, whatever it names'
         VerifyCheck.Token.EXECUTOR | 'files-exist' | false | 'an executor form names files-exist'
         VerifyCheck.Token.EXECUTOR | 'shell' | false | 'an executor form names shell'
+        VerifyCheck.Token.EXECUTOR | 'diff-scope' | false | 'an executor form names diff-scope'
         VerifyCheck.Token.EXECUTOR | 'sonarqube' | true | 'an executor form names any other executor'
         VerifyCheck.Token.JUDGE | 'claude' | false | 'never, for a judge\'s round, whatever it names'
         VerifyCheck.Token.JUDGE | 'sonarqube' | false | 'never, for a judge\'s round naming a program'
     }
 
     // FR2; FR13 of extract-agent-round-runner: a judge check carries its acceptance criteria and
-    // the executor block a stage declares — no model, settings or votes of its own
+    // the executor block a stage declares, and its severity — no model, settings or votes of its own
     def "Judge exposes its criteria file and its executor block"() {
         when: 'a judge check is modeled'
         VerifyCheck.Judge check = JudgeChecks.agent('stages/review/acceptance.md', 'claude-sonnet-4-5', [temperature: 0])
@@ -180,7 +173,11 @@ class VerifyCheckSpec extends Specification {
         then: 'the variant exposes the criteria and the block, a stage block of the same shape'
         check.criteriaFile() == 'stages/review/acceptance.md'
         check.executor() == new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'claude-sonnet-4-5', [temperature: 0])
-        VerifyCheck.Judge.recordComponents*.name == ['criteriaFile', 'executor']
+        VerifyCheck.Judge.recordComponents*.name == [
+            'criteriaFile',
+            'executor',
+            'severity'
+        ]
     }
 
     // FR2: the block is immutable — defensive copy isolates from the source map
@@ -210,7 +207,6 @@ class VerifyCheckSpec extends Specification {
         and: 'the token is part of the value: the same executor and id under two tokens differ'
         VerifyChecks.command('make test') !=
                 new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'shell', 'make test', [:], Duration.ZERO,
-                Duration.ZERO, VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.SAME_BOX,
-                Threshold.ERROR, [])
+                Duration.ZERO, VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT)
     }
 }

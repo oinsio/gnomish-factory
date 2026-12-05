@@ -45,7 +45,7 @@ class SandboxModeSelectorSpec extends Specification implements SandboxBindingFix
     }
 
     private static SandboxProperties sandbox(String image) {
-        new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
     }
 
     /**
@@ -108,7 +108,7 @@ class SandboxModeSelectorSpec extends Specification implements SandboxBindingFix
     // Scenario: plugin/adapter-binding-registry / Unmet need is refused fail-closed
     def "FR14/UX2: an unmet stage need refuses fail-closed naming the stage and the need"() {
         given: 'a host-bound stage declaring a need only the container passport satisfies'
-        def needy = stage('a', new Sandbox(['egress-control'], false))
+        def needy = stage('a', new Sandbox(['egress-control']))
 
         when:
         plan(pipeline(needy), new BindingProperties('host', [:]), sandbox(null),
@@ -196,7 +196,7 @@ class SandboxModeSelectorSpec extends Specification implements SandboxBindingFix
     // Scenario: plugin/adapter-binding-registry / Unmet need is refused fail-closed
     def "FR6: an unmet need is refused fail-closed against the registry-resolved passport"() {
         given: 'a container-bound stage declaring the one need the container passport does not satisfy'
-        def needy = stage('a', new Sandbox(['docker-inside'], false))
+        def needy = stage('a', new Sandbox(['docker-inside']))
 
         when: 'the default (container) bindings are planned'
         plan(

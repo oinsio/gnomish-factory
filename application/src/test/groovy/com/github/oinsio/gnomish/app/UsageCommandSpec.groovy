@@ -149,6 +149,21 @@ class UsageCommandSpec extends Specification implements SeededCloneFixture, Stdo
         output.contains('TOTAL')
     }
 
+    // FR24 of harden-verification-integrity: a branch no register names records no round, so its
+    //     usage report is the empty one, as before the walk told the case apart
+    def "FR14: a task branch with no factory register prints that no round is recorded"() {
+        given:
+        persistRound('PROJ-4', TaskState.atStageStart('implement').recordUnburnedRound(round('PROJ-4', 'implement', 0, AttemptRecord.Result.PASSED, 500, 10), ExecutorVersions.none()), 'implement', 0)
+        assert runner.run(cloneDir, 'update-ref', '-d', 'refs/gnomish-factory/PROJ-4').exitCode() == 0
+        def args = new DefaultApplicationArguments('usage', '--dir=' + cloneDir, 'PROJ-4')
+
+        when:
+        def output = captureStdout { newCommand().run(args) }
+
+        then:
+        output.trim() == 'no rounds recorded'
+    }
+
     def "FR14: UsageException: a task id is required"() {
         given:
         def args = new DefaultApplicationArguments('usage', '--dir=' + cloneDir)

@@ -433,6 +433,11 @@ class EnvironmentSelfCheckSpec extends Specification {
         }
 
         @Override
+        void stop() {
+            throw new UnsupportedOperationException()
+        }
+
+        @Override
         void dispose() {
             throw new UnsupportedOperationException()
         }

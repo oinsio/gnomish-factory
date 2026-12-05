@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.check.PinCheck;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.executorcontract.ExecutorName;
 
@@ -23,10 +24,13 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorName;
  * {@code judge} check arrives in its round view, named by the executor its block resolves to, and
  * is bound like every other (design D2 of extract-agent-round-runner): its criteria preflight runs
  * first, so a judge whose criteria cannot be read binds no executor and materializes no box, and its
- * request carries the criteria prompt as its role input ({@link VerdictInput}).
+ * request carries the criteria prompt as its role input ({@link VerdictInput}). The protected paths
+ * the attempt changed are read next, once for the request, and the same way (design D3 of
+ * harden-verification-integrity): a list that cannot be read binds nothing and reaches no executor,
+ * and a known one goes to the round, whose request carries it.
  *
  * <p>Implements FR1, FR3, FR11, FR13, FR16 of migrate-verify-to-executor-contract; FR4 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR4 of harden-verification-integrity.
  */
 final class CheckDispatch {
 
@@ -51,22 +55,30 @@ final class CheckDispatch {
      * @param check the check to run; never null
      * @param ref the check's identity in the round, which its binding scopes pending runs to; never null
      * @param workspace the check's working copy; never null
+     * @param stage the request's stage, whose verify list holds the check (design D2 as amended
+     *     2026-12-04, item 3, of harden-verification-integrity); never null
      * @return the wrapper the engine's port sees; never null
      * @throws IllegalStateException when the run registered no check binding under the check's
      *     executor — a wiring defect, since the law load refuses an unknown name
      */
-    StageExecutor bind(VerifyCheck.Executor check, CheckRef ref, Workspace workspace) {
+    StageExecutor bind(VerifyCheck.Executor check, CheckRef ref, Workspace workspace, StageDefinition stage) {
         var refusal = input.refusal(check);
         if (refusal.isPresent()) {
             return CheckRound.refused(check, refusal.get());
         }
-        var entry = registry.resolve(new ExecutorName(check.executorName()));
-        var bound = entry.bound(check, ref, workspace);
-        return new CheckRound(
-                pins.guarding(bound.executor(), check, entry.describe(), workspace),
-                bound.adoption(),
-                check,
-                bound.release(),
-                input);
+        return switch (input.protectedChanges(check)) {
+            case VerdictInput.ProtectedRead.Refused refused -> CheckRound.refused(check, refused.refusal());
+            case VerdictInput.ProtectedRead.Known known -> {
+                var entry = registry.resolve(new ExecutorName(check.executorName()));
+                var bound = entry.bound(check, ref, workspace, stage);
+                yield new CheckRound(
+                        pins.guarding(bound.executor(), check, entry.describe(), workspace),
+                        bound.adoption(),
+                        check,
+                        bound.release(),
+                        input,
+                        known.changes());
+            }
+        };
     }
 }

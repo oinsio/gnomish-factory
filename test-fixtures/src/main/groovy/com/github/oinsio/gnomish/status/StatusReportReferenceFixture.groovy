@@ -24,6 +24,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageProvenance
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -78,10 +79,10 @@ final class StatusReportReferenceFixture {
 
     /** One quality-failure attempt (a passing and a failing check) plus the task totals. */
     static TaskState referenceTaskState() {
-        def passCheck = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3))
+        def passCheck = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
         def failFinding = new Finding('command exited with 1', null, '…output tail…')
         def failCheck = new CheckResult(
-                new CheckRef(1, UntrustedText.manifest('command:./gradlew test')), new Verdict.Fail([failFinding]), Duration.ofMillis(41250))
+                new CheckRef(1, UntrustedText.manifest('command:./gradlew test')), new Verdict.Fail([failFinding]), Duration.ofMillis(41250), Severity.BLOCKING)
 
         def attempt = AttemptRecords.identified(
                 TASK_ID, 'implement', RoundToken.of('9f1c2b7a4e6d8c0b1a2f3e4d5c6b7a8f9e0d1c2b'),

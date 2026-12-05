@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
@@ -34,7 +35,8 @@ import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
  * <p>Implements FR1 of add-stage-engine; FR21 of add-sandbox-core; FR17 of
  * supervise-daemon-loops-and-embed-dashboard (the instant-source environment port); FR22 of
  * supervise-daemon-loops-and-embed-dashboard (the time equipment as the environment ports); M3 of
- * extract-agent-round-runner (one executor port); FR10 of extract-agent-round-runner (the pending bounds).
+ * extract-agent-round-runner (one executor port); FR10 of extract-agent-round-runner (the pending bounds);
+ * FR15 of harden-verification-integrity (the free-space probe).
  *
  * @param executor the port that runs one round of a stage's work; never null
  * @param listener the observer the engine emits its event stream to; never null
@@ -55,6 +57,10 @@ import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
  *     environment source in container mode, which disposes the attempt's verification box there;
  *     {@link VerifyChainEnd#unscoped()} where checks hold nothing across a chain (design D11 of
  *     harden-verification-integrity); never null
+ * @param diskProbe the free-space probe of the run's container runtime, which the attempt loop asks
+ *     once a round ended with a failed result, before the round is recorded — the runtime's own
+ *     probe in container mode, {@link RuntimeDiskProbe#noRuntime()} in a host run (design D17 as
+ *     amended 2026-12-04, FR15 of harden-verification-integrity); never null
  */
 public record EnginePorts(
         StageExecutor executor,
@@ -65,12 +71,14 @@ public record EnginePorts(
         DescribedExecutors describedExecutors,
         RoundIdentity roundIdentity,
         PendingBounds pendingBounds,
-        VerifyChainEnd chainEnd) {
+        VerifyChainEnd chainEnd,
+        RuntimeDiskProbe diskProbe) {
 
     /**
-     * The ports with checks that hold nothing across a chain, {@link VerifyChainEnd#unscoped()} — a
-     * value of this module (a Local Default), for an engine whose checks run on no box; the
-     * composition root names its receiver through the canonical constructor.
+     * The ports with checks that hold nothing across a chain, {@link VerifyChainEnd#unscoped()}, and
+     * no container runtime, {@link RuntimeDiskProbe#noRuntime()} — values of this module (Local
+     * Defaults), for an engine whose checks and rounds run on no box; the composition root names both
+     * through the canonical constructor.
      */
     public EnginePorts(
             StageExecutor executor,
@@ -90,13 +98,15 @@ public record EnginePorts(
                 describedExecutors,
                 roundIdentity,
                 pendingBounds,
-                VerifyChainEnd.unscoped());
+                VerifyChainEnd.unscoped(),
+                RuntimeDiskProbe.noRuntime());
     }
 
     /**
-     * The ports with the factory's own pending bounds, {@link PendingBounds#DEFAULTS}, and checks that
-     * hold nothing across a chain, {@link VerifyChainEnd#unscoped()} — values of this module (Local
-     * Defaults); the composition root names both through the canonical constructor.
+     * The ports with the factory's own pending bounds, {@link PendingBounds#DEFAULTS}, checks that
+     * hold nothing across a chain, {@link VerifyChainEnd#unscoped()}, and no container runtime,
+     * {@link RuntimeDiskProbe#noRuntime()} — values of this module (Local Defaults); the composition
+     * root names them through the canonical constructor.
      */
     public EnginePorts(
             StageExecutor executor,
@@ -115,7 +125,8 @@ public record EnginePorts(
                 describedExecutors,
                 roundIdentity,
                 PendingBounds.DEFAULTS,
-                VerifyChainEnd.unscoped());
+                VerifyChainEnd.unscoped(),
+                RuntimeDiskProbe.noRuntime());
     }
 
     /**

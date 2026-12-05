@@ -23,7 +23,9 @@ import org.slf4j.LoggerFactory;
  * carries them, named by the engine's one owner ({@code DescribedExecutors}): a stage round's and a
  * check's line alike read {@code claude@built-in} or {@code <program>@<version>} (NFR-O1 of
  * extract-agent-round-runner). A stage round's line names the key it went pending with or was resumed
- * by, when it did (UX3 of extract-agent-round-runner). Every other event is not this writer's
+ * by, when it did (UX3 of extract-agent-round-runner). A check's line names the severity its
+ * recorded result carries, so an advisory check's line is tagged {@code advisory} (FR6 of
+ * harden-verification-integrity). Every other event is not this writer's
  * business. One instance
  * serves every slot of the daemon: it holds no per-run state, and the appender serializes the writes.
  *
@@ -32,7 +34,8 @@ import org.slf4j.LoggerFactory;
  * never fail a round.
  *
  * <p>Implements NFR-O2, UX3 of define-executor-contract; NFR-O1, UX3 of
- * migrate-verify-to-executor-contract; NFR-O1, UX3 of extract-agent-round-runner.
+ * migrate-verify-to-executor-contract; NFR-O1, UX3 of extract-agent-round-runner; FR6 of
+ * harden-verification-integrity.
  */
 public final class RoundOutcomeLedgerWriter implements EngineEventListener {
 
@@ -76,7 +79,8 @@ public final class RoundOutcomeLedgerWriter implements EngineEventListener {
                         RoundOutcomeWords.statusWithClass(finished.status()),
                         null,
                         finished.resumedKey(),
-                        finished.pendingKey()));
+                        finished.pendingKey(),
+                        null));
             }
             case EngineEvent.CheckFinished finished
             when finished.outcome() != null -> {
@@ -94,7 +98,8 @@ public final class RoundOutcomeLedgerWriter implements EngineEventListener {
                         RoundOutcomeWords.statusWithClass(outcome.status()),
                         finished.result().checkRef().index(),
                         outcome.resumedKey(),
-                        null));
+                        null,
+                        finished.result().severity()));
             }
             default -> {
                 // Not a round's outcome: nothing to write.

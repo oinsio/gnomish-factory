@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
 import com.github.oinsio.gnomish.domain.engine.RoundToken;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
 import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import java.util.List;
@@ -12,10 +13,12 @@ import java.util.function.Supplier;
  * with its {@link EgressGuard} and mandatory {@link EnvironmentSelfCheck}, wrapped as a {@link
  * SelfCheckedEnvironment} so a materialized-but-unchecked box is impossible by construction (FR8, D5).
  *
- * <p>One task uses up to three box roles — the round box, the fresh judge box (D9) and the
- * verification box (FR13) — each created for what it serves (a round's token, an attempt commit),
- * each with its own environment key ({@code <key>}, {@code <key>-j}, {@code <key>-v}), the value
- * its objects' task label carries. Every box's object names are built
+ * <p>One task creates boxes in two roles — the round box and the verification box, the latter for an
+ * attempt's command checks and for each {@code judge} or {@code program} request (design D11 of
+ * harden-verification-integrity) — each created for what it serves (a round's token, an attempt
+ * commit), each with its own environment key ({@code <key>}, {@code <key>-v}), the value its
+ * objects' task label carries. The judge role ({@code <key>-j}) is still classified by the sweep;
+ * no box of it is created any more. Every box's object names are built
  * from a {@link BoxName} its materialize mints — the task key, the role and a suffix minted once
  * (design D12 of harden-verification-integrity) — so no two boxes share a name and each gets its
  * own network, volume, container and guard.
@@ -25,13 +28,11 @@ import java.util.function.Supplier;
  * harden-verification-integrity) — the caller decides the ownership once, at construction; the
  * epoch of a {@code tracked} stamp is read from the tenure book at each creation.
  *
- * <p>Built by {@link ContainerEnvironmentFactory#forTask}, the one production construction
- * (design D12 of make-checkpoint-gate-durable).
- *
- * <p>Implements FR3, FR8, FR13, D5, D9 of add-sandbox-core; FR2, FR8 of
+ * <p>Built by {@link ContainerEnvironmentFactory#forTask}, the one production construction (design
+ * D12 of make-checkpoint-gate-durable). Implements FR3, FR8, FR13, D5, D9 of add-sandbox-core; FR2, FR8 of
  * add-serve-sandbox-lifecycle; FR17, FR19 of make-checkpoint-gate-durable; FR18, FR22 of
  * supervise-daemon-loops-and-embed-dashboard; FR13 of tighten-spec-contract; FR9 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR15 (the run's free-space probe).
  */
 public final class ContainerEnvironments {
 
@@ -115,7 +116,7 @@ public final class ContainerEnvironments {
      * later step a caller could run out of order.
      *
      * <p>Offered to the round environment alone: the committed position and identities name a round
-     * box's guard, so a judge or verification box consuming it would only report a foreign source.
+     * box's guard, so a verification box consuming it would only report a foreign source.
      * The box is created for the round {@code served} names (design D11 of harden-verification-integrity), whose
      * token its objects carry as the served label (D14 as amended).
      */
@@ -123,11 +124,6 @@ public final class ContainerEnvironments {
         SelfCheckedEnvironment round = builder.buildServing(baseKey, ObjectRole.MAIN_BOX, served.commit());
         round.restoreDenials(settlement.offer(restoration.get()));
         return round;
-    }
-
-    /** A fresh judge-box environment ({@code <key>-j}, D9) serving the attempt commit {@code served}. */
-    public SelfCheckedEnvironment judgeEnvironment(String served) {
-        return builder.buildServing(baseKey, ObjectRole.JUDGE, served);
     }
 
     /**
@@ -150,6 +146,11 @@ public final class ContainerEnvironments {
      */
     public SelfCheckedEnvironment verificationEnvironment(String served, List<String> grant) {
         return builder.buildGranted(baseKey, ObjectRole.VERIFICATION, served, grant);
+    }
+
+    /** This run's free-space probe, the engine's failed-round gate asks (D17 as amended 2026-12-04). */
+    public RuntimeDiskProbe diskProbe() {
+        return new RunDiskProbe(equipment, ownership, baseKey);
     }
 
     /** The sanitized key of the round environment, for keep/dispose bookkeeping. */

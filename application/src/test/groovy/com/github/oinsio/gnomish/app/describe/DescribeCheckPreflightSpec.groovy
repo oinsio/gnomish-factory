@@ -134,6 +134,6 @@ class DescribeCheckPreflightSpec extends DescribePreflightSpecBase {
 
     private static VerifyCheck.Executor withSettings(VerifyCheck.Executor check, Map<String, Object> settings) {
         new VerifyCheck.Executor(check.token(), check.executorName(), check.checkId(), settings, check.interval(),
-                check.timeout(), check.timeoutClass(), check.pinPaths(), check.verifyIn(), check.threshold(), check.expected())
+                check.timeout(), check.timeoutClass(), check.pinPaths(), check.threshold(), check.expected(), check.severity())
     }
 }

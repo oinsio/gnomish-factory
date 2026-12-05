@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.adapter.scm.ScmRepository
 import com.github.oinsio.gnomish.app.ConnectionProfiles
 import com.github.oinsio.gnomish.app.port.secrets.SecretsProvider
 import com.github.oinsio.gnomish.app.workspace.fake.AttemptCommitWorkspaces
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.executorcontract.Answer
@@ -58,7 +59,7 @@ final class ScmStatusRig {
     static VerifyCheck.Executor check(List<String> expected) {
         new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, ScmStatusExecutor.NAME, 'ci', [:],
         Duration.ofSeconds(1), Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [],
-        VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, expected)
+        Threshold.ERROR, expected, Severity.DEFAULT)
     }
 
     static SecretsProvider secrets(Map<String, String> values = [GNOMISH_SCM_STATUS_TOKEN: TOKEN]) {

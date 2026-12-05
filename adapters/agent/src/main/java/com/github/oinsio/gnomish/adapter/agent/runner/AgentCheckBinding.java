@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptCommitWorkspace;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.Executor;
@@ -14,6 +15,7 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.pendingkey.PendingKey;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment;
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch;
@@ -28,13 +30,16 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * the hosts the dialect's describe declares; in a run that has none it runs in a host environment over
  * the check's working copy — the judge's one stated exemption from "a verdict runs in a fresh box"
  * (D2), which {@code ProgramCheckPlacement} keeps refusing for a law's {@code program}. Either way the
- * check round releases the environment when the request ends.
+ * check round releases the environment when the request ends. A host environment is sealed with the
+ * run's law right after its materialize (a box is sealed by its source); a law that cannot be sealed
+ * answers as an unusable environment does (design D8 as amended 2026-12-04 of
+ * harden-verification-integrity).
  *
  * <p>A working copy the placement cannot use, or a box that cannot be materialized, binds an executor
  * answering {@code failed/infrastructure} naming why, with no process spawned — a cannot-verify the
  * operator sees, never an exception out of the check round.
  *
- * <p>Implements FR14, FR15 of extract-agent-round-runner.
+ * <p>Implements FR14, FR15 of extract-agent-round-runner; FR1 of harden-verification-integrity.
  */
 public final class AgentCheckBinding {
 
@@ -67,10 +72,12 @@ public final class AgentCheckBinding {
      * @param childEnv the run's child-environment allowlist every host child is composed from; never null
      * @param launch the launch owner of the host children ({@link ProcessLaunch#grouped()} in
      *     production); never null
+     * @param law the run's opened law, sealed into each host environment; never null
      * @return the binding; never null
      */
-    public static AgentCheckBinding onHost(AgentRunners<?> runners, ChildEnvAllowlist childEnv, ProcessLaunch launch) {
-        return new AgentCheckBinding(runners, new OnHost(childEnv, launch));
+    public static AgentCheckBinding onHost(
+            AgentRunners<?> runners, ChildEnvAllowlist childEnv, ProcessLaunch launch, EnvironmentLaw law) {
+        return new AgentCheckBinding(runners, new OnHost(childEnv, launch, law));
     }
 
     /**
@@ -94,6 +101,13 @@ public final class AgentCheckBinding {
         var environment = new HostTaskExecutionEnvironment(
                 directory.root(), runners.equipment().time().clock(), host.childEnv(), host.launch());
         environment.materialize(HOST_BRANCH, null);
+        try {
+            host.law().seal(environment);
+        } catch (RuntimeException e) {
+            environment.dispose();
+            return refused("the run's law could not be sealed into its host environment: "
+                    + UntrustedText.factory(String.valueOf(e.getMessage())).excerpt(512));
+        }
         return guarded(environment, environment::dispose);
     }
 
@@ -106,6 +120,8 @@ public final class AgentCheckBinding {
         CheckEnvironmentSource.Acquired box;
         try {
             box = source.freshBox(commit, runners.describe().egress());
+        } catch (RuntimeDiskRefusedException refused) {
+            throw refused; // the run's operator precondition, never this request's answer (D17 as amended)
         } catch (RuntimeException e) {
             // The source disposed what it built; the failure is this request's answer, reported by the
             // check round's outcome — one failure, one log, at the engine's decision.
@@ -139,7 +155,7 @@ public final class AgentCheckBinding {
     private record InFreshBoxes(FreshBoxSource boxes) implements Placement {}
 
     /** A host environment over the check's working copy. */
-    private record OnHost(ChildEnvAllowlist childEnv, ProcessLaunch launch) implements Placement {}
+    private record OnHost(ChildEnvAllowlist childEnv, ProcessLaunch launch, EnvironmentLaw law) implements Placement {}
 
     /** An agent check bound in no environment: every operation answers the one refusal. */
     private record Refused(Describe describe, ExecutorResult refusal) implements Executor {

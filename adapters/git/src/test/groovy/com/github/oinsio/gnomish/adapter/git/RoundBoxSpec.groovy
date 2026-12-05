@@ -4,7 +4,10 @@ import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw
+import com.github.oinsio.gnomish.sandbox.LawDir
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -49,7 +52,7 @@ class RoundBoxSpec extends Specification implements BareGitRepoFixture {
         rounds.open(RoundToken.of(SHA_A))
 
         when:
-        def environment = live.forRound(RoundToken.of(SHA_A))
+        def environment = live.forRound(RoundToken.of(SHA_A), TestLaws.recording())
 
         then:
         created == [
@@ -68,7 +71,7 @@ class RoundBoxSpec extends Specification implements BareGitRepoFixture {
         rounds.pendingRegistered(SHA_C)
 
         when:
-        box().forRound(RoundToken.of(SHA_A))
+        box().forRound(RoundToken.of(SHA_A), TestLaws.recording())
 
         then:
         materialized == [
@@ -82,7 +85,7 @@ class RoundBoxSpec extends Specification implements BareGitRepoFixture {
         rounds.snapshotted(SHA_B, RoundClose.PENDING)
 
         when:
-        box().forRound(RoundToken.of(SHA_C))
+        box().forRound(RoundToken.of(SHA_C), TestLaws.recording())
 
         then:
         materialized == [
@@ -95,9 +98,9 @@ class RoundBoxSpec extends Specification implements BareGitRepoFixture {
         def live = box()
 
         when:
-        def first = live.forRound(RoundToken.of(SHA_A))
-        def again = live.forRound(RoundToken.of(SHA_A))
-        def next = live.forRound(RoundToken.of(SHA_B))
+        def first = live.forRound(RoundToken.of(SHA_A), TestLaws.recording())
+        def again = live.forRound(RoundToken.of(SHA_A), TestLaws.recording())
+        def next = live.forRound(RoundToken.of(SHA_B), TestLaws.recording())
 
         then:
         again.is(first)
@@ -115,7 +118,7 @@ class RoundBoxSpec extends Specification implements BareGitRepoFixture {
         def live = box(clone)
 
         when:
-        def first = live.first()
+        def first = live.first(TestLaws.recording())
 
         then:
         first != null
@@ -125,7 +128,7 @@ class RoundBoxSpec extends Specification implements BareGitRepoFixture {
         ]
 
         and: 'the round that then opens on that tip gets the same box'
-        live.forRound(RoundToken.of(tip)).is(first)
+        live.forRound(RoundToken.of(tip), TestLaws.recording()).is(first)
     }
 
     def "no round box is recorded before the first one: current is empty and requireCurrent refuses"() {
@@ -140,13 +143,13 @@ class RoundBoxSpec extends Specification implements BareGitRepoFixture {
 
         then:
         def refused = thrown(IllegalStateException)
-        refused.message.contains('no round box yet')
+        refused.message.contains('no round has opened')
     }
 
     def "dispose disposes the recorded box and empties the record"() {
         given:
         def live = box()
-        live.forRound(RoundToken.of(SHA_A))
+        live.forRound(RoundToken.of(SHA_A), TestLaws.recording())
 
         when:
         live.dispose()
@@ -154,5 +157,34 @@ class RoundBoxSpec extends Specification implements BareGitRepoFixture {
         then:
         disposed == ['box1']
         live.current().isEmpty()
+    }
+
+    // D8 as amended 2026-12-04: the run's law is an argument of the call that may create the box, and
+    //     the box is sealed right after its materialize — once per box, never for a recorded one.
+    def "FR1: a box is sealed with the run's law right after its materialize, once per box"() {
+        given:
+        def live = box()
+        List<TaskExecutionEnvironment> sealedInto = []
+        def law = { TaskExecutionEnvironment env ->
+            sealedInto << env
+            materialized << 'sealed'
+            new LawDir('/law')
+        } as EnvironmentLaw
+        rounds.open(RoundToken.of(SHA_A))
+
+        when:
+        def first = live.forRound(RoundToken.of(SHA_A), law)
+        def again = live.forRound(RoundToken.of(SHA_A), law)
+        def next = live.forRound(RoundToken.of(SHA_B), law)
+
+        then: 'each created box sealed right after its materialize; the recorded one not again'
+        again.is(first)
+        sealedInto == [first, next]
+        materialized == [
+            "box1:${BRANCH}@${SHA_A}".toString(),
+            'sealed',
+            "box2:${BRANCH}@${SHA_B}".toString(),
+            'sealed'
+        ]
     }
 }

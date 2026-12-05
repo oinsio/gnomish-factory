@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
 /**
@@ -20,6 +21,10 @@ final class HostScratchArea {
 
     private final Path root;
     private final ChannelPathResolver channels;
+
+    // The last seal's directory, read by every exec to hand it to the child (design D8 as amended);
+    // written by the sealing thread, read by an exec's, so volatile.
+    private volatile @Nullable LawDir sealed;
 
     private HostScratchArea(Path root, ChannelPathResolver channels) {
         this.root = root;
@@ -50,7 +55,15 @@ final class HostScratchArea {
     }
 
     LawDir seal(SealedTree tree) {
-        return HostSealedTree.seal(root, tree);
+        LawDir dir = HostSealedTree.seal(root, tree);
+        sealed = dir;
+        return dir;
+    }
+
+    /** The sealed law directory, or {@code null} before the area's first seal. */
+    @Nullable
+    LawDir sealed() {
+        return sealed;
     }
 
     /**

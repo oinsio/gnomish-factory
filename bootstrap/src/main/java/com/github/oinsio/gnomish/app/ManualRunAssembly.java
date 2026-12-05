@@ -16,7 +16,6 @@ import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
-import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
 import com.github.oinsio.gnomish.status.SummaryAccumulatorListener;
 import java.io.IOException;
@@ -229,13 +228,14 @@ public final class ManualRunAssembly implements RunAssembly {
     }
 
     /**
-     * Peels one law binding to its commit; see {@link RunAssembly#lawCommitOf}. Uses the same
-     * {@link RunLaw} opening every assembled run uses, so the manual tier's branch start point and
-     * its frozen law are one commit by construction (FR15, D12 of add-base-ref-resolution).
+     * Opens one run's law; see {@link RunAssembly#openLaw}. The one production call of {@link
+     * RunLaw#open} (design D8 as amended 2026-12-04 of harden-verification-integrity), so a manual
+     * tier's branch start point, the sealed law tree and the frozen law are of one opening by
+     * construction (FR15, D12 of add-base-ref-resolution).
      */
     @Override
-    public @Nullable ObjectId lawCommitOf(LawBinding lawBinding) {
-        return RunLaw.open(lawBinding).lawCommit();
+    public OpenedLaw openLaw(LawBinding lawBinding) {
+        return RunLaw.open(lawBinding);
     }
 
     /**
@@ -260,8 +260,8 @@ public final class ManualRunAssembly implements RunAssembly {
     /** The describe preflight of one run; delegated to {@link RunDescribe}, its one owner. */
     @Override
     public LawDescription describe(
-            RunOrder order, DescribeMedium medium, List<String> credentialEnvVarsToScrub, LawBinding lawBinding) {
-        return RunDescribe.describe(this, order, medium, credentialEnvVarsToScrub, lawBinding);
+            RunOrder order, DescribeMedium medium, List<String> credentialEnvVarsToScrub, OpenedLaw law) {
+        return RunDescribe.describe(this, order, medium, credentialEnvVarsToScrub, law);
     }
 
     /**

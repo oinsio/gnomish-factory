@@ -217,3 +217,20 @@ The denial findings a round receives are the delta since the previous read, trac
 #### Scenario: The cursor round-trip runs through the production delegating view
 - **WHEN** a cursor read through the production delegating view of the port is committed and later restored through it onto the same guard-backed source
 - **THEN** the restored environment reports only the denials recorded after that position — the round-trip is pinned on the production view, not on a test double
+
+### Requirement: Container environment factory
+Container round environments SHALL be built by a factory constructed once per ownership mode with the installation's box equipment — the sandbox settings, the box timing, the guard config root and the ownership mode — whose one method takes only what varies per task: the environment key, the box git link, the child-env allowlist, the project identity and the denial restoration read.
+**Implements**: FR19, FR20 of make-checkpoint-gate-durable; FR10 of harden-verification-integrity
+**Notes**: The segment plan left the per-run call with the segment (D11): no box outlives an attempt, so a run has no plan to hand down.
+
+#### Scenario: One factory per ownership mode serves every run
+- **WHEN** two container runs of the same ownership mode are created by one factory process
+- **THEN** both are built through the same environment factory, each with its own key, link, allowlist and restoration read, and every object they create carries that mode's label
+
+#### Scenario: A per-run caller cannot pass installation settings
+- **WHEN** a runner creates a run's container support
+- **THEN** it passes the clone, the task, the pipeline and the credential names to scrub, and nothing else — the sandbox and factory settings are not on the call
+
+#### Scenario: No constructor mixes installation equipment and task inputs
+- **WHEN** a container round environment or a run's container support is constructed
+- **THEN** no constructor or static factory takes the installation's equipment and a task's inputs in one parameter list, and the run-support factory holds the installation's settings as fixed state

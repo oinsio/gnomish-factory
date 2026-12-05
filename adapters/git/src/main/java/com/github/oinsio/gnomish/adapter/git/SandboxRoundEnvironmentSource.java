@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.logtext.RepeatSuppressor;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -56,7 +57,7 @@ import java.time.InstantSource;
  *
  * <p>Implements FR4, FR5, FR21, FR23 of add-sandbox-core; FR13 of make-checkpoint-gate-durable; FR18
  * of supervise-daemon-loops-and-embed-dashboard; FR21 of define-executor-contract; M1, FR10 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR1 of harden-verification-integrity.
  */
 public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSource {
 
@@ -64,6 +65,7 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
     private static final Duration MID_ROUND_MIN_INTERVAL = Duration.ofSeconds(30);
 
     private final RoundBox box;
+    private final EnvironmentLaw law;
     private final GitRunner runner;
     private final Path cloneDir;
     private final String taskId;
@@ -77,6 +79,8 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
 
     /**
      * @param box the run's round box; each round runs in the box created for its token
+     * @param law the run's opened law, sealed into each box this source has the round box create
+     *     (design D8 as amended 2026-12-04 of harden-verification-integrity); never null
      * @param runner the git subprocess runner for factory-side tip reads
      * @param cloneDir the factory clone harvest lands in
      * @param taskId the tracker's original taskId; sanitized into the task branch name
@@ -85,8 +89,15 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
      * @param clock the mid-round poll rate-limit time source
      */
     public SandboxRoundEnvironmentSource(
-            RoundBox box, GitRunner runner, Path cloneDir, String taskId, CurrentRound rounds, InstantSource clock) {
+            RoundBox box,
+            EnvironmentLaw law,
+            GitRunner runner,
+            Path cloneDir,
+            String taskId,
+            CurrentRound rounds,
+            InstantSource clock) {
         this.box = box;
+        this.law = law;
         this.runner = runner;
         this.cloneDir = cloneDir;
         this.taskId = taskId;
@@ -113,7 +124,7 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
         // round's open rather than naming a decision path after nothing. The token keys the round's
         // box, so it is minted first (design D11 of harden-verification-integrity).
         RoundToken token = mint.open(cloneDir, TaskBranchRefs.head(taskId));
-        return hold.hold(round(request, box.forRound(token), token));
+        return hold.hold(round(request, box.forRound(token, law), token));
     }
 
     /** The held round; else the restored pending round in a box created for it, none minted; else refused. */
@@ -125,7 +136,7 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
         }
         RoundToken restored = RestoredPendingRound.token(hold, rounds)
                 .orElseThrow(() -> new NoOpenRoundException(request.stage().name(), request.attempt()));
-        return hold.hold(round(request, box.forRound(restored), restored));
+        return hold.hold(round(request, box.forRound(restored, law), restored));
     }
 
     private SandboxRound round(StageExecutor.Request request, TaskExecutionEnvironment environment, RoundToken token) {
@@ -140,7 +151,7 @@ public final class SandboxRoundEnvironmentSource implements RoundEnvironmentSour
                 MID_ROUND_MIN_INTERVAL,
                 new MidRoundPollContext(taskId, branch, harvestSuppressor));
         var snapshot = new EnvironmentRoundSnapshot(environment, runner, cloneDir, rounds);
-        return new SandboxRound(environment, decision, midRound, key, snapshot, hold);
+        return new SandboxRound(environment, decision, midRound, key, snapshot, hold, box);
     }
 
     /** The run's round cell: every round this source opens is opened there with its token. */

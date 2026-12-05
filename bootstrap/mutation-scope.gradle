@@ -115,6 +115,18 @@ pitest {
         //   GiteaActionsStageVerifyE2ESpec (outside app.*) — CheckEquipment:
         //     CheckEquipmentCommandRunnerSpec, ManualRunAssemblyCheckClientWiringSpec
         'com.github.oinsio.gnomish.domain.engine.GiteaActionsStageVerifyE2ESpec',
+        //   BoxLifecycleKillPointSpec, BoxLifecycleSalvageKillPointSpec (task 4.3 of
+        //     harden-verification-integrity; real Docker and a guard image, a sweep pass and a resume
+        //     per feature) — the :bootstrap classes they reach: ContainerRunSupport (liveSalvage, the
+        //     keep and the resume's settlement): ContainerRunSupportSpec; ContainerRunTermination:
+        //     ContainerRunSupportSpec; the revocation's one Docker-only line is already @DoNotMutate
+        'com.github.oinsio.gnomish.app.BoxLifecycleKillPointSpec',
+        'com.github.oinsio.gnomish.app.BoxLifecycleSalvageKillPointSpec',
+        //   RuntimeDiskMidRunE2ESpec (task 5.1 of harden-verification-integrity; real Docker, a guard
+        //     image, a round box, two verification-box attempts and a resume per run) — the :bootstrap
+        //     classes it reaches: ContainerRunSupport, ContainerResumePreparation, ClaimedRunFailureDispatch:
+        //     ContainerRunSupportSpec, ContainerSupportsSpec, RuntimeDiskFlowSpec, SlotConditionReportSpec
+        'com.github.oinsio.gnomish.app.RuntimeDiskMidRunE2ESpec',
         // Deliberately KEPT in scope: ContainerResumeEscalationSpec, ContainerResumeRunnerSpec and
         // killpoint.TransitionKillPointSpec run on the fake ScriptedSandboxDocker over a real bare
         // repository, in process — fast, and the only mutation coverage some of their paths have.

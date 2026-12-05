@@ -138,7 +138,7 @@ gnomish doctor --dir=/path/to/target-repo      # add --online to try the tracker
 
 ## Using the factory
 
-The CLI is the `gnomish` command ([Install](#install)) with ten subcommands; `run` is the implicit default when only flags are given. Each has its own reference guide:
+The CLI is the `gnomish` command ([Install](#install)) with eleven subcommands; `run` is the implicit default when only flags are given. Each has its own reference guide:
 
 | Command                             | What it does                                                                                     | Reference                                                                                        |
 |-------------------------------------|--------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
@@ -146,6 +146,7 @@ The CLI is the `gnomish` command ([Install](#install)) with ten subcommands; `ru
 | `gnomish take`                      | claim the head of the tracker's ready queue (or act on one issue by ref) and work it             | [`docs/guides/operator-guide.md`](docs/guides/operator-guide.md)                                 |
 | `gnomish serve`                     | autonomous daemon: feed from the ready queue under a WIP-bounded scheduler                       | [`docs/guides/operator-guide-serve.md`](docs/guides/operator-guide-serve.md)                     |
 | `gnomish status` / `usage`          | read-only task state and resource/cost usage, straight from the task branch                      | [`docs/guides/operator-guide-inspect.md`](docs/guides/operator-guide-inspect.md)                 |
+| `gnomish admit <task>`              | admit commits you pushed onto a parked task's branch, before returning the task to work           | [`docs/guides/operator-guide.md`](docs/guides/operator-guide.md#answering-with-edits-gnomish-admit) |
 | `gnomish board`                     | Kanban view over the tracker's task states                                                       | [`docs/guides/operator-guide.md`](docs/guides/operator-guide.md)                                 |
 | `gnomish dashboard`                 | self-contained HTML page over the daemon snapshot, ledger, and board                             | [`docs/guides/operator-guide-dashboard.md`](docs/guides/operator-guide-dashboard.md)             |
 | `gnomish project`                   | register a clone (`add`), list projects (`list`), show paths and settings (`show`)               | [`docs/guides/operator-guide.md`](docs/guides/operator-guide.md#setting-up-a-project)            |

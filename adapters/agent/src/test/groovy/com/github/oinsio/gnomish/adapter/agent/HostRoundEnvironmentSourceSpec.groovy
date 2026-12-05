@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.agent.TerminalClose
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Files
 import java.nio.file.Path
@@ -24,7 +25,7 @@ class HostRoundEnvironmentSourceSpec extends Specification {
     @TempDir
     Path workspaceDir
 
-    HostRoundEnvironmentSource source = new HostRoundEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist())
+    HostRoundEnvironmentSource source = new HostRoundEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist(), TestLaws.empty())
 
     // FR9, D3: the round's answer file lives in its scratch area, never under the workspace, and is
     //     named to the agent by the contract's answer-file variable
@@ -136,5 +137,40 @@ class HostRoundEnvironmentSourceSpec extends Specification {
         cleanup:
         logs?.detach()
         first?.discard()
+    }
+
+    // D8 as amended 2026-12-04: the round's environment is sealed with the run's law right after its
+    //     materialize; a law that cannot be sealed opens no round and leaves no scratch area.
+    def "FR1: a round's environment is sealed with the run's law"() {
+        given:
+        def law = TestLaws.recording()
+        def sealing = new HostRoundEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist(), law)
+
+        when:
+        def round = sealing.openRound(StageExecutorRequests.request(workspaceDir))
+
+        then:
+        law.sealed == [round.environment()]
+
+        cleanup:
+        round?.discard()
+    }
+
+    def "FR1: a round whose law cannot be sealed is not opened, and its scratch area is gone"() {
+        given:
+        Path scratch = null
+        def failing = { env ->
+            scratch = Path.of(env.scratchRoot())
+            throw new UncheckedIOException(new IOException('law unreadable'))
+        } as com.github.oinsio.gnomish.sandbox.EnvironmentLaw
+        def sealing = new HostRoundEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist(), failing)
+
+        when:
+        sealing.openRound(StageExecutorRequests.request(workspaceDir))
+
+        then:
+        def e = thrown(UncheckedIOException)
+        e.cause.message == 'law unreadable'
+        !Files.exists(scratch)
     }
 }

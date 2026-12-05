@@ -65,6 +65,33 @@ class TaskWorktreeManagerSpec extends Specification implements BareGitRepoFixtur
         head.stdout().forParsing().trim() == branchName
     }
 
+    // FR22 of harden-verification-integrity: the admission reconciles through the worktree when the
+    //     clone registers one, and creates none when it does not.
+    def "FR22: existing() names a registered worktree and creates none"() {
+        given:
+        createTaskBranch(cloneDir, 'PROJ-1')
+
+        expect: 'none before the worktree is materialized, and none was created by asking'
+        manager.existing('PROJ-1') == Optional.empty()
+        !Files.exists(cloneFolder().resolve('PROJ-1'))
+
+        when:
+        def path = manager.ensureWorktree(local('PROJ-1'))
+
+        then:
+        manager.existing('PROJ-1') == Optional.of(path)
+        new GitTaskWorktrees(runner, com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource.NONE)
+                .existingWorktree(registeredClone, 'PROJ-1') == Optional.of(path)
+    }
+
+    def "FR22: existing() refuses a directory at the path that git does not register as a worktree"() {
+        given:
+        Files.createDirectories(cloneFolder().resolve('PROJ-1'))
+
+        expect:
+        manager.existing('PROJ-1') == Optional.empty()
+    }
+
     def "FR6: worktree directory name is sanitized and distinct from the branch name"() {
         given:
         def branchName = createTaskBranch(cloneDir, 'PROJ 42: fix/it')

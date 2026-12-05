@@ -151,13 +151,13 @@ class ResumeRoutingParitySpec extends Specification implements RunChainFakes {
             taskRepository() >> Stub(TaskLifecycleStore)
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
             pendingVerification() >> Optional.empty()
         }
         def git = new TaskGit(Stub(TaskStoreGit), branches(), Stub(TaskWorktreeGit), HostGitRounds.NONE,
                 resumingBaseRefGit(), new ClaimEpochBook())
         def selector = new SandboxModeSelector(new BindingProperties(null, [:]),
-        new SandboxProperties(null, null, null, null, null, false, null, null, null, null),
+        new SandboxProperties(null, null, null, null, null, false, null, null, null, null, null, null),
         AdapterBindingRegistry.ratified([], BindingTrustTable.firstParty()), {
             -> false
         } as ContainerRuntimeProbe)

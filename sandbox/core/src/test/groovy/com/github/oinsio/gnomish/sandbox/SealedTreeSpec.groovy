@@ -82,7 +82,6 @@ class SealedTreeSpec extends Specification {
 
     def "NFR-S1: a law directory is an absolute path, named by its one variable"() {
         expect:
-        new LawDir('/gnomish/scratch/law').environment() == [GNOMISH_LAW_DIR: '/gnomish/scratch/law']
         LawDir.VARIABLE == 'GNOMISH_LAW_DIR'
 
         when:
@@ -90,5 +89,24 @@ class SealedTreeSpec extends Specification {
 
         then:
         thrown(IllegalArgumentException)
+    }
+
+    // D8 as amended 2026-12-02: the environment that holds the sealed tree sets the variable, after
+    //     the composition, so no layer of it — a caller's fragment, a passthrough — sets or keeps it.
+    def "FR1: a child's environment carries the sealed directory over whatever its composition held"() {
+        expect:
+        LawDir.carried(composed, sealed == null ? null : new LawDir(sealed)) == child
+
+        and: 'the composition handed in is left as it was'
+        composed.GNOMISH_LAW_DIR == fragmentValue
+
+        where:
+        composed | sealed | child
+        [PATH: '/bin'] | null | [PATH: '/bin']
+        [PATH: '/bin', GNOMISH_LAW_DIR: '/fake'] | null | [PATH: '/bin']
+        [PATH: '/bin'] | '/gnomish-law' | [PATH: '/bin', GNOMISH_LAW_DIR: '/gnomish-law']
+        [PATH: '/bin', GNOMISH_LAW_DIR: '/fake'] | '/gnomish-law' | [PATH: '/bin', GNOMISH_LAW_DIR: '/gnomish-law']
+
+        fragmentValue = composed.GNOMISH_LAW_DIR
     }
 }

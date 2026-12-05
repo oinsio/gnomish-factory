@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim;
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
 import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import com.github.oinsio.gnomish.sandbox.SandboxEgress;
@@ -43,9 +45,15 @@ public final class ContainerEnvironmentFactory {
      *     installation's {@code factory.docker-command-timeout}; never null
      * @param guardConfigRoot the factory-private directory guard configs render under (per
      *     environment key), never inside a working copy or scratch area; never null
+     * @param thresholds the host's runtime free-space thresholds every creation is asked against
+     *     (design D17 of harden-verification-integrity); never null
      */
     public ContainerEnvironmentFactory(
-            SandboxProperties sandbox, SandboxEgress egress, BoxTiming timing, Path guardConfigRoot) {
+            SandboxProperties sandbox,
+            SandboxEgress egress,
+            BoxTiming timing,
+            Path guardConfigRoot,
+            DiskThresholds thresholds) {
         this.equipment = new BoxEquipment(
                 new DockerCli(timing.dockerCommandTimeout()),
                 sandbox,
@@ -53,7 +61,8 @@ public final class ContainerEnvironmentFactory {
                 timing,
                 guardConfigRoot,
                 ImageContractCheck.current(),
-                new RandomBoxSuffixes(new SecureRandom()));
+                new RandomBoxSuffixes(new SecureRandom()),
+                new BoxHeadroom(thresholds, LeftoverReclaim.NONE));
     }
 
     /**
@@ -74,6 +83,9 @@ public final class ContainerEnvironmentFactory {
      * @param executorEgress the hosts the law's {@code program} executors are granted (design D10 of
      *     define-executor-contract), admitted by every box guard of this task beside the operator's
      *     {@code factory.egress.sandbox}; never null, may be empty
+     * @param reclaim the run's disposal of its own unowned leftovers, asked by a creation that found
+     *     too little free space before it reads again (design D17 of harden-verification-integrity);
+     *     never null
      * @return the per-task environment seam; never null
      */
     public ContainerEnvironments forTask(
@@ -82,7 +94,9 @@ public final class ContainerEnvironmentFactory {
             ChildEnvAllowlist allowlist,
             RunOwnership ownership,
             Supplier<DenialRestoration> restoration,
-            List<String> executorEgress) {
-        return new ContainerEnvironments(equipment, baseKey, link, allowlist, ownership, restoration, executorEgress);
+            List<String> executorEgress,
+            LeftoverReclaim reclaim) {
+        return new ContainerEnvironments(
+                equipment.reclaimingThrough(reclaim), baseKey, link, allowlist, ownership, restoration, executorEgress);
     }
 }

@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -69,8 +70,7 @@ class ExecutorPromptBuilderSpec extends Specification {
             VerifyChecks.external('ci/build', 'github-actions', java.time.Duration.ofSeconds(30),
             java.time.Duration.ofMinutes(5), VerifyCheck.TimeoutClass.QUALITY),
             new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'sonarqube', 'gate', [:], java.time.Duration.ZERO,
-            java.time.Duration.ZERO, VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.SAME_BOX,
-            Threshold.ERROR, []),
+            java.time.Duration.ZERO, VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT),
             // a judge's check-round view (FR4 of extract-agent-round-runner) reads as its criteria file
             JudgeChecks.agent('review.md', 'opus').asExecutorCheck()
         ])

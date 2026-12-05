@@ -32,6 +32,10 @@ plugins {
 // `TrackerAdapterFactory.probeRead` default method and its `TrackerReadVerdict`. No pre-existing
 // type changed, so no pre-1.0 version bump is owed and `japicmpApiGate` stays green.
 //
+// harden-verification-integrity (D17, D21, D28, FR10, FR15, task 4.3, task 9.1): 0.16.0 -> 0.17.0,
+// the fifteenth BREAKING move; the removed and changed types are listed in README, "Versioning";
+// `compat-baseline/` regenerated.
+//
 // extract-agent-round-runner (D2, D11, D12): 0.15.0 -> 0.16.0, the fourteenth BREAKING move; the
 // removed and changed types are listed in README, "Versioning"; `compat-baseline/` regenerated.
 //
@@ -126,12 +130,8 @@ plugins {
 // change is a MINOR bump; `compat-baseline/` was regenerated in the same commit so a reviewer
 // sees the break and the bump that accepts it in one diff.
 //
-// FR2 of fix-denial-attribution-durability: 0.4.0 -> 0.5.0, the fourth BREAKING move.
-// `EscalationReport.CannotExecute` — a re-exposed `:domain` type, so inside the semver
-// promise — gained a `denials` component so an escalation carries the egress denials that
-// explain it, which removes its old canonical constructor. Pre-1.0, a breaking change is a
-// MINOR bump; `compat-baseline/` was regenerated in the same commit so a reviewer sees the
-// break and the bump that accepts it in one diff.
+// FR2 of fix-denial-attribution-durability: 0.4.0 -> 0.5.0, the fourth BREAKING move
+// (README, "Versioning"); `compat-baseline/` regenerated.
 //
 // FR19 of harden-task-branch-contract: 0.3.0 -> 0.4.0, the third BREAKING move — the tracker
 // port classifies totally (README, "Versioning"); `compat-baseline/` regenerated.
@@ -149,7 +149,7 @@ plugins {
 // which removes their old canonical constructors. Pre-1.0, a breaking change is
 // a MINOR bump; `compat-baseline/` was regenerated in the same commit so a
 // reviewer sees the break and the bump that accepts it in one diff.
-version = '0.16.0'
+version = '0.17.0'
 
 description = 'Third-party contract surface: tracker/secrets ports, the tracker SPI factory with its validator, and the findings sanitizer.'
 

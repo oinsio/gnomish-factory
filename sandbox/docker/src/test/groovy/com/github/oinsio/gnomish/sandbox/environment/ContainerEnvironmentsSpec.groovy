@@ -50,11 +50,13 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         }
     }
 
-    // FR8, D9: the judge role gets a real self-checked container environment, never a null seam
+    // FR8, D9: a judge or program request's box — the granted verification environment, the one
+    //     production path a judge takes (D11 of harden-verification-integrity) — is a real
+    //     self-checked container environment, never a null seam
     // Scenario: sandbox/sandbox-egress / Fresh judge environment is self-checked too
-    def "judgeEnvironment builds a self-checked container environment"() {
+    def "a request's verification environment builds a self-checked container environment"() {
         when:
-        def judge = materialized(environments(KEY).judgeEnvironment('c0ffee'))
+        def judge = materialized(environments(KEY).verificationEnvironment('c0ffee', []))
 
         then: 'a non-null decorator over the container adapter, guard attached'
         judge != null
@@ -62,7 +64,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
 
         and: 'the denial read reaches this role\'s own guard container (FR1 of fix-denial-report-attachment)'
         judge.readDenials().denials() == []
-        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY, ObjectRole.JUDGE), 1000, null)
+        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY, ObjectRole.VERIFICATION), 1000, null)
     }
 
     // FR3, FR8: the round role gets a real self-checked container environment, never a null seam
@@ -79,8 +81,8 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY), 1000, null)
     }
 
-    // FR13: the fresh verify-in: fresh-box role gets a real self-checked container environment,
-    // never a null seam
+    // FR8 of harden-verification-integrity: the attempt's verification box is a real self-checked
+    // container environment, never a null seam
     def "verificationEnvironment builds a self-checked container environment"() {
         when:
         def verification = materialized(environments(KEY).verificationEnvironment('c0ffee'))
@@ -118,7 +120,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         then: 'it reads its guard log from the committed position, not from the start'
         docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY), 1000, '2026-08-19T10:00:00.000000001Z')
 
-        when: 'a second round box is built — a segment boundary, a resume reattach'
+        when: 'a second round box is built — a retry in a new box, a resume'
         materialized(seam.roundEnvironment(RoundToken.of('c0ffee'))).readDenials()
 
         then: 'it was offered the position too: its own box, named anew, whose guard the fake gives the same id'
@@ -157,7 +159,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
     }
 
     // FR5 of fix-denial-report-attachment: the offer names the ROUND box's guard container, so
-    // only the round box can ever match it. A judge or verification box consuming it would reject
+    // only the round box can ever match it. A request or verification box consuming it would reject
     // it on every read — a foreign-source INFO line and a synthetic "denials may be lost" marker
     // in that box's own findings, both false: its guard simply is a different container.
     def "FR5: a restored cursor is offered to the round box alone, not to the #role box"() {
@@ -188,12 +190,12 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
 
         where:
         role | boxRole
-        'judge' | ObjectRole.JUDGE
+        'request' | ObjectRole.VERIFICATION
         'verification' | ObjectRole.VERIFICATION
     }
 
     private static SelfCheckedEnvironment freshBox(ContainerEnvironments seam, String role) {
-        role == 'judge' ? seam.judgeEnvironment('c0ffee') : seam.verificationEnvironment('c0ffee')
+        role == 'request' ? seam.verificationEnvironment('c0ffee', []) : seam.verificationEnvironment('c0ffee')
     }
 
     // FR6: the round key is exposed verbatim for keep/dispose bookkeeping

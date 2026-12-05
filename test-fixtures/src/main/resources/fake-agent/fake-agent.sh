@@ -21,6 +21,8 @@
 #     real killed OS process (FR13)
 #   - writes the scenario's stderr noise and stderr.txt (if any) to stderr
 #   - leaves a background job holding its stdin (if hold-stdin is present)
+#   - leaves a file under the task user's home and a detached process (if
+#     leave-behind is present)
 #   - exits with the scenario's exitcode (default 0)
 #
 # Optional, backward-compatible extras (task 9.5, opt-in, unset/absent by
@@ -156,6 +158,25 @@ fi
 # caller launched us in (the stage workspace, or a harness temp dir in tests).
 if [ -d "$SCENARIO_DIR/workspace-files" ]; then
     cp -R "$SCENARIO_DIR/workspace-files/." .
+fi
+
+# 2b. Optional leftovers (task 11.1 of harden-verification-integrity): when the scenario carries
+# leave-behind, its content is written to .cache/gnomish-fake-leftover under the task user's home
+# (the sandbox base image leaves the home itself to root and .cache to the user), and a
+# process that outlives the CLI is left running, its own command line carrying the word
+# gnomish-fake-leftover so a reader can find it under /proc. It holds none of the round's pipes
+# (stdin, stdout and stderr go to /dev/null) and leaves the CLI's session when setsid exists, the
+# way a daemon an agent starts would. Played inside a box only: on a host it would outlive the spec.
+if [ -f "$SCENARIO_DIR/leave-behind" ]; then
+    # The passwd entry, not $HOME: a round's environment may point HOME elsewhere.
+    TASK_HOME=$(getent passwd "$(id -u)" | cut -d: -f6)
+    mkdir -p "$TASK_HOME/.cache"
+    cp "$SCENARIO_DIR/leave-behind" "$TASK_HOME/.cache/gnomish-fake-leftover"
+    if command -v setsid >/dev/null 2>&1; then
+        setsid sh -c 'while :; do sleep 1; done' gnomish-fake-leftover </dev/null >/dev/null 2>&1 &
+    else
+        sh -c 'while :; do sleep 1; done' gnomish-fake-leftover </dev/null >/dev/null 2>&1 &
+    fi
 fi
 
 # 3. Answer-file stand-in (FR9, D3 of extract-agent-round-runner): the decision

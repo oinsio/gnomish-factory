@@ -33,6 +33,9 @@ class SweepOwnershipBoundarySpec extends Specification {
         (/\bnew\s+BoxOwnership\s*\(/): [
             'application/src/main/java/com/github/oinsio/gnomish/app/ServeRuntimeAssembly.java',
             'application/src/main/java/com/github/oinsio/gnomish/app/TakeCommand.java',
+            // the slot wiring of the same two commands: a box creation that finds too little free
+            // space reclaims the command's own leftovers, judged as its sweep judges them (D17)
+            'application/src/main/java/com/github/oinsio/gnomish/app/SlotWiringFactory.java',
             // the specs' ownership: the production owner over a spec world's book, never shipped
             'test-fixtures/src/main/groovy/com/github/oinsio/gnomish/app/sandboxlifecycle/OwnershipFixture.groovy'
         ],

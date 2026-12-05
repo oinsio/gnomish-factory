@@ -23,10 +23,14 @@ import org.springframework.boot.ApplicationArguments;
  * (task 5.1's seam) can make it return normally — {@link #dispatchNonRun} reports {@code true}
  * either way, so a normal return is not mistaken for the unhandled {@code run} subcommand.
  *
+ * <p>{@code admit} is routed here too, beside {@code take} and {@code serve}: it is not a read-only
+ * report, so it does not join {@link ReportCommands} (FR22 of harden-verification-integrity).
+ *
  * <p>Implements FR13, FR14 of add-git-workflow; FR9 of add-tracker-port; FR2 of add-factory-serve;
- * FR1 of add-board-command; FR1 of add-dashboard-page.
+ * FR1 of add-board-command; FR1 of add-dashboard-page; FR22 of harden-verification-integrity.
  */
-record SubcommandDispatch(ReportCommands reportCommands, TakeCommand takeCommand, ServeCommand serveCommand) {
+record SubcommandDispatch(
+        ReportCommands reportCommands, AdmitCommand admitCommand, TakeCommand takeCommand, ServeCommand serveCommand) {
 
     /**
      * @param args the raw application arguments, as Spring Boot parsed them
@@ -41,6 +45,12 @@ record SubcommandDispatch(ReportCommands reportCommands, TakeCommand takeCommand
     boolean dispatchNonRun(ApplicationArguments args) throws IOException, InterruptedException {
         Subcommand subcommand = Subcommand.parse(args);
         if (reportCommands.run(subcommand, args)) {
+            return true;
+        }
+        // FR22 of harden-verification-integrity: the admission writes to the branch, so it is no
+        // report; it returns normally on a landed admission and throws its exit carrier otherwise.
+        if (subcommand == Subcommand.ADMIT) {
+            admitCommand.run(args);
             return true;
         }
         if (subcommand == Subcommand.TAKE) {

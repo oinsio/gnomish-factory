@@ -19,8 +19,9 @@ import org.jspecify.annotations.Nullable;
  * round role's live box keyed by the round — design D11 of
  * harden-verification-integrity): collaborators constructed once per run —
  * sandboxed attempt persistence, the revocation salvage — always act on the box
- * of the round in flight, each round's own, without re-wiring. Lifecycle
- * operations are deliberately unsupported: the live box owns materialize/dispose.
+ * of the round in flight, each round's own, without re-wiring. Materialize and
+ * dispose are deliberately unsupported: the live box owns them; a stop is
+ * forwarded like every other call (design D13 of harden-verification-integrity).
  *
  * <p>Every method of the port is forwarded, the interface's default methods
  * included: for a leaf a constant default is a truthful "I have no denial
@@ -71,6 +72,11 @@ public final class LeasedEnvironment implements TaskExecutionEnvironment {
     @Override
     public void harvest() {
         current.get().harvest();
+    }
+
+    @Override
+    public void stop() {
+        current.get().stop();
     }
 
     @Override

@@ -30,10 +30,12 @@ class ConditionHealthAssemblerSpec extends Specification {
             'containerRuntime',
             'imageContract',
             'boxGitFloor',
-            'egress'
+            'egress',
+            'runtimeDisk'
         ]
         section*.target() == [
             'origin',
+            null,
             null,
             null,
             null,
@@ -45,6 +47,7 @@ class ConditionHealthAssemblerSpec extends Specification {
             false,
             false,
             true,
+            false,
             false,
             false
         ]

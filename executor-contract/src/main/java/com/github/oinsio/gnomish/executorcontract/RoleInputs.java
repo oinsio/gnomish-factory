@@ -10,9 +10,16 @@ import org.jspecify.annotations.Nullable;
  * The inputs of a request that differ by role: instructions for {@link Role#TRANSFORM}, criteria
  * for {@link Role#VERDICT}, a question and at least two options for {@link Role#DECISION};
  * {@link Role#EFFECT} takes none in this version. Which inputs a role requires is the role's to say ({@link
- * Role#accepts}). Wire shape: {@code {"instructions"?, "criteria"?, "question"?, "options"?}}.
+ * Role#accepts}). Wire shape: {@code {"instructions"?, "criteria"?, "question"?, "options"?,
+ * "protectedChanges"?}}.
  *
- * <p>Implements FR1, FR11 of define-executor-contract.
+ * <p>{@code protectedChanges} is the optional input of a {@code verdict} request (design D3 of
+ * harden-verification-integrity): the protected paths the attempt changed, each with the glob that
+ * protects it and its change kind. It is additive: an empty list is not written, and an absent one
+ * reads as empty, so an executor built before it reads the request unchanged. The factory never sends
+ * an empty list for one it could not compute; such a request is not sent at all.
+ *
+ * <p>Implements FR1, FR11 of define-executor-contract; FR4, NFR-O1 of harden-verification-integrity.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record RoleInputs(
@@ -21,7 +28,10 @@ public record RoleInputs(
         @Nullable String question,
 
         @JsonInclude(JsonInclude.Include.NON_EMPTY) @JsonSetter(nulls = Nulls.AS_EMPTY)
-        List<String> options) {
+        List<String> options,
+
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @JsonSetter(nulls = Nulls.AS_EMPTY)
+        List<ProtectedChange> protectedChanges) {
 
     /** Refuses a blank input or a blank option. */
     public RoleInputs {
@@ -30,6 +40,7 @@ public record RoleInputs(
         WireChecks.nonBlankOrAbsent(question, "roleInputs.question");
         options = List.copyOf(options);
         WireChecks.nonBlankEach(options, "roleInputs.options[]");
+        protectedChanges = List.copyOf(protectedChanges);
     }
 
     // @DoNotMutate, JVMTI redefinition limit (testing.md): PIT's "replaced return value with null"
@@ -39,17 +50,30 @@ public record RoleInputs(
     /** The inputs of a {@code transform} run. */
     @DoNotMutate
     public static RoleInputs transform(String instructions) {
-        return new RoleInputs(instructions, null, null, List.of());
+        return new RoleInputs(instructions, null, null, List.of(), List.of());
     }
 
     // @DoNotMutate, JVMTI redefinition limit (testing.md): PIT's "replaced return value with null"
     // mutant of this factory ends its minion with "class redefinition failed: attempted to change the
     // class ... Record ... attribute" (RUN_ERROR, hcoles/pitest#1285), so no test can observe it. The
     // factory holds no decision, and every spec that builds a request through it covers it.
-    /** The inputs of a {@code verdict} run. */
+    /** The inputs of a {@code verdict} run that names no protected change. */
     @DoNotMutate
     public static RoleInputs verdict(String criteria) {
-        return new RoleInputs(null, criteria, null, List.of());
+        return new RoleInputs(null, criteria, null, List.of(), List.of());
+    }
+
+    // @DoNotMutate, JVMTI redefinition limit (testing.md): PIT's "replaced return value with null"
+    // mutant of this factory ends its minion with "class redefinition failed: attempted to change the
+    // class ... Record ... attribute" (RUN_ERROR, hcoles/pitest#1285), so no test can observe it. The
+    // factory holds no decision, and every spec that builds a request through it covers it.
+    /**
+     * The inputs of a {@code verdict} run with the protected paths the attempt changed (design D3 of
+     * harden-verification-integrity).
+     */
+    @DoNotMutate
+    public static RoleInputs verdict(String criteria, List<ProtectedChange> protectedChanges) {
+        return new RoleInputs(null, criteria, null, List.of(), protectedChanges);
     }
 
     // @DoNotMutate, JVMTI redefinition limit (testing.md): PIT's "replaced return value with null"
@@ -59,11 +83,11 @@ public record RoleInputs(
     /** The inputs of a {@code decision} run. */
     @DoNotMutate
     public static RoleInputs decision(String question, List<String> options) {
-        return new RoleInputs(null, null, question, options);
+        return new RoleInputs(null, null, question, options, List.of());
     }
 
     /** No inputs: the {@code effect} role's. */
     public static RoleInputs none() {
-        return new RoleInputs(null, null, null, List.of());
+        return new RoleInputs(null, null, null, List.of(), List.of());
     }
 }

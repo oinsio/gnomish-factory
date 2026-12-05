@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import spock.lang.Specification
@@ -77,7 +78,7 @@ abstract class EngineEventListenerContract extends Specification implements Port
             UntrustedText.subprocess('k-1'), Duration.ofMinutes(10), new ExecutionResult.Failed(
                     ExecutionResult.FailureClass.QUALITY, UntrustedText.factory('timed out'), [], null)),
             new EngineEvent.CheckFinished(key,
-            new CheckResult(new CheckRef(0, UntrustedText.manifest('files_exist')), new Verdict.Pass(null, []), Duration.ZERO), null),
+            new CheckResult(new CheckRef(0, UntrustedText.manifest('files_exist')), new Verdict.Pass(null, []), Duration.ZERO, Severity.BLOCKING), null),
             new EngineEvent.AttemptFinished(key, state, trace),
             new EngineEvent.TaskFinished('TASK-1', new TaskOutcome.Completed(state)),
         ]

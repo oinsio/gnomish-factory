@@ -14,8 +14,11 @@ import spock.lang.Specification
  * host adapter in {@code :sandbox:docker}, the container adapter on a real daemon in {@code
  * :adapters:git}: the sealed directory holds exactly the tree's files byte for byte, outside the
  * working copy; every write by the task user fails and leaves the content unchanged; a sealed
- * script runs; a re-run is idempotent and a second tree replaces the first whole. The two adapters
- * are two strategies of one port held to this spec, not a declared pair.
+ * script runs; a re-run is idempotent and a second tree replaces the first whole. Every child of
+ * an environment that holds a sealed tree finds it as {@code GNOMISH_LAW_DIR}, no child of one
+ * that holds none does, and a caller's fragment can set the variable in neither case (design D8 as
+ * amended 2026-12-02). The two adapters are two strategies of one port held to this spec, not a
+ * declared pair.
  *
  * <p>Every probe runs through the port's own {@code exec}, as the task user, with the directory as
  * a positional argument of {@code sh -c}. The scenario markers of {@code verification/sealed-assets}
@@ -51,15 +54,30 @@ abstract class SealedTreeContractSpec extends Specification {
 
     /** Runs {@code script} as the task user with the law directory as {@code $1}; exit code and output. */
     protected Map shell(LawDir dir, String script) {
-        def handle = env.exec(new ExecCommand([
+        run([
             'sh',
             '-c',
             script,
             'gnomish',
             dir.path()
-        ], [:], null, StderrPolicy.MERGED))
+        ], [:])
+    }
+
+    private Map run(List<String> argv, Map<String, String> fragment) {
+        def handle = env.exec(new ExecCommand(argv, fragment, null, StderrPolicy.MERGED))
         def out = new String(handle.output().stream().readAllBytes(), StandardCharsets.UTF_8)
         [code: handle.waitForExit(), out: out]
+    }
+
+    /** What a child of the environment finds as {@code GNOMISH_LAW_DIR}, {@code null} when unset. */
+    protected String lawDirSeen(Map<String, String> fragment = [:]) {
+        def seen = run([
+            'sh',
+            '-c',
+            'printf "%s" "${GNOMISH_LAW_DIR-<unset>}"'
+        ], fragment)
+        assert seen.code == 0
+        seen.out == '<unset>' ? null : seen.out
     }
 
     /**
@@ -165,5 +183,43 @@ abstract class SealedTreeContractSpec extends Specification {
         then:
         contents(dir).isEmpty()
         shell(dir, 'echo x > "$1/planted"').code != 0
+    }
+
+    // D8 as amended 2026-12-02: the variable is the environment's, added once it holds a sealed tree.
+    def "FR1: after a seal every child finds the sealed directory as GNOMISH_LAW_DIR"() {
+        when:
+        def dir = sealed()
+
+        then:
+        lawDirSeen() == dir.path()
+        shell(dir, 'sh "$GNOMISH_LAW_DIR/verify/run-tests.sh"').out == 'law-script\n'
+    }
+
+    def "FR1: before a seal no child finds GNOMISH_LAW_DIR"() {
+        when:
+        env = arrange()
+
+        then:
+        lawDirSeen() == null
+    }
+
+    def "FR1: a caller's fragment cannot set GNOMISH_LAW_DIR, before a seal or after one"() {
+        given:
+        env = arrange()
+        def planted = [GNOMISH_LAW_DIR: '/planted', OTHER: 'kept']
+
+        expect: 'before a seal: the planted value is dropped, the rest of the fragment kept'
+        lawDirSeen(planted) == null
+        run([
+            'sh',
+            '-c',
+            'printf "%s" "$OTHER"'
+        ], planted).out == 'kept'
+
+        when:
+        def dir = sealed()
+
+        then: 'after one: the sealed directory, whatever the fragment said'
+        lawDirSeen(planted) == dir.path()
     }
 }

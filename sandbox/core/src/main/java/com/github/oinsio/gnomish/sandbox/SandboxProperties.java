@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.sandbox;
 
 import com.github.oinsio.gnomish.DoNotMutate;
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds;
 import com.github.oinsio.gnomish.operatorconfig.ConfigLevel;
 import com.github.oinsio.gnomish.operatorconfig.Level;
 import java.time.Duration;
@@ -9,27 +10,22 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Immutable typed configuration of the container adapter, bound from the {@code
- * factory.sandbox.*} external properties via constructor binding, mirroring
- * {@code FactoryProperties} (design D2, D7). Kept as an independent top-level
- * {@code @ConfigurationProperties} record rather than nested inside {@code
- * FactoryProperties} so neither file grows past the {@code
- * process-invariants.md} file-size target; {@code @ConfigurationPropertiesScan}
- * on the bootstrap application class picks it up automatically — this package is
- * below it in the scan tree.
+ * Immutable typed configuration of the container adapter, bound from the {@code factory.sandbox.*} external
+ * properties via constructor binding, mirroring {@code FactoryProperties} (design D2, D7). Kept as an independent
+ * top-level {@code @ConfigurationProperties} record rather than nested inside {@code FactoryProperties} so neither
+ * file grows past the {@code process-invariants.md} file-size target; {@code @ConfigurationPropertiesScan} on the
+ * bootstrap application class picks it up automatically — this package is below it in the scan tree.
  *
- * <p>These are the operator-owned installation knobs the container adapter and
- * the egress guard consume — the repo never sets any of them (adapter binding
- * and every weakening are operator-only, FR14). Concrete image, runtime, limits,
- * and passthrough values are the container adapter's (task group 4)
- * and the guard's (task group 6) concern; this record only carries them, typed.
+ * <p>These are the operator-owned installation knobs the container adapter and the egress guard consume — the repo
+ * never sets any of them (adapter binding and every weakening are operator-only, FR14). Concrete image, runtime,
+ * limits, and passthrough values are the container adapter's (task group 4) and the guard's (task group 6) concern;
+ * this record only carries them, typed.
  *
- * <p>Every component declares where its key may be set with {@link ConfigLevel} (design D5 of
- * add-project-registry): the image and the env passthrough widen or select the sandbox, so they
- * are {@link Level#SANDBOX_BOUNDARY} keys read from the project's own file alone (the box's egress
- * grant is the {@code sandbox} scope of the operator egress block, {@link SandboxEgress}: design
- * D16 of migrate-verify-to-executor-contract); the daemon-facing knobs describe the host; {@code limits} is a nested record whose own
- * components carry the level.
+ * <p>Every component declares where its key may be set with {@link ConfigLevel} (design D5 of add-project-registry):
+ * the image and the env passthrough widen or select the sandbox, so they are {@link Level#SANDBOX_BOUNDARY} keys read
+ * from the project's own file alone (the box's egress grant is the {@code sandbox} scope of the operator egress
+ * block, {@link SandboxEgress}: design D16 of migrate-verify-to-executor-contract); the daemon-facing knobs describe
+ * the host; {@code limits} is a nested record whose own components carry the level.
  *
  * <p>Implements FR3, FR7, FR9, FR10 of add-sandbox-core; FR6, NFR-S1 of add-project-registry.
  *
@@ -70,6 +66,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param manualRunningStopAge the manual-mode running-stop threshold ({@code
  *     factory.sandbox.manual-running-stop-age}, FR7 of add-serve-sandbox-lifecycle); defaults to
  *     {@code 24h} when unset; rejected if non-positive
+ * @param runtimeFreeBytesPercent the share of the container runtime's bytes that must stay free
+ *     before a box is created ({@code factory.sandbox.runtime-free-bytes-percent}, design D17 of
+ *     harden-verification-integrity); defaults to {@code 10} when unset; rejected outside 0 to 100
+ * @param runtimeFreeInodesPercent the share of its inodes that must stay free ({@code
+ *     factory.sandbox.runtime-free-inodes-percent}); defaults to {@code 5}; rejected outside 0 to 100
  */
 @ConfigurationProperties("factory.sandbox")
 public record SandboxProperties(
@@ -82,7 +83,9 @@ public record SandboxProperties(
         @ConfigLevel(Level.PROJECT) @Nullable String projectId,
         @ConfigLevel(Level.HOST) Duration minimumAge,
         @ConfigLevel(Level.HOST) Duration keptReapAge,
-        @ConfigLevel(Level.HOST) Duration manualRunningStopAge) {
+        @ConfigLevel(Level.HOST) Duration manualRunningStopAge,
+        @ConfigLevel(Level.HOST) Integer runtimeFreeBytesPercent,
+        @ConfigLevel(Level.HOST) Integer runtimeFreeInodesPercent) {
 
     private static final String DEFAULT_RUNTIME = "runc";
     private static final Duration DEFAULT_MINIMUM_AGE = Duration.ofMinutes(2);
@@ -110,7 +113,9 @@ public record SandboxProperties(
             @Nullable String projectId,
             @Nullable Duration minimumAge,
             @Nullable Duration keptReapAge,
-            @Nullable Duration manualRunningStopAge) {
+            @Nullable Duration manualRunningStopAge,
+            @Nullable Integer runtimeFreeBytesPercent,
+            @Nullable Integer runtimeFreeInodesPercent) {
         this.image = image;
         this.runtime = defaulted(runtime, DEFAULT_RUNTIME, "factory.sandbox.runtime");
         this.guardImage = defaulted(guardImage, DEFAULT_GUARD_IMAGE, "factory.sandbox.guard-image");
@@ -125,6 +130,28 @@ public record SandboxProperties(
         this.keptReapAge = defaultedDuration(keptReapAge, DEFAULT_KEPT_REAP_AGE, "factory.sandbox.kept-reap-age");
         this.manualRunningStopAge = defaultedDuration(
                 manualRunningStopAge, DEFAULT_MANUAL_RUNNING_STOP_AGE, "factory.sandbox.manual-running-stop-age");
+        this.runtimeFreeBytesPercent =
+                runtimeFreeBytesPercent == null ? DiskThresholds.DEFAULTS.freeBytesPercent() : runtimeFreeBytesPercent;
+        this.runtimeFreeInodesPercent = runtimeFreeInodesPercent == null
+                ? DiskThresholds.DEFAULTS.freeInodesPercent()
+                : runtimeFreeInodesPercent;
+        diskThresholds();
+    }
+
+    /**
+     * The container runtime's free-space thresholds (design D17 of harden-verification-integrity).
+     *
+     * @return the thresholds the two keys name; never null
+     * @throws IllegalArgumentException when a key lies outside 0 to 100, naming the keys
+     */
+    public DiskThresholds diskThresholds() {
+        try {
+            return new DiskThresholds(runtimeFreeBytesPercent, runtimeFreeInodesPercent);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                    "factory.sandbox.runtime-free-bytes-percent and runtime-free-inodes-percent must be from 0 to 100",
+                    e);
+        }
     }
 
     /**

@@ -34,7 +34,8 @@ public final class RemoteOutageGates {
             DaemonConditionKind.CONTAINER_RUNTIME,
             DaemonConditionKind.IMAGE_CONTRACT,
             DaemonConditionKind.BOX_GIT_FLOOR,
-            DaemonConditionKind.EGRESS);
+            DaemonConditionKind.EGRESS,
+            DaemonConditionKind.RUNTIME_DISK);
 
     /**
      * The conditions wired for the serve daemon (task 7.4 of add-base-ref-resolution; design D19 of

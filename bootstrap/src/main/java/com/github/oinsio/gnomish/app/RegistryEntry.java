@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.adapter.law.PipelineLaw;
 import com.github.oinsio.gnomish.app.port.check.BoundCheck;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.Executor;
@@ -142,11 +143,13 @@ final class RegistryEntry {
      * @param judged the check the executor judges; never null
      * @param ref the judged check's identity in the round; never null
      * @param workspace the check's working copy; never null
+     * @param stage the stage whose verify list holds the check, which a program's and the agent's
+     *     binding ignore; never null
      * @return the bound check; never null
      * @throws IllegalStateException when the executor runs no check round in this run
      */
-    BoundCheck bound(VerifyCheck.Executor judged, CheckRef ref, Workspace workspace) {
-        return boxed != null ? boxed.bind(ref, workspace) : BoundCheck.unboxed(executor(judged, ref, workspace));
+    BoundCheck bound(VerifyCheck.Executor judged, CheckRef ref, Workspace workspace, StageDefinition stage) {
+        return boxed != null ? boxed.bind(ref, workspace) : BoundCheck.unboxed(executor(judged, ref, workspace, stage));
     }
 
     /**
@@ -155,14 +158,15 @@ final class RegistryEntry {
      * @param judged the check the executor judges; never null
      * @param ref the judged check's identity in the round; never null
      * @param workspace the check's working copy; never null
+     * @param stage the stage whose verify list holds the check; never null
      * @return the bound executor; never null
      * @throws IllegalStateException when the executor runs no check round in this run
      */
-    Executor executor(VerifyCheck.Executor judged, CheckRef ref, Workspace workspace) {
+    Executor executor(VerifyCheck.Executor judged, CheckRef ref, Workspace workspace, StageDefinition stage) {
         if (check == null) {
             throw new IllegalStateException("executor '" + name.value() + "' runs no check round in this run");
         }
-        return check.bind(judged, ref, workspace);
+        return check.bind(judged, ref, workspace, stage);
     }
 
     /** Where an entry's describe answer comes from: the answer it was built with, or its dialect's. */

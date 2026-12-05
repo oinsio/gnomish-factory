@@ -30,6 +30,13 @@ class StatusReportAdditiveFieldSpec extends Specification {
             attempt.containsKey('denials') && attempt.containsKey('stop') && attempt.containsKey('usage')
         }
 
+        and: 'every check carries its severity (FR6 of harden-verification-integrity)'
+        [reference, serialized].every { doc ->
+            doc.currentStage.attempts.first().checks.every {
+                it.severity == 'blocking'
+            }
+        }
+
         and: 'and neither document moved off version 1 to carry them'
         reference.version == 1
         serialized.version == 1

@@ -26,6 +26,7 @@ import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -82,7 +83,7 @@ class SandboxLifecycleLegacyIdentityE2ESpec extends Specification implements Bar
     /** A sandbox config whose minimum-age guard is effectively off; {@code projectId} may override. */
     private static SandboxProperties props(String image, String projectId = null) {
         new SandboxProperties(image, null, null, null, [], false, projectId,
-        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24))
+        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24), null, null)
     }
 
     private Path cloneWithOrigin(String name, String originUrl) {
@@ -106,7 +107,7 @@ class SandboxLifecycleLegacyIdentityE2ESpec extends Specification implements Bar
         FixtureGitConfig.removeRemote(cloneDir, 'origin')
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         addRemote(cloneDir, 'origin', originUrl)
-        support.roundBox().first()
+        support.roundBox().first(TestLaws.empty())
         def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
         Thread.sleep(1500) // clear the tiny minimum-age threshold above with real margin

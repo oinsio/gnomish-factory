@@ -10,7 +10,7 @@ import java.util.Map;
 /**
  * Grades each check's settings with the params validator its built-in executor owns (FR6, FR13, UX1
  * of add-plugin-architecture; FR1, FR6, FR13 of migrate-verify-to-executor-contract): the {@code
- * http} and {@code github-actions} built-ins each grade their own per-check settings, which core
+ * http}, {@code github-actions} and {@code diff-scope} built-ins each grade their own per-check settings, which core
  * never interprets. The validators are keyed by built-in executor name and handed in by the
  * composition root; a check whose executor has no validator — the built-ins with no per-check
  * selectors, or a law's program — is graded by nothing here. A law's program is graded once its
@@ -18,7 +18,7 @@ import java.util.Map;
  * schema ({@code SettingsAgreement} in {@code :application}).
  *
  * <p>Whether the executor a check names exists is not this seam's question: the law's load
- * validation ({@code ExecutorDeclarations}) refuses a name outside the six built-ins and the law's
+ * validation ({@code ExecutorDeclarations}) refuses a name outside the built-ins and the law's
  * declarations as a located error listing that union (design D18, "The six built-in names have one
  * owner"), so a missing key here means only "this executor grades no settings". The check-provider
  * registry this seam once read the discovered provider set from is gone (task 5.2).

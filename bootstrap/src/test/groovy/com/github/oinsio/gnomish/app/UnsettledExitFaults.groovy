@@ -18,6 +18,7 @@ import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 
@@ -45,8 +46,8 @@ final class UnsettledExitFaults {
         }
 
         @Override
-        SandboxRunPieces pieces(PendingVerification pending) {
-            def p = real.pieces(pending)
+        SandboxRunPieces pieces(PendingVerification pending, EnvironmentLaw law) {
+            def p = real.pieces(pending, law)
             def source = p.executorRounds()
             def broken = {
                 throw new IllegalStateException('the engine broke')
@@ -59,7 +60,7 @@ final class UnsettledExitFaults {
                 identity: { broken },
             ] as RoundEnvironmentSource
             new SandboxRunPieces(rounds, p.checkEnvironments(), p.freshBoxes(), p.attemptReader(),
-                    p.attemptDelivery(), p.rounds(), p.pendingVerification())
+                    p.attemptDelivery(), p.rounds(), p.pendingVerification(), p.diskProbe(), p.attemptClone())
         }
     }
 
@@ -159,8 +160,8 @@ final class UnsettledExitFaults {
         }
 
         @Override
-        SandboxRunPieces pieces(PendingVerification pending) {
-            def p = real.pieces(pending)
+        SandboxRunPieces pieces(PendingVerification pending, EnvironmentLaw law) {
+            def p = real.pieces(pending, law)
             def checks = new CheckEnvironmentSource() {
                         @Override
                         CheckEnvironmentSource.Acquired acquire(VerifyCheck.Executor check, Workspace workspace) {
@@ -175,7 +176,7 @@ final class UnsettledExitFaults {
                         }
                     }
             new SandboxRunPieces(p.executorRounds(), checks, p.freshBoxes(), p.attemptReader(),
-                    p.attemptDelivery(), p.rounds(), p.pendingVerification())
+                    p.attemptDelivery(), p.rounds(), p.pendingVerification(), p.diskProbe(), p.attemptClone())
         }
     }
 }

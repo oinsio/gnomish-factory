@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.adapter.git.BestEffortClosingPush
 import com.github.oinsio.gnomish.adapter.git.DenialCursorSource
 import com.github.oinsio.gnomish.adapter.git.EnvironmentAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository
+import com.github.oinsio.gnomish.adapter.git.GitOperatorAdmission
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.LocalBoxEnvironment
 import com.github.oinsio.gnomish.adapter.git.PushBestEffortAttemptPersistence
@@ -19,6 +20,7 @@ import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
+import com.github.oinsio.gnomish.app.port.git.OperatorAdmission
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
@@ -47,6 +49,7 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -83,7 +86,7 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
     private final Path origin
     private final GitProcessRunner runner = new GitProcessRunner()
     private final ScriptedSandboxDocker docker = new ScriptedSandboxDocker()
-    private final SandboxProperties sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null)
+    private final SandboxProperties sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null, null, null)
 
     ContainerContinuationMedium(Path root) {
         this.root = Files.createDirectories(root)
@@ -129,7 +132,7 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
         def roundBox = new RoundBox({ RoundToken served ->
             box
         }, runner, cloneDir, taskId, rounds)
-        def source = new SandboxRoundEnvironmentSource(roundBox, runner, cloneDir, taskId, rounds, new VirtualClock())
+        def source = new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, cloneDir, taskId, rounds, new VirtualClock())
         // Ahead of the fixed instant the local box stamps process starts with, so wall time is positive.
         def executor = ClaudeStageFixture.executor(agent, new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)), ChildEnvAllowlist.none(), LAW, source)
         // Behind the closing push, as ContainerRunSupport#persistence assembles it (design D13).
@@ -159,6 +162,10 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
                 ],
                 new CommitMetadata(identity, now, identity, now, 'a request left on the tip')))
         gitOutput(cloneDir, 'push', 'origin', "${ref}:${ref}")
+        // A commit above a parked register is a foreign range (D28 of harden-verification-
+        // integrity): the operator's admission (D27) closes it and pushes the pair.
+        assert new GitOperatorAdmission(new GitProcessRunner(), new VirtualClock()).admit(cloneDir, taskId)
+        instanceof OperatorAdmission.Admitted
     }
 
     @Override

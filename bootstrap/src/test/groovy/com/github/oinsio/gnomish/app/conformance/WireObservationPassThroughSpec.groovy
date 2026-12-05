@@ -98,6 +98,7 @@ class WireObservationPassThroughSpec extends Specification {
         observation.harvest()
         observation.probeGuard()
         observation.restoreDenials(restoration)
+        observation.stop()
         observation.dispose()
         def answers = [
             observation.scratchRoot(),
@@ -112,6 +113,7 @@ class WireObservationPassThroughSpec extends Specification {
         1 * delegate.harvest()
         1 * delegate.probeGuard()
         1 * delegate.restoreDenials(restoration)
+        1 * delegate.stop()
         1 * delegate.dispose()
         answers == [
             '/scratch',

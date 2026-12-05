@@ -17,9 +17,9 @@ import org.slf4j.LoggerFactory;
  * seed source, the container settings and the run's ownership (design D11 of
  * add-parameter-count-gate); {@link #create} takes only the per-call values, the box's name among
  * them. Every object it creates takes its stamp from {@link
- * RunOwnership#stampFor} as it is created — the probe, the network, the volume, the seed helper and
- * the container — so a {@code tracked} box whose task holds no claim epoch is refused at the probe,
- * before any object exists (design D14 as amended of harden-verification-integrity).
+ * RunOwnership#stampFor} as it is created — the two probes, the network, the volume, the seed helper
+ * and the container — so a {@code tracked} box whose task holds no claim epoch is refused at the
+ * first probe, before any object exists (design D14 as amended of harden-verification-integrity).
  *
  * <p>The creation ends at an INFO anchor naming the environment key, the branch and the image (FR2
  * of harden-logging-observability) — the remote end of the lifecycle a {@code taskId} grep
@@ -44,6 +44,7 @@ final class ContainerMaterializer {
     private final RunOwnership ownership;
     private final BoxGitFloor boxGit;
     private final ImageContractCheck imageContract;
+    private final BoxHeadroom headroom;
 
     /**
      * @param docker the docker subprocess seam; never null
@@ -53,6 +54,7 @@ final class ContainerMaterializer {
      * @param settings the image, runtime, limits and quota flag the task container runs with
      * @param ownership the run's ownership, asked for the stamp of every object created here
      * @param imageContract the check the sandbox image's contract label must pass (FR5)
+     * @param headroom the free-space ask before the box's first object (design D17)
      */
     ContainerMaterializer(
             DockerCli docker,
@@ -60,7 +62,8 @@ final class ContainerMaterializer {
             Path sourceClone,
             TaskContainerSettings settings,
             RunOwnership ownership,
-            ImageContractCheck imageContract) {
+            ImageContractCheck imageContract,
+            BoxHeadroom headroom) {
         this.docker = docker;
         this.key = key;
         this.sourceClone = sourceClone;
@@ -68,6 +71,7 @@ final class ContainerMaterializer {
         this.ownership = ownership;
         this.boxGit = new BoxGitFloor(docker);
         this.imageContract = imageContract;
+        this.headroom = headroom;
     }
 
     /** The fresh-materialize path (FR3): network, volume, seed clone, container, scratch, named from {@code name}. */
@@ -80,10 +84,14 @@ final class ContainerMaterializer {
         // FR5, NFR-R1 of add-sandbox-base-image: the contract label is judged from the same facts,
         // before the git probe's helper container — no second inspection, no container start.
         imageContract.require(facts);
+        // FR14, design D17 of harden-verification-integrity: the runtime's free space is asked before
+        // any object of the box exists — under the thresholds the run's own unowned leftovers are
+        // disposed and it is read again, still under it is the run's typed refusal.
+        headroom.require(docker, image, ownership.stampFor(name, ObjectRole.PROBE));
         // The seed clone runs with the image's own git and reads the reftable factory clone: an
-        // image below the floor is refused before any object exists (design D13 as amended). The
-        // probe is the box's first object, so its stamp is where a tracked creation with no claim
-        // epoch is refused (design D14 as amended of harden-verification-integrity).
+        // image below the floor is refused before any object exists (design D13 as amended). Like the
+        // free-space probe before it, it is stamped where a tracked creation with no claim epoch is
+        // refused (design D14 as amended of harden-verification-integrity).
         boxGit.require(image, ownership.stampFor(name, ObjectRole.PROBE));
         // The names are minted for this creation, so no earlier object can hold them: a network
         // answering "already exists" is this creation's own (a retried create), and any other

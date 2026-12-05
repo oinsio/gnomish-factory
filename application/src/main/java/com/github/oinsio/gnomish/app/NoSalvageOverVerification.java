@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.port.git.BoundaryViolationException;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers;
 import com.github.oinsio.gnomish.app.port.git.TaskSalvage;
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
@@ -89,18 +91,39 @@ public final class NoSalvageOverVerification {
     /**
      * The rule in the run's own live box, for a container revocation stop over the box as the claim
      * loss found it: the leftovers are salvaged there only when the register names no interrupted
-     * verification, and otherwise stay in the box, out of every commit.
+     * verification, and otherwise stay in the box, out of every commit. A round box stopped after its
+     * closing harvest is no live box ({@code liveBox} empty): it holds nothing the harvest did not take,
+     * so nothing is salvaged and it is kept as any box of a run that ended before its verdict (design
+     * D13 as amended 2026-12-02 of harden-verification-integrity).
      *
-     * @param liveBox the salvage over the run's own live box; never null
+     * <p>A salvage that meets content breaking the gnome range rule is the stop's answer, not a
+     * failure of the stop (design D28 rule 4 of harden-verification-integrity, the revocation-stop
+     * exception): the claim is already lost, so the violation never reaches the claimed run's
+     * quarantine arm, whose park would be a tracker write on a task this instance no longer holds.
+     * The import refused before either ref moved, so nothing landed; the box is left as the claim
+     * loss found it, for the next holder's resume ({@link #overKeptBoxes}), which meets the same
+     * content under a claim it holds and parks once. The refusal's sentence rides the stop note, and
+     * the run's {@code Revoked} result carries that note to the slot's outcome line.
+     *
+     * @param liveBox the salvage over the run's own round box while it runs, empty once it was
+     *     stopped; never null
      * @param registered what the support's recogniser read at the register; never null
      * @param taskId the task being stopped; never blank
-     * @return {@code true} when the register names an interrupted verification, so nothing was
-     *     salvaged
+     * @return what became of the leftovers; never null
      */
-    public static boolean inLiveBox(TaskSalvage liveBox, Optional<PendingVerification> registered, String taskId) {
-        if (registered.isEmpty()) {
-            liveBox.salvage(taskId);
+    public static RevocationLeftovers inLiveBox(
+            Optional<? extends TaskSalvage> liveBox, Optional<PendingVerification> registered, String taskId) {
+        if (registered.isPresent()) {
+            return new RevocationLeftovers.KeptOverVerification();
         }
-        return registered.isPresent();
+        if (liveBox.isEmpty()) {
+            return new RevocationLeftovers.StoppedAfterHarvest();
+        }
+        try {
+            liveBox.get().salvage(taskId);
+        } catch (BoundaryViolationException refused) {
+            return new RevocationLeftovers.Refused(refused.reason());
+        }
+        return new RevocationLeftovers.Salvaged();
     }
 }

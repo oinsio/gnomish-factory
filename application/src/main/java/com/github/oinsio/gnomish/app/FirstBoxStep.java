@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,11 +33,13 @@ final class FirstBoxStep {
      *
      * @param support the run's sandbox support, bound to the created task branch; never null
      * @param firstStage the stage the engine runs first; never blank
+     * @param law the run's opened law, sealed into the box (design D8 as amended 2026-12-04 of
+     *     harden-verification-integrity); never null
      * @throws RuntimeException the failure itself when it is an operator precondition refusal
      */
-    static void makeLive(SandboxRunSupport support, String firstStage) {
+    static void makeLive(SandboxRunSupport support, String firstStage, EnvironmentLaw law) {
         try {
-            support.firstBox();
+            support.firstBox(law);
         } catch (RuntimeException failure) {
             if (OperatorPreconditionRefusals.kindOf(failure).isPresent()) {
                 throw failure;

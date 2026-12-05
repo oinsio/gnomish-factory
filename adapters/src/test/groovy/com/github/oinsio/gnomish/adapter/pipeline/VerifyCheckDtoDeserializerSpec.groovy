@@ -47,14 +47,13 @@ class VerifyCheckDtoDeserializerSpec extends Specification {
             timeout: 2m
             timeoutClass: infrastructure
             pinPaths: [sonar-project.properties]
-            verifyIn: fresh-box
             threshold: warning
             expected: [sonar/gate]
             '''.stripIndent())
 
         then:
         dto == new VerifyCheckDto.Executor('sonarqube', 'gate', [project: 'acme'], '10s', '2m', 'infrastructure',
-        ['sonar-project.properties'], 'fresh-box', 'warning', ['sonar/gate'])
+        ['sonar-project.properties'], 'warning', ['sonar/gate'], null)
     }
 
     // FR1: an explicit null type is no type, so the executor key still selects the explicit form

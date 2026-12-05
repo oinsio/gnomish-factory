@@ -15,9 +15,11 @@ import java.util.Objects;
  * route sits outside the stage chain, so a check round reaches no stage executor, no snapshot and no
  * resume re-verification, and the engine still sees one port (proposal G1). The check's identity in
  * the round, which the request carries with the check, goes to the binding with it (design D14 as
- * amended 2026-11-13).
+ * amended 2026-11-13), and so does the request's stage (design D2 as amended 2026-12-04, item 3, of
+ * harden-verification-integrity).
  *
- * <p>Implements FR1, FR2, FR13 of migrate-verify-to-executor-contract.
+ * <p>Implements FR1, FR2, FR13 of migrate-verify-to-executor-contract; FR3 of
+ * harden-verification-integrity.
  */
 final class CheckRoundRoute implements StageExecutor {
 
@@ -52,6 +54,7 @@ final class CheckRoundRoute implements StageExecutor {
     }
 
     private StageExecutor bound(Request request, VerifyCheck.Executor check) {
-        return checks.bind(check, Objects.requireNonNull(request.checkRef(), "checkRef"), request.workspace());
+        return checks.bind(
+                check, Objects.requireNonNull(request.checkRef(), "checkRef"), request.workspace(), request.stage());
     }
 }

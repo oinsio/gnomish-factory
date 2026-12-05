@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
  * serve {@code verdict}, and the block's settings are held to that executor's schema as a stage's
  * are (design D12 of extract-agent-round-runner — the role rule over the one executor block).
  * Only a described executor is judged: a check naming a built-in has no answer here — the {@code
- * http} and {@code github-actions} built-ins grade their check settings at load
+ * http}, {@code github-actions} and {@code diff-scope} built-ins grade their check settings at load
  * ({@code ExternalCheckSeamValidator}). Each disagreement is a
  * located {@link ConfigError}, as a law error found at load is. Pure.
  *

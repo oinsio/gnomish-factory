@@ -29,24 +29,24 @@ class SandboxReconcilerSpec extends Specification {
     // FR14: a need the passport satisfies produces no unmet entry
     def "a met need produces no unmet entry"() {
         expect: 'docker-inside is met by host, egress-control by container'
-        reconciler.unmetNeeds(new Sandbox(['docker-inside'], false), HOST) == []
-        reconciler.unmetNeeds(new Sandbox(['egress-control'], false), CONTAINER) == []
+        reconciler.unmetNeeds(new Sandbox(['docker-inside']), HOST) == []
+        reconciler.unmetNeeds(new Sandbox(['egress-control']), CONTAINER) == []
     }
 
     // FR14: a need the passport does not satisfy is reported by token, fail-closed
     def "an unmet need is reported by token"() {
         expect: 'docker-inside is unmet on the container (no docker-inside support)'
-        reconciler.unmetNeeds(new Sandbox(['docker-inside'], false), CONTAINER) == ['docker-inside']
+        reconciler.unmetNeeds(new Sandbox(['docker-inside']), CONTAINER) == ['docker-inside']
 
         and: 'isolation is unmet on the host (no isolation boundary)'
-        reconciler.unmetNeeds(new Sandbox(['isolation'], false), HOST) == ['isolation']
+        reconciler.unmetNeeds(new Sandbox(['isolation']), HOST) == ['isolation']
     }
 
     // FR14: an unrecognized need is always unmet — an unknown requirement cannot be proven met
     def "an unrecognized need is always unmet"() {
         expect: 'a gpu need is unmet against either passport'
-        reconciler.unmetNeeds(new Sandbox(['gpu'], false), HOST) == ['gpu']
-        reconciler.unmetNeeds(new Sandbox(['gpu'], false), CONTAINER) == ['gpu']
+        reconciler.unmetNeeds(new Sandbox(['gpu']), HOST) == ['gpu']
+        reconciler.unmetNeeds(new Sandbox(['gpu']), CONTAINER) == ['gpu']
     }
 
     // FR14: only the unmet needs are reported, in declaration order, mixed met/unmet/unknown
@@ -56,7 +56,7 @@ class SandboxReconcilerSpec extends Specification {
             'egress-control',
             'docker-inside',
             'gpu'
-        ], false)
+        ])
 
         expect: 'the met egress-control drops out; the unmet and unknown survive in order'
         reconciler.unmetNeeds(sandbox, CONTAINER) == ['docker-inside', 'gpu']

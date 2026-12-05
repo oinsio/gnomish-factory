@@ -198,7 +198,10 @@ class RunExceptionReportingSpec extends Specification implements StdoutCaptureFi
             // FR6 of add-doctor-command: the doctor report is already on stdout
             new DoctorFailedException(1),
             // FR12, UX2 of define-executor-contract: the kit's report is already on stdout
-            new ExecutorVerifyFailedException(3)
+            new ExecutorVerifyFailedException(3),
+            // FR22 of harden-verification-integrity: the admission's one line is already on stdout
+            AdmissionStoppedException.refused('PROJ-1'),
+            AdmissionStoppedException.undelivered('PROJ-1')
         ]
     }
 

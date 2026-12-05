@@ -3,6 +3,8 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers
+import com.github.oinsio.gnomish.app.port.git.SampleBoundaryViolation
 import com.github.oinsio.gnomish.app.port.git.TaskSalvage
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.git.WorktreeSalvager
@@ -113,16 +115,51 @@ class NoSalvageOverVerificationSpec extends Specification {
         def liveBox = Mock(TaskSalvage)
 
         when:
-        def kept = NoSalvageOverVerification.inLiveBox(liveBox, registered, 'PROJ-1')
+        def leftovers = NoSalvageOverVerification.inLiveBox(Optional.of(liveBox), registered, 'PROJ-1')
 
         then:
         salvages * liveBox.salvage('PROJ-1')
-        kept == expected
+        leftovers == expected
 
         where:
         registered || salvages | expected
-        Optional.empty() || 1 | false
-        Optional.of(SNAPSHOT) || 0 | true
-        Optional.of(PENDING_ROUND) || 0 | true
+        Optional.empty() || 1 | new RevocationLeftovers.Salvaged()
+        Optional.of(SNAPSHOT) || 0 | new RevocationLeftovers.KeptOverVerification()
+        Optional.of(PENDING_ROUND) || 0 | new RevocationLeftovers.KeptOverVerification()
+    }
+
+    // FR8 of harden-verification-integrity (design D13 as amended 2026-12-02): a round box stopped
+    //     after its closing harvest is no live box — it holds nothing the harvest did not take — so
+    //     the stop salvages nothing and says so; over an interrupted verification the rule above
+    //     still decides first.
+    def "FR8, D13: a revocation stop after the round box was stopped salvages nothing"() {
+        when:
+        def leftovers = NoSalvageOverVerification.inLiveBox(Optional.empty(), registered, 'PROJ-1')
+
+        then:
+        leftovers == expected
+
+        where:
+        registered || expected
+        Optional.empty() || new RevocationLeftovers.StoppedAfterHarvest()
+        Optional.of(SNAPSHOT) || new RevocationLeftovers.KeptOverVerification()
+    }
+
+    // FR23 of harden-verification-integrity (design D28 rule 4, the revocation-stop exception): the
+    //     live box's salvage meets content that breaks the gnome range rule after the claim is lost.
+    //     The refusal is the stop's answer, carrying the violation's own sentence, never a throw that
+    //     would reach the claimed run's quarantine arm and park a task this instance no longer holds.
+    def "FR23: a revocation stop's salvage the gnome range rule refused is answered with the violation's sentence"() {
+        given:
+        def violation = SampleBoundaryViolation.mergeFromOrigin('PROJ-1', 'c0ffee')
+        def liveBox = Mock(TaskSalvage)
+
+        when:
+        def leftovers = NoSalvageOverVerification.inLiveBox(Optional.of(liveBox), Optional.empty(), 'PROJ-1')
+
+        then:
+        1 * liveBox.salvage('PROJ-1') >> { throw violation }
+        leftovers instanceof RevocationLeftovers.Refused
+        (leftovers as RevocationLeftovers.Refused).violation().is(violation.reason())
     }
 }

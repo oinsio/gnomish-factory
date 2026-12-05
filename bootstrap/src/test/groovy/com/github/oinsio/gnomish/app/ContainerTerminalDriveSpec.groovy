@@ -42,7 +42,7 @@ class ContainerTerminalDriveSpec extends Specification implements BareGitRepoFix
     Path tempDir
 
     def docker = new ScriptedSandboxDocker()
-    def sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null)
+    def sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null, null, null)
     Path cloneDir
 
     def setup() {
@@ -83,7 +83,7 @@ class ContainerTerminalDriveSpec extends Specification implements BareGitRepoFix
         when:
         ContainerTerminalDrive.run(
                 assembly, support, new RunOrder(cloneDir, null, definition, false),
-                context, TaskState.atStageStart('build'), LawBinding.atRevision(cloneDir, GitObjects.HEAD),
+                context, TaskState.atStageStart('build'), assembly.openLaw(LawBinding.atRevision(cloneDir, GitObjects.HEAD)),
                 null)
 
         then: 'the durability break escapes as AbortedException, carrying the outcome'

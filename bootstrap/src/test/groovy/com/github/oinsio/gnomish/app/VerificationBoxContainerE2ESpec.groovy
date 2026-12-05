@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -70,7 +71,7 @@ class VerificationBoxContainerE2ESpec extends Specification {
     def "FR8: a process the round left rewriting the file a check reads cannot change the check's result"() {
         given: 'the round left a process rewriting result.txt in its working copy'
         world = new VerificationBoxWorld(tempDir, 'LEFT')
-        def round = world.support.roundBox().first()
+        def round = world.support.roundBox().first(TestLaws.empty())
         inBox(round, 'nohup ' + LEFTOVER + ' >/dev/null 2>&1 &')
 
         when: 'the attempt\'s check runs'

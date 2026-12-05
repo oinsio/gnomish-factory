@@ -73,7 +73,7 @@ class ManualRunRunnerContainerOwnershipSpec extends Specification implements Bar
     }
 
     private static SandboxProperties sandbox() {
-        new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null)
+        new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null, null, null)
     }
 
     private static PipelineDefinition pipeline() {

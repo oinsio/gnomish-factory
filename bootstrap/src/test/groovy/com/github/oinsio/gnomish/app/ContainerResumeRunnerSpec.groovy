@@ -146,12 +146,12 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
         ])
     }
 
-    // FR21, D15: when the branch tip is an interrupted-verification snapshot, the environment is
-    // still leased (same-box re-verification needs it) but ordinary salvage does NOT run, not even
+    // FR21, D15: when the branch tip is an interrupted-verification snapshot, a box is still
+    // materialized for the stage but ordinary salvage does NOT run, not even
     // through a helper over a kept box's volume (design D20 of harden-verification-integrity) — the
     // pending verification, not a plain interruption, owns what happens to the round. (The round
     // itself still aborts here for the same reason as the sibling test above.)
-    def "resuming a task with a pending interrupted verification leases the environment but skips salvage"() {
+    def "resuming a task with a pending interrupted verification materializes a box but skips salvage"() {
         given: 'a task whose branch tip is a snapshot commit, not a plain state commit'
         repository.createTask(context('T-PEND'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         commitSnapshotStateAtStage('T-PEND', 'build', 1)
@@ -164,7 +164,7 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
         then:
         thrown(AbortedException)
 
-        and: 'the round environment for "build" was still materialized'
+        and: 'a box for "build" was still materialized'
         docker.runs.any { it.size() > 1 && it[0] == 'run' }
 
         and: 'salvage never ran its leftover probe — the pending snapshot owns the round instead'

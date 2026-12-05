@@ -21,9 +21,9 @@ final class ManualRunDescribe {
      * @return the described law; never null
      * @throws PipelineLoadFailedException when the law could not be described
      */
-    static DescribedLaw described(RunAssembly assembly, RunOrder order, DescribeMedium medium, LawBinding binding) {
-        return switch (assembly.describe(order, medium, List.of(), binding)) {
-            case DescribedLaw law -> law;
+    static DescribedLaw described(RunAssembly assembly, RunOrder order, DescribeMedium medium, OpenedLaw law) {
+        return switch (assembly.describe(order, medium, List.of(), law)) {
+            case DescribedLaw described -> described;
             case LawDescription.Refused(var errors) ->
                 throw new PipelineLoadFailedException(PipelineStartup.render(errors));
         };

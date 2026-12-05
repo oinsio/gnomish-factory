@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
 
 /**
  * The "branch already exists" half of {@link TakeDisposition}'s {@code Ready} case (FR9, D3): the
@@ -57,12 +58,14 @@ record TakeDispositionResume<B extends ResumedBranch>(
         // still exits 2, and the two branch verdicts already carry their own classification. So does a
         // boundary violation of the resume's lifecycle commit or salvage: the next pickup reads the
         // same range, so it parks rather than counts (design D28 rule 4 of
-        // harden-verification-integrity).
+        // harden-verification-integrity); and so does the runtime-disk refusal, the run's operator
+        // precondition wherever a box is created (design D17 as amended).
         try {
             return routeByShape(order, shape);
         } catch (UsageException
                 | BranchQuarantineException
                 | BoundaryViolationException
+                | RuntimeDiskRefusedException
                 | BranchRecoveryFailedException classified) {
             throw classified;
         } catch (RuntimeException failure) {
@@ -74,7 +77,7 @@ record TakeDispositionResume<B extends ResumedBranch>(
         String taskId = order.taskId();
         return switch (shape) {
             // Delivery is terminal: the branch is done and only the tracker write may be owed.
-            case BranchShape.Delivered() -> TakeReconcileFinish.deliverCompleted(git, order, retry);
+            case BranchShape.Delivered() -> new TakeReconcileFinish(git).deliverCompleted(order, retry);
             case BranchShape.Created(),
                     BranchShape.InProgress(),
                     BranchShape.AwaitingApproval(),

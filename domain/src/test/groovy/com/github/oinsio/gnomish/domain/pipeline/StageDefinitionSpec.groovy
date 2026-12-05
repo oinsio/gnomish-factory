@@ -130,11 +130,11 @@ class StageDefinitionSpec extends Specification {
         mechanism.settings() == [permissionMode: 'acceptEdits']
     }
 
-    // FR12/FR13 (add-sandbox-core): the Mechanism carries the sandbox
+    // FR12 (add-sandbox-core): the Mechanism carries the sandbox
     // declarations; the three-arg convenience form defaults them to none()
     def "Executor carries the sandbox declarations, defaulting to none()"() {
         given: 'a sandbox declaration'
-        def sandbox = new Sandbox(['docker-inside'], true)
+        def sandbox = new Sandbox(['docker-inside'])
 
         expect: 'the three-arg form defaults sandbox to none(), the four-arg form carries it'
         new StageDefinition.Executor(ExecutorType.API, 'model', [:]).sandbox() == Sandbox.none()

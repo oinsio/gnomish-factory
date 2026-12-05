@@ -20,7 +20,8 @@ import spock.lang.TempDir
  * environment from the law commit's objects — through {@link GitObjectsLawSource}, the source every
  * ref-bound path uses — while the environment's working copy holds an edited copy of the same
  * files. The sealed directory holds exactly the law tree, a script run from it is the law commit's,
- * a write into it fails, and a re-run finds the same content.
+ * a write into it fails, and a re-run finds the same content. The child finds the directory as
+ * {@code GNOMISH_LAW_DIR} because the environment holds the sealed tree — no fragment names it.
  */
 class LawMaterializerSpec extends Specification implements GitObjectsFixture {
 
@@ -60,7 +61,7 @@ class LawMaterializerSpec extends Specification implements GitObjectsFixture {
     }
 
     private Map run(LawDir dir, String script) {
-        def handle = env.exec(new ExecCommand(['sh', '-c', script], dir.environment(), null, StderrPolicy.MERGED))
+        def handle = env.exec(new ExecCommand(['sh', '-c', script], [:], null, StderrPolicy.MERGED))
         def out = new String(handle.output().stream().readAllBytes(), StandardCharsets.UTF_8)
         [code: handle.waitForExit(), out: out]
     }
@@ -82,7 +83,7 @@ class LawMaterializerSpec extends Specification implements GitObjectsFixture {
         def box = edited()
 
         when:
-        def dir = materializer().materialize(box)
+        def dir = materializer().seal(box)
         def ran = run(dir, 'sh "$GNOMISH_LAW_DIR/verify/run-tests.sh"; cat .gnomish/verify/run-tests.sh')
 
         then: 'the law commit\'s script ran; the working copy still holds the edit'
@@ -96,7 +97,7 @@ class LawMaterializerSpec extends Specification implements GitObjectsFixture {
         def materializer = materializer()
 
         when:
-        def dir = materializer.materialize(edited())
+        def dir = materializer.seal(edited())
 
         then: 'every law file and nothing else: not the link, not the file outside the law root'
         files(dir) == [
@@ -109,7 +110,7 @@ class LawMaterializerSpec extends Specification implements GitObjectsFixture {
     // Scenario: verification/sealed-assets / Write to the law dir fails
     def "NFR-S1: a write into the law directory fails, and the content stays the law's"() {
         given:
-        def dir = materializer().materialize(edited())
+        def dir = materializer().seal(edited())
 
         when:
         def write = run(dir, 'echo "exit 0" > "$GNOMISH_LAW_DIR/verify/run-tests.sh"')
@@ -123,11 +124,11 @@ class LawMaterializerSpec extends Specification implements GitObjectsFixture {
         given:
         def materializer = materializer()
         def box = edited()
-        def first = materializer.materialize(box)
+        def first = materializer.seal(box)
         def content = files(first)
 
         when:
-        def again = materializer.materialize(box)
+        def again = materializer.seal(box)
 
         then:
         again == first

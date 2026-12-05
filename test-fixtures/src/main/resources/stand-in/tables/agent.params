@@ -66,3 +66,14 @@
 * export ARGV_RECORDER_REAL @real-binary
 * export ARGV_RECORDER_CAPTURES @captures
 * exec-sh steps/argv-recorder.sh
+
+[agent-config-state]
+# The fake agent CLI playing the scenario its link is named after, after recording its argv, its
+# configuration directory, HOME and two credentials in the per-run log, listing that directory as it
+# found it in the per-run config-listing file, and writing a state file there and a widening
+# `.claude/settings.json` in its cwd (AgentRoundIsolationSpec).
+* record CLAUDE_CONFIG_DIR HOME ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
+* export CONFIG_LISTING @config-listing
+* run steps/agent-config-state.sh
+* export-name GNOMISH_FAKE_SCENARIO
+* exec-sh ../fake-agent/fake-agent.sh

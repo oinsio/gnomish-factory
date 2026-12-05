@@ -32,7 +32,9 @@ interface ContinuationMedium {
     /**
      * Commits {@link BranchHistory#STALE_REQUEST} on the parked tip and replicates it: a request
      * carried over from an earlier round, so a continuation's removal of {@code decisions/} has
-     * something to remove on every medium and every continuation.
+     * something to remove on every medium and every continuation. A commit above a parked register
+     * is a foreign range (design D28 of harden-verification-integrity), so the plant is admitted by
+     * the operator's admission (D27) and the parked tip is the admission commit.
      */
     void plantStaleRequest(String taskId)
 

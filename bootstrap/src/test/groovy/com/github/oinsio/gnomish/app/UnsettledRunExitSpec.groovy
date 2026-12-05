@@ -38,13 +38,12 @@ class UnsettledRunExitSpec extends Specification implements BareGitRepoFixture, 
     def setup() {
         Path cloneDir = initWorkingRepo(tempDir, 'clone')
         writeMinimalProject(cloneDir)
-        // The law's one check verifies in a fresh box, so the check-binding row has a box to leave.
+        // The law's one check runs in the attempt's verification box, so the check-binding row has a box to leave.
         def stage = cloneDir.resolve('.gnomish/stages/build/stage.yaml')
         Files.writeString(stage, Files.readString(stage).replace('advancement: auto', '''\
 verify:
   - type: command
     command: 'true'
-    verifyIn: fresh-box
 advancement: auto'''))
         commitAll(cloneDir, 'init')
         addConvergedOrigin(cloneDir, tempDir)

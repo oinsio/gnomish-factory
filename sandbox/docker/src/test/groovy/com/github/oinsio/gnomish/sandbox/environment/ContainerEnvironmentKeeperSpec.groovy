@@ -74,10 +74,10 @@ class ContainerEnvironmentKeeperSpec extends Specification {
         when:
         keeper.stopKeeping(BOX)
 
-        then:
-        def notice = capture.list.find { it.level == Level.INFO }
-        notice != null
-        notice.formattedMessage.contains('gnomish-box-k1-s1')
+        then: 'one INFO line, naming the container and, apart from it, the task the box is kept for'
+        def notices = capture.list.findAll { it.level == Level.INFO }
+        notices.size() == 1
+        notices[0].formattedMessage.startsWith('kept container gnomish-box-k1-s1 of task k1 stopped')
 
         cleanup:
         capture.detach()

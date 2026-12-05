@@ -189,6 +189,11 @@ final class ScriptedDenialRounds implements RoundEnvironmentSource {
         }
 
         @Override
+        void stop() {
+            delegate.stop()
+        }
+
+        @Override
         void dispose() {
             delegate.dispose()
         }

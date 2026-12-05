@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
@@ -72,7 +73,7 @@ class AgentRoundLaunchSpec extends Specification {
             new CheckResult(new CheckRef(0, UntrustedText.manifest('command:make check')),
             new Verdict.Fail([
                 new Finding(finding, null, null)
-            ]), Duration.ZERO)
+            ]), Duration.ZERO, Severity.BLOCKING)
         ]
         new StageExecutor.Request(first.context(), first.stage(), first.workspace(), 1, feedback)
     }

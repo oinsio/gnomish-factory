@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 
 /**
  * The agent stage executor a run wires since task 5.1a of extract-agent-round-runner, for a fixture
@@ -38,6 +39,6 @@ final class ClaudeStageFixture {
             RoundEnvironmentSource rounds, LastRegisteredCommit registered = LastRegisteredCommit.NONE) {
         def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, VirtualTimeEquipment.on(clock),
                 childEnv.programGrant(), RoundScratchDirectory.HOST_TEMP, registered)
-        new ProgramStageExecutor(ClaudeEntry.of(agent, childEnv, law, equipment, null).rounds(), rounds)
+        new ProgramStageExecutor(ClaudeEntry.of(agent, childEnv, law, equipment, null, TestLaws.empty()).rounds(), rounds)
     }
 }

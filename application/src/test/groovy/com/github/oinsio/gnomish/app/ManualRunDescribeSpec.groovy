@@ -18,24 +18,26 @@ import spock.lang.Specification
 class ManualRunDescribeSpec extends Specification implements RunChainFakes {
 
     private static final LawBinding BINDING = LawBinding.workingTree(Path.of('/tmp/gnomish-clone'))
+    private static final OpenedLaw LAW = OpenedLaws.of(BINDING)
     private static final ConfigError ERROR = new ConfigError('config.yaml', 'executors.acme.program',
     "executor 'acme' cannot be described (configuration error): describe exited 3")
 
     def "FR13: a described law is the one the run assembles with"() {
         given:
-        def described = new DescribedLaw(BINDING, [:])
+        def described = new DescribedLaw(LAW, [:])
 
         expect:
         ManualRunDescribe.described(describing(described), runOrder(completingPipeline()),
-                new DescribeMedium.Host(Path.of('/tmp/gnomish-clone')), BINDING).is(described)
+                new DescribeMedium.Host(Path.of('/tmp/gnomish-clone')), LAW).is(described)
         described.binding().is(BINDING)
+        described.law().is(LAW)
         described.executors() == DescribedExecutors.none()
     }
 
     def "FR4, UX1: a law that could not be described fails the run with the located errors, as an invalid law does"() {
         when:
         ManualRunDescribe.described(describing(new LawDescription.Refused([ERROR])), runOrder(completingPipeline()),
-        new DescribeMedium.Host(Path.of('/tmp/gnomish-clone')), BINDING)
+        new DescribeMedium.Host(Path.of('/tmp/gnomish-clone')), LAW)
 
         then:
         def failed = thrown(PipelineLoadFailedException)
@@ -49,12 +51,12 @@ class ManualRunDescribeSpec extends Specification implements RunChainFakes {
         when:
         ContainerTerminalDrive.run(describing(new LawDescription.Refused([ERROR])), support, runOrder(completingPipeline()),
         new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        TaskState.atStageStart('build'), BINDING, null)
+        TaskState.atStageStart('build'), LAW, null)
 
         then:
         thrown(PipelineLoadFailedException)
         1 * support.keepStopped()
-        0 * support.pieces(_)
+        0 * support.pieces(_, _)
     }
 
     /** An assembly that describes as told and assembles nothing: an assemble call would throw. */

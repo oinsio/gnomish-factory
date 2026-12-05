@@ -29,6 +29,7 @@ import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
 import com.github.oinsio.gnomish.sandbox.environment.DockerRuntimeProbe
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -100,7 +101,7 @@ class LabelStampIdentitySpec extends Specification implements BareGitRepoFixture
         def clone = RegisteredCloneFixture.registered(tempDir.resolve('home'), projectDir)
         def scope = RegisteredCloneFixture.scope(clone)
         def image = FakeAgentSandboxImage.ensureBuilt('decision-needed')
-        def sandbox = new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        def sandbox = new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
         def factoryProperties = testProperties(agentCliBinary: FakeAgentSandboxImage.BINARY)
         def git = TaskGitFixture.real()
         def containers = new ContainerTakeSupport(
@@ -180,7 +181,7 @@ class LabelStampIdentitySpec extends Specification implements BareGitRepoFixture
         ShellCheckRounds.run(world.runner, VerifyChecks.command('true'), world.attempt())
         def verification = world.verificationLabels()
         world.checks.chainEnded(new AttemptKey(world.taskId, 'work', 0))
-        def request = world.support.pieces(null).freshBoxes().freshBox(world.tip(), [])
+        def request = world.support.pieces(null, TestLaws.empty()).freshBoxes().freshBox(world.tip(), [])
         def requested = world.verificationLabels()
         request.close()
 

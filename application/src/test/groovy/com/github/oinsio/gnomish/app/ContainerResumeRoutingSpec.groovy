@@ -64,7 +64,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         support.taskRepository() >> taskRepository
         support.persistence() >> new InMemoryAttemptPersistence()
         support.workspace() >> new FakeWorkspace()
-        support.pieces(_) >> null
+        support.pieces(_, _) >> null
         support.readFinalState() >> TaskState.atStageStart('build')
         support.readTaskJson() >> { record }
         support.readStateOrInitial(_) >> { recordedState }
@@ -155,7 +155,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         then:
         1 * support.salvageLeftovers('PROJ-1')
         0 * support.disposeExistingEnvironment()
-        0 * support.firstBox()
+        0 * support.firstBox(_)
 
         then:
         1 * support.completeAndDispose(_ as TaskState)
@@ -170,7 +170,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
 
         then:
         1 * support.disposeExistingEnvironment()
-        0 * support.firstBox()
+        0 * support.firstBox(_)
         0 * support.salvageLeftovers(_)
     }
 
@@ -198,7 +198,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         0 * taskRepository.appendDecision(_, _, _)
 
         and: 'no reattach, no salvage, no re-park'
-        0 * support.firstBox()
+        0 * support.firstBox(_)
         0 * support.salvageLeftovers(_)
         0 * support.recordPark(_, _)
         executor.requests.isEmpty()
@@ -269,7 +269,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         and:
         console.printed.join('').contains('PROJ-1')
         executor.requests.isEmpty()
-        0 * support.firstBox()
+        0 * support.firstBox(_)
         0 * taskRepository.recordOutcome(_, _, _)
     }
 
@@ -417,7 +417,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         executor.requests.isEmpty()
         0 * taskRepository._
         0 * support.disposeExistingEnvironment()
-        0 * support.firstBox()
+        0 * support.firstBox(_)
         0 * support.sweepOrphans()
 
         where: 'FR4 of make-checkpoint-gate-durable: a gate refuses whatever its outcome says'

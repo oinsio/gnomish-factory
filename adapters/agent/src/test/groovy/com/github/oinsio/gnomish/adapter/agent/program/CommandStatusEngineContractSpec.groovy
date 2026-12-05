@@ -31,6 +31,7 @@ import com.github.oinsio.gnomish.domain.pipeline.CommandLine
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
@@ -139,7 +140,7 @@ class CommandStatusEngineContractSpec extends Specification {
             new CheckResult(new CheckRef(0, UntrustedText.manifest('executor:build')),
             new Verdict.Fail([
                 new Finding(QUALITY_REASON, null, null)
-            ]), Duration.ZERO)
+            ]), Duration.ZERO, Severity.BLOCKING)
         ]
 
         and: 'the verify chain ran after the second round only'

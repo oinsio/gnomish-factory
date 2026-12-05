@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.tracker.RecoveryCause;
 import com.github.oinsio.gnomish.app.take.AbortFuse;
 import com.github.oinsio.gnomish.app.take.AbortTrigger;
@@ -34,6 +35,10 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
  * give-up it changes the outcome, leaving a note and the pending marker — so it is a step of the
  * terminal write, not a concern wrapped around the dispatch.
  *
+ * <p>The finish and checkpoint exits are fields, built over the recorded-rounds read the slot hands
+ * in, so the read their reports list rounds from is the exits' owner's, never a parameter relayed
+ * down the take chain (FR24, D8 row "Recorded rounds of a task" of harden-verification-integrity).
+ *
  * <p>ADR 0010's three answers: (a) the deletion test — without either member the dispatch cannot
  * map every outcome (the {@code Aborted} arm uses the fuse, the three others the retry); (b) the
  * behavior is {@link #dispatch}; (c) the name has existed since collapse-composition-roots.
@@ -45,6 +50,8 @@ final class TakeOutcomeDispatch {
 
     private final TerminalWriteRetry retry;
     private final AbortFuse abortFuse;
+    private final TakeFinishReport finishReport;
+    private final TakePauseExit pauseExit;
 
     /**
      * Package-private: {@link SlotWiring#outcomeDispatch()} is the one construction site.
@@ -52,10 +59,14 @@ final class TakeOutcomeDispatch {
      * @param retry the bounded retry policy for the tracker's terminal write; never null
      * @param abortFuse the infrastructure-abort protocol (task 5.3) and its threshold (K), applied
      *     when the outcome is {@code Aborted}; never null
+     * @param rounds the read of the rounds the task branch records, which the finish and the
+     *     checkpoint report list (FR24 of harden-verification-integrity); never null
      */
-    TakeOutcomeDispatch(TerminalWriteRetry retry, AbortFuse abortFuse) {
+    TakeOutcomeDispatch(TerminalWriteRetry retry, AbortFuse abortFuse, RecordedRoundsRead rounds) {
         this.retry = retry;
         this.abortFuse = abortFuse;
+        this.finishReport = new TakeFinishReport(rounds);
+        this.pauseExit = new TakePauseExit(rounds);
     }
 
     /**
@@ -90,9 +101,9 @@ final class TakeOutcomeDispatch {
             case TaskOutcome.Escalated escalated ->
                 TakeEscalationExit.exit(escalated, order, retry, transitions.park());
             case TaskOutcome.Completed completed ->
-                TakeFinishReport.finish(completed, context, branchName, order, retry, transitions.finish());
+                finishReport.finish(completed, context, branchName, order, retry, transitions.finish());
             case TaskOutcome.Paused paused ->
-                TakePauseExit.finish(paused, context, branchName, order, retry, transitions.park());
+                pauseExit.finish(paused, context, branchName, order, retry, transitions.park());
         };
     }
 }

@@ -36,11 +36,12 @@ import org.jspecify.annotations.Nullable;
  * persisted or emitted and no attempt is burned (FR10, NFR-O1; FR1 of
  * fix-denial-attribution-durability). A thrown {@code persist} ends the run as {@link
  * TaskOutcome.Aborted} (FR11, NFR-O1). A passing round's persisted state already carries the
- * advanced position (FR4 of harden-task-branch-contract).
+ * advanced position (FR4 of harden-task-branch-contract). Every outcome passes the {@link
+ * FailedRoundGate} before it routes, so a failure under the free-space condition is never recorded.
  * <p>Implements FR4, FR5, FR6, FR8, FR10, FR11, FR13, NFR-O1 of add-stage-engine; FR4 of
  * harden-task-branch-contract; FR1 of fix-denial-attribution-durability; FR7 of
  * define-executor-contract (FR13: the version pin rides each round writer); FR10 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR15 of harden-verification-integrity.
  */
 final class StageAttemptLoop {
 
@@ -49,15 +50,15 @@ final class StageAttemptLoop {
     private final InstantSource clock;
     private final PipelineDefinition definition;
     private final DescribedExecutors described;
+    private final FailedRoundGate gate;
 
     /**
      * Wires the loop from a run's ports: the {@link RoundExecution} that runs each round, the {@link
-     * AttemptJournal} that owns per-round persistence and events, and the run's {@link
-     * DescribedExecutors} every round writer pins from (FR13 of define-executor-contract). All
-     * immutable, so the loop carries no mutable state (NFR-R1).
+     * AttemptJournal} that owns per-round persistence and events, the run's {@link
+     * DescribedExecutors} every round writer pins from (FR13 of define-executor-contract) and the
+     * {@link FailedRoundGate} over its free-space probe. All immutable (NFR-R1).
      *
-     * @param ports the run's collaborators the loop reads executor/listener/persistence from;
-     *     never null
+     * @param ports the run's collaborators; never null
      * @param verifyOrchestrator the verify chain the round's checks run through; never null
      * @param poll the engine's one owner of pending work a {@code transform} round's {@code pending}
      *     is handed to (design D11 of extract-agent-round-runner); never null
@@ -71,17 +72,17 @@ final class StageAttemptLoop {
         this.clock = ports.time().clock();
         this.definition = definition;
         this.described = ports.describedExecutors();
+        this.gate = new FailedRoundGate(ports.diskProbe());
     }
 
     /**
      * Drives {@code stage} from the recorded {@code state} to a {@link StageResult}, one round per
-     * iteration: {@link EngineEvent.AttemptStarted}, the round through {@link RoundExecution}, then
-     * its {@link RoundOutcome} routed as the class javadoc describes; every result but {@code Passed}
-     * is a {@link StageResult.Terminal}. A recorded round is committed (persist → AttemptFinished)
-     * before it routes; {@code state} is threaded through one local, so the engine is reentrant.
-     *
-     * <p>Implements FR4, FR5, FR6, FR8, FR10, FR11, FR13 of add-stage-engine; FR1 of
-     * fix-denial-attribution-durability.
+     * iteration: {@link EngineEvent.AttemptStarted}, the round through {@link RoundExecution}, the
+     * {@link FailedRoundGate}, then its {@link RoundOutcome} routed as the class javadoc describes;
+     * every result but {@code Passed} is a {@link StageResult.Terminal}. A recorded round is committed
+     * (persist → AttemptFinished) before it routes; {@code state} is threaded through one local, so
+     * the engine is reentrant. Implements FR4, FR5, FR6, FR8, FR10, FR11, FR13 of add-stage-engine;
+     * FR1 of fix-denial-attribution-durability; FR15 of harden-verification-integrity.
      *
      * <p>Two views of one state ride each round (D21 item 12 of migrate-verify-to-executor-contract):
      * the last persisted state, which the round's pending writes carry unchanged but for their
@@ -102,7 +103,9 @@ final class StageAttemptLoop {
             var startedAt = clock.instant();
             journal.started(new AttemptKey(
                     context.taskId(), stage.name(), current.attempts().size()));
-            switch (roundExecution.execute(context, persisted, workspace, stage, startedAt)) {
+            var outcome = roundExecution.execute(context, persisted, workspace, stage, startedAt);
+            gate.admit(outcome); // FR15 of harden-verification-integrity: before the round is recorded
+            switch (outcome) {
                 case RoundOutcome.Judged verified -> {
                     var newState = newState(current, verified, stage);
                     var aborted = journal.commit(context.taskId(), newState, verified.key(), verified.trace());
@@ -136,8 +139,7 @@ final class StageAttemptLoop {
 
     /**
      * Records a {@link RoundOutcome.Judged} round into a new {@link TaskState} (FR13): a {@link
-     * Verdict.Fail} burns one attempt, every other verdict records the round unburned. Recorded before
-     * persisting, so routing reads an already-computed state and never re-records.
+     * Verdict.Fail} burns one attempt, every other verdict records the round unburned.
      */
     private TaskState newState(TaskState state, RoundOutcome.Judged verified, StageDefinition stage) {
         var ran = described.ranBy(stage);
@@ -180,10 +182,7 @@ final class StageAttemptLoop {
                 newState, StopEscalation.of(verified.record().stop()).orElseThrow()));
     }
 
-    /**
-     * True when the just-burned quality-failure round in {@code newState} has reached the
-     * stage's resolved attempt limit, so no further retry is permitted (FR5).
-     */
+    /** True when the just-burned round in {@code newState} reached the stage's attempt limit (FR5). */
     private static boolean exhausted(TaskState newState, StageDefinition stage) {
         return newState.attemptsUsed() >= stage.limits().attemptLimit();
     }

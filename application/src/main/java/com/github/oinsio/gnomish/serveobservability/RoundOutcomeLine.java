@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.serveobservability;
 
+import com.github.oinsio.gnomish.domain.pipeline.Severity;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -19,13 +20,17 @@ import org.jspecify.annotations.Nullable;
  * {@code pending} on this instance names the prefix of the key its {@code start} returned, the
  * ledger's {@code pending key}, and one this instance resumed from the round's pending record the
  * prefix of the key it took from there, the {@code resumed key} (UX3 of extract-agent-round-runner).
+ * A check's line also names the check's severity, so an advisory check's line is tagged {@code
+ * advisory}: its {@code failed/infrastructure} is the ledger's record of an advisory check that was
+ * unavailable while the stage proceeded (FR6 of harden-verification-integrity).
  *
  * <p>The words are the ones {@code RoundOutcomeWords} owns; the executor's version and a resumed key
  * are their own text and stay carriers until the ledger's machine exit writes them. Inert value
  * data compared by content.
  *
  * <p>Implements NFR-O2, UX3 of define-executor-contract; NFR-O1, UX3 of
- * migrate-verify-to-executor-contract; UX3 of extract-agent-round-runner.
+ * migrate-verify-to-executor-contract; UX3 of extract-agent-round-runner; FR6 of
+ * harden-verification-integrity.
  *
  * @param instance the writing process's identity; never null
  * @param at when the round finished; never null
@@ -40,6 +45,7 @@ import org.jspecify.annotations.Nullable;
  * @param resumedKey the prefix of the key a resume took from the pending record; null otherwise
  * @param pendingKey the prefix of the key a stage round's {@code start} went pending with on this
  *     instance; null otherwise
+ * @param severity the check's severity, from the check's recorded result; null for a stage round
  */
 public record RoundOutcomeLine(
         InstanceInfo instance,
@@ -53,5 +59,6 @@ public record RoundOutcomeLine(
         String status,
         @Nullable Integer check,
         @Nullable UntrustedText resumedKey,
-        @Nullable UntrustedText pendingKey)
+        @Nullable UntrustedText pendingKey,
+        @Nullable Severity severity)
         implements LedgerLine {}

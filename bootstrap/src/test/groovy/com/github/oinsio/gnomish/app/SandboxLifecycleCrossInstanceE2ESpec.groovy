@@ -21,6 +21,7 @@ import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -96,7 +97,7 @@ class SandboxLifecycleCrossInstanceE2ESpec extends Specification implements Bare
         // Thresholds at 1ms remove the minimum-age protection entirely, so nothing but the oracle
         // can account for the box surviving the first tick.
         def tinyAges = new SandboxProperties(image, null, null, null, [], false, null,
-        Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofHours(24))
+        Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofHours(24), null, null)
         def project = cloneWithOrigin('cross-instance-project')
         taskId = "CTN-SIBLING-${System.nanoTime() % 100000}"
         def support = ContainerSupportFixture.direct(project, taskId, tinyAges,
@@ -109,7 +110,7 @@ class SandboxLifecycleCrossInstanceE2ESpec extends Specification implements Bare
         FixtureGitConfig.removeRemote(project, 'origin')
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(project, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         addRemote(project, 'origin', originUrl)
-        support.roundBox().first()
+        support.roundBox().first(TestLaws.empty())
         def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
         // Docker timestamps have sub-second precision but the host clock may lag; a real sleep puts

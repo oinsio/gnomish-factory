@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -42,7 +43,7 @@ final class ClaudeStages {
     static StageExecutor executor(FactoryProperties agent, VirtualClock clock, PipelineLaw law,
             AgentProgressListener listener = { event -> } as AgentProgressListener,
             ChildEnvAllowlist childEnv = ChildEnvAllowlist.none(),
-            RoundEnvironmentSource rounds = new HostRoundEnvironmentSource(clock, childEnv)) {
+            RoundEnvironmentSource rounds = new HostRoundEnvironmentSource(clock, childEnv, TestLaws.empty())) {
         def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, VirtualTimeEquipment.on(clock),
                 childEnv.programGrant(), RoundScratchDirectory.HOST_TEMP, LastRegisteredCommit.NONE)
         def dialect = ClaudeDialect.of(agent.agentCliBinary(), UntrustedText.factory('built-in'), childEnv)

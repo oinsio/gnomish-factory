@@ -89,7 +89,7 @@ class ContainerExecGroupSweepSpec extends Specification {
             if (declared != null) {
                 return declared
             }
-            def probe = RecordingDockerCli.answerBoxGitVersion(args)
+            def probe = RecordingDockerCli.answerBoxGitVersion(args) ?: RecordingDockerCli.answerDiskProbe(args)
             if (probe != null) {
                 return probe
             }

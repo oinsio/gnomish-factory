@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim;
 import com.github.oinsio.gnomish.sandbox.SandboxEgress;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
 import java.nio.file.Path;
@@ -35,6 +36,8 @@ import java.nio.file.Path;
  *     the product version this factory was built with (FR5 of add-sandbox-base-image); never null
  * @param suffixes where the suffix of every box name of the installation is minted, once per
  *     creation (design D12 of harden-verification-integrity); never null
+ * @param headroom the free-space ask before every creation: the host's thresholds and the run's
+ *     leftover reclaim (design D17 of harden-verification-integrity); never null
  */
 record BoxEquipment(
         DockerCli docker,
@@ -43,7 +46,25 @@ record BoxEquipment(
         BoxTiming timing,
         Path guardConfigRoot,
         ImageContractCheck imageContract,
-        BoxSuffixes suffixes) {
+        BoxSuffixes suffixes,
+        BoxHeadroom headroom) {
+
+    /**
+     * This equipment with {@code reclaim} as the run's disposal of its own unowned leftovers (design
+     * D17 of harden-verification-integrity), which {@link ContainerEnvironmentFactory#forTask} hands
+     * every task's environments.
+     */
+    BoxEquipment reclaimingThrough(LeftoverReclaim reclaim) {
+        return new BoxEquipment(
+                docker,
+                sandbox,
+                egress,
+                timing,
+                guardConfigRoot,
+                imageContract,
+                suffixes,
+                headroom.reclaimingThrough(reclaim));
+    }
 
     /**
      * The container settings every box of the installation runs with. Built on each call, so an

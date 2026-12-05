@@ -11,7 +11,7 @@ import spock.lang.Specification
  * Jackson JsonNode (D5a), so the domain mapper (5.3) stays Jackson-free.
  *
  * <p>Capability siblings on the same DTO: {@link StageDtoSandboxSpec} (the sandbox
- * block, {@code verifyIn}, {@code pinPaths}) and {@link StageDtoProviderSpec} (the
+ * block, {@code pinPaths}) and {@link StageDtoProviderSpec} (the
  * external check's provider and its params).
  *
  * Implements FR1, FR2, FR4 (DTO shapes), D2, D5, D5a of load-pipeline-config.

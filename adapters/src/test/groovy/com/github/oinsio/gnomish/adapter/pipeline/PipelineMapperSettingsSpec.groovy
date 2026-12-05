@@ -21,7 +21,7 @@ class PipelineMapperSettingsSpec extends Specification implements PipelineMapper
         def stage = new StageDto('p', [new ArtifactInputDto.Source()], [new ArtifactOutputDto('o')],
         new ExecutorDto('api', 'm', settings), 'i.md',
         [
-            new VerifyCheckDto.Judge('c.md', new ExecutorDto('agent-cli', 'jm', settings))
+            new VerifyCheckDto.Judge('c.md', new ExecutorDto('agent-cli', 'jm', settings), null)
         ], null, 'auto')
 
         when:
@@ -42,7 +42,7 @@ class PipelineMapperSettingsSpec extends Specification implements PipelineMapper
     def "maps absent settings to an empty map"() {
         given: 'an executor and a builtin with no settings/params'
         def stage = ioLessStage([
-            new VerifyCheckDto.Builtin('files_exist', null)
+            new VerifyCheckDto.Builtin('files_exist', null, null)
         ])
 
         when:

@@ -51,9 +51,10 @@ public enum OperatorEvent {
     PUSH_SKIPPED_TIP_NOT_ANCESTOR("GF014"),
     PUSH_FAILED("GF015"),
     BRANCH_PUSH_FAILED("GF016"),
-    SALVAGE_PROBE_UNREACHABLE("GF017"),
+    // GF017 and GF019 are retired (harden-verification-integrity, task 4.3): the sandboxed salvage's
+    // leftover probe and in-box discard had no production caller — owed-ness is read from the box's
+    // HEAD (D21) and --discard-work disposes the box unsalvaged. Retired, not refilled.
     SALVAGE_SKIPPED_ENVIRONMENT_LOST("GF018"),
-    DISCARD_SKIPPED_ENVIRONMENT_LOST("GF019"),
     SALVAGE_HARVEST_FAILED("GF020"),
     GIT_NETWORK_COMMAND_TIMED_OUT("GF021"),
     GIT_COMMAND_KILLED("GF022"),
@@ -373,7 +374,25 @@ public enum OperatorEvent {
     // status / usage read (harden-verification-integrity, FR20, design D24): the task branch is
     // shown from a remote-tracking ref the touchpoint fetch could not refresh, so the pair read is
     // the clone's earlier copy; one WARN naming the task and why origin was not observed.
-    TRACKING_PAIR_NOT_REFRESHED("GF195");
+    TRACKING_PAIR_NOT_REFRESHED("GF195"),
+    // daemon condition (harden-verification-integrity, FR14, UX3, design D17): the container
+    // runtime had too little free space for a box after the daemon disposed its own unowned
+    // leftovers, so the RUNTIME_DISK condition opened with the free and required space and the
+    // command to run, and past the sustained-open threshold the ERROR.
+    CONDITION_RUNTIME_DISK_OPENED("GF196"),
+    CONDITION_RUNTIME_DISK_SUSTAINED_OPEN("GF197"),
+    // engine (harden-verification-integrity, FR15, design D17 as amended 2026-12-04): a round ended
+    // with a failed result and the runtime's free-space probe could not be read, so the failure keeps
+    // its class; one WARN naming the round, the probe's failure as the throwable.
+    FAILED_ROUND_DISK_PROBE_UNREAD("GF198"),
+    // engine (harden-verification-integrity, FR6, design D5): an advisory check could not verify,
+    // so it is recorded as unavailable and the verify chain goes on without it; one WARN naming the
+    // check, the reason and the details.
+    ADVISORY_CHECK_UNAVAILABLE("GF199"),
+    // take (harden-verification-integrity, FR24, design D5 as amended 2026-12-05): the task's round
+    // history could not be read for a finish or checkpoint report, so the report names the rounds
+    // unavailable and why and the tracker write goes on; one WARN naming the task and the reason.
+    TRACKER_REPORT_ROUNDS_UNAVAILABLE("GF200");
 
     private final String code;
     private final String head;

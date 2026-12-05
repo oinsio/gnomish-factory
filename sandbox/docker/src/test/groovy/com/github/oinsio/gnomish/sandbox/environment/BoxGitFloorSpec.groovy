@@ -156,7 +156,7 @@ class BoxGitFloorSpec extends Specification {
         logs.list.isEmpty()
     }
 
-    def "F135: a fresh materialize on an old image creates nothing — the probe is its only docker run after the inspections"() {
+    def "F135: a fresh materialize on an old image creates nothing — the two probes are its only docker runs after the inspection"() {
         given:
         docker.boxGitVersion = 'git version 2.43.0'
         docker.onRun = { List<String> args ->
@@ -176,6 +176,8 @@ class BoxGitFloorSpec extends Specification {
         docker.runs == [
             // the image's one inspection precedes the probe (design D3 of add-sandbox-base-image)
             DockerCommands.inspectImageConfig(IMAGE),
+            // the free-space probe precedes it (design D17 of harden-verification-integrity)
+            DockerRuntimeDiskProbe.argv(IMAGE, STAMP),
             BoxGitFloor.versionProbe(IMAGE, STAMP)
         ]
     }

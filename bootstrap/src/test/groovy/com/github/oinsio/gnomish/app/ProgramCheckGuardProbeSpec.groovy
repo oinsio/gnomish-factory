@@ -29,6 +29,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -134,8 +135,7 @@ class ProgramCheckGuardProbeSpec extends Specification implements LocalGitRepoFi
 
     private TaskOutcome run() {
         def check = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, NAME, 'judge', [:], Duration.ofSeconds(30),
-        Duration.ofMinutes(10), VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX,
-        Threshold.ERROR, [])
+        Duration.ofMinutes(10), VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT)
         def stage = new StageDefinition('build', 'purpose', [], [],
         new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]), 'instructions.md', [check],
         new AutonomyLimits(3), AdvancementMode.AUTO)

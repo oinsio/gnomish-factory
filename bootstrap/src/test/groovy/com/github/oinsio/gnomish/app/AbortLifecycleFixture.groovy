@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
+import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -42,6 +43,8 @@ trait AbortLifecycleFixture implements BareGitRepoFixture, AppAssemblyFixture {
     RegisteredClone registeredClone
     Tracker tracker
     TrackerAdapterFactory trackerFactory
+    /** The slot time of the command {@link #newCommand} built last: the clock its stamps were read from. */
+    TimeEquipment slotTime
 
     /** Writes a single-AUTO-stage pipeline (trivially passing) with a fuse threshold of {@code #ABORT_THRESHOLD}. */
     void writeAbortProjectFixture() {
@@ -94,8 +97,9 @@ tracker:
 
     /** Builds a fresh {@link TakeCommand}, positioned at {@code now} (design D10's backoff clock). */
     TakeCommand newCommand(Instant now) {
+        slotTime = TakeCommands.slotTime(now)
         TakeCommands.of(
-                newAssembly(factoryProperties(), TakeCommands.slotTime(now)),
+                newAssembly(factoryProperties(), slotTime),
                 TaskGitFixture.real(),
                 registeredClone,
                 'taskId',

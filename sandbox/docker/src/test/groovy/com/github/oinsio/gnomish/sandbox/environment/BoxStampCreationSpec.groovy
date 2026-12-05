@@ -19,7 +19,7 @@ import spock.lang.TempDir
 class BoxStampCreationSpec extends Specification {
 
     static final String KEY = 'org-repo-7'
-    static final SandboxProperties SANDBOX = new SandboxProperties('gnomish/img', null, null, null, null, false, null, null, null, null)
+    static final SandboxProperties SANDBOX = new SandboxProperties('gnomish/img', null, null, null, null, false, null, null, null, null, null, null)
 
     @TempDir
     Path tempDir
@@ -66,9 +66,10 @@ class BoxStampCreationSpec extends Specification {
         when:
         seam(StampFixture.tracked('proj-1', 'TASK-7')).roundEnvironment(RoundToken.of('c0ffee')).materialize('task/x', null)
 
-        then: 'the probe, the network, the volume, the seed helper, the container and the guard'
+        then: 'the free-space and git probes, the network, the volume, the seed helper, the container and the guard'
         def stamped = creations().collect { labels(it) }
         stamped*.get(FactoryDockerLabels.ROLE_LABEL) == [
+            'probe',
             'probe',
             'main',
             'main',
@@ -91,9 +92,10 @@ class BoxStampCreationSpec extends Specification {
         when:
         build(seam(StampFixture.tracked('proj-1', 'TASK-7'))).materialize('task/x', 'f00d')
 
-        then: 'the probe, the network, the volume, the seed helper, the container and the guard'
+        then: 'the free-space and git probes, the network, the volume, the seed helper, the container and the guard'
         def stamped = creations().collect { labels(it) }
         stamped*.get(FactoryDockerLabels.ROLE_LABEL) == [
+            'probe',
             'probe',
             role,
             role,
@@ -105,9 +107,6 @@ class BoxStampCreationSpec extends Specification {
 
         where:
         role | build
-        'judge' | { ContainerEnvironments e ->
-            e.judgeEnvironment('f00d')
-        }
         'verification' | { ContainerEnvironments e ->
             e.verificationEnvironment('f00d')
         }
@@ -155,10 +154,10 @@ class BoxStampCreationSpec extends Specification {
         def environments = seam(RunOwnership.of(OwnershipMode.TRACKED, 'proj-1', StampFixture.INSTANCE, 'TASK-7', book))
 
         when:
-        environments.judgeEnvironment('abc123').materialize('task/x', 'abc123')
+        environments.verificationEnvironment('abc123').materialize('task/x', 'abc123')
         int first = creations().size()
         token = 4L
-        environments.judgeEnvironment('abc123').materialize('task/x', 'abc123')
+        environments.verificationEnvironment('abc123').materialize('task/x', 'abc123')
 
         then:
         creations().take(first).collect {

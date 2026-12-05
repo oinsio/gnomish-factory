@@ -55,8 +55,8 @@ class RoleBoxDeclaredVolumesSpec extends Specification implements ContainerEnvir
 
         where:
         role | boxRole | pick
-        'judge' | ObjectRole.JUDGE | { ContainerEnvironments e ->
-            e.judgeEnvironment('c0ffee')
+        'request' | ObjectRole.VERIFICATION | { ContainerEnvironments e ->
+            e.verificationEnvironment('c0ffee', [])
         }
         'verification' | ObjectRole.VERIFICATION | { ContainerEnvironments e ->
             e.verificationEnvironment('c0ffee')

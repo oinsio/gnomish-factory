@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
@@ -46,13 +47,13 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
         def support = Mock(SandboxRunSupport) {
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         }
         def execution = new TakeContainerEngineExecution(
                 assemblyRunning(new ScriptedExecutor([completedRound()])),
                 Stub(TaskBranchGit),
-                new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3)),
-                [], new ClaimLossFlag(), new ClaimEpochBook(), LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
+                new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3), RecordedHistoryFixtures.none()),
+                [], new ClaimLossFlag(), new ClaimEpochBook(), OpenedLaws.of(LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD)))
 
         when:
         def result = execution.run(
@@ -61,7 +62,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
                 TaskState.atStageStart('build'), null)
 
         then: 'leftovers are salvage-committed in the environment, harvested, and pushed factory-side'
-        1 * support.revocationSalvageAndPush('PROJ-1')
+        1 * support.revocationSalvageAndPush('PROJ-1') >> new RevocationLeftovers.Salvaged()
 
         then: 'the environment is left for the sweep to stop — neither stopped nor disposed by the run'
         0 * support.keepStopped()
@@ -75,20 +76,20 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
     // FR19 of migrate-verify-to-executor-contract (design D22): over a registered snapshot or pending
     // commit the box's stop salvages nothing — the support answers that the leftovers were kept out —
     // still pushes, and the one stop note names the discard instead of a salvage commit.
-    def "a sandboxed run revoked during a verification names the discard in its stop note, #kept"() {
+    def "a sandboxed run revoked during a verification names the discard in its stop note, #leftovers"() {
         given:
         def tracker = Mock(Tracker)
         tracker.fetchTask(_) >> trackerTask(new TrackerTaskState.Gone())
         def support = Mock(SandboxRunSupport) {
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         }
         def execution = new TakeContainerEngineExecution(
                 assemblyRunning(new ScriptedExecutor([completedRound()])),
                 Stub(TaskBranchGit),
-                new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3)),
-                [], new ClaimLossFlag(), new ClaimEpochBook(), LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
+                new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3), RecordedHistoryFixtures.none()),
+                [], new ClaimLossFlag(), new ClaimEpochBook(), OpenedLaws.of(LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD)))
 
         when:
         def result = execution.run(
@@ -97,14 +98,15 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
                 TaskState.atStageStart('build'), null)
 
         then:
-        1 * support.revocationSalvageAndPush('PROJ-1') >> kept
+        1 * support.revocationSalvageAndPush('PROJ-1') >> leftovers
         1 * tracker.postNote(_, { String note -> note.contains(sentence) })
         1 * tracker.release(_)
         (result as TakeResult.Revoked).note().contains(sentence)
 
         where:
-        kept || sentence
-        true || 'its leftovers were discarded, no salvage commit landed'
-        false || 'Uncommitted work was salvage-committed'
+        leftovers || sentence
+        new RevocationLeftovers.KeptOverVerification() || 'its leftovers were discarded, no salvage commit landed'
+        new RevocationLeftovers.Salvaged() || 'Uncommitted work was salvage-committed'
+        new RevocationLeftovers.StoppedAfterHarvest() || 'already harvested onto the branch and its box stopped'
     }
 }

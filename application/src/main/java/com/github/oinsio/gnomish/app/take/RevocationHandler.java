@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.take;
 
 import com.github.oinsio.gnomish.app.NoSalvageOverVerification;
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers;
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit;
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
@@ -39,6 +40,9 @@ import java.nio.file.Path;
  * NoSalvageOverVerification}. Only the salvage mechanics differ by medium: this end acts on a
  * worktree path, the sandboxed end calls {@code SandboxRunSupport.revocationSalvageAndPush}. An exit
  * that changed on one medium alone would make the two modes report the same event differently.
+ * The third wording of the note, a salvage the gnome range rule refused, has no host counterpart by
+ * construction: the host salvage registers its range as undefended and raises no violation (design
+ * D28 rule 4 of harden-verification-integrity), so this end only ever reports the other two.
  *
  * <p>Implements FR15, D2 of add-tracker-port; FR19 of migrate-verify-to-executor-contract.
  *
@@ -73,10 +77,12 @@ public record RevocationHandler(Tracker tracker, TaskWorktreeGit worktrees, Task
      */
     public TakeResult.Revoked handle(
             TaskRef ref, String taskId, TaskState finalState, Path worktreeRoot, String reason) {
-        boolean kept = NoSalvageOverVerification.onHost(worktrees, worktreeRoot, taskId, false) != null;
+        RevocationLeftovers leftovers = NoSalvageOverVerification.onHost(worktrees, worktreeRoot, taskId, false) != null
+                ? new RevocationLeftovers.KeptOverVerification()
+                : new RevocationLeftovers.Salvaged();
         branchPush.pushClosingBestEffort(worktreeRoot, taskId);
 
-        String note = RevocationStopNote.of(reason, kept);
+        String note = RevocationStopNote.of(reason, leftovers);
         tracker.postNote(ref, note);
         tracker.release(ref);
 

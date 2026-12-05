@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment
@@ -159,7 +160,7 @@ class ProgramStageExecutorSpec extends Specification {
         def prior = new CheckResult(new CheckRef(0, UntrustedText.manifest('lint')),
                 new Verdict.Fail([
                     new Finding('unused import', 'A.java:3', null)
-                ]), Duration.ZERO)
+                ]), Duration.ZERO, Severity.BLOCKING)
 
         when:
         executor(program, rounds, [maxTurns: 3, style: 'strict'])

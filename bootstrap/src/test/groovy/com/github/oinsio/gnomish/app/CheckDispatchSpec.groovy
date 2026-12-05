@@ -13,9 +13,11 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.executorcontract.Executor
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest
@@ -67,7 +69,7 @@ class CheckDispatchSpec extends Specification {
         Files.createFile(workingCopy.resolve('present.txt'))
 
         when:
-        def result = dispatch([FILES]).bind(FILES, CheckRef.of(0, FILES), new DirectoryWorkspace(workingCopy)).execute(request())
+        def result = dispatch([FILES]).bind(FILES, CheckRef.of(0, FILES), new DirectoryWorkspace(workingCopy), VerifyingStages.of([])).execute(request())
 
         then:
         result.status() instanceof ExecutionResult.Completed
@@ -78,7 +80,7 @@ class CheckDispatchSpec extends Specification {
 
     def "FR1, FR13: a files-exist path missing from the bound working copy crosses as an error result of the reply"() {
         when:
-        def result = dispatch([FILES]).bind(FILES, CheckRef.of(0, FILES), new DirectoryWorkspace(workingCopy)).execute(request())
+        def result = dispatch([FILES]).bind(FILES, CheckRef.of(0, FILES), new DirectoryWorkspace(workingCopy), VerifyingStages.of([])).execute(request())
 
         then:
         def reply = (result.answer() as ExecutionResult.VerdictReply).answer() as VerdictAnswer.Sarif
@@ -137,7 +139,7 @@ class CheckDispatchSpec extends Specification {
         def bad = VerifyChecks.builtin('files', [files: 'not-a-list'])
 
         when:
-        def result = dispatch([bad]).bind(bad, CheckRef.of(0, bad), new DirectoryWorkspace(workingCopy)).execute(request())
+        def result = dispatch([bad]).bind(bad, CheckRef.of(0, bad), new DirectoryWorkspace(workingCopy), VerifyingStages.of([])).execute(request())
 
         then:
         (result.status() as ExecutionResult.Failed).failureClass() == ExecutionResult.FailureClass.INFRASTRUCTURE
@@ -174,10 +176,10 @@ class CheckDispatchSpec extends Specification {
         given:
         def stageOnly = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'command', 'c', [:],
         java.time.Duration.ZERO, java.time.Duration.ZERO, VerifyCheck.TimeoutClass.QUALITY, [],
-        VerifyCheck.VerifyIn.SAME_BOX, com.github.oinsio.gnomish.domain.pipeline.Threshold.ERROR, [])
+        com.github.oinsio.gnomish.domain.pipeline.Threshold.ERROR, [], Severity.DEFAULT)
 
         when:
-        dispatch([]).bind(stageOnly, CheckRef.of(0, stageOnly), new DirectoryWorkspace(workingCopy))
+        dispatch([]).bind(stageOnly, CheckRef.of(0, stageOnly), new DirectoryWorkspace(workingCopy), VerifyingStages.of([]))
 
         then:
         def refused = thrown(IllegalStateException)

@@ -21,6 +21,7 @@ import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -89,7 +90,7 @@ class SandboxLifecycleRemnantReapE2ESpec extends Specification implements BareGi
         given: 'a materialized box, then container, guard and volume all removed — the network alone survives'
         def image = FakeAgentSandboxImage.ensureBuilt('plain-round')
         def tinyAges = new SandboxProperties(image, null, null, null, [], false, null,
-        Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofHours(24))
+        Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofHours(24), null, null)
         def project = cloneWithOrigin('remnant-project')
         taskId = "CTN-REMNANT-${System.nanoTime() % 100000}"
         def support = ContainerSupportFixture.direct(project, taskId, tinyAges,
@@ -102,7 +103,7 @@ class SandboxLifecycleRemnantReapE2ESpec extends Specification implements BareGi
         FixtureGitConfig.removeRemote(project, 'origin')
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(project, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         addRemote(project, 'origin', originUrl)
-        support.roundBox().first()
+        support.roundBox().first(TestLaws.empty())
         def network = ContainerE2eDocker.named('net', taskId)
         assert ContainerE2eDocker.containerRunning(ContainerE2eDocker.named('box', taskId))
         ContainerE2eDocker.removeContainer(ContainerE2eDocker.named('box', taskId))

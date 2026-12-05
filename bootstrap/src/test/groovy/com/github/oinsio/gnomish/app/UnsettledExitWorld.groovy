@@ -60,7 +60,7 @@ final class UnsettledExitWorld {
 
     final TaskGit git
     final ScriptedSandboxDocker docker = new ScriptedSandboxDocker()
-    final SandboxProperties sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null)
+    final SandboxProperties sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null, null, null)
     final InMemoryTracker inMemory = new InMemoryTracker()
     final Tracker tracker
     final ClaimLossFlag lossFlag = new ClaimLossFlag()

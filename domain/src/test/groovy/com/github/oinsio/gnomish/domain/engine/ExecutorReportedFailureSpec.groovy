@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
@@ -105,7 +106,7 @@ class ExecutorReportedFailureSpec extends Specification {
         and: 'its one check result carries the finding under the executor label, not a check that ran'
         def recorded = first.attempts()[0].checkResults()
         recorded == [
-            new CheckResult(new CheckRef(0, UntrustedText.manifest('executor:build')), new Verdict.Fail([FINDING]), Duration.ZERO)
+            new CheckResult(new CheckRef(0, UntrustedText.manifest('executor:build')), new Verdict.Fail([FINDING]), Duration.ZERO, Severity.BLOCKING)
         ]
 
         and: 'no check ran for that round: the only check call is the second round\'s'

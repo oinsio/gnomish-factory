@@ -31,6 +31,7 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -164,7 +165,7 @@ class AnswerReadIdentitySpec extends Specification implements BareGitRepoFixture
         def roundBox = new RoundBox({ RoundToken served ->
             box
         }, runner, clone, TASK, rounds)
-        new SandboxRoundEnvironmentSource(roundBox, runner, clone, TASK, rounds, new VirtualClock())
+        new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, clone, TASK, rounds, new VirtualClock())
     }
 
     private GitObjects objectsOf(Path clone) {

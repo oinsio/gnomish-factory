@@ -45,6 +45,7 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -99,7 +100,7 @@ class UnverifiedSnapshotResumeSpec extends Specification implements BareGitRepoF
         def roundBox = new RoundBox({ RoundToken served ->
             new LocalBoxEnvironment(cloneDir, Files.createTempDirectory(tempDir, 'box'))
         }, runner, cloneDir, TASK, rounds)
-        new SandboxRoundEnvironmentSource(roundBox, runner, cloneDir, TASK, rounds, new VirtualClock())
+        new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, cloneDir, TASK, rounds, new VirtualClock())
     }
 
     private ProgramStageExecutor programStage(Path program, SandboxRoundEnvironmentSource rounds) {

@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app.describe
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
@@ -73,6 +74,6 @@ class DescribeJudgePreflightSpec extends DescribePreflightSpecBase {
     }
 
     private static VerifyCheck.Judge modelled(String criteriaFile, String name, String model) {
-        new VerifyCheck.Judge(criteriaFile, new StageDefinition.Executor(ExecutorType.PROGRAM, model, [:], Sandbox.none(), name))
+        new VerifyCheck.Judge(criteriaFile, new StageDefinition.Executor(ExecutorType.PROGRAM, model, [:], Sandbox.none(), name), Severity.DEFAULT)
     }
 }

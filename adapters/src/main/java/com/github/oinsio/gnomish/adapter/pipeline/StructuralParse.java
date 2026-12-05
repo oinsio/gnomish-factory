@@ -25,7 +25,8 @@ import java.util.List;
  * (FR8). Post-parse shape checks (required fields, raw-string enums) are
  * {@link StructuralValidation}; DTO&rarr;domain mapping is task 5.3.
  *
- * <p>Implements FR5 of load-pipeline-config; UX1 of extract-agent-round-runner (an unknown field located by its path).
+ * <p>Implements FR5 of load-pipeline-config; UX1 of extract-agent-round-runner (an unknown field located by its path); FR10
+ * of harden-verification-integrity (a removed key named as removed).
  */
 public final class StructuralParse {
 
@@ -128,11 +129,14 @@ public final class StructuralParse {
      * A field the DTO does not declare, located by its whole path — {@code verify[0].votes} for a
      * key a {@code judge} check no longer has (design D2, D12 of extract-agent-round-runner), so
      * the error names the check as well as the field (UX1 of that change). The message names the
-     * field alone, as it always has.
+     * field alone, as it always has — unless the field is a key the loader removed, whose message
+     * names the removal ({@link RemovedManifestKeys}, FR10 of harden-verification-integrity).
      */
     private static ConfigError unknownFieldError(String file, UnrecognizedPropertyException e) {
+        String key = e.getPropertyName();
+        String message = RemovedManifestKeys.message(key).orElseGet(() -> "unknown field '%s'".formatted(key));
         // Jackson's path of an unknown field always ends at the field itself, so it is never empty.
-        return new ConfigError(file, locate(file, e), "unknown field '%s'".formatted(e.getPropertyName()));
+        return new ConfigError(file, locate(file, e), message);
     }
 
     /** A type mismatch: a scalar where a list/object was expected, or similar. */

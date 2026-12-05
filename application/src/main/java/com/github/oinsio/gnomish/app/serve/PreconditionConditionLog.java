@@ -14,7 +14,8 @@ import org.slf4j.LoggerFactory;
  * carries the fix. The checks themselves log nothing; this is the line a refusal under {@code
  * serve} writes, once per episode, however many slots meet it.
  *
- * <p>Implements FR15, NFR-O2, UX4 of add-sandbox-base-image.
+ * <p>Implements FR15, NFR-O2, UX4 of add-sandbox-base-image; FR14, UX3 of
+ * harden-verification-integrity.
  *
  * @param kind the condition's precondition, never {@link DaemonConditionKind#REMOTE}
  */
@@ -42,6 +43,7 @@ record PreconditionConditionLog(DaemonConditionKind kind) implements ConditionLo
                 log.warn(OperatorEvent.CONDITION_IMAGE_CONTRACT_OPENED.head() + OPENED, kind, reason);
             case BOX_GIT_FLOOR -> log.warn(OperatorEvent.CONDITION_BOX_GIT_FLOOR_OPENED.head() + OPENED, kind, reason);
             case EGRESS -> log.warn(OperatorEvent.CONDITION_EGRESS_OPENED.head() + OPENED, kind, reason);
+            case RUNTIME_DISK -> log.warn(OperatorEvent.CONDITION_RUNTIME_DISK_OPENED.head() + OPENED, kind, reason);
             case REMOTE -> {
                 // refused by the compact constructor
             }
@@ -102,6 +104,12 @@ record PreconditionConditionLog(DaemonConditionKind kind) implements ConditionLo
                         lastError);
             case EGRESS ->
                 log.error(OperatorEvent.CONDITION_EGRESS_SUSTAINED_OPEN.head() + SUSTAINED, kind, threshold, lastError);
+            case RUNTIME_DISK ->
+                log.error(
+                        OperatorEvent.CONDITION_RUNTIME_DISK_SUSTAINED_OPEN.head() + SUSTAINED,
+                        kind,
+                        threshold,
+                        lastError);
             case REMOTE -> {
                 // refused by the compact constructor
             }

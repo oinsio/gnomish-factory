@@ -137,6 +137,11 @@ class ObservedBox implements TaskExecutionEnvironment {
     }
 
     @Override
+    void stop() {
+        box.stop()
+    }
+
+    @Override
     void dispose() {
         box.dispose()
     }

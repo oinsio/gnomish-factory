@@ -101,7 +101,8 @@ final class AttemptMapper {
                         durationMillis,
                         null,
                         null,
-                        pass.runUrl());
+                        pass.runUrl(),
+                        check.severity().wire());
             case Verdict.Fail fail ->
                 new CheckDto(
                         check.checkRef().label().raw(),
@@ -110,7 +111,8 @@ final class AttemptMapper {
                         durationMillis,
                         null,
                         null,
-                        null);
+                        null,
+                        check.severity().wire());
             case Verdict.CannotVerify cannotVerify ->
                 new CheckDto(
                         check.checkRef().label().raw(),
@@ -119,7 +121,8 @@ final class AttemptMapper {
                         durationMillis,
                         cannotVerify.reason().raw(),
                         cannotVerify.details().raw(),
-                        null);
+                        null,
+                        check.severity().wire());
         };
     }
 

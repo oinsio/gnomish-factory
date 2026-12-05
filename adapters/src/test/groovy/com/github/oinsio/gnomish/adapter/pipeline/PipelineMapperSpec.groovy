@@ -29,7 +29,7 @@ import spock.lang.Specification
  *       (5.2 ↔ 5.3), so the domain rules (4.x) report what the mapper refuses to crash on
  *   <li>{@link PipelineMapperDurationSpec} — external interval/timeout parsing and the
  *       located errors a malformed duration or timeout-class produces (FR11)
- *   <li>{@link PipelineMapperSandboxSpec} — the sandbox block, verify-in and pin paths
+ *   <li>{@link PipelineMapperSandboxSpec} — the sandbox block and pin paths
  *   <li>{@link PipelineMapperTrackerSpec} and {@link PipelineMapperHeartbeatSpec} — the
  *       {@code tracker} section: thresholds, subsection, wip limit and heartbeat keys
  * </ul>
@@ -53,7 +53,7 @@ class PipelineMapperSpec extends Specification implements PipelineMapperFixtureS
                 new ExecutorDto('api', 'claude-sonnet-4-5', [temperature: 0]),
                 'stages/plan/instructions.md',
                 [
-                    new VerifyCheckDto.Builtin('files_exist', [paths: ['plan.md']])
+                    new VerifyCheckDto.Builtin('files_exist', [paths: ['plan.md']], null)
                 ],
                 null,
                 'manual')
@@ -68,9 +68,9 @@ class PipelineMapperSpec extends Specification implements PipelineMapperFixtureS
                 new ExecutorDto('agent-cli', 'claude-opus-4-1', null),
                 'stages/build/instructions.md',
                 [
-                    new VerifyCheckDto.Command('./gradlew check'),
+                    new VerifyCheckDto.Command('./gradlew check', null),
                     new VerifyCheckDto.External('ci/build', '30s', '15m', null),
-                    new VerifyCheckDto.Judge('criteria.md', new ExecutorDto('agent-cli', 'claude-opus-4-1', [maxTokens: 1000])),
+                    new VerifyCheckDto.Judge('criteria.md', new ExecutorDto('agent-cli', 'claude-opus-4-1', [maxTokens: 1000]), null),
                 ] as List<VerifyCheckDto>,
                 new AutonomyDto(5),
                 'auto')

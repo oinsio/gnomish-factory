@@ -136,6 +136,8 @@ final class TakeContainerResumeRunner {
         return DeliveredCleanup.container(wiring.git().branches(), bootstrap.support());
     }
 
+    // The resume's binding is first known in the resolution's callback, so the run's law opens here
+    // (design D8 as amended 2026-12-04 of harden-verification-integrity).
     private TakeContainerEngineExecution newExecution(LawBinding lawBinding) {
         return new TakeContainerEngineExecution(
                 wiring.assembly(),
@@ -144,6 +146,6 @@ final class TakeContainerResumeRunner {
                 wiring.credentialEnvVarsToScrub(),
                 wiring.tenure().lossFlag(),
                 wiring.git().epochs(),
-                lawBinding);
+                wiring.assembly().openLaw(lawBinding));
     }
 }

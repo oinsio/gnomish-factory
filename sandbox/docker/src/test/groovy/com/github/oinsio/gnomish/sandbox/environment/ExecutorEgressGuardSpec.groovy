@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
@@ -26,7 +28,7 @@ class ExecutorEgressGuardSpec extends Specification implements ContainerEnvironm
 
     def setup() {
         sandbox = new SandboxProperties('gnomish/img', null, null, null, null, false,
-                null, null, null, null)
+                null, null, null, null, null, null)
         docker.onRun = { List<String> args ->
             def declared = RecordingDockerCli.answerDeclaredVolumes(args, '{"/cache":{}}')
             declared != null ? declared : (args[0] == 'inspect' ? DockerResult.of(1, '', 'No such object') : DockerResult.of(0, '', ''))
@@ -36,7 +38,7 @@ class ExecutorEgressGuardSpec extends Specification implements ContainerEnvironm
     def "FR10: the #role guard admits the operator's hosts, then the executors' granted hosts"() {
         given:
         def environments = new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, new SandboxEgress(['registry.example.com']), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes()),
+                new BoxEquipment(docker, sandbox, new SandboxEgress(['registry.example.com']), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
                 KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked(),
                 { -> DenialRestoration.none() }, ['api.acme.example'])
 
@@ -65,7 +67,7 @@ class ExecutorEgressGuardSpec extends Specification implements ContainerEnvironm
     def "NFR-S1, D6: a program check's fresh box admits the operator's hosts and that executor's grant, no other's"() {
         given:
         def environments = new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, new SandboxEgress(['registry.example.com']), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes()),
+                new BoxEquipment(docker, sandbox, new SandboxEgress(['registry.example.com']), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
                 KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked(), {
                     -> DenialRestoration.none()
                 }, [

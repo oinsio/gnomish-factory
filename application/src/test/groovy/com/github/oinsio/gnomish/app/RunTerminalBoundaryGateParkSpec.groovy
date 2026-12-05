@@ -138,12 +138,12 @@ class RunTerminalBoundaryGateParkSpec extends Specification implements RunChainF
         def support = Mock(SandboxRunSupport) {
             persistence() >> persistence
             workspace() >> new FakeWorkspace()
-            pieces(_) >> null
+            pieces(_, _) >> null
         }
 
         when:
         ContainerTerminalDrive.run(assemblyRunningLoop(executor, io), support, order(), CheckpointMechanicsFixtures.context(),
-                gated, LawBinding.atRevision(cloneDir, GitObjects.HEAD), null)
+                gated, OpenedLaws.of(LawBinding.atRevision(cloneDir, GitObjects.HEAD)), null)
 
         then:
         def stop = thrown(RunParkedException)

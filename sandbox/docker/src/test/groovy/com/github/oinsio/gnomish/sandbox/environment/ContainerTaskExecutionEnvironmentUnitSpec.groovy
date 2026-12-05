@@ -60,6 +60,9 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
     /** The box's git-floor probe that precedes every seed clone (design D13 of tighten-spec-contract). */
     static final List<String> GIT_PROBE = BoxGitFloor.versionProbe('gnomish/img', StampFixture.probe(BoxNames.name(KEY), OWNERSHIP))
 
+    /** The runtime free-space probe every creation asks first (design D17 of harden-verification-integrity). */
+    static final List<String> DISK_PROBE = DockerRuntimeDiskProbe.argv('gnomish/img', StampFixture.probe(BoxNames.name(KEY), OWNERSHIP))
+
     /** The shared fake's answer to the image-declared-volume read (FR1 of fix-image-declared-volumes). */
     private static DockerResult declaredVolumes(List<String> args, String answer = 'null') {
         RecordingDockerCli.answerDeclaredVolumes(args, answer)
@@ -80,6 +83,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
         // add-sandbox-base-image): what it says is decided on before anything is left behind.
         docker.runs == [
             IMAGE_INSPECT,
+            DISK_PROBE,
             GIT_PROBE,
             DockerCommands.createNetwork(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP)),
             DockerCommands.createVolume(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP)),
@@ -197,7 +201,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
         env().materialize('gnomish/task-x', null)
 
         then: 'the one-shot helper is --rm, off-network, with the factory clone ro beside the task volume'
-        def seed = docker.runs[4]
+        def seed = docker.runs[5]
         seed[0] == 'run'
         seed.contains('--rm')
         seed.contains('none')
@@ -221,7 +225,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
         seed.last() == 'gnomish/task-x'
 
         and: 'the task container run mounts only the task volume'
-        def run = docker.runs[5]
+        def run = docker.runs[6]
         run.findAll {
             it.toString().contains(':') && it.toString().contains('/gnomish')
         } ==
@@ -235,7 +239,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
         env().materialize('gnomish/task-x', 'abc123')
 
         then:
-        def seed = docker.runs[4]
+        def seed = docker.runs[5]
         seed == DockerCommands.seedClone(BoxNames.name(KEY), 'gnomish/img', '/factory/project-clone', 'gnomish/task-x', 'abc123', StampFixture.seedHelper(BoxNames.name(KEY), OWNERSHIP))
         seed.last() == 'abc123'
         seed[seed.size() - 2] == 'gnomish/task-x'

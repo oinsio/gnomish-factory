@@ -58,6 +58,9 @@ class TipTreeEnvironment implements TaskExecutionEnvironment, BareGitRepoFixture
     void harvest() {}
 
     @Override
+    void stop() {}
+
+    @Override
     void dispose() {}
 
     @Override

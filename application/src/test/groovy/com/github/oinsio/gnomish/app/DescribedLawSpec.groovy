@@ -27,7 +27,7 @@ class DescribedLawSpec extends Specification {
     //     the same answers, and only those
     def "FR10: the pollable names the engine receives are the described executors declaring poll"() {
         when:
-        def law = new DescribedLaw(LawBinding.workingTree(Path.of('/tmp/law')),
+        def law = new DescribedLaw(OpenedLaws.of(LawBinding.workingTree(Path.of('/tmp/law'))),
                 [remote: describe('1', [], [Capability.POLL]), lint: describe('7', [], [Capability.STREAMS_PROGRESS])])
 
         then:
@@ -37,7 +37,7 @@ class DescribedLawSpec extends Specification {
     def "FR9: the answer of each described executor is the preflight's, and an undescribed name has none"() {
         given:
         def acme = describe('3', ['ACME_API_KEY'])
-        def law = new DescribedLaw(LawBinding.workingTree(Path.of('/tmp/law')), [acme: acme])
+        def law = new DescribedLaw(OpenedLaws.of(LawBinding.workingTree(Path.of('/tmp/law'))), [acme: acme])
 
         expect:
         law.answerOf('acme').get().is(acme)
@@ -46,7 +46,7 @@ class DescribedLawSpec extends Specification {
 
     def "FR13: the versions and credential names the engine receives are derived from the same answers"() {
         when:
-        def law = new DescribedLaw(LawBinding.workingTree(Path.of('/tmp/law')),
+        def law = new DescribedLaw(OpenedLaws.of(LawBinding.workingTree(Path.of('/tmp/law'))),
                 [acme: describe('3', ['ACME_API_KEY']), lint: describe('7', [])])
 
         then:
@@ -66,8 +66,8 @@ class DescribedLawSpec extends Specification {
         def binding = LawBinding.workingTree(Path.of('/tmp/law'))
 
         expect:
-        new DescribedLaw(binding, [:], ['scm-status': connection]).connectionOf('scm-status') == Optional.of(connection)
-        new DescribedLaw(binding, [:], ['scm-status': connection]).connectionOf('github-actions').isEmpty()
-        new DescribedLaw(binding, [:]).connectionOf('scm-status').isEmpty()
+        new DescribedLaw(OpenedLaws.of(binding), [:], ['scm-status': connection]).connectionOf('scm-status') == Optional.of(connection)
+        new DescribedLaw(OpenedLaws.of(binding), [:], ['scm-status': connection]).connectionOf('github-actions').isEmpty()
+        new DescribedLaw(OpenedLaws.of(binding), [:]).connectionOf('scm-status').isEmpty()
     }
 }

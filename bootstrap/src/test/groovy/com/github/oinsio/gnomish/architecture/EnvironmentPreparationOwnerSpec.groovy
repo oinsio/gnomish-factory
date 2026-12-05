@@ -37,6 +37,9 @@ class EnvironmentPreparationOwnerSpec extends Specification {
         // it; it reads nothing out, so it persists no environment.
         'sealTree',
         'harvest',
+        // FR8 of harden-verification-integrity (design D13 as amended): stops the box and keeps it;
+        // it reads nothing out, so it persists no environment.
+        'stop',
         'dispose',
         'scratchRoot',
         'passport',

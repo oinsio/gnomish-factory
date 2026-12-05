@@ -50,7 +50,7 @@ class BoxNameMintingSpec extends Specification {
     }
 
     private ContainerEnvironments seam() {
-        def sandbox = new SandboxProperties('gnomish/img', null, null, null, null, false, null, null, null, null)
+        def sandbox = new SandboxProperties('gnomish/img', null, null, null, null, false, null, null, null, null, null, null)
         docker.environments(KEY, tempDir.resolve('clone'), sandbox, tempDir.resolve('guards'))
     }
 
@@ -101,9 +101,6 @@ class BoxNameMintingSpec extends Specification {
         'round' | KEY | { ContainerEnvironments e ->
             e.roundEnvironment(RoundToken.of('c0ffee'))
         }
-        'judge' | KEY + '-j' | { ContainerEnvironments e ->
-            e.judgeEnvironment('c0ffee')
-        }
         'verification' | KEY + '-v' | { ContainerEnvironments e ->
             e.verificationEnvironment('c0ffee')
         }
@@ -111,7 +108,7 @@ class BoxNameMintingSpec extends Specification {
 
     def "FR9: a box built but not yet created reads no guard log and holds no denial cursor"() {
         given:
-        def box = seam().judgeEnvironment('c0ffee')
+        def box = seam().verificationEnvironment('c0ffee')
 
         when:
         def read = box.readDenials()

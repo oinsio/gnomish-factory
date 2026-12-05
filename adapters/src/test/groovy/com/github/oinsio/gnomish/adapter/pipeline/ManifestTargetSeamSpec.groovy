@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.check.http.HttpCheckParamsValidator
 import com.github.oinsio.gnomish.app.ConnectionProfiles
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.LoadOutcome
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -87,7 +88,7 @@ advancement: auto
             VerifyChecks.external('ci.yml', 'github-actions', refused, Duration.ofSeconds(1), Duration.ofSeconds(5),
             VerifyCheck.TimeoutClass.QUALITY, []),
             new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'http', 'probe', refused, Duration.ZERO,
-            Duration.ZERO, VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.SAME_BOX, Threshold.ERROR, []),
+            Duration.ZERO, VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT),
         ], limits, null)
 
         when:

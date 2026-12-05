@@ -18,7 +18,8 @@ import spock.lang.TempDir
  * its counts and tokens exactly as they are without them (the reader end of the declared pair
  * {@code LedgerJsonMapper} ↔ {@code LedgerAggregator}); so do an executor check's lines, role {@code
  * verdict}, with their {@code check} index and {@code resumedKey} (NFR-O1, UX3 of
- * migrate-verify-to-executor-contract).
+ * migrate-verify-to-executor-contract), and with their {@code severity} — an advisory check's
+ * failure is no task outcome (FR6 of harden-verification-integrity).
  */
 class LedgerAggregatorRoundOutcomeSpec extends Specification {
 
@@ -57,6 +58,20 @@ class LedgerAggregatorRoundOutcomeSpec extends Specification {
         def aggregator = new LedgerAggregator()
 
         expect:
+        aggregator.aggregate(withRounds, TODAY, 1) == aggregator.aggregate(withoutRounds, TODAY, 1)
+    }
+
+    // FR6 of harden-verification-integrity: an advisory check's line, tagged by its severity, is no
+    //     task outcome — the day view is unchanged by it
+    def "an advisory check's roundOutcome line changes neither the day's counts nor its tokens"() {
+        given:
+        def advisory = new LedgerJsonMapper().serialize(RoundOutcomeLineMapperSpec.checkLine(null))
+        write(withRounds, [advisory, TASK_LINE])
+        write(withoutRounds, [TASK_LINE])
+        def aggregator = new LedgerAggregator()
+
+        expect:
+        advisory.contains('"severity":"advisory"')
         aggregator.aggregate(withRounds, TODAY, 1) == aggregator.aggregate(withoutRounds, TODAY, 1)
     }
 

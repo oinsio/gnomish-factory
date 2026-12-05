@@ -49,11 +49,14 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
+import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
+import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.environment.DockerCommands
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -77,7 +80,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
     Path tempDir
 
     def docker = new ScriptedSandboxDocker()
-    def sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null)
+    def sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null, null, null)
     Path cloneDir
     Path origin
 
@@ -305,7 +308,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         given: 'a created task and a materialized box, about to be parked and kept'
         def support = support()
         createTask(support)
-        support.roundBox().first()
+        support.roundBox().first(TestLaws.empty())
         def beforePark = tipOfTaskBranch()
 
         when: 'the park lands its durable intent, then its receipt, and the box is kept'
@@ -346,7 +349,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         given: 'a materialized round box'
         def support = support()
         createTask(support)
-        support.roundBox().first()
+        support.roundBox().first(TestLaws.empty())
 
         when:
         support.keepStopped()
@@ -417,7 +420,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
                         new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')))
 
         when:
-        support.roundBox().first().readDenials()
+        support.roundBox().first(TestLaws.empty()).readDenials()
 
         then: 'the round box reads its guard log from the committed position, not from the start'
         lastGuardLogRead() == guardLogsArgv('2026-08-19T10:00:00.000000001Z')
@@ -451,7 +454,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when: 'the resume settles the kept box, then makes its first box live and reads that box\'s guard'
         support.salvageLeftovers('T-1')
-        support.firstBox()
+        support.firstBox(TestLaws.empty())
         def denials = support.roundBox().requireCurrent().readDenials().denials()
 
         then: 'the kept guard was read once, from the recorded position'
@@ -483,7 +486,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitState(StateJsonMapper.toDto(
                         TaskState.atStageStart('build'),
                         new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')))
-        support.roundBox().first().readDenials()
+        support.roundBox().first(TestLaws.empty()).readDenials()
 
         when: 'the round dies before its close and the park records the escalation it earned'
         support.recordPark(new TaskOutcome.Escalated(
@@ -535,7 +538,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
 
         when:
-        support.roundBox().first().readDenials()
+        support.roundBox().first(TestLaws.empty()).readDenials()
 
         then:
         lastGuardLogRead() == guardLogsArgv(null)
@@ -563,7 +566,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         createTask(support)
 
         when:
-        support.roundBox().first().readDenials()
+        support.roundBox().first(TestLaws.empty()).readDenials()
 
         then:
         noExceptionThrown()
@@ -582,7 +585,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         ContainerTipReader.restorable(new GitProcessRunner(), cloneDir, 'T-1') == DenialRestoration.none()
 
         when: 'the lease builds a box on that tip'
-        support.roundBox().first().readDenials()
+        support.roundBox().first(TestLaws.empty()).readDenials()
 
         then: 'the box is built and reads its guard log from the start'
         lastGuardLogRead() == guardLogsArgv(null)
@@ -626,7 +629,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitTaskCursor(new EgressCursorDto('sha256:guard-container', '2026-08-19T10:05:00.000000001Z'))
 
         when:
-        support.roundBox().first().readDenials()
+        support.roundBox().first(TestLaws.empty()).readDenials()
 
         then:
         lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
@@ -642,7 +645,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitTaskCursor(new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z'))
 
         when:
-        support.roundBox().first().readDenials()
+        support.roundBox().first(TestLaws.empty()).readDenials()
 
         then:
         lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
@@ -656,7 +659,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitTaskCursor(new EgressCursorDto('sha256:guard-container', '2026-08-19T10:05:00.000000001Z'))
 
         when:
-        support.roundBox().first().readDenials()
+        support.roundBox().first(TestLaws.empty()).readDenials()
 
         then:
         lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
@@ -676,7 +679,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         when:
         def logged = LogCaptureSupport.capture(
                 Class.forName('com.github.oinsio.gnomish.sandbox.environment.RestoredDenials'), Level.INFO) {
-                    support.roundBox().first().readDenials()
+                    support.roundBox().first(TestLaws.empty()).readDenials()
                 }
 
         then: 'the guard reads its own log from the start'
@@ -709,7 +712,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
                         ], Stop.none()), ExecutorVersions.none())))
 
         when:
-        def denials = support.roundBox().first().readDenials().denials()
+        def denials = support.roundBox().first(TestLaws.empty()).readDenials().denials()
 
         then: 'the guard log is re-read whole, since no position was committed'
         lastGuardLogRead() == guardLogsArgv(null)
@@ -728,7 +731,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
 
         when:
-        def denials = support.roundBox().first().readDenials().denials()
+        def denials = support.roundBox().first(TestLaws.empty()).readDenials().denials()
 
         then:
         denials*.finding()*.message() == [
@@ -758,7 +761,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
                 'T-1', new Decision('proceed', 'build', 'operator', null), TaskState.atStageStart('build'))
 
         when:
-        support.roundBox().first().readDenials()
+        support.roundBox().first(TestLaws.empty()).readDenials()
 
         then: 'the resumed run still continues from the newest committed position'
         lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
@@ -834,7 +837,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         given: 'a round box materialized'
         def support = support()
         createTask(support)
-        support.roundBox().first()
+        support.roundBox().first(TestLaws.empty())
 
         when:
         support.completeAndDispose(TaskState.atStageStart('build'))
@@ -907,7 +910,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         createTask(support)
 
         when:
-        def first = support.firstBox()
+        def first = support.firstBox(TestLaws.empty())
 
         then:
         support.roundBox() != null
@@ -941,34 +944,48 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
     def "FR13: the pieces and the workspace share the run's one round cell"() {
         given:
         def support = support()
-        def pieces = support.pieces(null)
+        def pieces = support.pieces(null, TestLaws.empty())
 
         when: 'the resume executor would restore an interrupted round into the pieces cell'
         pieces.rounds().restore(new PendingVerification('abc123', 'work', 0, RoundToken.of('0a1b2c'), RoundClose.VERIFIABLE, new AnswerFileReading.Absent(), 'abc123', ['abc123']))
 
         then: 'the check workspace reads that round, and a second pieces bundle hands the same cell'
         support.workspace().attemptCommitSha() == 'abc123'
-        support.pieces(null).rounds().is(pieces.rounds())
+        support.pieces(null, TestLaws.empty()).rounds().is(pieces.rounds())
     }
 
-    // FR15 of add-tracker-port: salvage() — the revocation stop's — is wired to the run's own live
-    // box, the one this tenure created, not a disconnected stub: proven by reaching the leased
-    // environment's in-box status probe after the stage environment was materialized.
-    def "the revocation salvage operates on the run's own live box"() {
+    // FR15 of add-tracker-port: the revocation stop's salvage is wired to the run's own live box, the
+    // one this tenure created, not a disconnected stub — proven by reaching that box through the
+    // salvage's environment. FR8 of harden-verification-integrity (design D13 as amended): once the
+    // round box was stopped after its closing harvest, it is no live box, and no salvage is offered.
+    def "the revocation salvage operates on the run's own live box, and on none once that box was stopped"() {
         given:
         def support = support()
         createTask(support)
-        support.roundBox().first()
+        support.roundBox().first(TestLaws.empty())
 
         when:
-        def hasLeftovers = support.salvage().hasLeftovers()
+        def live = support.liveSalvage()
+        live.get().environment().exec(new ExecCommand([
+            'git',
+            'status',
+            '--porcelain'
+        ], [:], null, StderrPolicy.MERGED))
 
         then:
-        noExceptionThrown()
-        hasLeftovers
         docker.starts.any {
-            it.contains('git status --porcelain') && it.contains('gnomish-box-' + KEY + '-s1')
+            it.contains('git') && it.contains('gnomish-box-' + KEY + '-s1')
         }
+
+        when: 'the round box is stopped after its closing harvest'
+        support.roundBox().stop()
+
+        then: 'the container is stopped, and no salvage is offered over it'
+        docker.runs.contains([
+            'stop',
+            'gnomish-box-' + KEY + '-s1'
+        ])
+        support.liveSalvage().isEmpty()
     }
 
     // D20 of harden-verification-integrity: a resume asks for no live box to salvage — the salvage

@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
@@ -52,7 +54,7 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
 
     private ContainerEnvironments environmentsFor(String key) {
         new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes()),
+                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
                 key, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked(),
                 { -> DenialRestoration.none() }, [])
     }
@@ -80,8 +82,8 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
         'round' | '' | { ContainerEnvironments e ->
             e.roundEnvironment(RoundToken.of('c0ffee'))
         }
-        'judge' | '-j' | { ContainerEnvironments e ->
-            e.judgeEnvironment('c0ffee')
+        'request' | '-v' | { ContainerEnvironments e ->
+            e.verificationEnvironment('c0ffee', [])
         }
         'verification' | '-v' | { ContainerEnvironments e ->
             e.verificationEnvironment('c0ffee')

@@ -95,7 +95,7 @@ abstract class CredentialDeliverySpecBase extends Specification implements BareG
 
     /** {@link #startTask(PipelineDefinition, ChildEnvAllowlist)} on the box image {@code image}. */
     protected ContainerRunSupport startTask(PipelineDefinition law, ChildEnvAllowlist installation, String image) {
-        def sandbox = new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        def sandbox = new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
         project = initWorkingRepo(tempDir, 'program-credential-project')
         Files.createDirectories(project.resolve('.gnomish'))
         Files.writeString(project.resolve('.gnomish/instructions.md'), 'build it\n')

@@ -49,7 +49,7 @@ class InPlaceRoundTokenSpec extends Specification implements AppAssemblyFixture 
 
         when: 'the in-place drive\'s assembly runs the stage'
         def run = assembly.assemble(new RunOrder(workspace, null, definition, false), context,
-                TaskState.atStageStart('build'), persistence, [], new DescribedLaw(LawBinding.workingTree(workspace), [:]))
+                TaskState.atStageStart('build'), persistence, [], new DescribedLaw(RunLaw.open(LawBinding.workingTree(workspace)), [:]))
         def outcome = new Engine().run(definition, context, TaskState.atStageStart('build'),
                 new DirectoryWorkspace(workspace), run.ports())
 

@@ -38,11 +38,11 @@ import org.jspecify.annotations.Nullable;
  * in declaration order (NFR-R1). The verify checks and inputs/outputs sections
  * are optional at this layer: an absent section is not a structural problem.
  *
- * <p><b>Tighten-only sandbox policy (FR14 of add-sandbox-core).</b> This tier
+ * <p><b>The sandbox block cannot weaken isolation (FR14 of add-sandbox-core; FR10 of
+ * harden-verification-integrity).</b> This tier
  * also enforces, through {@link ExecutorBlockShape} (the shape of every executor block), that a stage's Mechanism {@code sandbox} block never names a
  * {@code binding} — adapter binding and any weakening are operator-only,
- * living solely in factory installation config; a repo may only tighten
- * (declare needs, {@code requiresFresh}). It is caught here, at the wire, so
+ * living solely in factory installation config; a repo may only declare needs. It is caught here, at the wire, so
  * the mapper never carries a repo-declared binding into the domain.
  *
  * <p>A Mechanism field declared blank where its declaration is the fault — a {@code model} on a
@@ -50,7 +50,7 @@ import org.jspecify.annotations.Nullable;
  * the mapping erases it before the domain rule could see it.
  *
  * <p>Implements FR5 of load-pipeline-config; FR14 of add-sandbox-core (the
- * tighten-only sandbox check); FR1, FR2 of add-command-executor (the {@code command} token and
+ * sandbox check that refuses a binding); FR1, FR2 of add-command-executor (the {@code command} token and
  * the blank Mechanism fields); FR13, UX1 of extract-agent-round-runner (the same block checks for a
  * {@code judge} check's executor block).
  */

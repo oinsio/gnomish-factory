@@ -45,6 +45,11 @@ class DenialSurfaceSpec extends Specification {
         }
 
         @Override
+        void stop() {
+            throw new UnsupportedOperationException()
+        }
+
+        @Override
         void dispose() {
             throw new UnsupportedOperationException()
         }

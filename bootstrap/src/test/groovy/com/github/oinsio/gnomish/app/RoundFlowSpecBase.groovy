@@ -48,6 +48,7 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -117,7 +118,7 @@ abstract class RoundFlowSpecBase extends Specification implements BareGitRepoFix
         def roundBox = new RoundBox({ RoundToken served ->
             box
         }, runner, clone, TASK, rounds)
-        def source = new SandboxRoundEnvironmentSource(roundBox, runner, clone, TASK, rounds, new VirtualClock())
+        def source = new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, clone, TASK, rounds, new VirtualClock())
         // Ahead of the fixed instant the local box stamps process starts with, so wall time is positive.
         def executor = ClaudeStageFixture.executor(agent, new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)), ChildEnvAllowlist.none(), LAW, source)
         def persistence = new EnvironmentAttemptPersistence({
@@ -145,7 +146,7 @@ abstract class RoundFlowSpecBase extends Specification implements BareGitRepoFix
         // shared by the round source, the snapshot and the persistence.
         def cell = new CurrentRound()
         def hostGit = TaskGitFixture.real(runner).midRoundPush()
-        def rounds = hostGit.decorate(new HostRoundEnvironmentSource(clock, TestChildEnvironment.hostAllowlist()), cell)
+        def rounds = hostGit.decorate(new HostRoundEnvironmentSource(clock, TestChildEnvironment.hostAllowlist(), TestLaws.empty()), cell)
         def executor = hostGit.snapshotting(ClaudeStageFixture.executor(agent, clock, TestChildEnvironment.hostAllowlist(), LAW, rounds, cell), cell)
         engine(definition, CheckRouting.of(executor, checks),
                 new GitAttemptPersistence(runner, worktree, TASK, ClaimEpochSource.NONE, cell, clock), worktree, rounds.identity())
@@ -163,12 +164,12 @@ abstract class RoundFlowSpecBase extends Specification implements BareGitRepoFix
      */
     TaskOutcome runHostAssembled(PipelineDefinition definition, Path worktree, FactoryProperties agent) {
         def clock = new VirtualClock()
-        def run = RunRound.of(null)
+        def run = RunRound.of(clone, null)
         def assembly = newAssembly(agent, VirtualTimeEquipment.on(clock))
                 .withHostGitPush(TaskGitFixture.real(runner).midRoundPush(), run)
         def binding = LawBinding.workingTree(clone)
         def described = assembly.describe(new RunOrder(worktree, null, definition, false), new DescribeMedium.Host(worktree),
-                [], binding) as DescribedLaw
+                [], RunLaw.open(binding)) as DescribedLaw
         def childEnv = assembly.checks.childEnv(assembly.sandboxProperties.envPassthrough(), definition, [])
         def rounds = ExecutorAdapterSelector.stageRounds(assembly, childEnv, LAW, described, definition,
                 HttpRunContext.none(), RunLaw.open(binding).pinCheck())

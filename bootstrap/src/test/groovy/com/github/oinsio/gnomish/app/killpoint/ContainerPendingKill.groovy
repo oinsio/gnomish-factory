@@ -37,6 +37,7 @@ import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -137,7 +138,7 @@ final class ContainerPendingKill {
             roundBoxes++
             new LocalBoxEnvironment(world.repoDir, Files.createTempDirectory(root, 'box'))
         }, runner, world.repoDir, world.taskId, cell)
-        def source = new SandboxRoundEnvironmentSource(roundBox, runner, world.repoDir, world.taskId, cell, new VirtualClock())
+        def source = new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, world.repoDir, world.taskId, cell, new VirtualClock())
         def agent = ClaudeStageFixture.executor(FakeAgentSupport.propertiesFor('plain-round'), new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)), ChildEnvAllowlist.none(), LAW, source)
         def counted = { StageExecutor.Request request ->
             agentRounds++

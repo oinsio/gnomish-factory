@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * The per-role assembly behind {@link ContainerEnvironments}'s {@code
- * roundEnvironment}/{@code judgeEnvironment}/{@code verificationEnvironment} (FR3, FR8, FR13 of
+ * roundEnvironment}/{@code verificationEnvironment} (FR3, FR8, FR13 of
  * add-sandbox-core): wires a {@link ContainerTaskExecutionEnvironment} with its {@link
  * EgressGuard} and mandatory {@link EnvironmentSelfCheck} into a {@link SelfCheckedEnvironment}
  * for one role key.

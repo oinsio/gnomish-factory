@@ -20,6 +20,7 @@ import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.StampFixture
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -91,11 +92,11 @@ class SandboxLifecycleLaunchRaceE2ESpec extends Specification implements BareGit
         def image = FakeAgentSandboxImage.ensureBuilt('plain-round')
         // The real, un-overridden minimum-age default (SandboxProperties' own 2 minutes) — the
         // exact protection this spec is proving, not something to bypass.
-        def sandboxProps = new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        def sandboxProps = new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
         def support = ContainerSupportFixture.direct(cloneDir, taskId, sandboxProps,
                 new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, StampFixture.HELD)
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        support.roundBox().first()
+        support.roundBox().first(TestLaws.empty())
         def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
 

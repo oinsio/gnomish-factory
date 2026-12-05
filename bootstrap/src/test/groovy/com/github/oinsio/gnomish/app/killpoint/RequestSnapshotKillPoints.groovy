@@ -30,6 +30,7 @@ import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -153,8 +154,8 @@ final class RequestSnapshotKillPoints {
             new TipTreeEnvironment(world.repoDir)
         },
         world.runner, world.repoDir, world.taskId, rounds)
-        new SandboxRoundEnvironmentSource(
-                roundBox, world.runner, world.repoDir, world.taskId, rounds, new VirtualClock())
+        // A tip-tree box is read-only and holds no law tree; the seal is recorded only.
+        new SandboxRoundEnvironmentSource(roundBox, TestLaws.recording(), world.runner, world.repoDir, world.taskId, rounds, new VirtualClock())
     }
 
     private static StageExecutor.Request request(KillPointWorld world, int attempt) {

@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.run.SandboxImageReadiness
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
 import com.github.oinsio.gnomish.domain.egress.AdmittedEndpoint
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -40,6 +41,7 @@ class ServePreconditionsSpec extends Specification implements SandboxBindingFixt
     TaskBranchGit branches = Mock()
     SandboxImageReadiness readiness = Mock()
     EgressProbe egress = Mock()
+    RuntimeDiskProbe disk = Mock()
 
     private static PipelineDefinition pipeline() {
         new PipelineDefinition('1', new AutonomyLimits(3), [
@@ -51,7 +53,7 @@ class ServePreconditionsSpec extends Specification implements SandboxBindingFixt
     }
 
     private static SandboxProperties sandbox(String image) {
-        new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
     }
 
     private ServePreconditions preconditions(String binding, boolean runtimeAnswers, String image = IMAGE) {
@@ -63,7 +65,7 @@ class ServePreconditionsSpec extends Specification implements SandboxBindingFixt
         def selector = new SandboxModeSelector(new BindingProperties(binding, [:]), sandbox(image), registry, {
             -> runtimeAnswers
         } as ContainerRuntimeProbe)
-        new ServePreconditions(branches, selector, readiness, sandbox(image), egress)
+        new ServePreconditions(branches, selector, readiness, sandbox(image), egress, disk)
     }
 
     // Scenario: serve/factory-serve / Preconditions that hold let startup continue unchanged

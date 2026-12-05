@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
 import com.github.oinsio.gnomish.domain.engine.VerdictDerivation
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.executorcontract.Bounds
@@ -30,6 +31,8 @@ import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.RoleInputs
 import com.github.oinsio.gnomish.executorcontract.Workspace
 import com.github.oinsio.gnomish.httpegress.HttpCheckExchange
+import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -135,7 +138,7 @@ class FindingsFunnelSpec extends Specification {
 
     Verdict commandRuns(String line) {
         def check = VerifyChecks.command(line)
-        verdictOf(new ShellExecutor(new ShellCommandCheckRunner(new VirtualClock()), check, new DirectoryWorkspace(tempDir)), check)
+        verdictOf(new ShellExecutor(new ShellCommandCheckRunner(new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty()), check, new DirectoryWorkspace(tempDir)), check)
     }
 
     /**
@@ -156,6 +159,6 @@ class FindingsFunnelSpec extends Specification {
     }
 
     private static CheckResult result(int index, String label, Verdict verdict) {
-        new CheckResult(new CheckRef(index, UntrustedText.manifest(label)), verdict, Duration.ZERO)
+        new CheckResult(new CheckRef(index, UntrustedText.manifest(label)), verdict, Duration.ZERO, Severity.BLOCKING)
     }
 }

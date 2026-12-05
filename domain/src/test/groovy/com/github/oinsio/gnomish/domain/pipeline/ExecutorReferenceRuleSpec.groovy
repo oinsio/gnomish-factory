@@ -127,7 +127,7 @@ class ExecutorReferenceRuleSpec extends Specification {
     }
 
     private static VerifyCheck.Judge judge(ExecutorType type, String executorName) {
-        new VerifyCheck.Judge('criteria.md', new StageDefinition.Executor(type, '', [:], Sandbox.none(), executorName))
+        new VerifyCheck.Judge('criteria.md', new StageDefinition.Executor(type, '', [:], Sandbox.none(), executorName), Severity.DEFAULT)
     }
 
     // FR13 of extract-agent-round-runner: a judge's block is the same block, judged by the same rule,

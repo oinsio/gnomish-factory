@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -83,9 +84,9 @@ final class ProgramInBox {
         def base = ProgramInBox.law()
         def checks = [
             new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'acme', 'judge', [:], Duration.ofSeconds(30), Duration.ofMinutes(5),
-            VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, []),
+            VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT),
             new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'github-actions', 'ci', [:], Duration.ofSeconds(30), Duration.ofMinutes(5),
-            VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, []),
+            VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT),
         ]
         def stage = base.stages()[0]
         new PipelineDefinition('1', base.defaultLimits(), [

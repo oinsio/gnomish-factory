@@ -49,7 +49,7 @@ class TakeContainerFreshClaimSpec extends Specification implements RunChainFakes
         }
         new ContainerTakeSupport(new SandboxModeSelector(
                         new BindingProperties(null, [:]),
-                        new SandboxProperties(null, null, null, null, null, false, null, null, null, null),
+                        new SandboxProperties(null, null, null, null, null, false, null, null, null, null, null, null),
                         AdapterBindingRegistry.ratified([], BindingTrustTable.firstParty()),
                         { -> false } as ContainerRuntimeProbe),
                 factory)
@@ -70,7 +70,7 @@ class TakeContainerFreshClaimSpec extends Specification implements RunChainFakes
             taskRepository() >> repository
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         }
         tracker.fetchTask(_) >> heldByUs()
 
@@ -114,7 +114,7 @@ class TakeContainerFreshClaimSpec extends Specification implements RunChainFakes
             taskRepository() >> Mock(TaskLifecycleStore)
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         }
         def executor = new ScriptedExecutor([completedRound()])
         tracker.fetchTask(_) >> heldByUs()
@@ -150,7 +150,7 @@ class TakeContainerFreshClaimSpec extends Specification implements RunChainFakes
             taskRepository() >> repository
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         }
         tracker.fetchTask(_) >> heldByUs('PROJ-9')
 

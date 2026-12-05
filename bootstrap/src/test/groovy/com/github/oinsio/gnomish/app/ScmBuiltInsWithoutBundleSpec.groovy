@@ -21,10 +21,12 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.executorcontract.Bounds
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson
 import com.github.oinsio.gnomish.executorcontract.ExecutorName
@@ -80,8 +82,7 @@ class ScmBuiltInsWithoutBundleSpec extends Specification {
             VerifyChecks.external('ci.yml', 'github-actions', Duration.ofSeconds(1), Duration.ofMinutes(1),
             VerifyCheck.TimeoutClass.QUALITY),
             new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'scm-status', 'ci', [:], Duration.ofSeconds(1),
-            Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX,
-            Threshold.ERROR, ['build'])
+            Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, ['build'], Severity.DEFAULT)
         ]
     }
 
@@ -114,7 +115,7 @@ class ScmBuiltInsWithoutBundleSpec extends Specification {
         def registry = registry(definition)
         Map<String, Status> statuses = checks().collectEntries { VerifyCheck.Executor check ->
             def entry = registry.resolve(new ExecutorName(check.executorName()))
-            def executor = entry.executor(check, CheckRef.of(0, check), AttemptCommitWorkspaces.at(SHA))
+            def executor = entry.executor(check, CheckRef.of(0, check), AttemptCommitWorkspaces.at(SHA), VerifyingStages.of([]))
             [(check.executorName()): executor.start(verdict(check)).status()]
         }
 

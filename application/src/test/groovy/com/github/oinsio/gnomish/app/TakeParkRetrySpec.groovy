@@ -246,7 +246,7 @@ class TakeParkRetrySpec extends Specification {
         def paused = new TaskOutcome.Paused(STATE, 'build')
 
         when:
-        def result = TakePauseExit.finish(
+        def result = new TakePauseExit(RecordedHistoryFixtures.none()).finish(
                 paused, CONTEXT, 'gnomish/PROJ-1', TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), retry, freshPark {
                     confirmed.incrementAndGet()
                 })
@@ -271,7 +271,7 @@ class TakeParkRetrySpec extends Specification {
 
         when:
         def events = capture(TakePauseExit) {
-            result = TakePauseExit.finish(
+            result = new TakePauseExit(RecordedHistoryFixtures.none()).finish(
             paused, CONTEXT, 'gnomish/PROJ-1', TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), RetryFixtures.givingUpRetry(), freshPark {
                 confirmed.incrementAndGet()
             })

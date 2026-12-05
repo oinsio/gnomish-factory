@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Files
 import java.util.function.BiFunction
@@ -124,7 +125,7 @@ class SandboxRoundChannelSpec extends RoundFlowSpecBase {
             recording()
         } as Function<String, TaskExecutionEnvironment>, { String commit, List<String> grant ->
             recording()
-        } as BiFunction<String, List<String>, TaskExecutionEnvironment>, BRANCH)
+        } as BiFunction<String, List<String>, TaskExecutionEnvironment>, BRANCH, TestLaws.recording())
         source.freshBox(workspace.attemptCommitSha(), [])
         source.acquire(VerifyChecks.command('make check'), workspace)
 

@@ -28,6 +28,10 @@ final class WireSamples {
         [
             request(Role.TRANSFORM, RoleInputs.transform('Implement it.'), new Policy.WorkspaceWrite()),
             request(Role.VERDICT, RoleInputs.verdict('Every method has a javadoc.')),
+            request(Role.VERDICT, RoleInputs.verdict('Thresholds stay as the law set them.', [
+                new ProtectedChange('config/thresholds.yaml', 'config/**', ChangeKind.MODIFIED),
+                new ProtectedChange('src/test/FooSpec.groovy', 'src/test', ChangeKind.DELETED)
+            ])),
             request(Role.DECISION, RoleInputs.decision('Which base?', ['main', 'release/1.x'])),
             request(Role.EFFECT, RoleInputs.none(), new Policy.WriteExactly('out/report.json')),
             new ExecutorRequest(Role.TRANSFORM, new Workspace('/w'), new Policy.WorkspaceWrite(),

@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.agent.HostRoundEnvironmentSource
 import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 
 /**
  * The real host round source, handed out as the port: {@code adapters/git}, which holds the
@@ -18,6 +19,6 @@ final class HostRoundSources {
 
     /** The undecorated host source the in-place run uses, on virtual time and the host allowlist. */
     static RoundEnvironmentSource inPlace() {
-        new HostRoundEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist())
+        new HostRoundEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist(), TestLaws.empty())
     }
 }

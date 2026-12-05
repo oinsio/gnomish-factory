@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.sandbox.ResourceLimits
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
@@ -36,9 +38,9 @@ final class BoxEquipmentFixture {
             String image,
             ResourceLimits limits,
             InstantSource clock) {
-        def sandbox = new SandboxProperties(image, 'runc', null, limits, null, false, null, null, null, null)
+        def sandbox = new SandboxProperties(image, 'runc', null, limits, null, false, null, null, null, null, null, null)
         def timing = new BoxTiming(VirtualTimeEquipment.on(clock, { Duration d -> } as Sleeper), DockerCli.DEFAULT_COMMAND_TIMEOUT)
         new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, GUARD_CONFIG_ROOT, ImageContractCheck.current(),
-                new SequentialBoxSuffixes())
+                new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE))
     }
 }

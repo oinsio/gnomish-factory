@@ -25,8 +25,8 @@ class VerifyDerivationRoutingSpec extends VerifyOrchestratorSpecBase {
 
     private static VerifyCheck.Executor withThreshold(VerifyCheck.Executor check, Threshold threshold) {
         new VerifyCheck.Executor(check.token(), check.executorName(), check.checkId(), check.settings(),
-                check.interval(), check.timeout(), check.timeoutClass(), check.pinPaths(), check.verifyIn(),
-                threshold, check.expected())
+                check.interval(), check.timeout(), check.timeoutClass(), check.pinPaths(),
+                threshold, check.expected(), check.severity())
     }
 
     // FR7: the builtin runner's answer is judged against the check's threshold

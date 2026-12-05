@@ -48,7 +48,9 @@ class EnvelopeRegisterOwnerSpec extends Specification {
         'DeliveredBranchReader.java': 'register reader: the registered commit, or the Completed commit under a registered cleanup',
         'GitTaskStore.java': 'register reader: the registered commit of the worktree\'s own task branch',
         'UsageHistoryWalker.java': 'register reader: walks state.json history down from the registered commit',
-        'TaskHistory.java': 'register reader: baseCommit and taskId from task.json, recorded totals from state.json, at the register\'s envelope revision',
+        'TaskHistory.java': 'register reader: recorded totals from state.json, at the envelope revision the task base read found',
+        // D2 as amended 2026-12-04, D8 row "Task base read" of harden-verification-integrity.
+        'TaskBase.java': 'register reader: baseCommit and taskId from task.json at a registered commit\'s envelope revision, for the usage walk and the attempt range',
         'FactoryRegisterRead.java': 'register reader: the envelope revision, the registered commit or the Completed commit under a registered cleanup',
         'GitAttemptPersistence.java': 'writer: the round commit\'s state.json',
         'EnvironmentAttemptPersistence.java': 'writer: the state commit\'s state.json, built from objects in the factory clone on the round\'s last registered commit (D19 of harden-verification-integrity)',
@@ -98,7 +100,7 @@ class EnvelopeRegisterOwnerSpec extends Specification {
             'GitTaskStore.java',
             'RefTipSource.java',
             'SnapshotTipCheck.java',
-            'TaskHistory.java',
+            'TaskBase.java',
         ]
         'RegisterBase.' | [
             'EnvelopeRestore.java',

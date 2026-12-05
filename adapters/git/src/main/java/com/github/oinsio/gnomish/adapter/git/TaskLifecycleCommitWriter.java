@@ -213,8 +213,15 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
     // is already advanced by the compare-and-swap inside, so "which commit" is a question every
     // reader answers by resolving the ref. A returned id nobody reads is a value no test can
     // assert, which is exactly the shape that leaves an unkillable mutant behind.
+    //
+    // The operator's admission (design D27 of harden-verification-integrity) passes no edit, and its
+    // message carries the range it closes as a trailer ({@link AdmissionTrailer}).
     void commit(String taskId, List<TreeEdit> edits, TaskLifecycleEvent event, LifecycleRange.Closing closing) {
-        build(taskId, PairCommitWrite.Draft.of(edits, metadata(taskId, event)), event, closing);
+        CommitMetadata metadata = metadata(taskId, event);
+        if (event == TaskLifecycleEvent.ADMITTED) {
+            metadata = stamped(AdmissionTrailer.append(metadata.message(), closing.reading()));
+        }
+        build(taskId, PairCommitWrite.Draft.of(edits, metadata), event, closing);
     }
 
     /**
@@ -268,11 +275,11 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
     }
 
     CommitMetadata metadata(String taskId, String message) {
-        return new CommitMetadata(
-                identity,
-                now,
-                identity,
-                now,
-                ClaimEpochTrailer.stamp(message, epochs.epochFor(taskId).orElse(null)));
+        return stamped(ClaimEpochTrailer.stamp(message, epochs.epochFor(taskId).orElse(null)));
+    }
+
+    /** The metadata of a message already carrying its trailers. */
+    private CommitMetadata stamped(String message) {
+        return new CommitMetadata(identity, now, identity, now, message);
     }
 }

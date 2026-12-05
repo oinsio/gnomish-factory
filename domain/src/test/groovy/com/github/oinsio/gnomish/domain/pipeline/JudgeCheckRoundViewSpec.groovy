@@ -16,7 +16,7 @@ class JudgeCheckRoundViewSpec extends Specification {
     def "a judge's check-round view names its block's executor, settings and model, and the criteria file"() {
         when:
         def view = new VerifyCheck.Judge('criteria/review.md',
-                new StageDefinition.Executor(type, model, [roundTimeout: '60s'], Sandbox.none(), name)).asExecutorCheck()
+                new StageDefinition.Executor(type, model, [roundTimeout: '60s'], Sandbox.none(), name), Severity.DEFAULT).asExecutorCheck()
 
         then:
         view.token() == VerifyCheck.Token.JUDGE
@@ -27,7 +27,6 @@ class JudgeCheckRoundViewSpec extends Specification {
         view.timeout() == Duration.ZERO
         view.timeoutClass() == VerifyCheck.TimeoutClass.QUALITY
         view.pinPaths() == []
-        view.verifyIn() == VerifyCheck.VerifyIn.FRESH_BOX
         view.threshold() == Threshold.DEFAULT
         view.expected() == []
         !view.polled()

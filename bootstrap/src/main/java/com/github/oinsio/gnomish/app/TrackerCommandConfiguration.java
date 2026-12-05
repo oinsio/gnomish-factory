@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.run.SandboxImageReadiness;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.app.serve.FeedAutomaton;
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
 import java.time.InstantSource;
@@ -157,6 +158,19 @@ public class TrackerCommandConfiguration {
     }
 
     /**
+     * The runtime-disk condition's recovery probe (design D17 of harden-verification-integrity): the
+     * Docker adapter's free-space probe asked for no task, stamped as the readiness probe is.
+     */
+    @Bean
+    RuntimeDiskProbe runtimeDiskProbe(
+            ProjectScope projectScope, SandboxProperties sandboxProperties, FactoryProperties factoryProperties) {
+        return new TrackedRuntimeDiskProbe(
+                new TrackedImageReadiness(projectScope, sandboxProperties, factoryProperties),
+                sandboxProperties,
+                factoryProperties);
+    }
+
+    /**
      * The three pre-claim startup steps of {@code serve} (FR12 of add-factory-serve; design D17 of
      * add-sandbox-base-image), the operator preconditions assessed through the ports a slot reaches
      * them by: the clone's ref format, the process's one mode selector, the image readiness — held by
@@ -193,7 +207,7 @@ public class TrackerCommandConfiguration {
     /** Routes every subcommand but {@code run} (FR13, FR14 of add-git-workflow; FR9 of add-tracker-port). */
     @Bean
     SubcommandDispatch subcommandDispatch(
-            ReportCommands reportCommands, TakeCommand takeCommand, ServeCommand serveCommand) {
-        return new SubcommandDispatch(reportCommands, takeCommand, serveCommand);
+            ReportCommands reportCommands, AdmitCommand admit, TakeCommand takeCommand, ServeCommand serveCommand) {
+        return new SubcommandDispatch(reportCommands, admit, takeCommand, serveCommand);
     }
 }

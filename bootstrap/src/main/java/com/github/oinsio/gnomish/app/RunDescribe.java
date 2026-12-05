@@ -19,8 +19,8 @@ import java.util.Map;
  * 2026-10-31), behind {@link RunAssembly#describe}: it opens the task's live execution environment
  * for the medium — a host environment over the run's directory, composed through the run's own
  * child-environment allowlist and disposed after; or the task's box, which stays live for the first
- * round — runs the describe preflight there, and builds the {@link DescribedLaw} every {@link
- * RunAssembly#assemble} takes. A law that declares no executor is described with no environment, so
+ * round, sealed with the run's opened law — runs the describe preflight there, and builds the
+ * {@link DescribedLaw} every {@link RunAssembly#assemble} takes, carrying that opened law. A law that declares no executor is described with no environment, so
  * no run that names no program pays for one; nor is a run past the pipeline's end, which runs no
  * round.
  *
@@ -29,14 +29,14 @@ import java.util.Map;
  * a refusal at run assembly goes"): a refusal joins the describe's located errors in one {@link
  * LawDescription.Refused}, so {@code take} and {@code serve} park the task and {@code run} fails as an
  * invalid law, and the admitted connections travel to the registry assembly with the described law.
- * A check naming one of the law's programs where no fresh box can bind it — host mode, or a {@code
- * same-box} check in a box — is refused on the same path ({@link ProgramCheckPlacement}; D18, "A
+ * A check naming one of the law's programs where no fresh box can bind it — host mode — is refused
+ * on the same path ({@link ProgramCheckPlacement}; D18, "A
  * {@code program} check outside a fresh box"), so it never reaches a round as a wiring defect.
  *
  * <p>The only production file that constructs a {@link DescribedLaw} ({@code DescribedLawOwnerSpec}).
  *
  * <p>Implements FR4, FR13, NFR-S1, UX1 of define-executor-contract; FR1, FR3, FR13, NFR-S2 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR1 of harden-verification-integrity.
  */
 final class RunDescribe {
 
@@ -47,7 +47,7 @@ final class RunDescribe {
             RunOrder order,
             DescribeMedium medium,
             List<String> credentialEnvVarsToScrub,
-            LawBinding lawBinding) {
+            OpenedLaw law) {
         PipelineDefinition definition = order.definition();
         // Design D18 of migrate-verify-to-executor-contract: the SCM built-ins' connections are read
         // and admitted before the describe branch decides, and a refusal takes the describe
@@ -63,7 +63,7 @@ final class RunDescribe {
                         : ProgramCheckPlacement.refusals(definition, medium instanceof DescribeMedium.Box));
         DescribeOutcome outcome = definition.executors().isEmpty() || !errors.isEmpty()
                 ? new DescribeOutcome.Described(Map.of())
-                : preflight(assembly, definition, medium, credentialEnvVarsToScrub);
+                : preflight(assembly, definition, medium, credentialEnvVarsToScrub, law);
         if (outcome instanceof DescribeOutcome.Invalid(var invalid)) {
             errors.addAll(invalid);
         }
@@ -73,7 +73,7 @@ final class RunDescribe {
         return errors.isEmpty()
                         && admission instanceof BuiltInConnections.Admission.Admitted(var connections)
                         && outcome instanceof DescribeOutcome.Described(var answers)
-                ? new DescribedLaw(lawBinding, answers, connections)
+                ? new DescribedLaw(law, answers, connections)
                 : new LawDescription.Refused(errors);
     }
 
@@ -81,7 +81,8 @@ final class RunDescribe {
             ManualRunAssembly assembly,
             PipelineDefinition definition,
             DescribeMedium medium,
-            List<String> credentialEnvVarsToScrub) {
+            List<String> credentialEnvVarsToScrub,
+            OpenedLaw law) {
         // The run's own allowlist, as the run's checks and agent rounds compose from it: its grant
         // judges every credential the law grants against the shared layers (NFR-S1, task 6.4).
         ChildEnvAllowlist allowlist = assembly.checks.childEnv(
@@ -89,7 +90,10 @@ final class RunDescribe {
         var preflight = new DescribePreflight(assembly.time.clock(), ProgramBounds.DEFAULTS, allowlist.programGrant());
         return switch (medium) {
             case DescribeMedium.NoStageRuns ignored -> new DescribeOutcome.Described(Map.of());
-            case DescribeMedium.Box(var support, var stage) -> preflight.describe(support.firstBox(), definition);
+            // The task's first box, sealed with the run's law: the first round runs in it (D8 as amended).
+            case DescribeMedium.Box(var support, var stage) ->
+                preflight.describe(support.firstBox(law.environmentLaw()), definition);
+            // A host describe runs no round and no check, so its environment holds no law (D8).
             case DescribeMedium.Host(var root) -> {
                 TaskExecutionEnvironment environment = new HostTaskExecutionEnvironment(
                         root, assembly.time.clock(), allowlist, ProcessLaunch.grouped());

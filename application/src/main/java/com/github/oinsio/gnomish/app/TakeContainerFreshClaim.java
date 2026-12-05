@@ -101,9 +101,12 @@ final class TakeContainerFreshClaim {
                 bound.lawCommit(),
                 baseBound.pin(),
                 synthesized.initialState());
-        // D22 of add-sandbox-base-image: the first box is live before the engine, so an operator
-        // precondition refusal ends this claim with its typed result rather than a park.
-        FirstBoxStep.makeLive(support, taskDefinition.stages().getFirst().name());
+        // The run's law opens once, here, before the first box it is sealed into (design D8 as amended
+        // 2026-12-04 of harden-verification-integrity). D22 of add-sandbox-base-image: the first box is
+        // live before the engine, so an operator precondition refusal ends this claim with its typed
+        // result rather than a park.
+        var opened = wiring.assembly().openLaw(bound.lawBinding());
+        FirstBoxStep.makeLive(support, taskDefinition.stages().getFirst().name(), opened.environmentLaw());
 
         var execution = new TakeContainerEngineExecution(
                 wiring.assembly(),
@@ -112,7 +115,7 @@ final class TakeContainerFreshClaim {
                 wiring.credentialEnvVarsToScrub(),
                 wiring.tenure().lossFlag(),
                 wiring.git().epochs(),
-                bound.lawBinding());
+                opened);
         var branch = GitFreshTaskSupport.createdBranch(
                 wiring.git().branches(), lawBound.run().cloneDir(), taskId);
         return execution.run(lawBound, support, branch, synthesized.context(), synthesized.initialState(), null);

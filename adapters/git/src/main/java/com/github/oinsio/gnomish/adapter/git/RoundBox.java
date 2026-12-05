@@ -3,11 +3,14 @@ package com.github.oinsio.gnomish.adapter.git;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.CurrentRound;
 import com.github.oinsio.gnomish.domain.engine.RoundToken;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.LiveBox;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import java.nio.file.Path;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The run's round box (design D11 of harden-verification-integrity; ADR 0021): the round role's
@@ -24,15 +27,25 @@ import java.util.function.Function;
  * about to open will hold, read as the mint reads it ({@link RoundTokenMint#tip}); should the tip
  * move before that round opens, the live box replaces the box, which ran no round.
  *
- * <p>Implements FR8, FR11 of harden-verification-integrity.
+ * <p>A box is sealed with the run's law right after it is materialized, so once per box (design D8 as
+ * amended 2026-12-04 of harden-verification-integrity): the law is an argument of each call that may
+ * create a box, never a field, so no box is created by a caller that does not hold the run's law.
+ *
+ * <p>Implements FR1, FR8, FR11 of harden-verification-integrity.
  */
-public final class RoundBox implements RoundBoxView {
+public final class RoundBox implements RoundBoxView, RoundBoxStop {
 
     private final LiveBox<RoundToken> box;
+    private final String branch;
     private final GitRunner runner;
     private final Path cloneDir;
     private final String taskId;
     private final CurrentRound rounds;
+
+    // The box this live box last stopped; environments keep Object's equality, so a box created for a
+    // later key is never it. Written by the round's thread at its close and read by the run's at a
+    // revocation, so volatile.
+    private volatile @Nullable TaskExecutionEnvironment stopped;
 
     /**
      * @param factory builds a fresh, unmaterialized round box for the round a token names — its
@@ -48,8 +61,8 @@ public final class RoundBox implements RoundBoxView {
             Path cloneDir,
             String taskId,
             CurrentRound rounds) {
-        String branch = TaskIdSanitizer.branchName(taskId);
-        this.box = new LiveBox<>(factory, (fresh, round) -> fresh.materialize(branch, headFor(round)));
+        this.branch = TaskIdSanitizer.branchName(taskId);
+        this.box = new LiveBox<>(factory);
         this.runner = runner;
         this.cloneDir = cloneDir;
         this.taskId = taskId;
@@ -57,28 +70,54 @@ public final class RoundBox implements RoundBoxView {
     }
 
     /**
-     * The box of {@code round}: the recorded one while the key is unchanged, else one created for it.
+     * The box of {@code round}: the recorded one while the key is unchanged, else one created for it
+     * and sealed with {@code law} right after its materialize.
      *
+     * @param law the run's law, sealed into a box this call creates; never null
      * @return the materialized, self-checked environment; never null
      */
-    public TaskExecutionEnvironment forRound(RoundToken round) {
-        return box.environmentFor(round);
+    public TaskExecutionEnvironment forRound(RoundToken round, EnvironmentLaw law) {
+        return box.environmentFor(round, (fresh, key) -> {
+            fresh.materialize(branch, headFor(key));
+            law.seal(fresh);
+        });
     }
 
     /**
      * The task's first box, before any round: the box of the round about to open on the branch tip.
      *
+     * @param law the run's law, sealed into the box if this call creates it; never null
      * @throws com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException if the tip
      *     cannot be resolved
      */
-    public TaskExecutionEnvironment first() {
-        return forRound(RoundTokenMint.tip(runner, cloneDir, TaskBranchRefs.head(taskId)));
+    public TaskExecutionEnvironment first(EnvironmentLaw law) {
+        return forRound(RoundTokenMint.tip(runner, cloneDir, TaskBranchRefs.head(taskId)), law);
     }
 
     /** The recorded box, without waiting for a build in flight; empty before the first one. */
     @Override
     public Optional<TaskExecutionEnvironment> current() {
         return box.current();
+    }
+
+    /** The recorded box unless it was stopped (design D13 as amended of harden-verification-integrity). */
+    @Override
+    public Optional<TaskExecutionEnvironment> running() {
+        return box.current().filter(recorded -> !Objects.equals(recorded, stopped));
+    }
+
+    /**
+     * Stops the recorded box after its round's closing harvest and remembers it (design D13 as amended
+     * of harden-verification-integrity): it is remembered first, so no write reaches it even when the
+     * runtime refuses the stop; the next round's key disposes it, a park keeps it. No box recorded, no
+     * stop.
+     */
+    @Override
+    public void stop() {
+        box.current().ifPresent(recorded -> {
+            stopped = recorded;
+            recorded.stop();
+        });
     }
 
     /** Disposes the recorded box, if any; idempotent. */

@@ -28,7 +28,8 @@ import org.jspecify.annotations.Nullable;
  * 4.2–4.4), reported as located {@link ConfigError}s, never a throwing
  * constructor.
  *
- * <p>Implements FR2 of load-pipeline-config.
+ * <p>Implements FR2 of load-pipeline-config; FR2 of harden-verification-integrity (the {@code
+ * allowsProtected} field).
  *
  * @param name the stage name, unique across the pipeline (uniqueness validated
  *     by task 4.2, not here)
@@ -42,6 +43,9 @@ import org.jspecify.annotations.Nullable;
  * @param verify the ordered Quality Control check list (§6)
  * @param limits the resolved autonomy limits (§7, FR7)
  * @param advancement how the pipeline advances after verification passes (§8)
+ * @param allowsProtected whether the stage's work may change a protected path (FR2 of
+ *     harden-verification-integrity); that the law then declares a {@code protected:} list is
+ *     judged at load, not here
  */
 public record StageDefinition(
         String name,
@@ -52,12 +56,27 @@ public record StageDefinition(
         String instructionsRef,
         List<VerifyCheck> verify,
         AutonomyLimits limits,
-        AdvancementMode advancement) {
+        AdvancementMode advancement,
+        boolean allowsProtected) {
 
     public StageDefinition {
         inputs = List.copyOf(inputs);
         outputs = List.copyOf(outputs);
         verify = List.copyOf(verify);
+    }
+
+    /** A stage that does not declare {@code allows-protected} (FR2 of harden-verification-integrity). */
+    public StageDefinition(
+            String name,
+            String purpose,
+            List<ArtifactInput> inputs,
+            List<ArtifactOutput> outputs,
+            Executor executor,
+            String instructionsRef,
+            List<VerifyCheck> verify,
+            AutonomyLimits limits,
+            AdvancementMode advancement) {
+        this(name, purpose, inputs, outputs, executor, instructionsRef, verify, limits, advancement, false);
     }
 
     /**
@@ -66,8 +85,8 @@ public record StageDefinition(
      * every agent executor type ({@code api}, {@code agent-cli}), never left to a
      * CLI default, and optional on a {@code program} stage — opaque executor
      * settings, and the stage's {@link Sandbox} declarations (the "workspace
-     * requirements" clause of the Mechanism section — sandbox needs and
-     * {@code requires-fresh}, FR12/FR13 of add-sandbox-core). Per Q1/D5a both
+     * requirements" clause of the Mechanism section — sandbox needs, FR12 of
+     * add-sandbox-core). Per Q1/D5a both
      * {@code model} and {@code settings} are carried opaque: the settings map
      * holds plain JDK types (String/Number/Boolean/List/Map, mapped from the
      * YAML tree by the adapter) so the domain stays Jackson-free, and model

@@ -8,14 +8,20 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource
+import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerUnavailableException
+import com.github.oinsio.gnomish.app.sandboxlifecycle.BoxOwnership
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.StampedObject
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.take.FinishTransition
 import com.github.oinsio.gnomish.app.take.ParkTransition
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.app.take.TerminalTransitions
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
@@ -27,10 +33,12 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
+import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
 import spock.lang.Specification
@@ -78,7 +86,8 @@ class SlotWiringFactorySpec extends Specification implements RunChainFakes {
         wiring.tenure() == heartbeat.tenure()
         wiring.registeredClone() == CLONE
         wiring.taskIdMdcKey() == 'taskId'
-        wiring.containerTakeSupport().is(support)
+        wiring.containerTakeSupport().modeSelector().is(support.modeSelector())
+        wiring.containerTakeSupport().containerSupportFactory().is(support.containerSupportFactory())
 
         and: "FR18 of supervise-daemon-loops-and-embed-dashboard: the slot's one time is its assembly's, and the retry is measured on it"
         wiring.time().is(time)
@@ -95,6 +104,52 @@ class SlotWiringFactorySpec extends Specification implements RunChainFakes {
 
     // NFR-O2, UX3 of define-executor-contract: a ledger-keeping command's slots fan every engine
     //     event into the heartbeat's progress AND the round ledger listener it hands in
+    // FR14, design D17 of harden-verification-integrity: a box creation that finds too little free
+    // space reclaims the command's own unowned leftovers, judged as its sweep judges them.
+    def "FR14: the wiring's container support reclaims through the invocation's box ownership over the bound tracker"() {
+        given: 'a support factory that records the ownership it is handed'
+        SweepOwnership handed = null
+        def recording = new ContainerSupportFactory() {
+                    @Override
+                    SandboxRunSupport create(Path c, String t, PipelineDefinition d, List<String> creds) {
+                        throw new IllegalStateException('not built here')
+                    }
+
+                    @Override
+                    ContainerSupportFactory reclaimingThrough(SweepOwnership ownership) {
+                        handed = ownership
+                        this
+                    }
+                }
+        def support = new ContainerTakeSupport(ContainerTakeSupportFixture.hostOnly().modeSelector(), recording)
+        def tracker = Mock(Tracker)
+        def bound = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, CONFIG, Stub(TrackerAdapterFactory), tracker, INSTANCE)
+        def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
+        def heartbeat = TakeHeartbeat.forRun(tracker, CONFIG, VirtualTimeEquipment.on(FIXED_CLOCK, { Duration d -> } as Sleeper))
+        def time = VirtualTimeEquipment.create()
+        def sourced = Stub(RunAssembly) {
+            timeEquipment() >> time
+        }
+        def listened = Stub(RunAssembly) {
+            withPipelineSource(_) >> sourced
+        }
+        def plain = Stub(RunAssembly) {
+            withExtraListener(_) >> listened
+        }
+        def factory = new SlotWiringFactory(plain, RegisteredCloneFixture.provider(CLONE), 'taskId', support, Stub(PipelineSource))
+
+        when:
+        def wiring = factory.slotWiring(bound, git, heartbeat)
+        def verdict = handed.afterListing(Duration.ZERO).judge(
+                new StampedObject('task-1', false, INSTANCE.value(), new ClaimEpoch(3L), Duration.ofHours(1)))
+
+        then: 'the wiring keeps the support the factory answered, and its ownership lists the bound tracker'
+        wiring.containerTakeSupport().containerSupportFactory().is(recording)
+        handed instanceof BoxOwnership
+        1 * tracker.listOpen() >> []
+        verdict == OwnershipVerdict.LEFTOVER
+    }
+
     def "a wiring with a round ledger fans the slot's events into the heartbeat progress and the ledger"() {
         given:
         def plain = Mock(RunAssembly)

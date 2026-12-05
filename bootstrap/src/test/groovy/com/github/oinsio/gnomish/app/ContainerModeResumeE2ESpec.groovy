@@ -34,6 +34,7 @@ import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -120,7 +121,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
     }
 
     private static SandboxProperties sandbox(String scenario) {
-        new SandboxProperties(FakeAgentSandboxImage.ensureBuilt(scenario), null, null, null, [], false, null, null, null, null)
+        new SandboxProperties(FakeAgentSandboxImage.ensureBuilt(scenario), null, null, null, [], false, null, null, null, null, null, null)
     }
 
     // M4 + FR23: instance one is killed at its escalation, before the park is recorded — the pending decision request
@@ -243,7 +244,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
 
         and: 'the interrupted round: work written and snapshot-committed in-box, then the factory died'
-        def environment = support.roundBox().first()
+        def environment = support.roundBox().first(TestLaws.empty())
         def handle = environment.exec(new ExecCommand([
             'sh',
             '-c',

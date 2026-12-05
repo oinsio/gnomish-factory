@@ -56,7 +56,8 @@ class TakeOutcomeDispatchSpec extends Specification {
 
     private TakeResult dispatch(TaskOutcome outcome) {
         def dispatch = new TakeOutcomeDispatch(
-                VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, new VirtualClock()), 3))
+                VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, new VirtualClock()), 3),
+                RecordedHistoryFixtures.none())
         dispatch.dispatch(outcome, CONTEXT, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), transitions())
     }
 

@@ -3,10 +3,14 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.ContainerHarvestFetch
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
+import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import com.github.oinsio.gnomish.sandbox.*
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
 import com.github.oinsio.gnomish.sandbox.environment.*
+import com.github.oinsio.gnomish.sandbox.environment.BoxHeadroom
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -74,9 +78,9 @@ class ContainerModeIsolationE2ESpec extends Specification implements BareGitRepo
         def timing = new BoxTiming(new TimeEquipment(InstantSource.system(), new ThreadSleeper()), Duration.ofMinutes(5))
         new ContainerEnvironments(
                 new BoxEquipment(new DockerCli(timing.dockerCommandTimeout()),
-                new SandboxProperties(FakeAgentSandboxImage.ensureBuilt('plain-round'), null, null, null, [], false, null, null, null, null),
+                new SandboxProperties(FakeAgentSandboxImage.ensureBuilt('plain-round'), null, null, null, [], false, null, null, null, null, null, null),
                 SandboxEgress.none(), timing, tempDir.resolve('guard-config'),
-                ImageContractCheck.current(), new SequentialBoxSuffixes()),
+                ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
                 taskKey,
                 new BoxGitLink(cloneDir, new ContainerHarvestFetch(gitRunner, cloneDir)),
                 ChildEnvAllowlist.none(),

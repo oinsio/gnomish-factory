@@ -33,6 +33,7 @@ public final class ConditionTokens {
             case IMAGE_CONTRACT -> "imageContract";
             case BOX_GIT_FLOOR -> "boxGitFloor";
             case EGRESS -> "egress";
+            case RUNTIME_DISK -> "runtimeDisk";
         };
     }
 

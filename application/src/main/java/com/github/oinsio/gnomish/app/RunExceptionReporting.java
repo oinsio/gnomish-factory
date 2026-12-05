@@ -53,6 +53,7 @@ final class RunExceptionReporting {
             DecisionRequiredException.class, // FR4 of make-run-headless: the question is restated on stdout
             DashboardDisabledException.class, // FR9 of supervise-daemon-loops-and-embed-dashboard: loop's ERROR
             DoctorFailedException.class, // FR6 of add-doctor-command: the report is on stdout
+            AdmissionStoppedException.class, // FR22 of harden-verification-integrity: the line is on stdout
             ExecutorVerifyFailedException.class); // FR12, UX2 of define-executor-contract: one line per case on stdout
 
     private RunExceptionReporting() {}

@@ -85,6 +85,9 @@ class FactoryRegisterOwnerSpec extends Specification {
             'FirstPush.java',
             'HarvestAdmission.java',
             'LifecyclePush.java',
+            // the operator's admission pushes the pair it landed (design D27 of
+            // harden-verification-integrity)
+            'OriginDelivery.java',
             'OriginReconciliation.java',
             'ParkDeliveryFence.java',
             'RemoteAttemptDelivery.java',

@@ -724,7 +724,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 
 ## 9. Advisory severity
 
-- [ ] 9.1 `VerifyOrchestrator`: record advisory results with severity, treat as passed for
+- [x] 9.1 `VerifyOrchestrator`: record advisory results with severity, treat as passed for
   control flow — an advisory non-pass never stops the chain, a blocking one still does — infrastructure failure of an advisory check logged as
   unavailable; the report line and the ledger tag `advisory`; the severity is carried by the
   two record mappers (`StateCheckDto` in `adapters/git/.../state`, read back on a resume, and
@@ -732,7 +732,7 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
   needs it), each with a round-trip spec, and by both ends of the ledger pair
   (`LedgerJsonMapper` ↔ `LedgerAggregator` + `SweepActionAggregator`); data-driven control-flow
   spec. The publication of the notes to the tracker is task 9.2 (FR6, UX2, D5, D8)
-- [ ] 9.2 Tracker reports list the recorded rounds (FR24, FR6, UX2, D5 as amended 2026-12-05, D8
+- [x] 9.2 Tracker reports list the recorded rounds (FR24, FR6, UX2, D5 as amended 2026-12-05, D8
   "Recorded rounds of a task" row). Consumers, each shown to take the rounds from
   `TaskStoreGit.usageHistory` and none from a state's round list: `TakeFinishReport.finish`
   (fresh, through `TakeOutcomeDispatch`), `TakeReconcileFinish.deliverCompleted` and
@@ -763,13 +763,13 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 
 ## 10. Threat registry and docs
 
-- [ ] 10.1 Reword #22, add two rows under the next free numbers (51 and 52 today): verification
+- [x] 10.1 Reword #22, add two rows under the next free numbers (51 and 52 today): verification
   assets in gnome-writable space, and repo-local agent policy widening, with closing mechanisms, note the host-mode limitation on #6; verify
   numbering is unique and sections are topical (FR7, M3); rows 5 and 39 lose
   their remainder on state carried between rounds of one box (row 5 words it "of one box" and
   names the pickup "D4 of harden-verification-integrity") and name FR8 as the closure; row 39
   keeps the code a check executes in its own box (NG7) (FR7, D6)
-- [ ] 10.2 Operator guide (`operator-guide-sandbox.md`, `operator-guide-serve.md`): one box per
+- [x] 10.2 Operator guide (`operator-guide-sandbox.md`, `operator-guide-serve.md`): one box per
   attempt and the verification box, the removed keys with the load error, kept boxes and
   retention, the stamp labels, the runtime-disk condition and its settings; the sections on
   `verify-in: fresh-box` and the round-boundary remainders are rewritten
@@ -781,16 +781,16 @@ as written; it is ticked together with 4.2b, once `ContainerModeResumeE2ESpec` i
 
 ## 11. Integration
 
-- [ ] 11.1 End-to-end in container mode on a real daemon: a stage whose first attempt leaves a
+- [x] 11.1 End-to-end in container mode on a real daemon: a stage whose first attempt leaves a
   background process and a file under the task user's home fails its check, retries in a new box
   that holds neither, and passes; the task then parks at a manual checkpoint and its last round
   box is kept stopped; a sweep pass during every step touches none of the task's objects; the
   report gives the measured box overhead of one attempt — two creations and their disposal,
   dependency install excluded — against the 30 seconds of NFR-P1 (G5, G6, M4, M5, NFR-P1)
-- [ ] 11.2 End-to-end in container mode: law with `protected: [gradlew, src/test/**]`, a `shell`
+- [x] 11.2 End-to-end in container mode: law with `protected: [gradlew, src/test/**]`, a `shell`
   check from `GNOMISH_LAW_DIR`, an attempt that edits `gradlew` to `exit 0` fails `diff-scope`
   before the shell check runs; an advisory check reports without burning an attempt (M1, G4)
-- [ ] 11.3 The modules holding platform specs through `scripts/linux-specs.sh` first, then the
+- [x] 11.3 The modules holding platform specs through `scripts/linux-specs.sh` first, then the
   root `./gradlew check` once; sweep report for the rows of D8 and D18; the scenarios of
   "A box is registered before it exists" (`sandbox/sandbox-lifecycle`), "Takeover of a task whose
   box still runs stops it first" (`tracker/tracker-take`) and "A kept box is named when it is

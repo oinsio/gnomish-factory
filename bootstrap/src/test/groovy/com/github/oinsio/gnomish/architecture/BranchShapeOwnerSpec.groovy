@@ -40,6 +40,8 @@ class BranchShapeOwnerSpec extends Specification {
 
     /** The files that build the classifier, each with why. */
     private static final Map<String, String> CLASSIFIER_BUILDERS = [
+        (GIT + 'GitOperatorAdmission.java'): 'the operator admission: classifies the one reading it then closes',
+        (GIT + 'ForeignRangeRetreat.java'): 'the reconciler\'s foreign-range arm: classifies the reading its compare-and-swap names',
         (GIT + 'GitTaskBranches.java'): 'take routing and resume: classifyShape',
         (GIT + 'TipEnvelopeReader.java'): 'status, listing and denial-cursor restore: one read, one classification',
     ]

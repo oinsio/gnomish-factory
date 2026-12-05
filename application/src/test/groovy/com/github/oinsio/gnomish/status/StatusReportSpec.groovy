@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -35,7 +36,7 @@ class StatusReportSpec extends Specification {
     }
 
     private static AttemptRecord passedRound() {
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3))
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
         AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [check], ExecutorUsage.none(), [], Stop.none())
     }
 
@@ -86,7 +87,7 @@ class StatusReportSpec extends Specification {
     def "passes attemptsUsed, attempts, decisions and totals through from state and context"() {
         given: 'a state with a recorded quality failure and non-empty totals'
         def failedCheck = new CheckResult(new CheckRef(0, UntrustedText.manifest('command:./gradlew test')),
-                new Verdict.Fail([]), Duration.ofSeconds(5))
+                new Verdict.Fail([]), Duration.ofSeconds(5), Severity.BLOCKING)
         def round = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, STARTED, [failedCheck],
         new ExecutorUsage(Duration.ofSeconds(5), [], [:]), [], Stop.none())
         def state = TaskState.atStageStart('implement').recordQualityFailure(round, ExecutorVersions.none())

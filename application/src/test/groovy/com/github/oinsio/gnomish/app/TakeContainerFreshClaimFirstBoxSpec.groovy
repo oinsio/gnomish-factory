@@ -21,6 +21,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
 import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import spock.lang.Specification
 
@@ -42,7 +43,7 @@ class TakeContainerFreshClaimFirstBoxSpec extends Specification implements RunCh
         support.taskRepository() >> repository
         support.persistence() >> new InMemoryAttemptPersistence()
         support.workspace() >> new FakeWorkspace()
-        support.pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+        support.pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         tracker.fetchTask(_) >> heldByUs()
         branches.locate(CLONE_DIR, 'PROJ-1') >> new BranchLocation.Local('refs/heads/gnomish/PROJ-1')
         branches.adopt(CLONE_DIR, 'PROJ-1', _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
@@ -62,7 +63,7 @@ class TakeContainerFreshClaimFirstBoxSpec extends Specification implements RunCh
         1 * repository.createTask(*_)
 
         then: 'the first stage\'s box is made live, and its refusal propagates unchanged'
-        1 * support.firstBox() >> { throw refusal }
+        1 * support.firstBox(_) >> { throw refusal }
         def thrown = thrown(RuntimeException)
         thrown.is(refusal)
 
@@ -78,7 +79,7 @@ class TakeContainerFreshClaimFirstBoxSpec extends Specification implements RunCh
         def result = claim()
 
         then:
-        1 * support.firstBox() >> {
+        1 * support.firstBox(_) >> {
             throw new IllegalStateException('create network failed')
         }
         1 * tracker.finish(_, _)
@@ -90,11 +91,31 @@ class TakeContainerFreshClaimFirstBoxSpec extends Specification implements RunCh
         def result = claim()
 
         then:
-        1 * support.firstBox()
+        1 * support.firstBox(_)
 
         then:
         1 * tracker.finish(_, _)
         result instanceof TakeResult.Delivered
+    }
+
+    // D8 as amended 2026-12-04 of harden-verification-integrity: the run's law opens once, before the
+    //     first box, and the first box and the run's pieces are handed that one law.
+    def "FR1: the first box and the run's pieces are handed the one law the claim opened"() {
+        given:
+        EnvironmentLaw boxLaw = null
+        EnvironmentLaw piecesLaw = null
+
+        when:
+        claim()
+
+        then:
+        1 * support.firstBox(_) >> { EnvironmentLaw law -> boxLaw = law; null }
+        1 * support.pieces(_, _) >> { pending, EnvironmentLaw law ->
+            piecesLaw = law
+            new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
+        }
+        boxLaw != null
+        piecesLaw.is(boxLaw)
     }
 
     private TakeResult claim() {
@@ -113,7 +134,7 @@ class TakeContainerFreshClaimFirstBoxSpec extends Specification implements RunCh
         }
         new ContainerTakeSupport(new SandboxModeSelector(
                         new BindingProperties(null, [:]),
-                        new SandboxProperties(null, null, null, null, null, false, null, null, null, null),
+                        new SandboxProperties(null, null, null, null, null, false, null, null, null, null, null, null),
                         AdapterBindingRegistry.ratified([], BindingTrustTable.firstParty()),
                         { -> false } as ContainerRuntimeProbe),
                 factory)

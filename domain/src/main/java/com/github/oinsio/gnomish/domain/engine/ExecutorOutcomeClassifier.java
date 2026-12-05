@@ -107,13 +107,14 @@ public final class ExecutorOutcomeClassifier {
                 switch (failureClass) {
                     case QUALITY -> new AttemptAccounting.BurnAttempt(findings);
                     case INFRASTRUCTURE ->
-                        new AttemptAccounting.Escalate(new EscalationReport.CannotExecute(reason, result.denials()));
+                        new AttemptAccounting.Escalate(
+                                new EscalationReport.CannotExecute(reason, result.denials()), true);
                     case LIMIT ->
                         new AttemptAccounting.EndStage(
                                 AttemptRecord.Result.BUDGET_EXHAUSTED, new Stop.BudgetExhausted(reason));
                 };
             case ExecutionResult.Pending ignored ->
-                new AttemptAccounting.Escalate(new EscalationReport.CannotExecute(UNPOLLABLE, result.denials()));
+                new AttemptAccounting.Escalate(new EscalationReport.CannotExecute(UNPOLLABLE, result.denials()), false);
         };
     }
 }

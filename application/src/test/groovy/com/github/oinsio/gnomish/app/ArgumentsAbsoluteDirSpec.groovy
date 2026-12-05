@@ -25,6 +25,7 @@ class ArgumentsAbsoluteDirSpec extends Specification {
         usage : { Path d ->
             new UsageArguments(d, 'task-1', UsageArguments.Rendering.TEXT)
         },
+        admit : { Path d -> new AdmitArguments(d, 'task-1') },
         board : { Path d -> new BoardArguments(d, false, 50) },
         dashboard: { Path d -> new DashboardArguments(d, null, false) },
         project : { Path d ->

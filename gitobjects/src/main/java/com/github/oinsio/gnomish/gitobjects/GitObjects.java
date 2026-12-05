@@ -134,6 +134,24 @@ public final class GitObjects {
     }
 
     /**
+     * What changed between two commits' trees: every differing path with its change kind and the
+     * lines it gained and lost, in git's order. Renames are not detected, so a moved file is a
+     * deletion and an addition (design D2 as amended 2026-12-04 of harden-verification-integrity).
+     * Throws {@link MissingObjectException} when git cannot read either commit.
+     *
+     * <p>Implements FR3, FR4 of harden-verification-integrity.
+     */
+    public List<TreeChange> listChanges(ObjectId from, ObjectId to) {
+        GitExec.Result result = exec.run(List.of(
+                "diff-tree", "-r", "-z", "--no-renames", "--no-textconv", "--raw", "--numstat", from.hex(), to.hex()));
+        if (result.exitCode() != 0) {
+            throw new MissingObjectException("no diff from " + from.hex() + " to " + to.hex() + ": "
+                    + result.stderr().strip());
+        }
+        return TreeChanges.parse(result.stdoutText());
+    }
+
+    /**
      * True when a commit whose message carries {@code messageFragment} verbatim is reachable from
      * {@code commit} — the bare-objects answer to a history question a working copy would answer
      * with {@code git log}. The fragment is matched as a fixed string, never as a pattern, and the

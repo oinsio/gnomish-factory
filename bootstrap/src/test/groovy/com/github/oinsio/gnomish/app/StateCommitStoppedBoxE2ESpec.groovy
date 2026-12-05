@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -78,16 +79,16 @@ class StateCommitStoppedBoxE2ESpec extends Specification implements BareGitRepoF
         given: 'a sandboxed task whose round wrote its work and was snapshotted and harvested'
         taskId = "CTN-STOP-${System.nanoTime() % 100000}"
         def sandbox = new SandboxProperties(FakeAgentSandboxImage.ensureBuilt('plain-round'), null, null, null, [], false,
-        null, null, null, null)
+        null, null, null, null, null, null)
         def support = ContainerSupportFixture.direct(cloneDir, taskId, sandbox, new FactoryProperties(null, null, null, null),
                 OwnershipMode.MANUAL, ClaimEpochSource.NONE)
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'),
                 List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
                 TaskState.atStageStart('work'))
         def branch = TaskIdSanitizer.branchName(taskId)
-        def box = support.roundBox().first()
+        def box = support.roundBox().first(TestLaws.empty())
         run(box, 'echo done > output.txt')
-        def rounds = support.pieces(null).rounds()
+        def rounds = support.pieces(null, TestLaws.empty()).rounds()
         rounds.open(RoundToken.of(git('rev-parse', branch)))
         def snapshot = new EnvironmentRoundSnapshot(box, gitRunner, cloneDir, rounds).snapshot(taskId, 'work', 0, RoundClose.VERIFIABLE)
 

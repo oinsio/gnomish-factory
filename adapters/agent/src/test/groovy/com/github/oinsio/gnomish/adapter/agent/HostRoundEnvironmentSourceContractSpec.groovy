@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Files
 import java.nio.file.Path
 import spock.lang.TempDir
@@ -22,7 +23,7 @@ class HostRoundEnvironmentSourceContractSpec extends RoundEnvironmentSourceContr
 
     @Override
     protected RoundEnvironmentSource subject() {
-        new HostRoundEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist())
+        new HostRoundEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist(), TestLaws.empty())
     }
 
     @Override

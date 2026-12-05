@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
+import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
@@ -11,9 +12,7 @@ import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
-import com.github.oinsio.gnomish.status.ReportPlane;
-import com.github.oinsio.gnomish.status.StatusReport;
-import com.github.oinsio.gnomish.status.StatusTextRenderer;
+import com.github.oinsio.gnomish.status.TrackerReport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,13 +28,15 @@ import org.slf4j.LoggerFactory;
  * tracker-port "Outcome-to-transition mapping" scenario ({@code Paused} SHALL appear as {@code
  * AwaitingHuman(checkpoint)}).
  *
- * <p>The report is {@link StatusTextRenderer#renderFull(StatusReport)}'s full text block plus a
- * line naming the stage that passed and triggered the checkpoint, and a return-path sentence — a
- * checkpoint resumes on the human returning the task to ready (no reply is expected or consumed,
- * unlike an {@code ESCALATION} park). The report is built from the paused state alone, the same
- * choice {@link TakeFinishReport} makes for a terminal outcome.
+ * <p>The report is {@link TrackerReport}'s text — the task's head block and the rounds the task
+ * branch records, every stage up to the gate (FR24, design D5 as amended 2026-12-05 of
+ * harden-verification-integrity) — plus a line naming the stage that passed and triggered the
+ * checkpoint, and a return-path sentence — a checkpoint resumes on the human returning the task to
+ * ready (no reply is expected or consumed, unlike an {@code ESCALATION} park). The rounds are read
+ * through {@link RecordedRoundsRead}, a field of this exit, never from the paused state, which holds
+ * the gate stage's rounds only — the same read {@link TakeFinishReport} makes for a completion.
  *
- * <p>Implements FR13, FR18, D12 of add-tracker-port.
+ * <p>Implements FR13, FR18, D12 of add-tracker-port; FR24 of harden-verification-integrity.
  */
 final class TakePauseExit {
 
@@ -44,7 +45,12 @@ final class TakePauseExit {
     private static final String CHECKPOINT_RETURN_PATH =
             "Review the work, then move the task back to ready to continue.";
 
-    private TakePauseExit() {}
+    private final RecordedRoundsRead rounds;
+
+    /** @param rounds the read of the rounds the task branch records; never null */
+    TakePauseExit(RecordedRoundsRead rounds) {
+        this.rounds = rounds;
+    }
 
     /**
      * Parks {@code paused} on the tracker as {@code AwaitingHuman(CHECKPOINT)} with a rendered
@@ -70,7 +76,7 @@ final class TakePauseExit {
      *     never null
      * @return the {@link TakeResult.AwaitingHuman} the park call was made with; never null
      */
-    static TakeResult finish(
+    TakeResult finish(
             TaskOutcome.Paused paused,
             TaskContext context,
             String branchName,
@@ -89,7 +95,7 @@ final class TakePauseExit {
     }
 
     /**
-     * As {@link #finish(TaskOutcome.Paused, TaskContext, String, TakeOrder)}, but
+     * As {@link #finish(TaskOutcome.Paused, TaskContext, String, TakeOrder, TerminalWriteRetry)}, but
      * wraps the git-unfenced checkpoint {@code tracker.park} write in {@code retry} via {@link
      * GuardedPark#attempt} — a tracker outage is retried with backoff for the bounded hold-the-slot
      * period (FR10, D10, NFR-R3 of add-claim-heartbeat) — running {@code transition}'s receipt once
@@ -112,17 +118,20 @@ final class TakePauseExit {
      *     re-driving the write. Either way the receipt clears the branch's pending marker once the
      *     park lands
      */
-    static TakeResult finish(
+    TakeResult finish(
             TaskOutcome.Paused paused,
             TaskContext context,
             String branchName,
             TakeOrder order,
             TerminalWriteRetry retry,
             ParkTransition transition) {
-        var report = StatusReport.build(context, paused.finalState(), null, null);
-        String rendered = new StatusTextRenderer(ReportPlane.COMMENT).renderFull(report);
+        // Read before the transition's intent, the park's outcome commit: the gate's round commit
+        // already carries its record (design D5 as amended 2026-12-05).
+        var state = paused.finalState();
+        var recorded = rounds.read(order.run().cloneDir(), order.taskId());
         String checkpoint = TerminalOutcomeRender.checkpointLine(paused.passedStage());
-        String head = rendered + "\nBranch: " + branchName + "\n\n" + checkpoint + "\n" + CHECKPOINT_RETURN_PATH;
+        String head = TrackerReport.of(context, state.position(), state.totals(), recorded)
+                .render("\nBranch: " + branchName + "\n\n" + checkpoint + "\n" + CHECKPOINT_RETURN_PATH);
 
         String reportText =
                 GuardedPark.attempt(order, ParkReason.CHECKPOINT, head, retry, transition, log, "checkpoint park");

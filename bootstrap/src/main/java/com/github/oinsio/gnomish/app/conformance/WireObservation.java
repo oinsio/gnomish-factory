@@ -158,6 +158,11 @@ final class WireObservation implements TaskExecutionEnvironment {
     }
 
     @Override
+    public void stop() {
+        delegate.stop();
+    }
+
+    @Override
     public void dispose() {
         delegate.dispose();
     }

@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
+import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
@@ -60,13 +61,11 @@ record TakeLoadedBranchRoutes<B extends ResumedBranch>(
         B branch = mechanics.loadBranch(cloneDir, taskId);
         if (branch == null) {
             // Reconcile-on-resume's Completed case (FR10, D10, NFR-C1 of add-claim-heartbeat): the
-            // delivered outcome is durable in the branch and only the tracker write is missing — a
-            // dead instance or a dead tracker at the finish line. Recover the delivered state from
-            // branch history and post the deferred finish, exiting Delivered with zero engine rounds
-            // rather than refusing or re-running paid work. The finish reuses TakeFinishReport + the
-            // ClaimGuard pre-write check, so a reconcile that races a takeover cannot clobber a
-            // successor. Needs no environment in either mode: it is a history read and a tracker write.
-            return TakeReconcileFinish.deliverCompleted(git, order, retry);
+            // delivered outcome is durable and only the tracker write is missing. Recover the state
+            // from history and post the deferred finish with zero engine rounds, through
+            // TakeFinishReport + the ClaimGuard pre-write check, so a racing takeover is never
+            // clobbered. No environment in either mode: a history read and a tracker write.
+            return new TakeReconcileFinish(git).deliverCompleted(order, retry);
         }
         TaskState finalState = mechanics.readFinalState(branch);
 
@@ -84,13 +83,14 @@ record TakeLoadedBranchRoutes<B extends ResumedBranch>(
             if (!ParkLanding.confirmFromHistory(order, clearMarker, log)) {
                 // The same fence a fresh park runs (FR4, FR5 of fix-lifecycle-push): the resume-start
                 // catch-up is best-effort, so an unreachable origin still shows in the re-posted park.
-                return TakeReconcile.deliverPark(
-                        branch,
-                        finalState,
-                        clearMarker,
-                        order,
-                        git.branches().fenceParkDelivery(cloneDir, taskId),
-                        retry);
+                return new TakeReconcile(git)
+                        .deliverPark(
+                                branch,
+                                finalState,
+                                clearMarker,
+                                order,
+                                git.branches().fenceParkDelivery(cloneDir, taskId),
+                                retry);
             }
         }
 
@@ -101,8 +101,9 @@ record TakeLoadedBranchRoutes<B extends ResumedBranch>(
         // passed already, and re-running the last one would pay for delivered work (NFR-C1).
         if (branch.outcome() instanceof RecordedOutcome.Completed) {
             DeliveredCleanup cleanup = mechanics.deliveredCleanup(branch);
-            return TakeReconcileFinish.finishUncleaned(
-                    branch, finalState, () -> cleanup.cleanUp(cloneDir, branch.branch()), order, retry);
+            return new TakeReconcileFinish(git)
+                    .finishUncleaned(
+                            branch, finalState, () -> cleanup.cleanUp(cloneDir, branch.branch()), order, retry);
         }
 
         // The AwaitingApproval shape (FR4, FR11 of make-checkpoint-gate-durable): a manual stage
@@ -154,7 +155,8 @@ record TakeLoadedBranchRoutes<B extends ResumedBranch>(
         var park = new ParkTransition.Fresh(
                 () -> mechanics.recordPark(order, branch, paused),
                 () -> mechanics.confirmTerminalWrite(order.run().cloneDir(), branch));
-        return TakePauseExit.finish(paused, branch.context(), branch.branchName(), order, retry, park);
+        return new TakePauseExit(new RecordedRoundsRead(git.store()))
+                .finish(paused, branch.context(), branch.branchName(), order, retry, park);
     }
 
     /**

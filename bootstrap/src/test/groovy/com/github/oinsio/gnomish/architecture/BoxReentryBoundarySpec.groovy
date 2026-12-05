@@ -16,7 +16,8 @@ import spock.lang.Specification
  * start} argv but the live box's own guard restart; the container-state inspect only in its definition and the OOM annotation of a
  * finished exec; the stamped listing only in its definition and {@code KeptBox}; the two creation
  * files reaching neither; {@code KeptBox}'s constructor, finder and rejected-box form each in its
- * allowlisted files; the keeper reached only through {@code KeptBox}; the salvage helper created
+ * allowlisted files; the keeper reached only through {@code KeptBox}, and by the container environment
+ * for the stop of the box it created itself (design D13 as amended 2026-12-02); the salvage helper created
  * only by {@code SalvageHelpers}, its commands naming the kept box by its volume alone (design D20). The scan asserts it reached
  * the whole production tree, {@code sandbox/docker/src/main} and every allowlisted file.
  */
@@ -67,7 +68,13 @@ class BoxReentryBoundarySpec extends Specification {
             // the box the self-check just rejected, kept for inspection
             ENV + 'SelfCheckedEnvironment.java'
         ],
-        (/\bnew\s+ContainerEnvironmentKeeper\s*\(/): [KEPT_BOX],
+        (/\bnew\s+ContainerEnvironmentKeeper\s*\(/): [
+            KEPT_BOX,
+            // stops the box this environment itself created, after its round's closing harvest, as
+            // the keep stops one box (design D13 as amended 2026-12-02): its own box, never an
+            // existing one, and nothing is listed, inspected or started for it
+            ENV + 'ContainerTaskExecutionEnvironment.java'
+        ],
     ]
 
     // Scenario: sandbox/execution-environment / A stopped box is never started
@@ -95,9 +102,16 @@ class BoxReentryBoundarySpec extends Specification {
     def "FR9, D12: the creation files list, inspect and keep nothing that exists"() {
         expect:
         CREATION.every { path ->
-            def code = RepoSourceTree.code(RepoSourceTree.repoRoot().resolve(path).toFile())
-            !(code =~ /\bKeptBox\b|\blistStamped\s*\(|\binspectContainerState\s*\(|\bstopKeeping\s*\(/)
+            !(code(path) =~ /\bKeptBox\b|\blistStamped\s*\(|\binspectContainerState\s*\(/)
         }
+
+        and: 'the materializer keeps nothing; the environment stops only the box it created, once (D13 as amended)'
+        !(code(CREATION[1]) =~ /\bstopKeeping\s*\(/)
+        (code(CREATION[0]) =~ /\bstopKeeping\s*\(/).size() == 1
+    }
+
+    private static String code(String path) {
+        RepoSourceTree.code(RepoSourceTree.repoRoot().resolve(path).toFile())
     }
 
     // D12: the type has no exec — nothing can be run in a box an existing-box reach obtained

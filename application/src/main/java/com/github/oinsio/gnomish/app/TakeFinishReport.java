@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.take.ClaimGuard;
@@ -10,9 +11,7 @@ import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
-import com.github.oinsio.gnomish.status.ReportPlane;
-import com.github.oinsio.gnomish.status.StatusReport;
-import com.github.oinsio.gnomish.status.StatusTextRenderer;
+import com.github.oinsio.gnomish.status.TrackerReport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,34 +19,35 @@ import org.slf4j.LoggerFactory;
  * Closes the gap {@link TakeOutcomeMapper} deliberately leaves open for a fresh {@code Completed}
  * outcome (task 5.11, design D11): {@link TakeOutcomeMapper#map} produces a placeholder
  * ("Task completed.") summary and never calls the tracker — this class renders the real,
- * operator-facing final report from the existing {@link StatusReport} model (no new aggregation
- * model, design D11) and performs the actual {@link Tracker#finish(TaskRef, String)} call, so a
+ * operator-facing final report ({@link TrackerReport}, over the existing status model: no new
+ * aggregation model, design D11) and performs the actual {@link Tracker#finish(TaskRef, String)} call, so a
  * take run ends identically with or without a TTY, mirroring how {@link TakeEscalationExit} closes
  * the equivalent gap for {@code Escalated} (task 5.8).
  *
- * <p>The report is {@link StatusTextRenderer#renderFull(StatusReport)}'s full text block (task
- * id/title, stage, attempts, decisions, cumulative usage/totals, escalation, last decision) plus one appended line naming the task branch (D11: "the task branch name" and "a
- * link line for the branch" — {@code renderFull} has no branch concept at all, so it is appended
- * here rather than added to the shared renderer). The block is rendered on the
- * {@link ReportPlane#COMMENT} plane: its prose is the factory's own and is published as it stands,
- * while the untrusted fields it quotes — the task title, an escalation detail, a denial's locator —
- * take the comment exit's inline shape inside it. Fencing the assembled report instead would label
- * the factory's own lines "untrusted machine output", which is the alternative design D7 rejects.
- * The report is built from the final state alone, mirroring {@link
- * GitResumeContinuation#reportCompleted} for a completed task, where {@code state.position()} is
- * always {@link com.github.oinsio.gnomish.domain.engine.Position.PipelineEnd}.
+ * <p>The report is {@link TrackerReport}'s text: the task's head block (task id/title, stage,
+ * decisions, cumulative usage/totals, last decision), the rounds the task branch records, stage by
+ * stage (FR24, design D5 as amended 2026-12-05 of harden-verification-integrity), and one appended
+ * line naming the task branch (D11). The rounds are read through {@link RecordedRoundsRead}, a field
+ * of this exit: never from the completed state, whose round list the engine emptied at the
+ * pipeline's end ({@code TaskState.advanceTo}), so a fresh finish and a recovered one ({@link
+ * TakeReconcileFinish}) read the same history through the same parse and post the same text.
  *
  * <p>Scope note: only the {@code Completed} case is closed here. {@code Escalated} → {@code park}
  * was already closed by {@link TakeEscalationExit} (task 5.8); {@code Paused} → {@code
  * park(CHECKPOINT)} is closed by {@link TakePauseExit}.
  *
- * <p>Implements FR18, D11 of add-tracker-port.
+ * <p>Implements FR18, D11 of add-tracker-port; FR24 of harden-verification-integrity.
  */
 final class TakeFinishReport {
 
     private static final Logger log = LoggerFactory.getLogger(TakeFinishReport.class);
 
-    private TakeFinishReport() {}
+    private final RecordedRoundsRead rounds;
+
+    /** @param rounds the read of the rounds the task branch records; never null */
+    TakeFinishReport(RecordedRoundsRead rounds) {
+        this.rounds = rounds;
+    }
 
     /**
      * Renders the final report for {@code completed} and finishes the order's task on the tracker with
@@ -80,7 +80,7 @@ final class TakeFinishReport {
      *     supervise-daemon-loops-and-embed-dashboard); never null
      * @return the {@link TakeResult.Delivered} the finish call was made with; never null
      */
-    static TakeResult finish(
+    TakeResult finish(
             TaskOutcome.Completed completed,
             TaskContext context,
             String branchName,
@@ -98,16 +98,19 @@ final class TakeFinishReport {
      *
      * @param transition the completion's branch-side steps; never null
      */
-    static TakeResult finish(
+    TakeResult finish(
             TaskOutcome.Completed completed,
             TaskContext context,
             String branchName,
             TakeOrder order,
             TerminalWriteRetry retry,
             FinishTransition transition) {
-        var report = StatusReport.build(context, completed.finalState(), null, null);
-        String rendered = new StatusTextRenderer(ReportPlane.COMMENT).renderFull(report);
-        String summary = rendered + "\n" + "Branch: " + branchName;
+        // Read before the transition's intent, the outcome commit: the last round's commit already
+        // carries its record, so the rows are those a recovering pickup reads past that commit.
+        var state = completed.finalState();
+        var recorded = rounds.read(order.run().cloneDir(), order.taskId());
+        String summary = TrackerReport.of(context, state.position(), state.totals(), recorded)
+                .render("\nBranch: " + branchName);
 
         new FinishEffect(order, summary, retry, transition, log).drive();
         return new TakeResult.Delivered(completed.finalState(), summary);

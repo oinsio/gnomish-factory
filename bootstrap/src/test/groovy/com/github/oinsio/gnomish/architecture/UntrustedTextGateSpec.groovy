@@ -93,6 +93,10 @@ class UntrustedTextGateSpec extends Specification {
         'com.github.oinsio.gnomish.adapter.agent.program.ProgramResultMapping',
         // Joined at task 4.4 of define-executor-contract: the executor version pin's describe
         //     versions are written verbatim into state.json — split out of StateJsonMapper.
+        // Joined at task 9.1 of harden-verification-integrity: a check's label and a cannot-verify's
+        //     reason and details are written verbatim into state.json — split out of StateJsonMapper
+        //     when the check result gained its severity, the same branch-document writer.
+        'com.github.oinsio.gnomish.adapter.git.state.StateCheckMapper',
         'com.github.oinsio.gnomish.adapter.git.state.StateExecutorVersionsMapper',
         'com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper',
         // Joined at task 4.1 of migrate-verify-to-executor-contract (moved to the root
@@ -169,6 +173,8 @@ class UntrustedTextGateSpec extends Specification {
         'a transfer\'s stderr into the fsck message id and object git refused, or empty',
         'com.github.oinsio.gnomish.sandbox.environment.BoxGitFloor':
         'the image\'s git --version output into the transfer leaf\'s typed GitVersion, judged against the floor',
+        'com.github.oinsio.gnomish.sandbox.environment.DockerRuntimeDiskProbe':
+        'the probe volume\'s two df reports into the typed DiskHeadroom of free and total bytes and inodes',
         'com.github.oinsio.gnomish.adapter.git.FactoryCloneRefFormat':
         'rev-parse --show-ref-format output into the verdict that the clone is on the required ref backend',
         'com.github.oinsio.gnomish.adapter.git.GitProcessRunner':

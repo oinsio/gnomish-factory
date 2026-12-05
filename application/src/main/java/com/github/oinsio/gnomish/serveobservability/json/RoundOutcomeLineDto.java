@@ -24,6 +24,8 @@ import org.jspecify.annotations.Nullable;
  *     (extract-agent-round-runner, UX3)
  * @param pendingKey the prefix of the key a stage round went pending with on the writing instance;
  *     null otherwise (extract-agent-round-runner, UX3)
+ * @param severity a check's severity token, {@code blocking} or {@code advisory}; null for a stage
+ *     round (harden-verification-integrity, FR6)
  */
 public record RoundOutcomeLineDto(
         int version,
@@ -38,4 +40,5 @@ public record RoundOutcomeLineDto(
         String status,
         @Nullable Integer check,
         @Nullable String resumedKey,
-        @Nullable String pendingKey) {}
+        @Nullable String pendingKey,
+        @Nullable String severity) {}

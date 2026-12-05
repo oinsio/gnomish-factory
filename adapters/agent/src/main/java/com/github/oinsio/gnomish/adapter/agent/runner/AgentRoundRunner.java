@@ -35,6 +35,12 @@ import org.jspecify.annotations.Nullable;
  * ended, and a difference refuses its answer, {@code failed/infrastructure} naming the paths. The
  * compiled read-only policy is the dialect's; this check does not trust it (NFR-S2).
  *
+ * <p>A round of a dialect whose describe declares no repo-policy isolation ({@link
+ * IsolationArgv#declaresNone}) is refused first, before the working-copy check's git run and before
+ * anything is written into the environment: {@code failed/infrastructure} naming the executor (FR5,
+ * NFR-S2 of harden-verification-integrity, design D4 as amended 2026-12-05). The describe judged is
+ * the one the round runs with, read once per start.
+ *
  * <p>The round's progress listener is held behind {@link CompositeAgentProgressListener}, so a
  * listener that throws costs a log line, never the reader that calls it while the CLI runs.
  *
@@ -43,7 +49,8 @@ import org.jspecify.annotations.Nullable;
  * once around the executor's {@code start} as for a {@code program} executor; the runner reads
  * neither, so the guard's per-round cursor advances once.
  *
- * <p>Implements FR1, FR2, FR8, FR19, NFR-R1, NFR-S2 of extract-agent-round-runner.
+ * <p>Implements FR1, FR2, FR8, FR19, NFR-R1, NFR-S2 of extract-agent-round-runner; FR5, NFR-S2 of
+ * harden-verification-integrity.
  *
  * @param <E> the dialect's own event type
  */
@@ -95,8 +102,13 @@ public final class AgentRoundRunner<E> implements Executor {
 
     @Override
     public ExecutorResult start(ExecutorRequest request) {
+        Describe describe = dialect.describe();
+        IsolationArgv isolation = IsolationArgv.of(describe);
+        if (isolation.declaresNone()) {
+            return IsolationArgv.refusal(name);
+        }
         if (!WorkingCopyCheck.applies(request.role())) {
-            return round.run(request);
+            return round.run(request, describe, isolation);
         }
         WorkingCopyCheck check = new WorkingCopyCheck(
                 environment, equipment.bounds().startup(), equipment.time().clock(), equipment.registered());
@@ -104,7 +116,8 @@ public final class AgentRoundRunner<E> implements Executor {
             case WorkingCopyView.Unreadable unreadable ->
                 new WorkingCopyRefusal(ProgramFailures.Subject.AGENT, name, request).before(unreadable);
             case WorkingCopyView.Taken before ->
-                check.judge(ProgramFailures.Subject.AGENT, name, request, before, round.run(request));
+                check.judge(
+                        ProgramFailures.Subject.AGENT, name, request, before, round.run(request, describe, isolation));
         };
     }
 

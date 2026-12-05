@@ -44,7 +44,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
         support.taskRepository() >> taskRepository
         support.persistence() >> new InMemoryAttemptPersistence()
         support.workspace() >> new FakeWorkspace()
-        support.pieces(_) >> null
+        support.pieces(_, _) >> null
         support.readFinalState() >> TaskState.atStageStart('build')
     }
 
@@ -128,7 +128,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
         ex.message.contains('--resume')
 
         and: 'and no environment was ever started'
-        0 * support.firstBox()
+        0 * support.firstBox(_)
         0 * support.sweepOrphans()
     }
 
@@ -149,7 +149,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
         1 * support.sweepOrphans()
 
         then:
-        1 * support.firstBox() >> { throw refusal }
+        1 * support.firstBox(_) >> { throw refusal }
         def ex = thrown(RuntimeException)
         ex.is(refusal)
         executor.requests.isEmpty()
@@ -164,7 +164,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
         run()
 
         then:
-        1 * support.firstBox() >> {
+        1 * support.firstBox(_) >> {
             throw new IllegalStateException('create network failed')
         }
         executor.requests.size() == 1

@@ -28,7 +28,8 @@
         "durationMillis" : 3,
         "reason" : null,
         "details" : null,
-        "runUrl" : null
+        "runUrl" : null,
+        "severity" : "blocking"
       }, {
         "ref" : "command:./gradlew test",
         "verdict" : "fail",
@@ -40,7 +41,8 @@
         "durationMillis" : 41250,
         "reason" : null,
         "details" : null,
-        "runUrl" : null
+        "runUrl" : null,
+        "severity" : "blocking"
       } ],
       "denials" : [ ],
       "usage" : [ {

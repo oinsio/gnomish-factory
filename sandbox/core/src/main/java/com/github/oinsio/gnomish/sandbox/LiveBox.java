@@ -12,6 +12,10 @@ import org.jspecify.annotations.Nullable;
  * harden-verification-integrity): the round box is keyed by the round it serves, its {@code
  * RoundToken}. An equal key gets the recorded box; a new key disposes the previous box and builds a
  * fresh one for that key — the factory is handed the key, so a box can carry what it was built for.
+ * The materializer travels with each request, never with the live box (design D8 as amended
+ * 2026-12-04 of harden-verification-integrity): what a box is materialized with — the run's law
+ * among it — is an argument of the call that may create the box, so no box can be built by a live
+ * box that was never handed it.
  *
  * <p><b>Lock scope</b> (`lock-scope.md`): a <em>state-guarding</em> lock over the record (box,
  * key) and the in-flight claim — no blocking call runs under it. {@link #environmentFor} is
@@ -43,28 +47,29 @@ public final class LiveBox<K> {
     }
 
     private final Function<? super K, ? extends TaskExecutionEnvironment> factory;
-    private final Materializer<K> materializer;
 
     private @Nullable TaskExecutionEnvironment recorded;
     private @Nullable K recordedKey;
     private @Nullable Build<K> inFlight;
 
     /** @param factory creates a fresh, unmaterialized box for the key it is handed */
-    public LiveBox(Function<? super K, ? extends TaskExecutionEnvironment> factory, Materializer<K> materializer) {
+    public LiveBox(Function<? super K, ? extends TaskExecutionEnvironment> factory) {
         this.factory = factory;
-        this.materializer = materializer;
     }
 
     /**
      * The materialized box for {@code key}: recorded, joined in flight, or freshly built; a
      * failed build throws its own exception to its owner and every waiter alike.
+     *
+     * @param materializer materializes the box this call builds, if it builds one; a recorded or
+     *     joined box was materialized by the call that built it
      */
-    public TaskExecutionEnvironment environmentFor(K key) {
+    public TaskExecutionEnvironment environmentFor(K key, Materializer<K> materializer) {
         while (true) {
             Build<K> claim = new Build<>(key, new CompletableFuture<>());
             Build<K> decided = decide(claim);
             if (decided == claim) {
-                return build(claim);
+                return build(claim, materializer);
             }
             if (decided.key.equals(key)) {
                 return await(decided.result);
@@ -123,7 +128,7 @@ public final class LiveBox<K> {
     }
 
     // Phase 2 (nothing held), then phase 3 under the lock.
-    private TaskExecutionEnvironment build(Build<K> claim) {
+    private TaskExecutionEnvironment build(Build<K> claim, Materializer<K> materializer) {
         TaskExecutionEnvironment fresh;
         try {
             TaskExecutionEnvironment previous = claim.previous;

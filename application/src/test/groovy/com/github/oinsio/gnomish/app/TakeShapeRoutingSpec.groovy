@@ -11,6 +11,9 @@ import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
+import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException
 import spock.lang.Specification
 
 /**
@@ -120,6 +123,28 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
         then:
         def refused = thrown(SampleBoundaryViolation)
         refused.is(violation)
+    }
+
+    // FR14 of harden-verification-integrity (design D17 as amended): the runtime-disk refusal is the
+    //     run's operator precondition wherever a box is created, so a resume repairing a non-clean
+    //     shape lets it leave as itself, for the precondition arm, never as a failed recovery.
+    def "FR14: a runtime-disk refusal repairing a non-clean shape leaves the repair boundary unwrapped"() {
+        given:
+        def refusal = new RuntimeDiskRefusedException(new DiskHeadroom(1, 100, 1, 100, DiskThresholds.DEFAULTS))
+        def mechanics = Stub(ResumeMechanics) {
+            loadBranch(_, _) >> {
+                throw refusal
+            }
+        }
+        def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
+
+        when:
+        new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
+                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Parked())
+
+        then:
+        def refused = thrown(RuntimeDiskRefusedException)
+        refused.is(refusal)
     }
 
     // FR11 of make-checkpoint-gate-durable: a gate loads the branch like any resumable shape — the

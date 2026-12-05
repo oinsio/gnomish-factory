@@ -147,15 +147,9 @@ public final class MidRoundHarvestListener implements AgentProgressListener {
         if (harvested.equals(lastObservedTip)) {
             return;
         }
-        AdmittedRange admitted;
-        try {
-            admitted = admission.admit(taskId, harvested, rule);
-        } catch (BranchTipUnavailableException e) {
-            // A read cut off before git answered judged nothing: the same tip is judged again at
-            // the next poll, like any other unverified range.
-            pollLog.failed(MidRoundPollLog.Subject.ADMISSION, FailureReason.of(e), null);
-            return;
-        }
+        // A pair read cut off before git answered never escapes the admission: its one owner of the
+        // pair read folds it into an unverified range (D23 of harden-verification-integrity).
+        AdmittedRange admitted = admission.admit(taskId, harvested, rule);
         switch (admitted) {
             case AdmittedRange.Admitted ignored -> {
                 lastObservedTip = harvested;
@@ -167,8 +161,9 @@ public final class MidRoundHarvestListener implements AgentProgressListener {
                 pollLog.failed(
                         MidRoundPollLog.Subject.ADMISSION, refused.reason().forLog(), null);
             }
-            // Only a verdict settles a tip: an unjudged range stays unobserved, so the next poll
-            // judges it again instead of waiting for the gnome's next commit.
+            // Only a verdict settles a tip: an unjudged range — a read cut off before git answered
+            // among them — stays unobserved, so the next poll judges it again instead of waiting for
+            // the gnome's next commit.
             case AdmittedRange.Unverified unverified ->
                 pollLog.failed(
                         MidRoundPollLog.Subject.ADMISSION, unverified.evidence().forLog(), null);

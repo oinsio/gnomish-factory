@@ -17,7 +17,8 @@ import spock.lang.Timeout
  * {@code paused} checkpoint — after the commit, before its push ({@link RunKillPoint#AFTER_PARK_COMMIT});
  * after the push, before the box keep ({@link RunKillPoint#AFTER_PARK_PUSH}). Per window, against the
  * real remote of {@link ContainerParkSpecBase}: the frozen state is the shape the design table names
- * (parked locally with origin behind; parked on origin with the box still running), the recovery
+ * (parked locally with origin behind; parked on origin before the keep, the box already stopped by
+ * its closing harvest — D13 of harden-verification-integrity), the recovery
  * owner converges it, a second recovery pass over the converged state changes nothing durable, and
  * the transition — a {@code --resume} — then finds the parked task and ends on the same kind of park
  * (FR3, FR5).
@@ -29,7 +30,8 @@ import spock.lang.Timeout
  * a gate it lands the approval and continues — FR4, FR7 of make-checkpoint-gate-durable).
  * After the push: the box keep itself, re-driven through the production {@code keepStopped} the next
  * terminal boundary runs — the startup sweep is age-governed and leaves a young box alone, and a
- * resume's reattach reuses a running box as it is, so the keep is what converges this window.
+ * keep of a box its closing harvest already stopped is a no-op, so the window converges with no
+ * state change beyond the keep (D13 of harden-verification-integrity).
  *
  * <p>The window before the outcome commit is the host spec's ({@code RunParkKillPointSpec}) for
  * {@code AttemptsExhausted}; for the other stops it is owned by the follow-up change {@code
@@ -50,12 +52,13 @@ class RunParkKillPointContainerE2ESpec extends ContainerParkSpecBase {
         when: 'the run dies with the park committed in the factory clone and its push never reaching origin'
         freshRun(pipeline, RunKillPoint.AFTER_PARK_COMMIT)
 
-        then: 'the frozen shape: parked locally, origin behind, the box never stopped'
+        then: 'the frozen shape: parked locally, origin behind, the box stopped after its closing harvest and kept (D13)'
         thrown(RunKills.SimulatedKill)
         shape() == parkedShape
         dto.isInstance(tipTask().outcome())
         originBehind()
-        ContainerE2eDocker.containerRunning(boxName())
+        ContainerE2eDocker.containerExists(boxName())
+        !ContainerE2eDocker.containerRunning(boxName())
 
         when: 'the recovery owner runs: the reconciliation every container resume starts with'
         resumeStartReconciliation()
@@ -85,19 +88,20 @@ class RunParkKillPointContainerE2ESpec extends ContainerParkSpecBase {
         'paused' | ParkPipelines.pausing('work', 'review') | TaskOutcomeDto.Paused | 'AwaitingApproval'
     }
 
-    def "NFR-R3: a #kind park killed after its push, before the box keep, is kept stopped by the next keep, twice over"() {
+    def "NFR-R3: a #kind park killed after its push, before the box keep, is kept by the next keep, which stops nothing more, twice over"() {
         given:
         taskId = "KILL-C2-${System.nanoTime() % 100000}"
 
-        when: 'the run dies with the park on origin and the box still running'
+        when: 'the run dies with the park on origin, before the box keep'
         freshRun(pipeline, RunKillPoint.AFTER_PARK_PUSH)
 
-        then: 'the frozen shape: parked on both replicas, the box running'
+        then: 'the frozen shape: parked on both replicas, the box already stopped by its closing harvest (D13)'
         thrown(RunKills.SimulatedKill)
         shape() == parkedShape
         dto.isInstance(tipTask().outcome())
         originTip() == localTip()
-        ContainerE2eDocker.containerRunning(boxName())
+        ContainerE2eDocker.containerExists(boxName())
+        !ContainerE2eDocker.containerRunning(boxName())
 
         when: 'the recovery owner runs: the keep the dead run never reached'
         directSupport(pipeline).keepStopped()

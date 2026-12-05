@@ -28,6 +28,7 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -77,7 +78,7 @@ class SandboxTransientFilesE2ESpec extends Specification implements BareGitRepoF
         startTask('GUARDCFG')
 
         when: 'the stage environment comes up, its guard with it'
-        support.roundBox().first()
+        support.roundBox().first(TestLaws.empty())
 
         then: 'the guard ran, and its rendered configuration is under the system temporary directory'
         ContainerE2eDocker.containerRunning(ContainerE2eDocker.named('guard', taskId))
@@ -93,8 +94,8 @@ class SandboxTransientFilesE2ESpec extends Specification implements BareGitRepoF
         given: 'a task, the run\'s own check-environment source, and the box layout\'s scratch area'
         startTask('FINDINGS')
         // Every box of the task shares the image's layout; the round box names its scratch root.
-        def scratchRoot = support.roundBox().first().scratchRoot()
-        def checks = support.pieces(null).checkEnvironments()
+        def scratchRoot = support.roundBox().first(TestLaws.empty()).scratchRoot()
+        def checks = support.pieces(null, TestLaws.empty()).checkEnvironments()
         def runner = new ShellCommandCheckRunner(new VirtualClock()).withEnvironments(checks)
         def attempt = new RecordedAttemptCommitWorkspace(ClosedRounds.at(
                         gitOutput(project, 'rev-parse', 'refs/heads/' + TaskIdSanitizer.branchName(taskId))))
@@ -124,7 +125,7 @@ class SandboxTransientFilesE2ESpec extends Specification implements BareGitRepoF
     /** A clone with its task branch and the container support of one task, keyed {@code CTN-<label>-<n>}. */
     private void startTask(String label) {
         def image = FakeAgentSandboxImage.ensureBuilt('plain-round')
-        def sandbox = new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        def sandbox = new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
         project = initWorkingRepo(tempDir, 'transient-files-project')
         Files.createDirectories(project.resolve('.gnomish'))
         Files.writeString(project.resolve('.gnomish/instructions.md'), 'build it\n')

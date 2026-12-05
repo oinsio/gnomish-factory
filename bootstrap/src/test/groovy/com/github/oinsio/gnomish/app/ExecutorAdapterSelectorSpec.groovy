@@ -7,6 +7,8 @@ import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource
+import com.github.oinsio.gnomish.app.port.git.AttemptChangesSource
+import com.github.oinsio.gnomish.app.port.git.AttemptClone
 import com.github.oinsio.gnomish.app.port.git.ClosedRound
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
@@ -52,7 +54,7 @@ class ExecutorAdapterSelectorSpec extends Specification implements AppAssemblyFi
 
     def law = PipelineLaw.ofContent([:])
     def childEnv = TestChildEnvironment.hostAllowlist()
-    def described = new DescribedLaw(LawBinding.workingTree(Path.of('/tmp/law')), [:])
+    def described = new DescribedLaw(RunLaw.open(LawBinding.workingTree(Path.of('/tmp/law'))), [:])
     def definition = new PipelineDefinition('1', new AutonomyLimits(3), [], null, [])
 
     /** The pin-check of a run whose law is a working tree with no repository: no check here declares a pin. */
@@ -66,7 +68,9 @@ class ExecutorAdapterSelectorSpec extends Specification implements AppAssemblyFi
                         RoundIdentity.inPlace()
                     }] as RoundEnvironmentSource,
                 null, null, null, null,
-                cell, pending)
+                cell, pending, null, { CurrentRound rounds ->
+                    AttemptChangesSource.NONE
+                } as AttemptClone)
     }
 
     // FR7, D6, D10; FR2 of remove-interactive-console: the manifest-driven host CLI executor when
@@ -92,7 +96,7 @@ class ExecutorAdapterSelectorSpec extends Specification implements AppAssemblyFi
         def wrapped = Stub(StageExecutor) {
             execute(_) >> answer
         }
-        def run = RunRound.of(null)
+        def run = RunRound.of(workingCopy, null)
         def decoration = Stub(HostGitRounds) {
             decorate(_, _) >> { RoundEnvironmentSource rounds, CurrentRound cell ->
                 applied << [rounds, cell]; rounds
@@ -126,7 +130,7 @@ class ExecutorAdapterSelectorSpec extends Specification implements AppAssemblyFi
     // no-salvage owner found, so the interrupted round re-verifies without its stage executor.
     def "stageExecutor resumes a host interrupted verification over the run's cell without the stage chain"() {
         given:
-        def run = RunRound.of(new PendingVerification('snap', 'build', 0, RoundToken.of('0a1b2c'), RoundClose.VERIFIABLE, new AnswerFileReading.Absent(), 'snap', ['snap']))
+        def run = RunRound.of(workingCopy, new PendingVerification('snap', 'build', 0, RoundToken.of('0a1b2c'), RoundClose.VERIFIABLE, new AnswerFileReading.Absent(), 'snap', ['snap']))
         def chain = Mock(StageExecutor)
         def decoration = Stub(HostGitRounds) {
             decorate(_, _) >> { RoundEnvironmentSource rounds, CurrentRound cell ->
@@ -189,7 +193,7 @@ class ExecutorAdapterSelectorSpec extends Specification implements AppAssemblyFi
                 applied << chain; chain
             }
         }
-        def assembly = newAssembly().withHostGitPush(decoration, RunRound.of(null)).withSandbox(pieces())
+        def assembly = newAssembly().withHostGitPush(decoration, RunRound.of(workingCopy, null)).withSandbox(pieces())
 
         when:
         def executor = ExecutorAdapterSelector.stageRounds(assembly, childEnv, law, described, definition, HttpRunContext.none(), PINS).executor()

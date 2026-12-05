@@ -15,6 +15,8 @@ import com.github.oinsio.gnomish.executorcontract.SarifResult
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.UsageProvenance
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
+import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -37,7 +39,7 @@ class ShellExecutorSpec extends Specification {
     Path tempDir
 
     private ExecutorResult run(String line, Duration checkTimeout = Duration.ofSeconds(30)) {
-        def runner = new ShellCommandCheckRunner(new VirtualClock()).withCheckTimeout(checkTimeout)
+        def runner = new ShellCommandCheckRunner(new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty()).withCheckTimeout(checkTimeout)
         new ShellExecutor(runner, VerifyChecks.command(line), new DirectoryWorkspace(tempDir)).start(verdict())
     }
 

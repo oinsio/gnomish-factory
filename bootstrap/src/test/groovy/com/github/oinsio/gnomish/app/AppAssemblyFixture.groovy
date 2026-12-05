@@ -106,7 +106,7 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
                         factoryProperties),
                 timeEquipment,
                 factoryProperties,
-                new SandboxProperties(null, null, null, null, null, false, null, null, null, null),
+                new SandboxProperties(null, null, null, null, null, false, null, null, null, null, null, null),
                 // The root's host workspace realization, through its own bean method (F119).
                 new ManualRunConfiguration().workspaceFactory())
                 // FR13, D14 of add-base-ref-resolution: production wiring (TakeCommand/ServeCommand)
@@ -166,7 +166,7 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
             Path clonePath,
             Path homeDir,
             SandboxProperties sandboxProperties = new SandboxProperties(
-                    null, null, null, null, null, false, null, null, null, null),
+                    null, null, null, null, null, false, null, null, null, null, null, null),
             // Host binding, explicitly: container is the default (D13 of add-sandbox-core),
             // and most specs sharing this fixture prove the host git-mode path.
             BindingProperties bindingProperties = new BindingProperties('host', [:]),
@@ -281,7 +281,8 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
         // gates and doctor's checks share (design D1 of add-doctor-command).
         def imageReadiness = commands.sandboxImageReadiness(scope, sandboxProperties, factoryProperties)
         def preconditions = new OperatorPreconditionsConfiguration().servePreconditions(
-                git, modeSelector, imageReadiness, sandboxProperties)
+                git, modeSelector, imageReadiness, sandboxProperties,
+                commands.runtimeDiskProbe(scope, sandboxProperties, factoryProperties))
         def serveProperties = new ServeProperties(0, null, null, null, null, null, null, null, null, null)
         def sandboxLifecyclePass = commands.sandboxLifecyclePass(sandboxProperties, factoryProperties, instantSource)
         def slotWiringFactory = commands.slotWiringFactory(assembly, resolvedClone, containerSupports, trackerWiring)
@@ -290,8 +291,13 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
                 new UsageCommand(TaskGitFixture.realClaimless(), scope, LiveConsoleIO.onStdout(), new VirtualClock()),
                 boardCommand,
                 new DashboardCommand(timeEquipment, scope, factoryProperties, new TrackerWiring([:], MapSecretsProvider.NONE, TrackerValidatorStub.plainSource(), timeEquipment)))
+        // The admission's write half through its own bean method, over the real git runner.
+        def admitCommand = new AdmitCommand(TaskGitFixture.realClaimless(),
+                new AdmitConfiguration().operatorAdmissionGit(new GitProcessRunner(), instantSource), scope,
+                LiveConsoleIO.onStdout())
         def dispatch = commands.subcommandDispatch(
                 reportCommands,
+                admitCommand,
                 commands.takeCommand(slotWiringFactory, git, factoryProperties, scope, trackerWiring,
                 commands.takeCommandSeams(serveProperties, timeEquipment, console), sandboxLifecyclePass),
                 commands.serveCommand(

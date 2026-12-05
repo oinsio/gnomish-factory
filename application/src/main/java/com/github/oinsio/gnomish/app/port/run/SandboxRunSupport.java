@@ -2,12 +2,14 @@ package com.github.oinsio.gnomish.app.port.run;
 
 import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -18,10 +20,10 @@ import org.jspecify.annotations.Nullable;
  * its lifecycle — create a box, run rounds, salvage, settle a terminal boundary — without
  * naming Docker, the git subprocess, or the bare-object reader that realize any of it.
  *
- * <p>The single realization today is the container support bundle in the composition root, built
- * per run once the task branch exists. Introduced by task 4.4 of split-into-modules (FR12b, D12):
- * the runners previously held that bundle directly, which made every one of them an adapter holder
- * and would have sunk the whole container run path into {@code :bootstrap}.
+ * <p>The single realization is the container support bundle in the composition root, built per run
+ * once the task branch exists (task 4.4 of split-into-modules, FR12b, D12). Every operation that may
+ * create a box takes the run's law as an argument (D8 as amended 2026-12-04 of
+ * harden-verification-integrity).
  *
  * <p>Implements FR12b of split-into-modules; FR3, FR5, FR6, FR12, FR21, FR25 of add-sandbox-core.
  */
@@ -42,8 +44,9 @@ public interface SandboxRunSupport {
      *
      * @param pendingVerification an interrupted verification to consume without an agent re-run
      *     (FR21), or {@code null} when the resume found none
+     * @param law the run's opened law, sealed into every box the pieces' sources create (D8 as amended)
      */
-    SandboxRunPieces pieces(@Nullable PendingVerification pendingVerification);
+    SandboxRunPieces pieces(@Nullable PendingVerification pendingVerification, EnvironmentLaw law);
 
     /** The engine workspace of a sandboxed run: the attempt-commit ref, never a host path (D15). */
     Workspace workspace();
@@ -65,12 +68,13 @@ public interface SandboxRunSupport {
      * box, so nothing is materialized twice; should the tip move before the round opens, the round
      * gets a box of its own and this one, which ran no round, is disposed.
      *
-     * <p>Implements FR6 of add-sandbox-core; FR4, FR13 of define-executor-contract; FR8 of
+     * <p>Implements FR6 of add-sandbox-core; FR4, FR13 of define-executor-contract; FR1, FR8 of
      * harden-verification-integrity.
      *
+     * @param law the run's opened law, sealed into the box if this call creates it; never null
      * @return the live environment; never null
      */
-    TaskExecutionEnvironment firstBox();
+    TaskExecutionEnvironment firstBox(EnvironmentLaw law);
 
     /**
      * Settles the round boxes an earlier tenure of the task left, each found by its stamp (design D20
@@ -191,9 +195,14 @@ public interface SandboxRunSupport {
      * next sweep tick classifies it unowned and stops it (design D3); this method disposes
      * nothing.
      *
+     * <p>A salvage that meets content breaking the gnome range rule is answered, not thrown: the
+     * claim is already lost, so the caller posts the stop note naming the violation and releases,
+     * and writes no park (design D28 rule 4 of harden-verification-integrity, the revocation-stop
+     * exception). Nothing landed, and the box stays for the next holder's resume.
+     *
      * @param taskId the task being salvaged, for error context; never blank
-     * @return {@code true} when the register named an interrupted verification, so nothing was
-     *     salvaged
+     * @return what became of the leftovers — salvaged, kept out over an interrupted verification, or
+     *     refused by the gnome range rule with the violation's sentence; never null
      */
-    boolean revocationSalvageAndPush(String taskId);
+    RevocationLeftovers revocationSalvageAndPush(String taskId);
 }

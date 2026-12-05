@@ -31,11 +31,14 @@ record ContainerEnvironmentKeeper(DockerCli docker) {
      * semantics). Best-effort: an already-stopped or already-gone container, or a runtime outage,
      * is a no-op, never an error.
      *
-     * <p>A successful keep is announced at INFO naming the concrete container (FR2, UX1 of
-     * polish-sandbox-forensics): this line, not the caller's, is where the operator reads what
-     * survived a park, an abort or a rejected self-check, and it is a name that goes straight
-     * into {@code docker logs} / {@code docker cp}. Only the object name reaches the line — no
-     * environment value, no credential (NFR-S1).
+     * <p>A successful keep is announced at INFO naming the concrete container and the task the box
+     * belongs to (FR2, UX1 of polish-sandbox-forensics; scenario "A kept box is named when it is
+     * kept" of harden-verification-integrity): this line, not the caller's, is where the operator
+     * reads what survived a park, an abort or a rejected self-check, with a name that goes straight
+     * into {@code docker logs} / {@code docker cp} and the task it is kept for, read from the box's
+     * own name, never from the logging context. The task key is the {@code TaskIdSanitizer}-clean
+     * key ({@code [A-Za-z0-9._-]}), so it is inert in a log line. Only the object name and the key
+     * reach the line — no environment value, no credential (NFR-S1).
      *
      * @param name the name of the box to keep, minted at its creation; never null
      * @return whether the runtime accepted the stop — {@code false} when the daemon refused it or
@@ -44,10 +47,10 @@ record ContainerEnvironmentKeeper(DockerCli docker) {
      *     merely ends a run ignores it: keeping is best-effort there, as it always was.
      */
     boolean stopKeeping(BoxName name) {
-        return stop(FactoryDockerLabels.containerName(name));
+        return stop(FactoryDockerLabels.containerName(name), name.taskKey());
     }
 
-    private boolean stop(String container) {
+    private boolean stop(String container, String taskKey) {
         try {
             DockerResult stopped = docker.run(DockerCommands.stop(container));
             if (!stopped.ok()) {
@@ -58,7 +61,10 @@ record ContainerEnvironmentKeeper(DockerCli docker) {
                         stopped.stderr().forLog());
                 return false;
             }
-            log.info("kept container {} stopped; its volume and network are retained for inspection", container);
+            log.info(
+                    "kept container {} of task {} stopped; its volume and network are retained for inspection",
+                    container,
+                    taskKey);
             return true;
         } catch (RuntimeException e) {
             log.debug("best-effort stop of {} failed", container, e);

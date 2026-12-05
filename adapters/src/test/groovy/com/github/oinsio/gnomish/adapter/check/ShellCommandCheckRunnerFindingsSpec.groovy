@@ -7,6 +7,8 @@ import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
+import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -23,7 +25,7 @@ class ShellCommandCheckRunnerFindingsSpec extends Specification implements Shell
     @TempDir
     Path tempDir
 
-    def runner = new ShellCommandCheckRunner(new VirtualClock())
+    def runner = new ShellCommandCheckRunner(new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty())
 
     private static String sarif(String level) {
         '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"lint"}},"results":[{"level":"' + level +

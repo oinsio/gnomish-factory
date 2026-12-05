@@ -80,7 +80,7 @@ class BindingExtensionPointSpec extends Specification {
 
         when:
         def unmet = new SandboxReconciler()
-                .unmetNeeds(new Sandbox(['no-such-need'], false), binding.passport())
+                .unmetNeeds(new Sandbox(['no-such-need']), binding.passport())
 
         then: 'the unrecognized need is reported by its raw token, exactly as before the registry'
         unmet == ['no-such-need']
@@ -96,7 +96,7 @@ class BindingExtensionPointSpec extends Specification {
     private static StageDefinition stage(String name, List<String> needs) {
         new StageDefinition(
                 name, 'purpose', [], [],
-                new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:], new Sandbox(needs, false)),
+                new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:], new Sandbox(needs)),
                 'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
     }
 }

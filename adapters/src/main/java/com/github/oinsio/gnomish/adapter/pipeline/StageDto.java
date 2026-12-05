@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.pipeline;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -29,7 +30,8 @@ import org.jspecify.annotations.Nullable;
  * string so an unknown value becomes a reported structural error, not a
  * deserialization failure; the domain enum mapping is task 5.3.
  *
- * <p>Implements FR1, FR2, FR4 (DTO shape), D2 of load-pipeline-config.
+ * <p>Implements FR1, FR2, FR4 (DTO shape), D2 of load-pipeline-config; FR2 of
+ * harden-verification-integrity ({@code allows-protected}).
  *
  * @param purpose the stage purpose (§1), or {@code null} when omitted
  * @param inputs the input entries in declaration order (§2), or {@code null}
@@ -40,6 +42,8 @@ import org.jspecify.annotations.Nullable;
  * @param autonomy the per-stage autonomy override (§7), or {@code null} when the
  *     stage declares none (the default from {@code config.yaml} then applies)
  * @param advancement the raw advancement mode (§8), or {@code null} when omitted
+ * @param allowsProtected the {@code allows-protected} flag, or {@code null} when omitted (FR2 of
+ *     harden-verification-integrity)
  */
 public record StageDto(
         @Nullable String purpose,
@@ -49,4 +53,19 @@ public record StageDto(
         @Nullable String instructions,
         @Nullable List<VerifyCheckDto> verify,
         @Nullable AutonomyDto autonomy,
-        @Nullable String advancement) {}
+        @Nullable String advancement,
+        @Nullable @JsonProperty("allows-protected") Boolean allowsProtected) {
+
+    /** A manifest that does not declare {@code allows-protected}. */
+    public StageDto(
+            @Nullable String purpose,
+            @Nullable List<ArtifactInputDto> inputs,
+            @Nullable List<ArtifactOutputDto> outputs,
+            @Nullable ExecutorDto executor,
+            @Nullable String instructions,
+            @Nullable List<VerifyCheckDto> verify,
+            @Nullable AutonomyDto autonomy,
+            @Nullable String advancement) {
+        this(purpose, inputs, outputs, executor, instructions, verify, autonomy, advancement, null);
+    }
+}

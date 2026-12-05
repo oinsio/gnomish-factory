@@ -46,6 +46,9 @@ class RunExitCodeMapperSpec extends Specification {
         new DecisionRequiredException(new TaskOutcome.Escalated(STATE, new EscalationReport.AttemptsExhausted(3)), RETURN_PATH) | 10
         new RunParkedException(new TaskOutcome.Paused(STATE, 'build'), null) | 11
         new AbortedException('persist failed') | 12
+        // FR22 of harden-verification-integrity: a refused admission and an undelivered one
+        AdmissionStoppedException.refused('PROJ-1') | 15
+        AdmissionStoppedException.undelivered('PROJ-1') | 16
         new InternalErrorException('mismatch') | 1
         // FR9 of supervise-daemon-loops-and-embed-dashboard: a disabled standalone watch exits 1
         new DashboardDisabledException() | 1

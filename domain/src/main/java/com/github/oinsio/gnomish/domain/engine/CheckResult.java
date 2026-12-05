@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import com.github.oinsio.gnomish.domain.pipeline.Severity;
 import java.time.Duration;
 
 /**
@@ -12,16 +13,48 @@ import java.time.Duration;
  * {@link Duration#ZERO} is accepted since a check may complete in no measurable
  * time. Inert value data compared by content.
  *
- * <p>Implements FR4 of add-stage-engine.
+ * <p>The {@code severity} is the check's declared {@link Severity}, taken from the check when the
+ * verify chain records it (design D5 of harden-verification-integrity), never recomputed: every
+ * reader that decides on, records or publishes the result — the round's overall verdict, the retry
+ * feedback, {@code state.json}, {@code status --json}, the usage report, the tracker publication and
+ * the ledger's {@code roundOutcome} line — reads it here. A result no check produced (an
+ * executor-reported quality failure) is {@link Severity#BLOCKING}.
+ *
+ * <p>Implements FR4 of add-stage-engine; FR6, UX2 of harden-verification-integrity.
  *
  * @param checkRef the identity of the check that ran
  * @param verdict the outcome the check reached
  * @param duration the wall time the check took; never negative
+ * @param severity whether the check's verdict gates the stage; never null
  */
-public record CheckResult(CheckRef checkRef, Verdict verdict, Duration duration) {
+public record CheckResult(CheckRef checkRef, Verdict verdict, Duration duration, Severity severity) {
 
     public CheckResult {
         duration = requireNonNegative(duration, "duration");
+    }
+
+    /**
+     * Whether this result fails the stage: a non-{@link Verdict.Pass} verdict of a {@link
+     * Severity#BLOCKING} check. The one judgement of "does this result gate", read by the verify
+     * chain to stop, by the round's overall verdict, by the retry feedback and by the status
+     * highlight, so an advisory non-pass counts as passed for control flow everywhere alike (FR6,
+     * design D5 of harden-verification-integrity).
+     *
+     * @return true when the result stops the chain and fails the stage
+     */
+    public boolean failsStage() {
+        return severity == Severity.BLOCKING && !(verdict instanceof Verdict.Pass);
+    }
+
+    /**
+     * Whether this result is an advisory note: a non-{@link Verdict.Pass} verdict of an {@link
+     * Severity#ADVISORY} check, recorded and published tagged advisory but never failing the stage
+     * (FR6, UX2 of harden-verification-integrity).
+     *
+     * @return true when the result is published as an advisory note
+     */
+    public boolean advisoryNote() {
+        return severity == Severity.ADVISORY && !(verdict instanceof Verdict.Pass);
     }
 
     /**

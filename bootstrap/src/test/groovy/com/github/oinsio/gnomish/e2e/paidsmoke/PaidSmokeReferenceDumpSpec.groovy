@@ -143,7 +143,8 @@ class PaidSmokeReferenceDumpSpec extends Specification {
         return 'unknown-session'
     }
 
-    private static Path referenceDumpDir() {
+    /** The on-disk {@code stream-json-reference} directory {@code paidSmokeTest} names; every recorder writes there. */
+    static Path referenceDumpDir() {
         String configured = System.getProperty('referenceDumpDir')
         assert configured != null && !configured.isBlank():
         'paidSmokeTest must set the referenceDumpDir system property (see build.gradle)'

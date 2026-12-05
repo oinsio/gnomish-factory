@@ -68,7 +68,7 @@ abstract class ContainerParkSpecBase extends Specification implements BareGitRep
 
     /** The box image every run of this world uses; a world whose checks run a program in the box widens it. */
     SandboxProperties sandbox() {
-        new SandboxProperties(FakeAgentSandboxImage.ensureBuilt('plain-round'), null, null, null, [], false, null, null, null, null)
+        new SandboxProperties(FakeAgentSandboxImage.ensureBuilt('plain-round'), null, null, null, [], false, null, null, null, null, null, null)
     }
 
     /**

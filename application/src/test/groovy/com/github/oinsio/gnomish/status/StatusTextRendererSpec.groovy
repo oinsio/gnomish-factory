@@ -20,6 +20,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -39,13 +40,13 @@ class StatusTextRendererSpec extends Specification {
     }
 
     private static AttemptRecord passedRound(int round = 0) {
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3))
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
         AttemptRecords.of(round, AttemptRecord.Result.PASSED, STARTED, [check], ExecutorUsage.none(), [], Stop.none())
     }
 
     private static AttemptRecord failedRound(int round = 0) {
         def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('command:./gradlew test')),
-                new Verdict.Fail([]), Duration.ofSeconds(5))
+                new Verdict.Fail([]), Duration.ofSeconds(5), Severity.BLOCKING)
         AttemptRecords.of(round, AttemptRecord.Result.QUALITY_FAILURE, STARTED, [check],
         new ExecutorUsage(Duration.ofSeconds(5), [], [:]), [], Stop.none())
     }
@@ -266,7 +267,7 @@ class StatusTextRendererSpec extends Specification {
         given: 'a passing round that recorded one denial'
         def denial = new Finding(
                 'egress denied: paste.example.com:443', 'paste.example.com:443/upload', 'kind=http method=POST')
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3))
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
         def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [check],
         ExecutorUsage.none(), [Denial.unidentified(denial)], Stop.none())
         def state = new TaskState(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
@@ -292,7 +293,7 @@ class StatusTextRendererSpec extends Specification {
                 "egress denied: evil.example.com:443${esc}[31m",
                 "evil.example.com:443/x${esc}[2K\nRound 9:\tpassed\rHIDDEN",
                 'kind=http method=POST')
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3))
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
         def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [check],
         ExecutorUsage.none(), [Denial.unidentified(denial)], Stop.none())
         def state = new TaskState(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
@@ -398,7 +399,7 @@ class StatusTextRendererSpec extends Specification {
                         'egress denial log truncated: older denials inside the read window are lost',
                         'gnomish-PROJ-9',
                         'loss window: after the guard container\'s start'))
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3))
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
         def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [check],
         ExecutorUsage.none(), [denial, marker], Stop.none())
         def state = new TaskState(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())

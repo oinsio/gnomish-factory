@@ -1,12 +1,12 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
-import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -20,8 +20,8 @@ import spock.lang.TempDir
 /**
  * FR1, FR3 of migrate-verify-to-executor-contract (design D18, "A {@code program} check outside a
  * fresh box"; proposal NG14): {@link RunDescribe} refuses, over the real assembly, a law whose check
- * names one of its programs where no fresh box can bind it — on the host, or {@code same-box} in a box
- * — with a located error on the describe refusal's path, before any process of the program is spawned,
+ * names one of its programs where no fresh box can bind it — on the host —
+ * with a located error on the describe refusal's path, before any process of the program is spawned,
  * its describe included (the program is a recording stand-in whose log stays absent); a manual {@code
  * run} exits as for an invalid law. The {@code take} and {@code serve} path is {@link
  * TakeProgramPlacementRefusalSpec}'s.
@@ -41,9 +41,9 @@ class RunDescribeProgramPlacementSpec extends Specification implements AppAssemb
         new RunOrder(tempDir, null, definition, false)
     }
 
-    private PipelineDefinition law(VerifyCheck.VerifyIn verifyIn) {
+    private PipelineDefinition law() {
         def check = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'acme', 'lint', [:], Duration.ofSeconds(1),
-        Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [], verifyIn, Threshold.ERROR, [])
+        Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT)
         def stage = new StageDefinition('build', 'purpose', [], [],
         new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]), 'instructions.md', [check],
         new AutonomyLimits(3), AdvancementMode.AUTO)
@@ -52,17 +52,14 @@ class RunDescribeProgramPlacementSpec extends Specification implements AppAssemb
         ])
     }
 
-    private LawDescription describe(VerifyCheck.VerifyIn verifyIn, DescribeMedium medium) {
-        newAssembly(FakeAgentSupport.propertiesFor('plain-round')).describe(order(law(verifyIn)), medium, [],
-        LawBinding.workingTree(tempDir))
+    private LawDescription describe(DescribeMedium medium) {
+        newAssembly(FakeAgentSupport.propertiesFor('plain-round')).describe(order(law()), medium, [],
+        RunLaw.open(LawBinding.workingTree(tempDir)))
     }
 
-    def "FR3: #medium refuses the program check, located, naming the check and the executor, and spawns nothing"() {
-        given:
-        def support = Mock(SandboxRunSupport)
-
+    def "FR3: a host run refuses the program check, located, naming the check and the executor, and spawns nothing"() {
         when:
-        def described = describe(verifyIn, box ? new DescribeMedium.Box(support, 'build') : new DescribeMedium.Host(tempDir))
+        def described = describe(new DescribeMedium.Host(tempDir))
 
         then:
         def errors = (described as LawDescription.Refused).errors()
@@ -70,24 +67,18 @@ class RunDescribeProgramPlacementSpec extends Specification implements AppAssemb
         errors*.where() == ['verify[0]']
         errors[0].message().contains("check 'lint' names program executor 'acme'")
         !Files.exists(StandIn.log(program))
-        0 * support._
-
-        where:
-        medium | box | verifyIn
-        'a host run' | false | VerifyCheck.VerifyIn.FRESH_BOX
-        'a same-box check in a box' | true | VerifyCheck.VerifyIn.SAME_BOX
     }
 
     def "FR3: a run past the pipeline's end runs no check, so its program check is not judged"() {
         expect:
-        describe(VerifyCheck.VerifyIn.SAME_BOX, new DescribeMedium.NoStageRuns()) instanceof DescribedLaw
+        describe(new DescribeMedium.NoStageRuns()) instanceof DescribedLaw
     }
 
     // Scenario: verification/verdict-executors / A program verdict check outside a fresh box is a located error
     def "FR1, FR3, UX1: on run the program check outside a fresh box is the located error exit of an invalid law"() {
         when:
         ManualRunDescribe.described(newAssembly(FakeAgentSupport.propertiesFor('plain-round')),
-                order(law(VerifyCheck.VerifyIn.FRESH_BOX)), new DescribeMedium.Host(tempDir), LawBinding.workingTree(tempDir))
+                order(law()), new DescribeMedium.Host(tempDir), RunLaw.open(LawBinding.workingTree(tempDir)))
 
         then:
         def failed = thrown(PipelineLoadFailedException)

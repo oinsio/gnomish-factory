@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.sandbox.environment.FakeProcess
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch
 import com.github.oinsio.gnomish.subprocess.StdinSource
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -32,7 +33,7 @@ class ShellCommandCheckRunnerTimeoutSpec extends Specification implements ShellC
 
     private static final Duration SHORT_TIMEOUT = Duration.ofMillis(300)
 
-    def runner = new ShellCommandCheckRunner(new VirtualClock()).withCheckTimeout(SHORT_TIMEOUT)
+    def runner = new ShellCommandCheckRunner(new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty()).withCheckTimeout(SHORT_TIMEOUT)
 
     // The scenario "A hung check fails instead of hanging the run" is asserted on the contract path,
     //     through the check round's mapping, by ShellCheckRoundTimeoutSpec (task 4.2f).
@@ -88,7 +89,7 @@ class ShellCommandCheckRunnerTimeoutSpec extends Specification implements ShellC
         and: 'a roomier deadline than the shared 300 ms one, so the child records its pid before the kill'
         // The first exec of a freshly written script can take hundreds of milliseconds (macOS
         // scans new executables); this feature tests the tree kill, not the bound's tightness.
-        def treeKillRunner = new ShellCommandCheckRunner(new VirtualClock()).withCheckTimeout(Duration.ofSeconds(2))
+        def treeKillRunner = new ShellCommandCheckRunner(new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty()).withCheckTimeout(Duration.ofSeconds(2))
 
         when:
         def outcome = treeKillRunner.probe(check, workspace())
@@ -126,7 +127,7 @@ class ShellCommandCheckRunnerTimeoutSpec extends Specification implements ShellC
         // real-time-wiring: the subject is the span of a real process's bounded wait, killed after 300 ms
         //     of wall time; the runner reads that span on its clock (audit 2026-11-05 of
         //     add-command-executor, recommendation 6), so the clock is the wall clock the wait spends.
-        def wallClockRunner = new ShellCommandCheckRunner(InstantSource.system()).withCheckTimeout(SHORT_TIMEOUT)
+        def wallClockRunner = new ShellCommandCheckRunner(InstantSource.system()).forRun(ChildEnvAllowlist.none(), TestLaws.empty()).withCheckTimeout(SHORT_TIMEOUT)
 
         when:
         def events = capture(CommandProcessRunner) {

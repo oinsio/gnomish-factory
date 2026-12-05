@@ -179,6 +179,7 @@ class SalvageHelperSpec extends Specification {
             h.sealTree(SealedTree.of([:]))
         }
         'scratchRoot' | { TaskExecutionEnvironment h -> h.scratchRoot() }
+        'stop' | { TaskExecutionEnvironment h -> h.stop() }
     }
 
     def "D20: an exec in the helper starts a process there, stamped with the run's clock"() {

@@ -78,6 +78,9 @@ final class UsageCommand {
         switch (result) {
             case UsageHistoryResult.NotFound ignored -> reportNotFound(usageArguments.task());
             case UsageHistoryResult.Found found -> print(usageArguments, found);
+            // No register names a commit of the branch: no round is recorded, so the report is empty.
+            case UsageHistoryResult.Unregistered ignored ->
+                print(usageArguments, new UsageHistoryResult.Found(List.of(), UsageSnapshot.EMPTY));
         }
     }
 

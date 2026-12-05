@@ -59,10 +59,15 @@ class ClaudeDialectDescribeSpec extends Specification {
         describe.credentials().size() == 5
         describe.egress() == ['gateway.example.com']
         describe.configDirVariable() == 'CLAUDE_CONFIG_DIR'
-        describe.policyDisablingFlags() == [
-            '--setting-sources=user',
-            '--strict-mcp-config'
-        ]
+        describe.policyDisablingFlags() == ['--setting-sources=user']
+    }
+
+    // FR5, D4 of harden-verification-integrity: --strict-mcp-config is the policy compilation's, which
+    //     renders it on every round, so the describe does not declare it and the runner does not append
+    //     it a second time
+    def "D4: the describe leaves --strict-mcp-config to the policy compilation"() {
+        expect:
+        !over([:]).policyDisablingFlags().contains('--strict-mcp-config')
     }
 
     def "FR7: with no base URL configured the egress host is the provider's own"() {

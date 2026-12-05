@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -85,7 +86,7 @@ abstract class DescribePreflightSpecBase extends Specification {
     /** An executor check {@code sonar/gate} of {@code token}'s form naming {@code executor}. */
     protected static VerifyCheck.Executor check(VerifyCheck.Token token, String executor) {
         new VerifyCheck.Executor(token, executor, 'sonar/gate', [:], Duration.ofSeconds(5), Duration.ofMinutes(5),
-        VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX, Threshold.DEFAULT, ['sonar/gate'])
+        VerifyCheck.TimeoutClass.QUALITY, [], Threshold.DEFAULT, ['sonar/gate'], Severity.DEFAULT)
     }
 
     /** A stage {@code build} run by an agent CLI whose verify list is {@code checks}. */

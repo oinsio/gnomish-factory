@@ -23,12 +23,16 @@ import org.slf4j.LoggerFactory;
  *       OperatorEvent#EXECUTOR_REPORTED_FAILURE} naming the round key and the reason.
  *   <li>A reported {@code failed/limit} ({@link Stop.BudgetExhausted}) is a WARN under {@link
  *       OperatorEvent#EXECUTOR_BUDGET_EXHAUSTED} naming the bound.
+ *   <li>A failed round whose free-space probe could not be read ({@link FailedRoundGate}) is a WARN
+ *       under {@link OperatorEvent#FAILED_ROUND_DISK_PROBE_UNREAD} naming the round, the probe's
+ *       failure as the throwable (FR15 of harden-verification-integrity).
  * </ul>
  *
  * <p>Every other accounting — a completed round, a decision request, a quality failure the next
  * attempt answers — writes nothing here. Stateless (NFR-R1).
  *
- * <p>Implements FR10, NFR-O1 of add-stage-engine; FR7, NFR-O2 of define-executor-contract.
+ * <p>Implements FR10, NFR-O1 of add-stage-engine; FR7, NFR-O2 of define-executor-contract; FR15 of
+ * harden-verification-integrity.
  */
 final class RoundFailures {
 
@@ -57,7 +61,8 @@ final class RoundFailures {
      * @param accounting the classifier's accounting of the reported result; never null
      */
     static void reported(AttemptKey key, AttemptAccounting accounting) {
-        if (accounting instanceof AttemptAccounting.Escalate(var report)) {
+        if (accounting instanceof AttemptAccounting.Escalate escalate) {
+            var report = escalate.report();
             log.warn(
                     OperatorEvent.EXECUTOR_REPORTED_FAILURE.head()
                             + "executor reported a failure the stage cannot run past for {}: {}",
@@ -70,5 +75,21 @@ final class RoundFailures {
                     key,
                     bound.forLog());
         }
+    }
+
+    /**
+     * Writes the one operator line of a failed round whose free-space probe could not be read: the
+     * failure keeps its class (FR15 of harden-verification-integrity, design D17 as amended 2026-12-04).
+     *
+     * @param key the failed round's correlation key; never null
+     * @param unread what the probe threw; never null
+     */
+    static void diskProbeUnread(AttemptKey key, RuntimeException unread) {
+        log.warn(
+                OperatorEvent.FAILED_ROUND_DISK_PROBE_UNREAD.head()
+                        + "the runtime's free space could not be read after the failed round {}; the failure keeps"
+                        + " its class",
+                key,
+                unread);
     }
 }

@@ -9,11 +9,11 @@ package com.github.oinsio.gnomish.sandbox.environment
  */
 class TenureGrainSpec extends TenureWorld {
 
-    def "NFR-R3, D15: a judge and a verification box of a live tenure are held by their task, though their task label carries the role suffix"() {
-        given: 'a claimed slot creates its judge box and its verification box'
+    def "NFR-R3, D15: a request box and a verification box of a live tenure are held by their task, though their task label carries the role suffix"() {
+        given: 'a claimed slot creates a request box and its verification box'
         tracker.claim(REF, StampFixture.INSTANCE.value())
         def boxes = environments()
-        boxes.judgeEnvironment('c0ffee').materialize('gnomish/t', null)
+        boxes.verificationEnvironment('c0ffee', []).materialize('gnomish/t', null)
         boxes.verificationEnvironment('c0ffee').materialize('gnomish/t', null)
 
         when:
@@ -21,7 +21,6 @@ class TenureGrainSpec extends TenureWorld {
 
         then: 'the pass lists both boxes under their suffixed labels, and the live tenure holds each object'
         during.listed.values()*.get(FactoryDockerLabels.TASK_LABEL).toSet() == [
-            KEY + ObjectRoleClassifier.JUDGE_SUFFIX,
             KEY + ObjectRoleClassifier.VERIFICATION_SUFFIX
         ] as Set
         during.unheld().isEmpty()

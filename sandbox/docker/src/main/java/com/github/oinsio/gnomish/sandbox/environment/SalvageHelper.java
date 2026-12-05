@@ -95,6 +95,11 @@ public final class SalvageHelper implements TaskExecutionEnvironment {
         link.harvest(container, branch);
     }
 
+    @Override
+    public void stop() {
+        throw refused("stop");
+    }
+
     /**
      * Removes the helper container (best-effort, idempotent); the kept box's volume stays. A removal
      * that fails leaves a helper the sweep disposes at once, as an unowned helper (design D14), with

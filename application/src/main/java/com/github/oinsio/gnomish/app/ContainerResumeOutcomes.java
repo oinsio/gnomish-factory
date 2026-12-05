@@ -60,7 +60,8 @@ final class ContainerResumeOutcomes {
                 order,
                 taskJson.context(),
                 state,
-                ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit()),
+                runner.assembly.openLaw(
+                        ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit())),
                 pending);
     }
 
@@ -105,7 +106,8 @@ final class ContainerResumeOutcomes {
                 order,
                 resumption.context(),
                 resumption.state(),
-                ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit()),
+                runner.assembly.openLaw(
+                        ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit())),
                 null);
     }
 
@@ -136,7 +138,8 @@ final class ContainerResumeOutcomes {
                 order,
                 taskJson.context(),
                 approved,
-                ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit()),
+                runner.assembly.openLaw(
+                        ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit())),
                 null);
     }
 

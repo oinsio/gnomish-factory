@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ResourceLimits
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import spock.lang.IgnoreIf
@@ -122,7 +123,7 @@ class ContainerAttemptBoxSpec extends Specification implements BareGitRepoFixtur
     // Scenario: sandbox/execution-environment / Fresh box resets out-of-branch poisoning
     def "FR8: the next attempt starts in a box holding only the image and the branch state"() {
         given: 'the first attempt poisons its box outside the working copy and commits its work'
-        def first = box.forRound(tip())
+        def first = box.forRound(tip(), TestLaws.empty())
         // The poison goes where the gnome may write outside its working copy: a declared home
         //     directory and /tmp (the home itself and its startup files are root-owned, design D14 of
         //     add-sandbox-base-image).
@@ -131,7 +132,7 @@ class ContainerAttemptBoxSpec extends Specification implements BareGitRepoFixtur
         commitAndAdmit(first)
 
         when: 'the next round opens on the moved tip'
-        def second = box.forRound(tip())
+        def second = box.forRound(tip(), TestLaws.empty())
 
         then: 'it runs in another box'
         poisoned == 2
@@ -150,12 +151,12 @@ class ContainerAttemptBoxSpec extends Specification implements BareGitRepoFixtur
     // Scenario: sandbox/execution-environment / A retry starts in a new box
     def "FR8: the next attempt's round runs in a box created for it, and the previous box is not running"() {
         given:
-        def first = box.forRound(tip())
+        def first = box.forRound(tip(), TestLaws.empty())
         def firstBoxes = runningRoundBoxes()
         commitAndAdmit(first)
 
         when:
-        def second = box.forRound(tip())
+        def second = box.forRound(tip(), TestLaws.empty())
         def secondBoxes = runningRoundBoxes()
 
         then: 'one round box ran each time, and they are two'
@@ -168,13 +169,13 @@ class ContainerAttemptBoxSpec extends Specification implements BareGitRepoFixtur
     // Scenario: sandbox/execution-environment / A process left by a round does not reach the next attempt
     def "FR8: a process a round left running is absent from the next attempt's box"() {
         given: 'the first round leaves a process running in its box'
-        def first = box.forRound(tip())
+        def first = box.forRound(tip(), TestLaws.empty())
         inBox(first, 'nohup ' + LEFTOVER + ' >/dev/null 2>&1 &')
         def leftBehind = leftovers(first)
         commitAndAdmit(first)
 
         when:
-        def second = box.forRound(tip())
+        def second = box.forRound(tip(), TestLaws.empty())
 
         then:
         leftBehind == 1

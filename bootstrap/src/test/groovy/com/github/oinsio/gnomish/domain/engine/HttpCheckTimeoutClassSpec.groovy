@@ -15,6 +15,8 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
+import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Shared
@@ -66,7 +68,7 @@ class HttpCheckTimeoutClassSpec extends Specification {
         // FR21 of supervise-daemon-loops-and-embed-dashboard: the timeout elapses on virtual time,
         //     each wait advancing the clock.
         def time = VirtualTimeEquipment.create()
-        def rounds = platform.checkRounds([check], LOOPBACK_ALLOWLIST, new ShellCommandCheckRunner(time.clock()), time.clock())
+        def rounds = platform.checkRounds([check], LOOPBACK_ALLOWLIST, new ShellCommandCheckRunner(time.clock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty()), time.clock())
         def persistence = new InMemoryAttemptPersistence()
         def listener = new RecordingEventListener()
         def checkRounds = new CheckRounds(new EnginePorts(rounds, listener, persistence, time, RoundIdentity.inPlace()),

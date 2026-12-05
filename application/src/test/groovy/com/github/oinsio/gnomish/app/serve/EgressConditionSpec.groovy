@@ -59,7 +59,7 @@ class EgressConditionSpec extends Specification {
 
     private DaemonConditions conditions() {
         // Only the EGRESS arm is reached: the other collaborators of the startup owner stay unset.
-        def owner = new ServePreconditions(null, null, null, null, probe)
+        def owner = new ServePreconditions(null, null, null, null, probe, null)
         def definition = new PipelineDefinition('1', new AutonomyLimits(3), [],
         new TrackerConfig('github', 3).withEndpoint(ENDPOINT))
         def rechecks = owner.rechecks(

@@ -1,13 +1,13 @@
 package com.github.oinsio.gnomish.adapter.pipeline;
 
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
+import com.github.oinsio.gnomish.domain.pipeline.Severity;
 import com.github.oinsio.gnomish.domain.pipeline.Threshold;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,18 +23,18 @@ import org.jspecify.annotations.Nullable;
  * DurationConfig#parse}: a malformed string is a located {@link ConfigError} appended to the
  * caller's list (so {@link PipelineMapper} aborts the definition), an absent one is {@link
  * Duration#ZERO}, which {@code StageSanityRule} flags on a polled check. The enum knobs are
- * parsed by {@link VerifyCheckKnobs}. An {@code external} or {@code executor:} check naming a
- * law executor granted credentials runs in a fresh box unless it declares otherwise (NFR-S1 of
- * migrate-verify-to-executor-contract, design D6); a {@code builtin} or {@code command} check names a
- * built-in, which a law never declares, so its default stays {@code same-box}. Opaque {@code params}/{@code settings} flow through as
+ * parsed by {@link VerifyCheckKnobs}, the {@code severity} of every check form among them (FR6 of
+ * harden-verification-integrity). Where a check runs is not mapped: no check declares it (FR10,
+ * design D11 of harden-verification-integrity). Opaque {@code params}/{@code settings} flow through as
  * defensive plain-JDK copies via {@link OpaqueSettings#copy}. Whether a named executor exists,
  * and whether its settings are well-formed, belongs to the load seam that holds the registry
  * ({@link ExternalCheckSeamValidator}), not here.
  *
  * <p>Implements FR2, FR11, D2, D5, D5a of load-pipeline-config; FR9 of
- * add-external-check-github-actions; FR13, FR16 of add-sandbox-core; FR7, FR13 of
- * add-plugin-architecture; FR1, UX2, NFR-S1 of migrate-verify-to-executor-contract; FR13, UX1 of
- * extract-agent-round-runner (the judge's executor block, through the one block mapping).
+ * add-external-check-github-actions; FR16 of add-sandbox-core; FR7, FR13 of
+ * add-plugin-architecture; FR1, UX2 of migrate-verify-to-executor-contract; FR13, UX1 of
+ * extract-agent-round-runner (the judge's executor block, through the one block mapping); FR10 of
+ * harden-verification-integrity.
  */
 final class VerifyCheckMapper {
 
@@ -59,27 +59,21 @@ final class VerifyCheckMapper {
      *
      * @param manifest the stage manifest path, stamped into any located error
      * @param checks the ordered verify DTOs, or {@code null} when the stage declares none
-     * @param credentialed the law's executor declarations granted credentials, by name (NFR-S1)
      * @param errors the caller's mutable error accumulator (FR8 aggregation)
      * @return the mapped checks in declaration order; empty when {@code checks} is {@code null}
      */
-    static List<VerifyCheck> mapAll(
-            String manifest,
-            @Nullable List<VerifyCheckDto> checks,
-            Set<String> credentialed,
-            List<ConfigError> errors) {
+    static List<VerifyCheck> mapAll(String manifest, @Nullable List<VerifyCheckDto> checks, List<ConfigError> errors) {
         if (checks == null) {
             return List.of();
         }
         List<VerifyCheck> mapped = new ArrayList<>();
         for (int index = 0; index < checks.size(); index++) {
-            mapped.add(mapCheck(manifest, index, checks.get(index), credentialed, errors));
+            mapped.add(mapCheck(manifest, index, checks.get(index), errors));
         }
         return mapped;
     }
 
-    private static VerifyCheck mapCheck(
-            String manifest, int index, VerifyCheckDto dto, Set<String> credentialed, List<ConfigError> errors) {
+    private static VerifyCheck mapCheck(String manifest, int index, VerifyCheckDto dto, List<ConfigError> errors) {
         return switch (dto) {
             case VerifyCheckDto.Builtin builtin ->
                 inProcess(
@@ -87,20 +81,21 @@ final class VerifyCheckMapper {
                         VerifyCheck.Executor.FILES_EXIST,
                         PipelineMapper.orEmpty(builtin.name()),
                         OpaqueSettings.copy(manifest, "verify[%d].params".formatted(index), builtin.params(), errors),
-                        VerifyCheck.VerifyIn.SAME_BOX);
+                        VerifyCheckKnobs.severity(manifest, index, builtin.severity(), errors));
             case VerifyCheckDto.Command command ->
                 inProcess(
                         VerifyCheck.Token.COMMAND,
                         VerifyCheck.Executor.SHELL,
                         PipelineMapper.orEmpty(command.command()),
                         Map.of(),
-                        VerifyCheckKnobs.verifyIn(manifest, index, command.verifyIn(), false, errors));
-            case VerifyCheckDto.External external -> mapExternal(manifest, index, external, credentialed, errors);
-            case VerifyCheckDto.Executor executor -> mapExecutor(manifest, index, executor, credentialed, errors);
+                        VerifyCheckKnobs.severity(manifest, index, command.severity(), errors));
+            case VerifyCheckDto.External external -> mapExternal(manifest, index, external, errors);
+            case VerifyCheckDto.Executor executor -> mapExecutor(manifest, index, executor, errors);
             case VerifyCheckDto.Judge judge ->
                 new VerifyCheck.Judge(
                         PipelineMapper.orEmpty(judge.criteriaFile()),
-                        StageDefinitionMapper.mapJudgeExecutor(manifest, index, judge.executor(), errors));
+                        StageDefinitionMapper.mapJudgeExecutor(manifest, index, judge.executor(), errors),
+                        VerifyCheckKnobs.severity(manifest, index, judge.severity(), errors));
         };
     }
 
@@ -113,7 +108,7 @@ final class VerifyCheckMapper {
             String executorName,
             String checkId,
             Map<String, Object> settings,
-            VerifyCheck.VerifyIn verifyIn) {
+            Severity severity) {
         return new VerifyCheck.Executor(
                 token,
                 executorName,
@@ -123,17 +118,13 @@ final class VerifyCheckMapper {
                 Duration.ZERO,
                 VerifyCheck.TimeoutClass.QUALITY,
                 List.of(),
-                verifyIn,
                 Threshold.DEFAULT,
-                List.of());
+                List.of(),
+                severity);
     }
 
     private static VerifyCheck mapExternal(
-            String manifest,
-            int index,
-            VerifyCheckDto.External external,
-            Set<String> credentialed,
-            List<ConfigError> errors) {
+            String manifest, int index, VerifyCheckDto.External external, List<ConfigError> errors) {
         String executorName = mapProvider(external.provider());
         Duration interval =
                 DurationConfig.parse(manifest, "verify[%d].interval".formatted(index), external.interval(), errors);
@@ -150,9 +141,9 @@ final class VerifyCheckMapper {
                 timeout,
                 timeoutClass,
                 copy(external.pinPaths()),
-                VerifyCheckKnobs.verifyIn(manifest, index, null, credentialed.contains(executorName), errors),
                 Threshold.DEFAULT,
-                List.of());
+                List.of(),
+                VerifyCheckKnobs.severity(manifest, index, external.severity(), errors));
     }
 
     /**
@@ -161,11 +152,7 @@ final class VerifyCheckMapper {
      * fit its schema, is registry knowledge the mapper does not hold.
      */
     private static VerifyCheck mapExecutor(
-            String manifest,
-            int index,
-            VerifyCheckDto.Executor executor,
-            Set<String> credentialed,
-            List<ConfigError> errors) {
+            String manifest, int index, VerifyCheckDto.Executor executor, List<ConfigError> errors) {
         String executorName = PipelineMapper.orEmpty(executor.executor());
         return new VerifyCheck.Executor(
                 VerifyCheck.Token.EXECUTOR,
@@ -176,10 +163,9 @@ final class VerifyCheckMapper {
                 DurationConfig.parse(manifest, "verify[%d].timeout".formatted(index), executor.timeout(), errors),
                 VerifyCheckKnobs.timeoutClass(manifest, index, executor.timeoutClass(), errors),
                 copy(executor.pinPaths()),
-                VerifyCheckKnobs.verifyIn(
-                        manifest, index, executor.verifyIn(), credentialed.contains(executorName), errors),
                 VerifyCheckKnobs.threshold(manifest, index, executor.threshold(), errors),
-                copy(executor.expected()));
+                copy(executor.expected()),
+                VerifyCheckKnobs.severity(manifest, index, executor.severity(), errors));
     }
 
     /**

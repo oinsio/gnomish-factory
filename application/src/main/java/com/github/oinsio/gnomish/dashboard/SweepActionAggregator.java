@@ -22,6 +22,9 @@ import org.slf4j.LoggerFactory;
  * Sibling of {@link LedgerAggregator}, which reads {@code taskOutcome} lines out of the same
  * files: kept apart because the two answer different questions over different line kinds, and a
  * merged reader would couple the hygiene section's degradation to the history section's.
+ * Every other line kind is skipped by its {@code type}, the per-round {@code roundOutcome} line
+ * included, whatever it carries — a check's {@code severity} too (FR6 of
+ * harden-verification-integrity).
  *
  * <p>Degradation matches {@link LedgerAggregator}'s exactly: a day with no ledger file is skipped,
  * a torn last line is tolerated by {@link LedgerLineReader}, and a well-formed line whose {@code

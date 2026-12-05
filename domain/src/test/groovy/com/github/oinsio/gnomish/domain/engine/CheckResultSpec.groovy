@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import spock.lang.Specification
@@ -19,7 +20,7 @@ class CheckResultSpec extends Specification {
         def duration = Duration.ofMillis(250)
 
         when: 'a CheckResult is created'
-        def result = new CheckResult(ref, verdict, duration)
+        def result = new CheckResult(ref, verdict, duration, Severity.BLOCKING)
 
         then: 'all three components are exposed exactly as constructed'
         result.checkRef() == ref
@@ -33,7 +34,7 @@ class CheckResultSpec extends Specification {
         def ref = new CheckRef(1, UntrustedText.manifest('command:make'))
 
         when: 'a CheckResult is created with the verdict'
-        def result = new CheckResult(ref, verdict, Duration.ofSeconds(1))
+        def result = new CheckResult(ref, verdict, Duration.ofSeconds(1), Severity.BLOCKING)
 
         then: 'the verdict is carried through'
         result.verdict() == verdict
@@ -51,7 +52,7 @@ class CheckResultSpec extends Specification {
     // FR4: a zero duration is valid — a check may take no measurable time
     def "accepts a zero duration"() {
         when: 'a CheckResult is created with a zero duration'
-        def result = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:x')), new Verdict.Pass(null, []), Duration.ZERO)
+        def result = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:x')), new Verdict.Pass(null, []), Duration.ZERO, Severity.BLOCKING)
 
         then: 'the zero duration is exposed as constructed'
         result.duration() == Duration.ZERO
@@ -60,7 +61,7 @@ class CheckResultSpec extends Specification {
     // FR4: a duration cannot be negative — a negative duration is rejected
     def "rejects a negative duration with the component named"() {
         when: 'a CheckResult is created with a negative duration'
-        new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:x')), new Verdict.Pass(null, []), negative)
+        new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:x')), new Verdict.Pass(null, []), negative, Severity.BLOCKING)
 
         then: 'construction fails and the message names the duration'
         def failure = thrown(IllegalArgumentException)
@@ -79,11 +80,31 @@ class CheckResultSpec extends Specification {
         def ref = new CheckRef(0, UntrustedText.manifest('builtin:x'))
 
         expect: 'they are equal'
-        new CheckResult(ref, new Verdict.Pass(null, []), Duration.ofMillis(5)) ==
-        new CheckResult(ref, new Verdict.Pass(null, []), Duration.ofMillis(5))
+        new CheckResult(ref, new Verdict.Pass(null, []), Duration.ofMillis(5), Severity.BLOCKING) ==
+        new CheckResult(ref, new Verdict.Pass(null, []), Duration.ofMillis(5), Severity.BLOCKING)
 
         and: 'a differing duration makes them unequal'
-        new CheckResult(ref, new Verdict.Pass(null, []), Duration.ofMillis(5)) !=
-        new CheckResult(ref, new Verdict.Pass(null, []), Duration.ofMillis(6))
+        new CheckResult(ref, new Verdict.Pass(null, []), Duration.ofMillis(5), Severity.BLOCKING) !=
+        new CheckResult(ref, new Verdict.Pass(null, []), Duration.ofMillis(6), Severity.BLOCKING)
+    }
+
+    // FR6 of harden-verification-integrity: only a blocking non-pass fails the stage; an advisory
+    //     non-pass is a note; a pass is neither, whatever its severity
+    def "a #severity #verdictName result fails the stage: #fails, is an advisory note: #note"() {
+        given:
+        def result = new CheckResult(new CheckRef(0, UntrustedText.manifest('command:lint')), verdict, Duration.ZERO, severity)
+
+        expect:
+        result.failsStage() == fails
+        result.advisoryNote() == note
+
+        where:
+        severity | verdictName | verdict || fails | note
+        Severity.BLOCKING | 'pass' | new Verdict.Pass(null, []) || false | false
+        Severity.BLOCKING | 'fail' | new Verdict.Fail([]) || true | false
+        Severity.BLOCKING | 'cannotVerify' | new Verdict.CannotVerify(UntrustedText.factory('r'), UntrustedText.factory('d')) || true | false
+        Severity.ADVISORY | 'pass' | new Verdict.Pass(null, []) || false | false
+        Severity.ADVISORY | 'fail' | new Verdict.Fail([]) || false | true
+        Severity.ADVISORY | 'cannotVerify' | new Verdict.CannotVerify(UntrustedText.factory('r'), UntrustedText.factory('d')) || false | true
     }
 }
