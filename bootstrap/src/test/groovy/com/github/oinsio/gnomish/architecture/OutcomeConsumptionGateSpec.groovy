@@ -39,6 +39,8 @@ class OutcomeConsumptionGateSpec extends Specification {
         ('domain/src/main/java/com/github/oinsio/gnomish/domain/engine/TaskState.java'): 'the declaration',
         ('application/src/main/java/com/github/oinsio/gnomish/app/EscalationResume.java'): 'run: decide resets, land writes through appendDecision or resumeFrom',
         ('application/src/main/java/com/github/oinsio/gnomish/app/TakeDecisionResume.java'): 'take: every reset goes to mechanics.resumeFrom or mechanics.appendDecision',
+        // D7, D12 of add-decision-arbiter: the arbiter's decision lands with its reset in one write
+        ('domain/src/main/java/com/github/oinsio/gnomish/domain/engine/DecisionTransition.java'): 'engine: a decided consult\'s reset goes to DecisionRound.record, the consult\'s appendDecision',
     ]
 
     /** Files that may name it without being required to: owners of the hand-off with no reset today. */

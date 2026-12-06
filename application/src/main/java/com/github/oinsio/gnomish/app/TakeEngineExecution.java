@@ -143,10 +143,10 @@ record TakeEngineExecution(
         if (described instanceof LawDescription.Refused(var errors)) {
             return TaskTierLaw.parkUndescribed(lawBinding, errors, order, state);
         }
-        // The one take attachment point for the mid-round push decoration (FR1, FR3, design D3
-        // of wire-host-mid-round-push): fresh (TakeFreshClaim) and resume (TakeResumeRunner) both
-        // funnel through this method, so neither entry point can silently lose it.
+        // The one take attachment point of the mid-round push (D3 of wire-host-mid-round-push) and the
+        // decision log (D7 of add-decision-arbiter): fresh (TakeFreshClaim) and resume both funnel here.
         var assembled = assembly.withHostGitPush(git.midRoundPush(), run)
+                .withDecisionLog(taskRepository)
                 .assemble(order.run(), context, state, persistence, credentialEnvVarsToScrub, (DescribedLaw) described);
 
         TaskOutcome outcome = new Engine().run(definition, context, state, workspace, assembled.ports());

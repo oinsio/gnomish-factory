@@ -65,4 +65,46 @@ class DecisionBuilderSpec extends Specification {
             null
         ]
     }
+
+    // FR6 of add-decision-arbiter: a consult history is the escalation's; the decision records the request only
+    def "a reply to an escalation carrying consults records the question and options without them"() {
+        given:
+        def consulted = new EscalationReport.DecisionNeeded(ASKED.question(), ASKED.options(),
+                [
+                    new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), ExecutorUsage.none())
+                ])
+
+        when:
+        def decision = DecisionBuilder.answering(new Position.AtStage('build'), consulted, 'patch', 'tracker', AT)
+
+        then:
+        decision.answers() == ASKED
+        decision.answers().consults().isEmpty()
+    }
+
+    // FR5, D4, D7 of add-decision-arbiter: a consult's decision is the chosen option, its rationale beneath
+    def "a decided consult's decision is the chosen option#suffix, authored by the consult executor"() {
+        given:
+        def consulted = new EscalationReport.DecisionNeeded(ASKED.question(), ASKED.options(),
+                [
+                    new ConsultOutcome.CannotDecide(UntrustedText.agent('earlier'), ExecutorUsage.none())
+                ])
+        def decided = new ConsultOutcome.Decided(UntrustedText.agent('refactor'), rationale, ExecutorUsage.none())
+
+        when:
+        def decision = DecisionBuilder.consulted('build', consulted, decided, 'claude', AT)
+
+        then:
+        decision.body() == body
+        decision.stage() == 'build'
+        decision.author() == 'claude'
+        decision.time() == AT
+        decision.answers() == ASKED
+
+        where:
+        rationale || body | suffix
+        UntrustedText.agent('rule 2 says') || 'refactor\n\nRationale: rule 2 says' | ' with its rationale'
+        null || 'refactor' | ' alone when it gave no rationale'
+        UntrustedText.agent('  ') || 'refactor' | ' alone when its rationale is blank'
+    }
 }

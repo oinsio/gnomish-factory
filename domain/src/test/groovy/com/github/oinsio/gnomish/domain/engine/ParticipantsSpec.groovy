@@ -25,6 +25,18 @@ class ParticipantsSpec extends Specification {
                 Duration.ofSeconds(3), [EDIT], ['m': new ModelUsage(TOKENS, null)])
     }
 
+    // NFR-O1, D10 of add-decision-arbiter: an arbiter consult is a decision entry carrying what it reported
+    def "NFR-O1: a consult is a decision entry with no vote, its provenance, wall time, tools and models as reported"() {
+        when:
+        def entry = Participants.decision('claude', new ExecutorUsage(Duration.ofSeconds(4), [EDIT], Unpriced.of(['m': TOKENS])))
+
+        then:
+        entry == new ParticipantUsage(ExecutorRole.DECISION, 'claude', null, UsageProvenance.REPORTED,
+                Duration.ofSeconds(4), [EDIT], ['m': new ModelUsage(TOKENS, null)])
+        Participants.decision('claude', new ExecutorUsage(null, [], [:], UsageProvenance.REPORTED)).provenance() ==
+        UsageProvenance.REPORTED
+    }
+
     // NFR-O1 of define-executor-contract: the transform entry takes the carrier's provenance, not the map's
     def "NFR-O1: an executor that reported usage of no model is a reported entry with an empty model map"() {
         expect:

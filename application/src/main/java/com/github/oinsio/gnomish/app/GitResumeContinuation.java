@@ -160,6 +160,7 @@ final class GitResumeContinuation {
                 // Git-mode host resume attaches the same mid-round push decoration the fresh
                 // run does (FR1, FR3, design D3 of wire-host-mid-round-push).
                 assembly.withHostGitPush(git.midRoundPush(), run)
+                        .withDecisionLog(taskRepository)
                         .assemble(order, context, state, persistence, List.of(), described);
 
         var returnPath = returnPath();

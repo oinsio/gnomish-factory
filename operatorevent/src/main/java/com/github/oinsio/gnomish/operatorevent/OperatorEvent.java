@@ -392,7 +392,11 @@ public enum OperatorEvent {
     // take (harden-verification-integrity, FR24, design D5 as amended 2026-12-05): the task's round
     // history could not be read for a finish or checkpoint report, so the report names the rounds
     // unavailable and why and the tracker write goes on; one WARN naming the task and the reason.
-    TRACKER_REPORT_ROUNDS_UNAVAILABLE("GF200");
+    TRACKER_REPORT_ROUNDS_UNAVAILABLE("GF200"),
+    // engine (add-decision-arbiter, FR5, NFR-R1, design D12): the arbiter decided, but the decision
+    // and the attempt-counter reset could not be made durable, so the run ends aborted rather than
+    // continue on a decision the branch does not record; one ERROR naming the round, the throwable.
+    DECISION_RECORD_FAILED("GF201");
 
     private final String code;
     private final String head;

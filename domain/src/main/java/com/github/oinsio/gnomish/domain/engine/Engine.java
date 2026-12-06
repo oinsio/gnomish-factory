@@ -11,7 +11,6 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * {@link TaskOutcome} (design D1): {@link #run} takes the pipeline, the task context, the recorded
  * state, the opaque workspace and the {@link EnginePorts} bundle, and returns an outcome the caller
  * acts on — the engine touches no tracker, filesystem or git, and escalation is a returned value.
- *
  * <p>Reentrant and free of shared mutable state: an {@code Engine} holds nothing, so one instance
  * drives concurrent runs with independent ports safely (NFR-R1). Every run is framed by a {@link
  * EngineEvent.RunStarted} and a {@link EngineEvent.TaskFinished} emitted through the shared
@@ -172,8 +171,9 @@ public final class Engine {
         var loop = new StageAttemptLoop(ports, verifyOrchestrator, poll, definition);
         var currentState = state;
         var currentStage = stage;
+        var currentContext = context; // with every arbiter decision so far (FR5 of add-decision-arbiter)
         while (true) {
-            var result = loop.run(context, currentState, workspace, currentStage);
+            var result = loop.run(currentContext, currentState, workspace, currentStage);
             if (result instanceof StageResult.Terminal(var outcome)) {
                 return outcome;
             }
@@ -185,6 +185,7 @@ public final class Engine {
                         return new TaskOutcome.Completed(passed.state().advanceTo(new Position.PipelineEnd()));
                     }
                     currentState = passed.state();
+                    currentContext = passed.context();
                     currentStage = next;
                 }
                 case MANUAL -> {

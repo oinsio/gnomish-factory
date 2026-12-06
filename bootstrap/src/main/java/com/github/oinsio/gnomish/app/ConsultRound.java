@@ -3,10 +3,13 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.adapter.agent.DecisionPromptBuilder;
 import com.github.oinsio.gnomish.adapter.agent.program.ConsultResultMapping;
 import com.github.oinsio.gnomish.adapter.law.UnreadableLawFileException;
+import com.github.oinsio.gnomish.app.port.TaskRepository;
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome;
+import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.DescribedExecutors;
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage;
 import com.github.oinsio.gnomish.domain.engine.Stop;
+import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.port.DecisionRound;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
@@ -22,6 +25,7 @@ import com.github.oinsio.gnomish.executorcontract.RoleInputs;
 import com.github.oinsio.gnomish.executorcontract.Workspace;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The application-side wrapper of one arbiter consult (design D2 of add-decision-arbiter), the {@link
@@ -39,10 +43,18 @@ import java.util.List;
  * owner of "who ran this" (D7): the name the registry resolves is the name the mapping's reasons
  * carry. Rules the frozen law could not read are the consult's infrastructure failure ({@link
  * ConsultOutcome.CannotConsult}), found before any environment is bound; every other failure an
- * executor reports arrives as its result and is classified by the mapping. The environment is
- * released when the request ends, whatever it answered or threw.
+ * executor reports arrives as its result and is classified by the mapping. The environment is the
+ * one a judge check gets (D3): in a run with boxes, a judge box of the consult's own at the round's
+ * snapshot commit, which the round's working copy names; on the host, the host environment over the
+ * working copy. It is released when the request ends, whatever it answered or threw.
  *
- * <p>Implements FR7, NFR-S2, NFR-R2 of add-decision-arbiter.
+ * <p>A decided consult is recorded through the task's one decision append, {@link
+ * TaskRepository#appendDecision}, with the attempt-counter reset in the same write (D7, D12): the
+ * repository the run's assembly was attached on a task branch. The in-place run has none and no
+ * durable medium at all — its rounds are kept in memory too — so its decision lives in the engine's
+ * context only.
+ *
+ * <p>Implements FR5, FR7, NFR-S2, NFR-R2 of add-decision-arbiter.
  */
 final class ConsultRound implements DecisionRound {
 
@@ -55,17 +67,32 @@ final class ConsultRound implements DecisionRound {
     private final ExecutorRegistry registry;
     private final DecisionPromptBuilder prompts;
     private final DescribedExecutors described;
+    private final @Nullable TaskRepository decisions;
 
     /**
      * @param registry the run's executors by name, the same the check dispatch resolves in; never null
      * @param prompts the consult's prompt builder over the run's frozen law; never null
      * @param described what the describe preflight obtained for the run, the consult executor's namer;
      *     never null
+     * @param decisions the task's repository a decided consult is recorded through; {@code null} for
+     *     the in-place run, which has no durable medium
      */
-    ConsultRound(ExecutorRegistry registry, DecisionPromptBuilder prompts, DescribedExecutors described) {
+    ConsultRound(
+            ExecutorRegistry registry,
+            DecisionPromptBuilder prompts,
+            DescribedExecutors described,
+            @Nullable TaskRepository decisions) {
         this.registry = registry;
         this.prompts = prompts;
         this.described = described;
+        this.decisions = decisions;
+    }
+
+    @Override
+    public void record(String taskId, Decision decision, TaskState reset) {
+        if (decisions != null) {
+            decisions.appendDecision(taskId, decision, reset);
+        }
     }
 
     @Override

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The data-only reason a task was escalated, one of six kinds:
@@ -66,19 +67,43 @@ public sealed interface EscalationReport
      * data (minus usage and trace). {@code question} is required non-blank — a
      * decision that asks nothing cannot be answered. {@code options} are carried
      * verbatim, defensively copied and unmodifiable, and may be empty (an open-ended
-     * question offers no fixed choices).
+     * question offers no fixed choices). {@code consults} is the consult history the
+     * escalation carries beside the question (FR6 of add-decision-arbiter): the stage's
+     * arbiter was asked and could not decide, or could not be consulted — empty when no
+     * arbiter was asked. {@code capReached} is set when no arbiter was asked because the
+     * stage's decision cap was spent (NFR-C1). Both are the escalation's, never the
+     * request's: a decision that answers the request records the question and options only.
      *
-     * <p>Implements FR10 of add-stage-engine.
+     * <p>Implements FR10 of add-stage-engine; FR6, NFR-C1 of add-decision-arbiter.
      *
      * @param question what the human must decide; never blank
      * @param options the candidate answers, free text; defensively copied,
      *     unmodifiable, possibly empty
+     * @param consults the arbiter consults that preceded the escalation, oldest first;
+     *     defensively copied, unmodifiable, possibly empty
+     * @param capReached the spent decision cap with the stage's consult history, or {@code null}
      */
-    record DecisionNeeded(UntrustedText question, List<UntrustedText> options) implements EscalationReport {
+    record DecisionNeeded(
+            UntrustedText question,
+            List<UntrustedText> options,
+            List<ConsultOutcome> consults,
+            @Nullable DecisionCapReached capReached)
+            implements EscalationReport {
 
         public DecisionNeeded {
             question = requireNonBlank(question, "EscalationReport.DecisionNeeded.question");
             options = List.copyOf(options);
+            consults = List.copyOf(consults);
+        }
+
+        /** A request with {@code consults} and no spent cap: what the arbiter answered, if asked. */
+        public DecisionNeeded(UntrustedText question, List<UntrustedText> options, List<ConsultOutcome> consults) {
+            this(question, options, consults, null);
+        }
+
+        /** A request no arbiter was asked about: a stage with none, and the request a decision answers. */
+        public DecisionNeeded(UntrustedText question, List<UntrustedText> options) {
+            this(question, options, List.of());
         }
     }
 
@@ -122,13 +147,9 @@ public sealed interface EscalationReport
      * no cause cannot be diagnosed.
      *
      * <p>{@code denials} holds the egress denials drained from the environment of the
-     * round that could not execute (FR1 of fix-denial-attribution-durability). Such a
-     * round leaves no {@link AttemptRecord} to carry them, so this report is their only
-     * place to land — without it a gnome that hung while attempting a blocked egress
-     * reports nothing but the hang. Carrying them changes no classification: the outcome
-     * stays an infrastructure failure, no attempt is burned, no round is recorded, and no
-     * verdict is derived from the list. Defensively copied, unmodifiable, and usually
-     * empty — an executor with no execution environment always reports none.
+     * round that could not execute (FR1 of fix-denial-attribution-durability): such a round
+     * leaves no {@link AttemptRecord}, so this report is their only place to land. They change
+     * no classification, and an executor with no execution environment reports none.
      *
      * <p>Implements FR10 of add-stage-engine; FR1 of fix-denial-attribution-durability.
      *

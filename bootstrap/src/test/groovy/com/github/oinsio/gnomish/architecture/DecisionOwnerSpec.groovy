@@ -19,7 +19,10 @@ import spock.lang.Specification
  * listed file; a Groovy test fixture under {@code test-fixtures/src/main} that builds a decision as
  * data is outside the rule.
  *
- * <p>FR9, NFR-R2 of extract-agent-round-runner.
+ * <p>The engine's NeedsDecision transition, {@code DecisionTransition}, is the builder's third caller,
+ * through {@code DecisionBuilder.consulted} (design D7 of add-decision-arbiter).
+ *
+ * <p>FR9, NFR-R2 of extract-agent-round-runner; FR5 of add-decision-arbiter.
  */
 class DecisionOwnerSpec extends Specification {
 
@@ -29,6 +32,7 @@ class DecisionOwnerSpec extends Specification {
     private static final String STATE = 'adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/state/'
     private static final String DOCUMENT = STATE + 'TaskJsonMapper.java'
     private static final String MAPPER = STATE + 'TaskDecisionMapper.java'
+    private static final String CONSULT = ENGINE + 'DecisionTransition.java'
     private static final String TAKE = APP + 'ResumeDecisionCommit.java'
     private static final String RUN = APP + 'EscalationResume.java'
     private static final String TAKE_HOST = APP + 'TakeResumeRunner.java'
@@ -47,6 +51,7 @@ class DecisionOwnerSpec extends Specification {
             RepoSourceTree.relative(it)
         }.containsAll([
             BUILDER,
+            CONSULT,
             DOCUMENT,
             MAPPER,
             TAKE,
@@ -76,6 +81,8 @@ class DecisionOwnerSpec extends Specification {
         'new Decision(' || [BUILDER, MAPPER]
         // both resume paths call the builder, and nothing else does
         'DecisionBuilder.answering(' || [TAKE, RUN]
+        // a decided arbiter consult, at the engine's one NeedsDecision transition (D7 of add-decision-arbiter)
+        'DecisionBuilder.consulted(' || [CONSULT]
         // the take media reach it through ResumeDecisionCommit only
         'ResumeDecisionCommit.decisionFor(' || [TAKE_HOST, TAKE_CONTAINER]
         // the one renderer, reached by the round prompt through the briefing and by the judge prompt

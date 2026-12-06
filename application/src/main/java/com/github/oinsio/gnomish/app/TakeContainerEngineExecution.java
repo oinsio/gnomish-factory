@@ -141,6 +141,7 @@ record TakeContainerEngineExecution(
             return TaskTierLaw.parkUndescribed(law.binding(), errors, order, state);
         }
         var assembled = assembly.withSandbox(support.pieces(pending, law.environmentLaw()))
+                .withDecisionLog(support.taskRepository())
                 .assemble(order.run(), context, state, persistence, credentialEnvVarsToScrub, (DescribedLaw) described);
 
         TaskOutcome outcome = new Engine().run(definition, context, state, support.workspace(), assembled.ports());

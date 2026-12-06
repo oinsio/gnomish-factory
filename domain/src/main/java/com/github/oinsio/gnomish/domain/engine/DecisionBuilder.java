@@ -14,9 +14,15 @@ import org.jspecify.annotations.Nullable;
  * carried forward. Only a {@link EscalationReport.DecisionNeeded} records one; it lands in the
  * decision commit together with the reply, so no commit holds a reply without its question (D9).
  *
- * <p>Implements FR9, NFR-R2 of extract-agent-round-runner.
+ * <p>A decided arbiter consult is its third caller, through {@link #consulted} (design D7 of
+ * add-decision-arbiter).
+ *
+ * <p>Implements FR9, NFR-R2 of extract-agent-round-runner; FR5 of add-decision-arbiter.
  */
 public final class DecisionBuilder {
+
+    /** What separates a consult's chosen option from its rationale in the decision's body. */
+    static final String RATIONALE = "\n\nRationale: ";
 
     private DecisionBuilder() {}
 
@@ -42,8 +48,38 @@ public final class DecisionBuilder {
                     case Position.AwaitingApproval(String gate) -> gate;
                     case Position.PipelineEnd() -> null;
                 };
-        EscalationReport.@Nullable DecisionNeeded answers =
-                consumed instanceof EscalationReport.DecisionNeeded asked ? asked : null;
+        // A consult history is the escalation's, never the request's (FR6 of add-decision-arbiter).
+        EscalationReport.@Nullable DecisionNeeded answers = consumed instanceof EscalationReport.DecisionNeeded asked
+                ? new EscalationReport.DecisionNeeded(asked.question(), asked.options())
+                : null;
         return new Decision(reply, stage, author, time, answers);
+    }
+
+    /**
+     * Builds the decision a decided arbiter consult made (design D4, D7 of add-decision-arbiter): its
+     * body is the request's own option text the consult chose, with the consult's rationale beneath it
+     * when it gave one — the text later rounds are briefed with, through the console exit the consult's
+     * choice was compared in; it answers {@code request} and is authored by the consult executor's
+     * registry name, never the word "arbiter". Scope and supersede are added by task 5.1.
+     *
+     * @param stage the stage whose round asked; never blank
+     * @param request the request the consult answered; never null
+     * @param decided the consult's decided outcome; never null
+     * @param author the registry name of the executor that answered the consult; never blank
+     * @param time the instant the caller read from its own time source; never null
+     * @return the decision, recording the request it answers
+     */
+    public static Decision consulted(
+            String stage,
+            EscalationReport.DecisionNeeded request,
+            ConsultOutcome.Decided decided,
+            String author,
+            Instant time) {
+        var rationale = decided.rationale();
+        String body = rationale == null || rationale.isBlank()
+                ? decided.chosen().forConsole()
+                : decided.chosen().forConsole() + RATIONALE + rationale.forConsole();
+        return new Decision(
+                body, stage, author, time, new EscalationReport.DecisionNeeded(request.question(), request.options()));
     }
 }

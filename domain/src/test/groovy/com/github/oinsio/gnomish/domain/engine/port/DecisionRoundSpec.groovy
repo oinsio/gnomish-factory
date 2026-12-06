@@ -1,12 +1,14 @@
 package com.github.oinsio.gnomish.domain.engine.port
 
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
+import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DescribedExecutors
 import com.github.oinsio.gnomish.domain.engine.EnginePorts
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.PendingBounds
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
+import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
@@ -50,6 +52,16 @@ class DecisionRoundSpec extends Specification {
         outcome.reason() == UntrustedText.factory(DecisionRound.NO_ARBITER)
         outcome.reason().provenance() == Provenance.FACTORY
         outcome.usage() == ExecutorUsage.none()
+    }
+
+    // FR5, D7: the no-arbiter port decides nothing, so recording a decision on it is a wiring fault
+    def "FR5: the no-arbiter port refuses to record a decision"() {
+        when:
+        DecisionRound.none().record('TASK-1', new Decision('keep it', 'build', 'claude', null), TaskState.atStageStart('build'))
+
+        then:
+        def e = thrown(IllegalStateException)
+        e.message.contains('no arbiter is bound')
     }
 
     // FR4, D4: each outcome variant refuses a blank text it exists to carry

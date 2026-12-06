@@ -93,8 +93,7 @@ final class ExecutorAdapterSelector {
         // double-wire its rounds. A git-mode host run carries its round identity with the decoration
         // (design D22 of migrate-verify-to-executor-contract); the in-place run carries neither, and
         // its undecorated source names the in-place identity.
-        // The law opened once before the describe is sealed into every environment (D8 of
-        // harden-verification-integrity).
+        // Every environment is sealed with the law opened before the describe (D8 of harden-verification-integrity).
         EnvironmentLaw environmentLaw = described.law().environmentLaw();
         RoundEnvironmentSource host = new HostRoundEnvironmentSource(assembly.time.clock(), childEnv, environmentLaw);
         RoundEnvironmentSource rounds;
@@ -148,7 +147,8 @@ final class ExecutorAdapterSelector {
             executor = dispatch;
         }
         var checks = new CheckDispatch(registry, pins, VerdictInput.of(law, attempt));
-        var consults = new ConsultRound(registry, new DecisionPromptBuilder(law), described.executors());
+        var consults =
+                new ConsultRound(registry, new DecisionPromptBuilder(law), described.executors(), assembly.decisionLog);
         return new StageRounds(executor, rounds.identity(), checks, changes, consults);
     }
 

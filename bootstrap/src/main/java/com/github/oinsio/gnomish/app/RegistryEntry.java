@@ -29,10 +29,11 @@ import org.jspecify.annotations.Nullable;
  * refusal. The agent entry ({@link #agent}, design D12 of extract-agent-round-runner) binds its stage
  * rounds through an {@link AgentStageRounds} and each check request through its {@link
  * AgentCheckBinding}: a fresh box per request in a run that has boxes, the host environment in a run
- * that has none. The entry keeps nothing it bound.
+ * that has none. An arbiter consult binds through the same check half ({@link #consulted}, design D3
+ * of add-decision-arbiter). The entry keeps nothing it bound.
  *
  * <p>Implements FR1, FR3, FR13 of migrate-verify-to-executor-contract; FR9, FR10 of
- * define-executor-contract; FR14 of extract-agent-round-runner.
+ * define-executor-contract; FR14 of extract-agent-round-runner; FR7 of add-decision-arbiter.
  */
 final class RegistryEntry {
 
@@ -41,29 +42,26 @@ final class RegistryEntry {
     private final @Nullable RoundExecutorFactory rounds;
     private final @Nullable CheckBinding check;
     private final @Nullable BoxedBinding boxed;
+    private final @Nullable ConsultBinding consult;
 
     private RegistryEntry(
             ExecutorName name,
             DescribeSource describe,
             @Nullable RoundExecutorFactory rounds,
             @Nullable CheckBinding check,
-            @Nullable BoxedBinding boxed) {
+            @Nullable BoxedBinding boxed,
+            @Nullable ConsultBinding consult) {
         this.name = name;
         this.describe = describe;
         this.rounds = rounds;
         this.check = check;
         this.boxed = boxed;
+        this.consult = consult;
     }
 
-    /**
-     * The entry of an executor that runs stage rounds.
-     *
-     * @param describe the executor's describe answer; never null
-     * @param rounds what binds its executor to each open round's environment; never null
-     * @return the entry, named by {@code rounds}; never null
-     */
+    /** The entry of an executor that runs stage rounds, named by {@code rounds}; never null. */
     static RegistryEntry stage(Describe describe, RoundExecutorFactory rounds) {
-        return new RegistryEntry(new ExecutorName(rounds.name()), () -> describe, rounds, null, null);
+        return new RegistryEntry(new ExecutorName(rounds.name()), () -> describe, rounds, null, null, null);
     }
 
     /**
@@ -76,8 +74,10 @@ final class RegistryEntry {
      * @return the entry, named by {@code rounds}; never null
      */
     static RegistryEntry program(Describe describe, RoundExecutorFactory rounds, @Nullable ProgramCheckBinding checks) {
-        return new RegistryEntry(
-                new ExecutorName(rounds.name()), () -> describe, rounds, null, checks == null ? null : checks::bind);
+        return checks == null
+                ? new RegistryEntry(new ExecutorName(rounds.name()), () -> describe, rounds, null, null, null)
+                : new RegistryEntry(
+                        new ExecutorName(rounds.name()), () -> describe, rounds, null, checks::bind, checks::consulted);
     }
 
     /**
@@ -97,19 +97,13 @@ final class RegistryEntry {
                 runners::describe,
                 new AgentStageRounds(runners, law),
                 null,
-                (ref, workspace) -> checks.bind(workspace));
+                (ref, workspace) -> checks.bind(workspace),
+                checks::bind);
     }
 
-    /**
-     * The entry of an executor that runs check rounds.
-     *
-     * @param name the executor's name; never null
-     * @param describe the executor's describe answer; never null
-     * @param check what binds its executor to each check and working copy; never null
-     * @return the entry; never null
-     */
+    /** The entry of an executor that runs check rounds, bound to each check and working copy by {@code check}. */
     static RegistryEntry check(ExecutorName name, Describe describe, CheckBinding check) {
-        return new RegistryEntry(name, () -> describe, null, check, null);
+        return new RegistryEntry(name, () -> describe, null, check, null, null);
     }
 
     /** The executor's name; never null. */
@@ -153,18 +147,19 @@ final class RegistryEntry {
     }
 
     /**
-     * One arbiter consult's executor through the check half, scoped to no check (FR7 of add-decision-arbiter).
+     * One arbiter consult's executor through the check half, in the environment a judge check gets
+     * (FR7, design D3 of add-decision-arbiter): a judge box at the round's commit, or the host's.
      *
      * @param workspace the working copy of the round that stopped on the request; never null
-     * @return the bound consult; never null
+     * @return the bound consult and its release; never null
      * @throws IllegalStateException when the executor binds no consult in this run (a verdict built-in;
      *     a program in a run without fresh boxes)
      */
     BoundCheck consulted(Workspace workspace) {
-        if (boxed == null) {
+        if (consult == null) {
             throw new IllegalStateException("executor '" + name.value() + "' binds no decision round in this run");
         }
-        return boxed.bind(null, workspace);
+        return consult.bind(workspace);
     }
 
     /**
@@ -191,10 +186,15 @@ final class RegistryEntry {
         Describe describe();
     }
 
-    /** How an entry binds one check request, or a consult (no ref), in an environment of its own. */
+    /** How an entry binds one check request in an environment of its own. */
     @FunctionalInterface
     private interface BoxedBinding {
+        BoundCheck bind(CheckRef ref, Workspace workspace);
+    }
 
-        BoundCheck bind(@Nullable CheckRef ref, Workspace workspace);
+    /** How an entry binds one arbiter consult in an environment of its own. */
+    @FunctionalInterface
+    private interface ConsultBinding {
+        BoundCheck bind(Workspace workspace);
     }
 }

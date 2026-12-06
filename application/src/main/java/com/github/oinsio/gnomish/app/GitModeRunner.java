@@ -133,6 +133,7 @@ record GitModeRunner(RunAssembly assembly, TaskGit git, RegisteredClone register
         // reaches this line and keeps the assembly's identity default.
         var described = ManualRunDescribe.described(assembly, order, new DescribeMedium.Host(worktree), law.law());
         var assembled = assembly.withHostGitPush(git.midRoundPush(), run)
+                .withDecisionLog(taskRepository)
                 .assemble(order, context, initialState, persistence, List.of(), described);
 
         var returnPath = new TerminalOutcomeRender.ReturnPath(cloneDir, taskId);

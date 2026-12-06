@@ -46,7 +46,7 @@ fresh check box are theirs. TDD throughout (`.claude/rules/testing.md`).
       options)`, `Policy.ReadOnly`, prompt = frozen rules as instruction +
       request and file content delimited as untrusted data, through the one
       `AgentRoundRunner` path (FR7, NFR-S2, D2)
-- [ ] 3.3 Environment: in container mode one box per consult from the
+- [x] 3.3 Environment: in container mode one box per consult from the
       `FreshBoxSource` at the round's snapshot commit, `judge` role stamp,
       disposed when the consult ends; on the host the host environment a
       judge reads — no new environment source (D3; `manual-sync-pairs.md`,
@@ -54,13 +54,13 @@ fresh check box are theirs. TDD throughout (`.claude/rules/testing.md`).
 
 ## 4. Engine integration
 
-- [ ] 4.1 Consult at the single NeedsDecision transition: decided →
+- [x] 4.1 Consult at the single NeedsDecision transition: decided →
       durable decision commit → continue loop; cannot-decide / cap / none →
       today's escalation with consult history attached. The consult's usage
       joins the round's participant list under role `decision` through the
       one fold; no renderer change (`UsageMarkdownRenderer` already labels it)
       (FR4, FR5, FR6, NFR-O1, D1, D10)
-- [ ] 4.2 `maxDecisions` engine wall with per-stage consult accounting in
+- [x] 4.2 `maxDecisions` engine wall with per-stage consult accounting in
       the persisted state (additive field); exhaustion parks with history
       (FR6, NFR-C1)
 - [ ] 4.3 Consult infrastructure failures: retry policy, no attempt

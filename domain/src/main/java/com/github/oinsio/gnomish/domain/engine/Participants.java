@@ -13,7 +13,7 @@ import java.util.Map;
  * ({@link UsageProvenance#of}). Each model's tokens and cost pass into the
  * entry as the carrier holds them: a cost the executor did not report stays absent (FR22).
  *
- * <p>Implements FR15, FR22 of define-executor-contract.
+ * <p>Implements FR15, FR22 of define-executor-contract; NFR-O1 of add-decision-arbiter.
  */
 public final class Participants {
 
@@ -30,6 +30,28 @@ public final class Participants {
     public static ParticipantUsage transform(String executor, ExecutorUsage usage) {
         return new ParticipantUsage(
                 ExecutorRole.TRANSFORM,
+                executor,
+                null,
+                usage.provenance(),
+                usage.wallTime(),
+                usage.tools(),
+                usage.byModel());
+    }
+
+    /**
+     * The {@code decision} entry of an arbiter consult (design D10 of add-decision-arbiter): the round
+     * that asked carries it beside its {@code transform} entry, so the one fold of the round's usage
+     * counts it under its role.
+     *
+     * @param executor the registry entry that answered the consult, as {@link
+     *     DescribedExecutors#executorOf(com.github.oinsio.gnomish.domain.pipeline.DecisionsSection)}
+     *     names it; never blank
+     * @param usage what the consult reported; never null
+     * @return the entry, with the provenance the carrier holds
+     */
+    public static ParticipantUsage decision(String executor, ExecutorUsage usage) {
+        return new ParticipantUsage(
+                ExecutorRole.DECISION,
                 executor,
                 null,
                 usage.provenance(),

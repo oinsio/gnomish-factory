@@ -82,6 +82,7 @@ final class ContainerTerminalDrive {
             throw undescribed;
         }
         var assembled = assembly.withSandbox(support.pieces(pending, law.environmentLaw()))
+                .withDecisionLog(support.taskRepository())
                 .assemble(order, context, state, support.persistence(), List.of(), described);
 
         var returnPath = new TerminalOutcomeRender.ReturnPath(order.cloneDir(), context.taskId());

@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.console.DialogConsole;
+import com.github.oinsio.gnomish.app.port.TaskRepository;
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds;
 import com.github.oinsio.gnomish.app.port.git.RunRound;
 import com.github.oinsio.gnomish.app.port.pipeline.BoundTaskTier;
@@ -177,6 +178,18 @@ public interface RunAssembly {
      * @return a new assembly identical but for the decoration; never null
      */
     RunAssembly withHostGitPush(HostGitRounds decoration, RunRound run);
+
+    /**
+     * Returns a copy of this assembly whose runs record an arbiter's decision through {@code
+     * repository}'s one decision append, with the attempt-counter reset in the same write, as a
+     * human decision is recorded (FR5, design D7, D12 of add-decision-arbiter). Every run on a task
+     * branch attaches the repository its outcome is recorded through; the in-place run attaches
+     * none, and keeps a decision in memory as it keeps its rounds.
+     *
+     * @param repository the task's repository, the medium the run's rounds are committed to; never null
+     * @return a new assembly identical but for the attached repository; never null
+     */
+    RunAssembly withDecisionLog(TaskRepository repository);
 
     /**
      * Returns a copy of this assembly whose runs read their task tier through {@code

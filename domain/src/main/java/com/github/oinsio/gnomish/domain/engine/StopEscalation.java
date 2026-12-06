@@ -4,8 +4,9 @@ import java.util.Optional;
 
 /**
  * The one mapping from a recorded round's {@link Stop} to the {@link EscalationReport} it raises
- * (design D3). Both escalation paths read it: the {@link StageAttemptLoop}, escalating a {@code
- * DECISION_NEEDED} or {@code CANNOT_VERIFY} round it has just recorded, and the {@link Engine}'s
+ * (design D3). Both escalation paths read it: the live one — {@link DecisionTransition} for a stopped
+ * round, {@link StageAttemptLoop} for a {@code CANNOT_VERIFY} round — just after the round is
+ * recorded, and the {@link Engine}'s
  * pre-flight, re-escalating from the last recorded round after a lost park. Because both build the
  * report from the same record through the same mapping, the re-raised escalation is identical to
  * the live one by construction — never re-derived from the verdict or the executor's result.

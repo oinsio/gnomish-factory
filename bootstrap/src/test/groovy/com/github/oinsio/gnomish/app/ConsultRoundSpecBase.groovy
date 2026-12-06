@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.agent.DecisionPromptBuilder
 import com.github.oinsio.gnomish.adapter.agent.runner.AgentCheckBinding
 import com.github.oinsio.gnomish.adapter.agent.runner.FakeDialect
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
+import com.github.oinsio.gnomish.app.port.TaskRepository
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.DescribedExecutors
 import com.github.oinsio.gnomish.domain.engine.Stop
@@ -44,12 +45,19 @@ abstract class ConsultRoundSpecBase extends JudgeDispatchSpecBase {
     String chosen = '{"kind":"select","chosen":"keep it","ranking":["keep it","remove it"],"rationale":"rule 1"}'
     String afterStatus = CLEAN
     int gitCalls = 0
+    /** What the agent's launch throws instead of answering; {@code null} for an answer. */
+    Throwable launchFailure
+    /** The task repository a decided consult is recorded through; {@code null} for the in-place run. */
+    TaskRepository decisionLog
 
     final ProcessLaunch consultLaunch = { ProcessBuilder builder, StdinSource stdin ->
         if (builder.command().first() == 'git') {
             return exited(gitCalls++ == 0 ? CLEAN : afterStatus)
         }
         agentLaunches << builder
+        if (launchFailure != null) {
+            throw launchFailure
+        }
         stdins << new String((stdin as StdinSource.Content).bytes(), 'UTF-8')
         exited("hello m s\nanswer ${chosen}\ndone ok\n".toString())
     } as ProcessLaunch
@@ -58,7 +66,7 @@ abstract class ConsultRoundSpecBase extends JudgeDispatchSpecBase {
         def runners = runners(dialect)
         def registry = ExecutorRegistry.of(DescribedLaws.none(), new PipelineDefinition('1', new AutonomyLimits(1), [], null, []),
         law, equipment(), BuiltInEntriesFixture.of(new VirtualClock()), null, RegistryEntry.agent(runners, law, checks))
-        new ConsultRound(registry, new DecisionPromptBuilder(law), DescribedExecutors.none())
+        new ConsultRound(registry, new DecisionPromptBuilder(law), DescribedExecutors.none(), decisionLog)
     }
 
     AgentCheckBinding onHost(FakeDialect dialect) {

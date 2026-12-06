@@ -13,37 +13,33 @@ import java.util.List;
  * <p>Transitions build a fresh state and never mutate {@code this}; they append rounds mechanically
  * and neither interpret nor renumber them ({@link #approveGate} asks {@link Advancement}).
  *
- * <p>{@code totals} is the whole task's {@link UsageSnapshot}: every recorded round's participant
- * entries folded through {@link UsageFold}, the one fold, by the round writers, and carried unchanged
- * by every lifecycle rewrite across advancement, decision reset and resume — a carried field, because
- * a fold over {@code attempts} would break when the history resets (FR13, NFR-C1, design D5; FR17 of
- * define-executor-contract, design D15). A round with no participant entry is refused by the fold.
- *
- * <p>{@code executorVersions} is the task's executor version pin, carried the same way: per executor
- * name, the describe version of the first round that ran it, written by the round writers in that
- * round's own commit and carried unchanged by every lifecycle rewrite (design D11 of
- * define-executor-contract). The carry is structural: every rewrite goes through {@link #rewrite},
- * every round writer through {@link #recorded}, so no transition can drop either carried field.
+ * <p>{@code totals} (every recorded round's participant entries folded through {@link UsageFold}, the
+ * one fold, which refuses a round with none; FR13, NFR-C1, D5; FR17, D15 of define-executor-contract)
+ * and {@code executorVersions} (per executor name, the describe version of the first round that ran
+ * it; D11 of define-executor-contract) are written by the round writers and carried unchanged by
+ * every lifecycle rewrite — structurally: every rewrite goes through {@link #rewrite}, every round
+ * writer through {@link #recorded}, so no transition can drop either.
  *
  * <p>{@code pendingPolls} is the open round's pending polls, one per pending verdict check, each
  * naming its round by attempt and token (D21 of migrate-verify-to-executor-contract). Not an
  * outcome: only {@link #withPendingPolls} sets it; every other writer builds an empty list, so no
  * entry outlives its round ({@link #startOfStage} with nothing to normalize returns {@code this}).
  *
+ * <p>{@code consultsUsed}, the stage's recorded arbiter consults the {@code maxDecisions} wall reads, is
+ * raised only by {@link #recordConsultedRound}, zeroed only by a move to another stage, and carried by
+ * the attempt reset (FR6, NFR-C1, D12 of add-decision-arbiter).
+ *
  * <p>Implements FR8, FR13, FR14, NFR-C1 of add-stage-engine; FR13, FR17 of define-executor-contract;
- * FR2, FR20 of migrate-verify-to-executor-contract.
+ * FR2, FR20 of migrate-verify-to-executor-contract; FR6, NFR-C1 of add-decision-arbiter.
  *
  * @param position     where the task sits in its pipeline; never null
  * @param attemptsUsed quality failures burned in the current stage; never negative
  * @param attempts     every executed round of the current stage, in order; defensively
  *                     copied, unmodifiable, possibly empty
- * @param totals       the usage snapshot of the whole task, folded forward on every recorded round
- *                     and surviving advancement and resume; never null (FR13, NFR-C1, D5; FR17 of
- *                     define-executor-contract)
- * @param executorVersions the executor version pin: the first recorded describe version per executor
- *                     name, surviving advancement, decision reset and resume; never null (FR13 of
- *                     define-executor-contract)
+ * @param totals       the usage snapshot of the whole task; never null
+ * @param executorVersions the executor version pin; never null (FR13 of define-executor-contract)
  * @param pendingPolls the open round's pending polls; copied, unmodifiable, possibly empty (D21)
+ * @param consultsUsed the current stage's recorded arbiter consults; never negative
  */
 public record TaskState(
         Position position,
@@ -51,22 +47,24 @@ public record TaskState(
         List<AttemptRecord> attempts,
         UsageSnapshot totals,
         ExecutorVersions executorVersions,
-        List<PendingPollRecord> pendingPolls) {
+        List<PendingPollRecord> pendingPolls,
+        int consultsUsed) {
 
     public TaskState {
         attemptsUsed = requireNonNegative(attemptsUsed, "attemptsUsed");
         attempts = List.copyOf(attempts);
         pendingPolls = List.copyOf(pendingPolls);
+        consultsUsed = requireNonNegative(consultsUsed, "consultsUsed");
     }
 
-    /** A state with no pending poll: the form every writer but {@link #withPendingPolls} builds (D21). */
+    /** A state with no pending poll and no consult: the starting form of a stage (D21). */
     public TaskState(
             Position position,
             int attemptsUsed,
             List<AttemptRecord> attempts,
             UsageSnapshot totals,
             ExecutorVersions executorVersions) {
-        this(position, attemptsUsed, attempts, totals, executorVersions, List.of());
+        this(position, attemptsUsed, attempts, totals, executorVersions, List.of(), 0);
     }
 
     /**
@@ -76,7 +74,7 @@ public record TaskState(
      * #startOfStage} (D22); an entry is judged live by its round token, never by the list's presence.
      */
     public TaskState withPendingPolls(List<PendingPollRecord> polls) {
-        return new TaskState(position, attemptsUsed, attempts, totals, executorVersions, polls);
+        return new TaskState(position, attemptsUsed, attempts, totals, executorVersions, polls, consultsUsed);
     }
 
     /**
@@ -98,7 +96,15 @@ public record TaskState(
      * @param ran the describe versions of the executors that ran the round, pinned on first use; never null
      */
     public TaskState recordUnburnedRound(AttemptRecord round, ExecutorVersions ran) {
-        return recorded(position, attemptsUsed, round, ran);
+        return recorded(position, attemptsUsed, round, ran, consultsUsed);
+    }
+
+    /**
+     * {@link #recordUnburnedRound} of an asking round the arbiter was consulted on, counting the consult in
+     * the same value: the round carrying its usage and the count are true only together (NFR-C1, D12).
+     */
+    public TaskState recordConsultedRound(AttemptRecord round, ExecutorVersions ran) {
+        return recorded(position, attemptsUsed, round, ran, consultsUsed + 1);
     }
 
     /**
@@ -108,7 +114,7 @@ public record TaskState(
      * @param ran the describe versions of the executors that ran the round, pinned on first use; never null
      */
     public TaskState recordQualityFailure(AttemptRecord round, ExecutorVersions ran) {
-        return recorded(position, attemptsUsed + 1, round, ran);
+        return recorded(position, attemptsUsed + 1, round, ran, consultsUsed);
     }
 
     /**
@@ -120,37 +126,29 @@ public record TaskState(
      * @param next the position to advance to; never null
      */
     public TaskState advanceTo(Position next) {
-        return rewrite(next, 0, List.of());
+        return rewrite(next, 0, List.of(), 0);
     }
 
     /**
      * Returns a new state that appends a <em>passing</em> {@code round} and, in the same value,
      * advances the position to {@code next} with {@code attemptsUsed} reset (FR4 of
-     * harden-task-branch-contract). The two facts are true only together — the stage passed, so
-     * the task is past it — and this is the state the round's own commit records, so a kill after
-     * it can never freeze "the stage passed but the position says re-run it" and pay for the green
-     * stage twice.
-     *
-     * <p>The round stays in {@code attempts}: that commit is the only place the passing round is
-     * recorded, and the usage walk reads it there; the next stage's first round replaces the list.
+     * harden-task-branch-contract): true only together, so a kill after the round's commit never
+     * pays for the green stage twice. The round stays in {@code attempts}, where the usage walk reads
+     * it; the next stage's first round replaces the list.
      *
      * @param round the passing round to record; never null
      * @param next  the position the pass advances to; never null
      * @param ran the describe versions of the executors that ran the round, pinned on first use; never null
      */
     public TaskState recordPassAndAdvance(AttemptRecord round, Position next, ExecutorVersions ran) {
-        return recorded(next, 0, round, ran);
+        return recorded(next, 0, round, ran, 0);
     }
 
     /**
      * The state a <em>resume</em> starts the position's stage from. A recorded round that PASSED
-     * belongs to the stage that passed — the same commit already advanced the position past it
-     * (FR4 of harden-task-branch-contract) — so its history is not the history of the stage about
-     * to run: the resumed stage starts with an empty attempt list, and its first round is round
-     * zero rather than a continuation of the finished stage's numbering.
-     *
-     * <p>Only a resume needs this: the same normalization the live advance applies, for a state read
-     * off the branch — idempotent, and a no-op unless the last recorded round passed.
+     * belongs to the stage that passed — its commit already advanced the position (FR4 of
+     * harden-task-branch-contract) — so the resumed stage starts with an empty attempt list at round
+     * zero: the live advance's normalization for a state read off the branch, idempotent.
      *
      * <p>A state at a gate, {@link Position.AwaitingApproval}, is returned unchanged: its passing
      * round belongs to the gate's own stage, and a pickup that pauses again carries it (FR1, FR12 of
@@ -173,7 +171,8 @@ public record TaskState(
      * The state a human decision resumes into: the same position, {@code attemptsUsed} back to
      * zero and the attempt history emptied, with the cumulative {@code totals} preserved — the
      * answered stage starts its budget over, it does not restart the task (FR4 of
-     * harden-task-branch-contract).
+     * harden-task-branch-contract). The stage's consult count is carried, not reset, so the decision
+     * cap still bounds the resets (D12 of add-decision-arbiter).
      *
      * <p>One formula, one home: the reset rides the decision's own commit, so every caller that
      * appends a decision hands this exact state to {@code TaskRepository#appendDecision} rather
@@ -182,7 +181,7 @@ public record TaskState(
      * @return the reset state to resume from; never null
      */
     public TaskState resetAttempts() {
-        return rewrite(position, 0, List.of());
+        return rewrite(position, 0, List.of(), consultsUsed);
     }
 
     /**
@@ -202,22 +201,23 @@ public record TaskState(
         if (stage == null) {
             throw new IllegalStateException("TaskState.approveGate: the gate's stage is not declared");
         }
-        return rewrite(Advancement.afterGate(definition, stage), attemptsUsed, attempts);
+        return rewrite(Advancement.afterGate(definition, stage), attemptsUsed, attempts, consultsUsed);
     }
 
     /** A lifecycle rewrite: both carried fields, {@code totals} and the version pin, pass unchanged. */
-    private TaskState rewrite(Position next, int used, List<AttemptRecord> history) {
-        return new TaskState(next, used, history, totals, executorVersions);
+    private TaskState rewrite(Position next, int used, List<AttemptRecord> history, int consults) {
+        return new TaskState(next, used, history, totals, executorVersions, List.of(), consults);
     }
 
     /**
      * A round writer: appends {@code round}, folds its usage through {@link UsageFold} and pins the
      * first version per executor.
      */
-    private TaskState recorded(Position next, int used, AttemptRecord round, ExecutorVersions ran) {
+    private TaskState recorded(Position next, int used, AttemptRecord round, ExecutorVersions ran, int consults) {
         var history = new ArrayList<>(attempts);
         history.add(round);
-        return new TaskState(next, used, history, UsageFold.fold(totals, round), executorVersions.pinFirstUse(ran));
+        var folded = UsageFold.fold(totals, round);
+        return new TaskState(next, used, history, folded, executorVersions.pinFirstUse(ran), List.of(), consults);
     }
 
     /**

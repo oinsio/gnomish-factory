@@ -108,6 +108,7 @@ class TakeEngineExecutionDescribeSpec extends Specification implements RunChainF
             },
             workspaceAt: { Path root -> null },
             withHostGitPush: { decoration, run -> self },
+            withDecisionLog: { repository -> self },
             assemble: { order, context, initial, persistence, credentials, law ->
                 assembledWith << law
                 // The engine is not this spec's subject: stop here, once the law was handed on.

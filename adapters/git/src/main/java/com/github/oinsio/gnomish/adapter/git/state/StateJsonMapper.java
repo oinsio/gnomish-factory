@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import com.github.oinsio.gnomish.usage.wire.ParticipantUsageWire;
 import com.github.oinsio.gnomish.usage.wire.UsageSnapshotWire;
 import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,7 +32,8 @@ import org.jspecify.annotations.Nullable;
  * migrate-verify-to-executor-contract). A check result maps through {@link StateCheckMapper}.
  *
  * <p>Implements FR3, FR4 of add-git-workflow; FR13 of define-executor-contract (the version pin,
- * through {@link StateExecutorVersionsMapper}).
+ * through {@link StateExecutorVersionsMapper}); FR6, NFR-C1 of add-decision-arbiter (the stage's
+ * consult count).
  *
  * <p>An {@link UntrustedExit} (design D2 of type-untrusted-text): this writer carries untrusted
  * text to a machine medium, where the document's own encoding bounds it and a neutralized value
@@ -94,7 +96,8 @@ public final class StateJsonMapper {
                 UsageSnapshotWire.toDto(state.totals()),
                 egressCursor,
                 StateExecutorVersionsMapper.toDto(state.executorVersions()),
-                StatePendingPollMapper.toDtos(state.pendingPolls()));
+                StatePendingPollMapper.toDtos(state.pendingPolls()),
+                state.consultsUsed());
     }
 
     /**
@@ -112,7 +115,9 @@ public final class StateJsonMapper {
                                 .map(StateJsonMapper::fromAttempt)
                                 .toList(),
                         UsageSnapshotWire.fromDto(dto.totals()),
-                        StateExecutorVersionsMapper.fromDto(dto.executorVersions()))
+                        StateExecutorVersionsMapper.fromDto(dto.executorVersions()),
+                        List.of(),
+                        dto.consultsUsed())
                 .withPendingPolls(StatePendingPollMapper.fromDtos(dto.pendingPolls()));
     }
 
