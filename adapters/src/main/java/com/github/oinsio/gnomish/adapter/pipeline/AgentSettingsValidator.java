@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.pipeline;
 
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
+import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
@@ -13,7 +14,8 @@ import java.util.List;
  * add-agent-executor; FR7, design D6 of extract-agent-round-runner): the {@code settings} of every
  * {@code agent-cli} executor block — a stage's own, and a {@code judge} check's, whose settings are
  * its block's (design D12 of extract-agent-round-runner), regardless of the parent stage's executor
- * type. A judge block of another type is graded by its own executor's schema, not this one.
+ * type — and a {@code decisions:} section's, the same block (FR1 of add-decision-arbiter). A block
+ * of another type is graded by its own executor's schema, not this one.
  *
  * <p>What the settings may hold is not this class's knowledge: the agent executor's describe owns its
  * settings schema (the Claude dialect's, in {@code :adapters:agent}), and the composition root hands
@@ -31,15 +33,16 @@ import java.util.List;
  * {@code :adapters:agent} depends on this module and never the reverse (task 10.2 of
  * split-into-modules).
  *
- * <p>Implements FR11, UX2, D7 of add-agent-executor; FR7, D6, FR13 of extract-agent-round-runner.
+ * <p>Implements FR11, UX2, D7 of add-agent-executor; FR7, D6, FR13 of extract-agent-round-runner; FR1
+ * of add-decision-arbiter.
  */
 public final class AgentSettingsValidator {
 
     private AgentSettingsValidator() {}
 
     /**
-     * Grades the settings of every {@code agent-cli} executor block, a stage's and a judge
-     * check's, across the whole pipeline with {@code judge}.
+     * Grades the settings of every {@code agent-cli} executor block, a stage's, a judge
+     * check's and a decisions section's, across the whole pipeline with {@code judge}.
      *
      * @param pipeline the mapped, domain-validated pipeline definition
      * @param judge the agent executor's settings judge, or {@link #UNJUDGED} to grade nothing; never null
@@ -55,6 +58,10 @@ public final class AgentSettingsValidator {
                 if (checks.get(index) instanceof VerifyCheck.Judge check) {
                     grade(manifest, "verify[%d].executor".formatted(index), check.executor(), judge, errors);
                 }
+            }
+            DecisionsSection decisions = stage.decisions();
+            if (decisions != null) {
+                grade(manifest, DecisionsSection.EXECUTOR, decisions.executor(), judge, errors);
             }
         }
         return List.copyOf(errors);

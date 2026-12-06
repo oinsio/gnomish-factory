@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The check binding of one law-declared {@code program} executor, through a fresh box per request
@@ -62,13 +63,15 @@ public final class ProgramCheckBinding {
     }
 
     /**
-     * The executor of one request of the check {@code ref}, in a box of its own.
+     * The executor of one request of the check {@code ref}, or of one arbiter consult, in a box of
+     * its own.
      *
-     * @param ref the check's identity in the round, which the run's table is scoped to; never null
+     * @param ref the check's identity in the round, which the run's table is scoped to; {@code null}
+     *     for a consult (design D2 of add-decision-arbiter), which serves no check and polls nothing
      * @param workspace the check's working copy: the round's attempt-commit workspace; never null
      * @return the executor and the release of its box; never null
      */
-    public BoundCheck bind(CheckRef ref, Workspace workspace) {
+    public BoundCheck bind(@Nullable CheckRef ref, Workspace workspace) {
         if (!(workspace instanceof AttemptCommitWorkspace attempt)) {
             return refused("a program verdict check runs in a fresh box at the attempt commit, and the"
                     + " working copy names none (" + workspace.getClass().getSimpleName() + ")");

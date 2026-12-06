@@ -1,0 +1,88 @@
+package com.github.oinsio.gnomish.domain.engine;
+
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The mapped result of one arbiter consult (glossary "Arbiter"; design D2, D4 of
+ * add-decision-arbiter), one of exactly three sealed variants so the engine's NeedsDecision
+ * transition switches over it exhaustively: {@link Decided} — the consult chose one of the
+ * request's own options; {@link CannotDecide} — the consult answered, but with no choice among the
+ * options (a statement about the fork, which goes to a human); {@link CannotConsult} — no answer
+ * could be obtained at all, an infrastructure failure of the consult (NFR-R2), which is neither of
+ * the other two and is retried before it falls back to the human park with a "cannot consult"
+ * report. The split mirrors a check's {@link Verdict}: {@code CannotDecide} is the arbiter's word,
+ * {@code CannotConsult} the {@link Verdict.CannotVerify} of the consult.
+ *
+ * <p>Every variant carries the consult's usage, the {@code decision} participant entry of the round
+ * (design D10), reported or absent, never fabricated. The variants only model the outcome; the one
+ * mapping of a contract result onto them classifies (task 3.1).
+ *
+ * <p>Implements FR4, NFR-R2 of add-decision-arbiter.
+ */
+public sealed interface ConsultOutcome {
+
+    /**
+     * The consult's executor usage.
+     *
+     * @return the usage; never null
+     */
+    ExecutorUsage usage();
+
+    /**
+     * The consult chose one of the request's options. {@code chosen} is the request's own option
+     * text — the carrier the gnome's request minted, never the arbiter's echo of it — so the decision
+     * the engine records names exactly one of the options it was asked about (D4).
+     *
+     * @param chosen the request's option the consult chose; never blank
+     * @param rationale the consult's reasoning, or {@code null} when it gave none
+     * @param usage the consult's usage; never null
+     */
+    record Decided(UntrustedText chosen, @Nullable UntrustedText rationale, ExecutorUsage usage)
+            implements ConsultOutcome {
+
+        public Decided {
+            chosen = requireNonBlank(chosen, "ConsultOutcome.Decided.chosen");
+        }
+    }
+
+    /**
+     * The consult answered with no choice among the request's options: no answer, another answer
+     * kind, a malformed answer, a choice outside the options, or a non-infrastructure failure (D4).
+     *
+     * @param reason why no option was chosen; never blank
+     * @param usage the consult's usage; never null
+     */
+    record CannotDecide(UntrustedText reason, ExecutorUsage usage) implements ConsultOutcome {
+
+        public CannotDecide {
+            reason = requireNonBlank(reason, "ConsultOutcome.CannotDecide.reason");
+        }
+    }
+
+    /**
+     * No answer could be obtained: the consult failed for infrastructure reasons — a timeout, a
+     * transport error, a process failure, or no arbiter bound to the run (NFR-R2).
+     *
+     * @param reason what failed; never blank
+     * @param usage the consult's usage; never null
+     */
+    record CannotConsult(UntrustedText reason, ExecutorUsage usage) implements ConsultOutcome {
+
+        public CannotConsult {
+            reason = requireNonBlank(reason, "ConsultOutcome.CannotConsult.reason");
+        }
+    }
+
+    /**
+     * Fails fast on a blank text a variant exists to carry. An explicit static method rather than
+     * inline in the compact constructors: PIT's record filter suppresses all mutations inside a
+     * record's canonical constructor, which would silently exempt this validation from the gate.
+     */
+    private static UntrustedText requireNonBlank(UntrustedText value, String component) {
+        if (value.isBlank()) {
+            throw new IllegalArgumentException(component + " must not be blank");
+        }
+        return value;
+    }
+}

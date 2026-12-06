@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.pipeline;
 
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
+import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -11,10 +12,11 @@ import org.jspecify.annotations.Nullable;
  * known executor tokens, the blank Mechanism fields ({@link BlankMechanismFields}) and the
  * {@code sandbox} that cannot weaken isolation, each located under the block's own location. Called by {@link
  * StructuralValidation}, which owns the per-file error order; a missing stage block is its error,
- * a missing judge block the mapper's.
+ * a missing judge block the mapper's. A {@code decisions:} section's block is the same block, checked
+ * at {@code decisions.executor} (FR1 of add-decision-arbiter).
  *
  * <p>Implements FR5 of load-pipeline-config; FR14 of add-sandbox-core, FR10 of harden-verification-integrity (the sandbox
- * block that cannot weaken isolation); FR13, UX1 of extract-agent-round-runner.
+ * block that cannot weaken isolation); FR13, UX1 of extract-agent-round-runner; FR1 of add-decision-arbiter.
  */
 final class ExecutorBlockShape {
 
@@ -47,6 +49,17 @@ final class ExecutorBlockShape {
             if (verify.get(i) instanceof VerifyCheckDto.Judge judge && judge.executor() != null) {
                 check(errors, file, "verify[%d].executor".formatted(i), judge.executor());
             }
+        }
+    }
+
+    /**
+     * A {@code decisions:} section's declared executor block gets the block's shape checks at {@code
+     * decisions.executor}; an absent one is the mapper's located error, since no arbiter is defaulted
+     * ({@link StageDefinitionMapper#mapDecisions}).
+     */
+    static void checkDecisions(List<ConfigError> errors, String file, @Nullable DecisionsDto decisions) {
+        if (decisions != null && decisions.executor() != null) {
+            check(errors, file, DecisionsSection.EXECUTOR, decisions.executor());
         }
     }
 

@@ -52,7 +52,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Implements FR5 of load-pipeline-config; FR14 of add-sandbox-core (the
  * sandbox check that refuses a binding); FR1, FR2 of add-command-executor (the {@code command} token and
  * the blank Mechanism fields); FR13, UX1 of extract-agent-round-runner (the same block checks for a
- * {@code judge} check's executor block).
+ * {@code judge} check's executor block); FR1 of add-decision-arbiter (and for a {@code decisions:}
+ * section's).
  */
 public final class StructuralValidation {
 
@@ -84,7 +85,7 @@ public final class StructuralValidation {
      * scalar sections ({@code purpose}, {@code executor} with its {@code type},
      * {@code instructions}, {@code advancement}), the two raw-string enums, the
      * per-element required ids of any declared outputs/internal inputs, and the
-     * shape of each {@code judge} check's executor block.
+     * shape of each {@code judge} check's and the {@code decisions:} section's executor block.
      *
      * <p>Implements FR5 of load-pipeline-config.
      *
@@ -105,6 +106,7 @@ public final class StructuralValidation {
         requirePresent(errors, file, "instructions", stage.instructions());
         checkAdvancement(errors, file, stage.advancement());
         ExecutorBlockShape.checkJudges(errors, file, stage.verify());
+        ExecutorBlockShape.checkDecisions(errors, file, stage.decisions());
         return List.copyOf(errors);
     }
 

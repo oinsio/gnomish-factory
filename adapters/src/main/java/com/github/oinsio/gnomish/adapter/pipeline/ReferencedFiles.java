@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.pipeline;
 import com.github.oinsio.gnomish.adapter.law.LawSource;
 import com.github.oinsio.gnomish.adapter.law.WorkingTreeLawSource;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
+import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import java.nio.file.Path;
@@ -13,7 +14,8 @@ import java.util.List;
  * The loader's referenced-file existence check (task 6.3, FR6): given the
  * {@code .gnomish/} tree as a {@link LawSource} and the mapped domain stages, it
  * confirms that every non-blank referenced file — each stage's {@code instructions.md} (the Control
- * section) and every {@code judge} check's acceptance-criteria file — resolves to
+ * section), every {@code judge} check's acceptance-criteria file and the {@code decisions:} section's
+ * decision-rules file (FR1 of add-decision-arbiter) — resolves to
  * a real regular file, relative to the law root. Each miss becomes a located
  * {@link ConfigError} (NFR-O1, UX2) on the referencing stage's manifest
  * {@code stages/<name>/stage.yaml}, naming the missing path so the fix is
@@ -48,10 +50,11 @@ import java.util.List;
  *
  * <p><b>Deterministic order (NFR-R1, UX1).</b> Stages in pipeline order; within a
  * stage the instructions error first, then judge-criteria errors in {@code verify}
- * declaration order — so every problem is fixable in a single pass.
+ * declaration order, then the decision-rules error — so every problem is fixable in a single pass.
  *
  * <p>Implements FR6 and NFR-S2 of load-pipeline-config; FR11 of
- * add-base-ref-resolution.
+ * add-base-ref-resolution; FR1 of add-decision-arbiter (the decision-rules file, confined to
+ * {@code .gnomish/} by the same traversal guard).
  */
 public final class ReferencedFiles {
 
@@ -103,6 +106,11 @@ public final class ReferencedFiles {
                 checkCriteria(law, manifest, index, judge, errors);
             }
         }
+        DecisionsSection decisions = stage.decisions();
+        if (decisions != null && !decisions.rulesFile().isBlank()) {
+            String where = DecisionsSection.KEY + ".rulesFile";
+            checkRef(law, manifest, where, decisions.rulesFile(), "decision-rules", errors);
+        }
     }
 
     private static void checkCriteria(
@@ -121,8 +129,8 @@ public final class ReferencedFiles {
      * {@link LawSource.FileStatus#ABSENT} one a does-not-exist error (FR6). The two errors
      * are mutually exclusive for a given reference.
      *
-     * @param kind the human phrase for the reference kind — {@code instructions} or
-     *     {@code acceptance-criteria} — used to build both messages consistently (UX2)
+     * @param kind the human phrase for the reference kind — {@code instructions},
+     *     {@code acceptance-criteria} or {@code decision-rules} — used to build both messages consistently (UX2)
      */
     private static void checkRef(
             LawSource law, String manifest, String where, String ref, String kind, List<ConfigError> errors) {

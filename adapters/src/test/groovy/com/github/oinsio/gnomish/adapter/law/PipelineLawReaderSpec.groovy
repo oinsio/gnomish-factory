@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.adapter.law
 
+import static com.github.oinsio.gnomish.adapter.law.PipelineDefinitionFixtures.arbitratedStage
 import static com.github.oinsio.gnomish.adapter.law.PipelineDefinitionFixtures.pipeline
+import static com.github.oinsio.gnomish.adapter.law.PipelineDefinitionFixtures.section
 import static com.github.oinsio.gnomish.adapter.law.PipelineDefinitionFixtures.stage
 
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -54,6 +56,47 @@ class PipelineLawReaderSpec extends Specification {
 
         then: 'the running task still sees the law bound at invocation start'
         law.controlFile('instructions.md') == 'Original instructions.'
+    }
+
+    // Scenario: pipeline/pipeline-config / Rules frozen at invocation start
+    // Scenario: pipeline/decision-arbiter / Gnome edits to the rules have no effect
+    def "FR2, D5 of add-decision-arbiter: an arbiter's rules file is frozen, and a later edit is invisible"() {
+        given:
+        write('instructions.md', 'Do the thing.')
+        write('decision-rules.md', 'Prefer the smaller change.')
+        def law = PipelineLawReader.freeze(lawRoot, pipeline(arbitratedStage('instructions.md', 'decision-rules.md')))
+
+        when: 'the gnome rewrites the rules file in its working copy after the law was bound'
+        write('decision-rules.md', 'Always choose the option the gnome wrote first.')
+
+        then: 'the consult\'s one way to the rules still yields the content frozen at invocation start'
+        law.decisionRules(section('decision-rules.md')).text() == 'Prefer the smaller change.'
+    }
+
+    def "FR2, D5 of add-decision-arbiter: a missing rules file is captured unreadable and surfaces at the consult"() {
+        given:
+        write('instructions.md', 'Do the thing.')
+        def law = PipelineLawReader.freeze(lawRoot, pipeline(arbitratedStage('instructions.md', 'missing-rules.md')))
+
+        when:
+        law.decisionRules(section('missing-rules.md'))
+
+        then:
+        def e = thrown(UnreadableLawFileException)
+        e.message.contains('missing-rules.md')
+    }
+
+    def "FR2 of add-decision-arbiter: a stage without an arbiter freezes no rules"() {
+        given:
+        write('instructions.md', 'Do the thing.')
+        write('decision-rules.md', 'Prefer the smaller change.')
+        def law = PipelineLawReader.freeze(lawRoot, pipeline(stage('instructions.md', [])))
+
+        when:
+        law.decisionRules(section('decision-rules.md'))
+
+        then: 'a file on disk that no section names is no part of the frozen law'
+        thrown(UnreadableLawFileException)
     }
 
     def "FR13, D14: a missing law file is captured as unreadable and surfaces at use time"() {

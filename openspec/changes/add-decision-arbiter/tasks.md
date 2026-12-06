@@ -6,13 +6,13 @@ fresh check box are theirs. TDD throughout (`.claude/rules/testing.md`).
 
 ## 1. Vocabulary and law
 
-- [ ] 1.1 Glossary entries: **arbiter** (the tier that decides forks before
+- [x] 1.1 Glossary entries: **arbiter** (the tier that decides forks before
       work continues; contrast with judge, which grades results — a render
       label of role `decision`, never itself a record value), **decision
       scope**, **advisory decision**; the **Decision** entry states that the
       arbiter tier authors decisions whose author value is the consult
       executor's registry name (`claude@built-in`), never the word "arbiter"; ban "referee"/"resolver" as synonyms (D4, D7, FR9)
-- [ ] 1.2 `decisions:` section in the stage manifest: DTO, mapper,
+- [x] 1.2 `decisions:` section in the stage manifest: DTO, mapper,
       validation (rulesFile confined to `.gnomish/`, positive cap),
       pipeline-validator rule; fixtures. The arbiter is declared by the
       stage's `executor:` block through the one block mapper and its rules
@@ -21,14 +21,14 @@ fresh check box are theirs. TDD throughout (`.claude/rules/testing.md`).
       or `settings` key of the section's own, and `ExecutorBlockOwnerSpec`
       of `extract-agent-round-runner` stays green; a block whose executor
       lacks the `decision` role is a located load error (FR1)
-- [ ] 1.3 Decision-rules file joins the pipeline law freeze set + reader;
+- [x] 1.3 Decision-rules file joins the pipeline law freeze set + reader;
       spec: gnome edits invisible, resume re-freezes; the consult's prompt
       builder joins `LawContentBoundarySpec`'s list of frozen-law readers
       (FR2, D5)
 
 ## 2. Consult eligibility
 
-- [ ] 2.1 Only a `DecisionNeeded` stop built from a valid `decision-request`
+- [x] 2.1 Only a `DecisionNeeded` stop built from a valid `decision-request`
       reaches the consult; an invalid answer stays FR20's `failed/quality`
       result with one finding — no consult, no park; specs for the
       `agent-executor` scenarios "Well-formed request qualifies for consult" and
@@ -36,12 +36,12 @@ fresh check box are theirs. TDD throughout (`.claude/rules/testing.md`).
 
 ## 3. The consult as a `decision` request
 
-- [ ] 3.1 Engine-side decision-round port in `EnginePorts` (Local Default:
+- [x] 3.1 Engine-side decision-round port in `EnginePorts` (Local Default:
       no arbiter, every existing construction site unchanged) and its result
       mapping: `completed` + `select` with `chosen` among the option texts →
       decided (chosen text, rationale); every other non-infrastructure result
       → cannot-decide with its reason (FR4, D2, D4)
-- [ ] 3.2 Application-side round wrapper over the registry-resolved executor's
+- [x] 3.2 Application-side round wrapper over the registry-resolved executor's
       check half, in the `CheckRound` shape: `RoleInputs.decision(question,
       options)`, `Policy.ReadOnly`, prompt = frozen rules as instruction +
       request and file content delimited as untrusted data, through the one

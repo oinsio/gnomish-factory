@@ -153,6 +153,21 @@ final class RegistryEntry {
     }
 
     /**
+     * One arbiter consult's executor through the check half, scoped to no check (FR7 of add-decision-arbiter).
+     *
+     * @param workspace the working copy of the round that stopped on the request; never null
+     * @return the bound consult; never null
+     * @throws IllegalStateException when the executor binds no consult in this run (a verdict built-in;
+     *     a program in a run without fresh boxes)
+     */
+    BoundCheck consulted(Workspace workspace) {
+        if (boxed == null) {
+            throw new IllegalStateException("executor '" + name.value() + "' binds no decision round in this run");
+        }
+        return boxed.bind(null, workspace);
+    }
+
+    /**
      * The check binding of a built-in: a new executor for one check round, in no environment of its own.
      *
      * @param judged the check the executor judges; never null
@@ -176,10 +191,10 @@ final class RegistryEntry {
         Describe describe();
     }
 
-    /** How an entry binds one check request in an environment of its own, and releases it. */
+    /** How an entry binds one check request, or a consult (no ref), in an environment of its own. */
     @FunctionalInterface
     private interface BoxedBinding {
 
-        BoundCheck bind(CheckRef ref, Workspace workspace);
+        BoundCheck bind(@Nullable CheckRef ref, Workspace workspace);
     }
 }

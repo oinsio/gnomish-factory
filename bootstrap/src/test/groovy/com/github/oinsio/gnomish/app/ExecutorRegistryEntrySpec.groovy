@@ -167,6 +167,20 @@ class ExecutorRegistryEntrySpec extends Specification {
         registry.resolve(new ExecutorName('command')).rounds().executor(Stub(TaskExecutionEnvironment)) != null
     }
 
+    // FR7 of add-decision-arbiter (D2): a consult binds through an entry's check half in an environment
+    //     of its own; an entry with none — a verdict built-in, a stage built-in — binds no consult
+    def "FR7: an entry with no check half of its own binds no consult: #name"() {
+        when:
+        registry([FILES]).resolve(new ExecutorName(name)).consulted(new DirectoryWorkspace(workingCopy))
+
+        then:
+        def refused = thrown(IllegalStateException)
+        refused.message == "executor '${name}' binds no decision round in this run"
+
+        where:
+        name << ['files-exist', 'command']
+    }
+
     // FR13 of extract-agent-round-runner (D12): the identity of the single-owner row — the roles the
     //     real command entry describes are the ones the judge role rule reads
     def "FR13: the command entry's describe lists exactly the command built-in's owned roles"() {

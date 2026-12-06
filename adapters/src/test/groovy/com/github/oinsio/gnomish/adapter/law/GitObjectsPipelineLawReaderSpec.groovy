@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.adapter.law
 
+import static com.github.oinsio.gnomish.adapter.law.PipelineDefinitionFixtures.arbitratedStage
 import static com.github.oinsio.gnomish.adapter.law.PipelineDefinitionFixtures.pipeline
+import static com.github.oinsio.gnomish.adapter.law.PipelineDefinitionFixtures.section
 import static com.github.oinsio.gnomish.adapter.law.PipelineDefinitionFixtures.stage
 
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -81,6 +83,29 @@ class GitObjectsPipelineLawReaderSpec extends Specification implements GitObject
 
         then:
         law.controlFile('instructions.md') == 'Committed instructions.'
+    }
+
+    // A resume is a new invocation: it binds the law from the pinned ref's current tip
+    // (ResumeBaseResolutionSpec, ResumeLawBindingSpec) and freezes it afresh, so a human's fix to the
+    // rules on the base reaches the resumed task while the parked invocation's law keeps its rules.
+    // Scenario: pipeline/decision-arbiter / Human-fixed rules apply on resume
+    def "FR2, D5 of add-decision-arbiter: a resume re-freezes the rules from the clone's current law commit"() {
+        given: 'the law the parked invocation froze'
+        write('.gnomish/instructions.md', 'Do the thing.')
+        write('.gnomish/decision-rules.md', 'Original rules.')
+        def definition = pipeline(arbitratedStage('instructions.md', 'decision-rules.md'))
+        def parked = PipelineLawReader.freeze(lawSource(commitAndPush('law')), definition)
+
+        when: 'a human fixes the rules on the base, and the resume binds the new tip'
+        write('.gnomish/decision-rules.md', 'Human-fixed rules.')
+        def resumed = PipelineLawReader.freeze(lawSource(commitAndPush('fix rules')), definition)
+
+        and: 'an uncommitted working-tree edit follows'
+        write('.gnomish/decision-rules.md', 'Rules the gnome planted.')
+
+        then:
+        resumed.decisionRules(section('decision-rules.md')).text() == 'Human-fixed rules.'
+        parked.decisionRules(section('decision-rules.md')).text() == 'Original rules.'
     }
 
     def "FR13, D14: a law file the law commit does not carry is captured unreadable and surfaces at use time"() {

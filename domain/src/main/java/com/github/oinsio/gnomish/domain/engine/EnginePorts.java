@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
+import com.github.oinsio.gnomish.domain.engine.port.DecisionRound;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity;
 import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe;
@@ -20,7 +21,10 @@ import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
  * check's rounds (design D18 of migrate-verify-to-executor-contract: a check round names its check
  * as the request's subject); the three former check ports are gone (task 5.2 of that change), and so
  * is the judge's voter (design D2 of extract-agent-round-runner, M3): a judge check is one {@code
- * verdict} request on the same port, so every check reaches its executor only through it.
+ * verdict} request on the same port, so every check reaches its executor only through it. The
+ * arbiter's consult is no second executor path: {@link DecisionRound} is bound over the registry
+ * entry's check half and the one runner, and only maps a {@code decision} request's result (design
+ * D2 of add-decision-arbiter).
  * The remaining four are cross-cutting seams: {@link EngineEventListener} observes the
  * event stream (D7), {@link AttemptPersistence} durably records each round (D7), the
  * environment ports — the {@link TimeEquipment}, the current instant and waiting as one value
@@ -36,7 +40,8 @@ import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
  * supervise-daemon-loops-and-embed-dashboard (the instant-source environment port); FR22 of
  * supervise-daemon-loops-and-embed-dashboard (the time equipment as the environment ports); M3 of
  * extract-agent-round-runner (one executor port); FR10 of extract-agent-round-runner (the pending bounds);
- * FR15 of harden-verification-integrity (the free-space probe).
+ * FR15 of harden-verification-integrity (the free-space probe); FR4 of add-decision-arbiter (the
+ * decision-round port).
  *
  * @param executor the port that runs one round of a stage's work; never null
  * @param listener the observer the engine emits its event stream to; never null
@@ -61,6 +66,9 @@ import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
  *     once a round ended with a failed result, before the round is recorded — the runtime's own
  *     probe in container mode, {@link RuntimeDiskProbe#noRuntime()} in a host run (design D17 as
  *     amended 2026-12-04, FR15 of harden-verification-integrity); never null
+ * @param decisionRound the decision-round port the NeedsDecision transition consults the stage's
+ *     arbiter through — the registry-resolved executor's check half, bound at resolution, or {@link
+ *     DecisionRound#none()} for a run with no arbiter (design D2 of add-decision-arbiter); never null
  */
 public record EnginePorts(
         StageExecutor executor,
@@ -72,12 +80,44 @@ public record EnginePorts(
         RoundIdentity roundIdentity,
         PendingBounds pendingBounds,
         VerifyChainEnd chainEnd,
-        RuntimeDiskProbe diskProbe) {
+        RuntimeDiskProbe diskProbe,
+        DecisionRound decisionRound) {
+
+    /**
+     * The ports with no arbiter, {@link DecisionRound#none()} — a value of this module (a Local
+     * Default, design D2 of add-decision-arbiter), so every assembly that predates the arbiter keeps
+     * its construction and its behavior; a composition root that resolves an arbiter names its port
+     * through the canonical constructor.
+     */
+    public EnginePorts(
+            StageExecutor executor,
+            EngineEventListener listener,
+            AttemptPersistence persistence,
+            TimeEquipment time,
+            AttemptDelivery attemptDelivery,
+            DescribedExecutors describedExecutors,
+            RoundIdentity roundIdentity,
+            PendingBounds pendingBounds,
+            VerifyChainEnd chainEnd,
+            RuntimeDiskProbe diskProbe) {
+        this(
+                executor,
+                listener,
+                persistence,
+                time,
+                attemptDelivery,
+                describedExecutors,
+                roundIdentity,
+                pendingBounds,
+                chainEnd,
+                diskProbe,
+                DecisionRound.none());
+    }
 
     /**
      * The ports with checks that hold nothing across a chain, {@link VerifyChainEnd#unscoped()}, and
-     * no container runtime, {@link RuntimeDiskProbe#noRuntime()} — values of this module (Local
-     * Defaults), for an engine whose checks and rounds run on no box; the composition root names both
+     * no container runtime, {@link RuntimeDiskProbe#noRuntime()}, and no arbiter, {@link
+     * DecisionRound#none()} — values of this module (Local Defaults), for an engine whose checks and rounds run on no box; the composition root names both
      * through the canonical constructor.
      */
     public EnginePorts(
@@ -105,8 +145,8 @@ public record EnginePorts(
     /**
      * The ports with the factory's own pending bounds, {@link PendingBounds#DEFAULTS}, checks that
      * hold nothing across a chain, {@link VerifyChainEnd#unscoped()}, and no container runtime,
-     * {@link RuntimeDiskProbe#noRuntime()} — values of this module (Local Defaults); the composition
-     * root names them through the canonical constructor.
+     * {@link RuntimeDiskProbe#noRuntime()}, and no arbiter, {@link DecisionRound#none()} — values of
+     * this module (Local Defaults); the composition root names them through the canonical constructor.
      */
     public EnginePorts(
             StageExecutor executor,

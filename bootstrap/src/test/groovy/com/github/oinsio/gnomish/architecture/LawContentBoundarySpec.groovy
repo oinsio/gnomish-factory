@@ -6,19 +6,18 @@ import spock.lang.Specification
 /**
  * Design D8 of harden-verification-integrity, the single-owner row {@code LawMaterializer} (as
  * amended 2026-12-04): law content enters an environment only through the materializer, over the
- * environment port's {@code sealTree}; every production site that materializes an environment a
- * round or a check runs in seals the law right after its {@code materialize}; and the run's law is
- * opened once.
+ * environment port's {@code sealTree}; the frozen law is read as text by named readers only; and
+ * the run's law is opened once.
  *
- * <p>Six shapes, over every module's production sources, comments stripped: the files that read a
+ * <p>Five shapes, over every module's production sources, comments stripped: the files that read a
  * law source; the files that spell {@code sealTree(}; the readers of the frozen law as text (the two
- * named exemptions, a third is a finding); the {@code .materialize(} callers, each sealing after it or
- * exempt; the one call of {@code RunLaw.open(} and the one implementation of {@code OpenedLaw}; and
- * the one spelling of {@code GNOMISH_LAW_DIR}. Every named file is asserted reached, so a moved file
- * fails instead of widening the gate. The caller list of {@code materialize} itself is pinned by
- * {@code EnvironmentPreparationOwnerSpec}; this spec judges what each caller does after it.
+ * named exemptions and, by D5 of add-decision-arbiter, the consult's rules; another is a finding),
+ * with the one set of spellers of a decision-rules ref; the one call of {@code RunLaw.open(} and the
+ * one implementation of {@code OpenedLaw}; and the one spelling of {@code GNOMISH_LAW_DIR}. Every
+ * named file is asserted reached, so a moved file fails instead of widening the gate. That every
+ * {@code materialize} caller seals the law after it is {@code LawSealingBoundarySpec}'s.
  *
- * <p>FR1, D8 of harden-verification-integrity.
+ * <p>FR1, D8 of harden-verification-integrity; FR2, D5 of add-decision-arbiter.
  */
 class LawContentBoundarySpec extends Specification {
 
@@ -27,13 +26,10 @@ class LawContentBoundarySpec extends Specification {
     private static final String ENV = 'sandbox/docker/src/main/java/com/github/oinsio/gnomish/sandbox/environment/'
     private static final String APP = 'bootstrap/src/main/java/com/github/oinsio/gnomish/app/'
     private static final String AGENT = 'adapters/agent/src/main/java/com/github/oinsio/gnomish/adapter/agent/'
-    private static final String CHECK = 'adapters/src/main/java/com/github/oinsio/gnomish/adapter/check/'
     private static final String MATERIALIZER = LAW + 'LawMaterializer.java'
 
     static final String LAW_SOURCE = /\b(LawSource|LawSources|WorkingTreeLawSource|GitObjectsLawSource)\b/
     static final String SEAL_TREE = /\bsealTree\s*\(/
-    static final String MATERIALIZE = /\.materialize\s*\(/
-    static final String SEAL = /\.seal\s*\(/
 
     /** The production files that read a law source, each with why; only the materializer holds an environment. */
     static final Map<String, String> LAW_SOURCE_READERS = [
@@ -65,30 +61,24 @@ class LawContentBoundarySpec extends Specification {
         (APP + 'conformance/WireObservation.java'): 'decorator: the conformance kit\'s wire observation delegates',
     ]
 
-    /** The readers of the frozen law as text, by the exemption each serves (D8: a third path is a finding). */
+    /**
+     * The readers of the frozen law as text, by the exemption each serves (D8: a third path is a finding).
+     * The consult's prompt builder (task 3.2 of add-decision-arbiter) is the one caller of {@code decisionRules(}.
+     */
     static final Map<String, String> TEXT_READERS = [
         (AGENT + 'ExecutorPromptBuilder.java'): 'a stage\'s instructions for the prompt, and the judge criteria in its verify plan',
         (AGENT + 'program/ProgramRequests.java'): 'a stage\'s instructions for the program request',
         (AGENT + 'JudgePromptBuilder.java'): 'the criteria read for the judge',
         (AGENT + 'JudgeCriteriaPreflight.java'): 'the criteria read for the judge: its readability, ahead of the request',
+        (AGENT + 'DecisionPromptBuilder.java'): 'the decision rules read for the consult (D5 of add-decision-arbiter)',
     ]
 
-    /** The {@code .materialize(} callers that seal the law right after it (D8's consumer list). */
-    static final Set<String> SEALERS = [
-        'adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/RoundBox.java',
-        AGENT + 'HostRoundEnvironmentSource.java',
-        CHECK + 'SandboxCheckEnvironmentSource.java',
-        CHECK + 'HostCheckEnvironmentSource.java',
-        AGENT + 'runner/AgentCheckBinding.java',
-    ] as Set
-
-    /** The {@code .materialize(} callers that do not seal, each with why. */
-    static final Map<String, String> UNSEALED = [
-        ('sandbox/core/src/main/java/com/github/oinsio/gnomish/sandbox/LiveBox.java'): 'delegates to its role\'s materializer; the round box\'s seals',
-        (ENV + 'SelfCheckedEnvironment.java'): 'decorator: delegates, and its caller seals',
-        (APP + 'conformance/WireObservation.java'): 'decorator: delegates; the conformance kit has no task law',
-        (APP + 'conformance/ProgramCandidate.java'): 'the conformance kit has no task law',
-        (APP + 'RunDescribe.java'): 'a describe preflight runs no round and no check',
+    /** The production files that spell a section's {@code rulesFile()} (D5 of add-decision-arbiter). */
+    static final Map<String, String> RULES_REF_SPELLERS = [
+        (PIPELINE + 'StageDefinitionMapper.java'): 'maps the manifest\'s section; reads no content',
+        (PIPELINE + 'ReferencedFiles.java'): 'checks the rules file exists inside the law root; reads no content',
+        (LAW + 'PipelineLawReader.java'): 'the freeze',
+        (LAW + 'PipelineLaw.java'): 'the one accessor, decisionRules',
     ]
 
     private static Map<String, String> productionCode() {
@@ -123,35 +113,16 @@ class LawContentBoundarySpec extends Specification {
         namers(productionCode(), SEAL_TREE) == SEAL_TREE_SPELLERS.keySet().sort()
     }
 
-    def "FR1, D8: the frozen law is read as text only by the two named exemptions"() {
-        expect:
-        namers(productionCode(), /\.controlFile\s*\(/) == TEXT_READERS.keySet().sort()
-    }
-
-    def "FR1, D8: every materialize caller seals the law right after it, or is exempt with its reason"() {
+    // Scenario: pipeline/pipeline-config / Rules frozen at invocation start
+    def "FR1, D8; FR2, D5 of add-decision-arbiter: the frozen law is read as text only by the named readers"() {
         given:
         def code = productionCode()
-        def callers = namers(code, MATERIALIZE)
 
-        expect: 'the callers are exactly the sealers and the exemptions, which do not overlap'
-        callers == (SEALERS + UNSEALED.keySet()).sort()
-        SEALERS.intersect(UNSEALED.keySet()).isEmpty()
+        expect: 'the rules are no exception: their accessor is a read of the law as text'
+        namers(code, /\.(controlFile|decisionRules)\s*\(/) == TEXT_READERS.keySet().sort()
 
-        and: 'each sealer seals after its materialize, through the one implementation of the role interface'
-        SEALERS.every { path ->
-            def text = code[path]
-            def materialize = (text =~ MATERIALIZE).with {
-                it.find() ? it.start() : -1
-            }
-            def seal = (text =~ SEAL).with {
-                it.find(materialize) ? it.start() : -1
-            }
-            materialize >= 0 && seal> materialize
-        }
-        namers(code, /implements[^{]*\bEnvironmentLaw\b/) == [MATERIALIZER]
-
-        and: 'no exempt caller seals'
-        UNSEALED.keySet().every { !(code[it] =~ SEAL) }
+        and: 'no reader takes the rules by their ref, through controlFile or the working copy'
+        namers(code, /\.rulesFile\s*\(\s*\)/) == RULES_REF_SPELLERS.keySet().sort()
     }
 
     def "FR1, D8 as amended 2026-12-04: the run's law is opened at one production site, by one implementation"() {
@@ -189,8 +160,5 @@ class LawContentBoundarySpec extends Specification {
         '// env.sealTree(tree);' | SEAL_TREE | false
         'var s = new WorkingTreeLawSource(root);' | LAW_SOURCE | true
         '/** {@link LawSource} */ class X {}' | LAW_SOURCE | false
-        'fresh.materialize(branch, pin);' | MATERIALIZE | true
-        'law.seal(fresh);' | SEAL | true
-        'law.sealed(fresh);' | SEAL | false
     }
 }

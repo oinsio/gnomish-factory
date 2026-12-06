@@ -20,9 +20,11 @@ import java.util.List;
  *       {@code .}/{@code ..} segment (FR16 of add-sandbox-core);</li>
  *   <li>each {@code judge} check's executor block is judged by the same {@link
  *       StageMechanismRule} as the stage's, located at {@code verify[<i>].executor.*}, and must
- *       resolve to an executor that serves role {@code verdict} ({@link JudgeRoleRule}; design D12
+ *       resolve to an executor that serves role {@code verdict} ({@link ExecutorRoleRule}; design D12
  *       of extract-agent-round-runner). The judge has no model or vote rule of its own: it has
- *       neither field.</li>
+ *       neither field;</li>
+ *   <li>a {@code decisions:} section, by {@link DecisionsSectionRule} (FR1 of
+ *       add-decision-arbiter).</li>
  * </ol>
  *
  * <p>Restraint (no validation creep): {@code files-exist} and {@code shell}
@@ -39,14 +41,14 @@ import java.util.List;
  * stage's {@code verify} list. Nothing is thrown (design D3). Error order is
  * deterministic (NFR-R1): stages in pipeline order; within a stage the model
  * error, then the command error, then the attempt-limit error, then verify-check errors in check-list
- * order and, within a check, field order.
+ * order and, within a check, field order, then the decisions section's errors.
  *
  * <p>Implements FR11 (and the FR7 attempt-limit clause) of load-pipeline-config;
  * FR16 of add-sandbox-core (the external-check pin-path form rule); FR10 of
  * define-executor-contract (the model rule's agent-type scope); FR2, UX2 of
  * add-command-executor (the command stage's mechanism rules); FR1 of
  * migrate-verify-to-executor-contract (the executor check); FR13, UX1 of extract-agent-round-runner
- * (the judge's executor block).
+ * (the judge's executor block); FR1 of add-decision-arbiter (the decisions section).
  */
 public final class StageSanityRule {
 
@@ -86,6 +88,7 @@ public final class StageSanityRule {
         for (int index = 0; index < checks.size(); index++) {
             validateCheck(manifest, index, checks.get(index), errors);
         }
+        DecisionsSectionRule.validate(manifest, stage.decisions(), errors);
     }
 
     private static void validateCheck(String manifest, int index, VerifyCheck check, List<ConfigError> errors) {
@@ -170,6 +173,6 @@ public final class StageSanityRule {
     private static void judgeBlock(String manifest, int index, VerifyCheck.Judge judge, List<ConfigError> errors) {
         String where = "verify[%d].executor".formatted(index);
         StageMechanismRule.validate(manifest, where, judge.executor(), errors);
-        JudgeRoleRule.validate(manifest, where, judge.executor(), errors);
+        ExecutorRoleRule.validate(manifest, where, judge.executor(), ExecutorRoleRule.UseSite.JUDGE, errors);
     }
 }

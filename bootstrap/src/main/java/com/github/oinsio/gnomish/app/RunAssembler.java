@@ -123,7 +123,9 @@ final class RunAssembler {
                 sandbox == null ? VerifyChainEnd.unscoped() : sandbox.checkEnvironments(),
                 // FR15, D17 as amended 2026-12-04 of harden-verification-integrity: the probe the
                 // failed-round gate asks — the run's runtime's, none for a host run.
-                sandbox == null ? RuntimeDiskProbe.noRuntime() : sandbox.diskProbe());
+                sandbox == null ? RuntimeDiskProbe.noRuntime() : sandbox.diskProbe(),
+                // FR7, D2 of add-decision-arbiter: the arbiter consult over the same registry.
+                stageRounds.consults());
 
         var loop = new RunnerOutcomeLoop(new Engine(), console, assembly.errorConsole);
         return new Run(loop, ports);

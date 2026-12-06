@@ -128,7 +128,12 @@ public final class ProgramResultMapping {
         };
     }
 
-    private static ExecutionResult.Failed failed(String executor, ExecutorResult result) {
+    /**
+     * The engine's failure of a {@code failed} result: its class one to one, its reason or one the
+     * factory names when it gave none, and a {@code quality} reason as the one finding. Shared with
+     * {@link ConsultResultMapping}, so a consult's failure is classified and named as a round's is.
+     */
+    static ExecutionResult.Failed failed(String executor, ExecutorResult result) {
         FailureClass contractClass = Objects.requireNonNull(result.failureClass());
         @Nullable UntrustedText reported = result.reason();
         UntrustedText reason = reported == null || reported.isBlank()

@@ -22,6 +22,10 @@ import org.jspecify.annotations.Nullable;
  * verify:      [ { type: builtin|command|external|judge, ... } ]
  * autonomy:    { attemptLimit: 5 }   # optional per-stage override
  * advancement: auto                  # auto | manual
+ * decisions:                         # optional: the stage's arbiter
+ *   executor: { type: agent-cli, model: ... }
+ *   rulesFile: stages/implement/decision-rules.md
+ *   maxDecisions: 3
  * }</pre>
  *
  * <p>Every field is nullable at the wire level: missing required fields are
@@ -31,7 +35,8 @@ import org.jspecify.annotations.Nullable;
  * deserialization failure; the domain enum mapping is task 5.3.
  *
  * <p>Implements FR1, FR2, FR4 (DTO shape), D2 of load-pipeline-config; FR2 of
- * harden-verification-integrity ({@code allows-protected}).
+ * harden-verification-integrity ({@code allows-protected}); FR1 of add-decision-arbiter ({@code
+ * decisions}).
  *
  * @param purpose the stage purpose (§1), or {@code null} when omitted
  * @param inputs the input entries in declaration order (§2), or {@code null}
@@ -44,6 +49,8 @@ import org.jspecify.annotations.Nullable;
  * @param advancement the raw advancement mode (§8), or {@code null} when omitted
  * @param allowsProtected the {@code allows-protected} flag, or {@code null} when omitted (FR2 of
  *     harden-verification-integrity)
+ * @param decisions the {@code decisions:} section, or {@code null} when the stage declares none (FR1
+ *     of add-decision-arbiter)
  */
 public record StageDto(
         @Nullable String purpose,
@@ -54,7 +61,22 @@ public record StageDto(
         @Nullable List<VerifyCheckDto> verify,
         @Nullable AutonomyDto autonomy,
         @Nullable String advancement,
-        @Nullable @JsonProperty("allows-protected") Boolean allowsProtected) {
+        @Nullable @JsonProperty("allows-protected") Boolean allowsProtected,
+        @Nullable DecisionsDto decisions) {
+
+    /** A manifest that declares no {@code decisions:} section. */
+    public StageDto(
+            @Nullable String purpose,
+            @Nullable List<ArtifactInputDto> inputs,
+            @Nullable List<ArtifactOutputDto> outputs,
+            @Nullable ExecutorDto executor,
+            @Nullable String instructions,
+            @Nullable List<VerifyCheckDto> verify,
+            @Nullable AutonomyDto autonomy,
+            @Nullable String advancement,
+            @Nullable Boolean allowsProtected) {
+        this(purpose, inputs, outputs, executor, instructions, verify, autonomy, advancement, allowsProtected, null);
+    }
 
     /** A manifest that does not declare {@code allows-protected}. */
     public StageDto(

@@ -19,7 +19,7 @@ import spock.lang.Specification
  * positive timeout, interval <= timeout, and a non-blank checkId; a `judge`
  * check's executor block is judged by the same mechanism rule as a stage's, at
  * verify[i].executor.*, and must resolve to an executor serving role verdict
- * (JudgeRoleRule; D12 of extract-agent-round-runner). Builtin and Command
+ * (ExecutorRoleRule; D12 of extract-agent-round-runner). Builtin and Command
  * checks carry no FR11 sanity rule and are never flagged (no validation creep).
  * Executor and judge settings are an opaque pass-through map, accepted without
  * inspecting keys, values, or ranges (Q1/D5a); whether a model is real, or a

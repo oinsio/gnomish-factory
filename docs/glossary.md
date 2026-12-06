@@ -114,7 +114,7 @@ terms) live in `.claude/rules/process-invariants.md`.
 - **Escalation** — handing a task to a human via tracker status, with the
   findings history attached; in `run`, via exit code 10 and the report on
   stdout, answered by `--resume --decision`.
-- **Decision** — a human's reply recorded for a task on its task branch:
+- **Decision** — a reply, a human's or the **arbiter**'s, recorded for a task on its task branch:
   a free-text body, carried verbatim and never parsed for directives, with
   the stage it pertains to, its author and its time. A decision that answers
   a `decision-request` answer also records the question it answers and that
@@ -125,8 +125,33 @@ terms) live in `.claude/rules/process-invariants.md`.
   escalation, or one recorded before decisions kept their question) renders
   as author and body. Type: `Decision` (its question: `answers`). The
   question introduced by `extract-agent-round-runner` (design D4 as amended
-  2026-11-21). *Not:* an **approval**, which consumes a gate; nor a command
-  to the gnome — decisions are context.
+  2026-11-21). The **arbiter** tier authors decisions too, built by the same
+  one builder (`DecisionBuilder`) and appended through the same port: the
+  author value of such a decision is the registry name of the executor the
+  consult ran on (`claude@built-in`), never the word "arbiter" — a report
+  that prints "arbiter" derives it from the participant's role `decision`.
+  Every decision carries a **decision scope** and may name the earlier
+  decision it supersedes; a superseded decision stays on the record and is
+  no longer rendered. Arbiter authorship, scope and supersede introduced by
+  `add-decision-arbiter` (design D7, D8; FR9). *Not:* an **approval**, which
+  consumes a gate; nor a command to the gnome — decisions are context.
+- **Decision scope** — how far a **decision** reaches into later rounds'
+  briefings: `item` (only the work item it was made for), `stage` (only
+  rounds of the stage it pertains to) or `task` (every later round of the
+  task). A record with no scope reads as `task`, so decisions recorded before
+  the field existed keep their meaning. The briefing renders only in-scope,
+  not superseded decisions. Introduced by `add-decision-arbiter` (design D8;
+  FR9). *Not:* a permission scope or a tool policy — it bounds where a
+  decision is shown, never what an executor may do.
+- **Advisory decision** — a **decision** the **arbiter** authored: work
+  continues on it at once, without a park or a tracker status change, and
+  one attributed tracker note announces it (the decision, its author, its
+  scope, its rationale and the decision commit that recorded it). The
+  human's veto is the existing escalation flow: park the task and record a
+  decision that supersedes the advisory one. Every arbiter decision is
+  advisory; a human's decision never is. Introduced by `add-decision-arbiter`
+  (design D9; FR8). *Not:* a pending state — nothing waits for the human's
+  acknowledgement, and no tracker status names it.
 - **Abort fuse** — the bound on infrastructure aborts a task may accumulate
   before it is quarantined: the abort protocol (the handler that releases or
   parks an aborted task) together with its threshold *K*, carried as one
@@ -726,6 +751,22 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   `VerifyCheck.Judge`. One verdict request per check introduced by
   `extract-agent-round-runner` (design D2, D12). *Not:* a gnome grading its own work — the judge's executor is
   declared by its own block, never inherited from the stage.
+- **Arbiter** — the tier that decides a fork before work continues: when a
+  round stops on a valid `decision-request` answer and the stage declares a
+  `decisions` section, the engine sends one `decision` request (the
+  request's question and its option texts, read-only policy) to the executor
+  that section's executor block names, and a `select` answer whose `chosen`
+  is one of the options becomes an **advisory decision** the stage continues
+  on; any other result parks the task for a human as before. The arbiter
+  selects among the gnome's options and never writes one of its own. In
+  container mode it reads a box created for the request at the round's
+  snapshot commit, never the gnome's live working copy. "Arbiter" is the
+  render label of the `decision` **executor role**, never itself a record
+  value: a decision's author is the executor's registry name. Introduced by
+  `add-decision-arbiter` (design D1–D4, D7). *Not:* the **judge**, which
+  grades a result after the work; the arbiter chooses a path before it.
+  *Never:* "referee" or "resolver" for the arbiter or its consult (unrelated
+  resolvers, such as the base ref resolver, keep their names).
 - **Protected path** — a repository path matched by one of the globs the law
   declares in the top-level `protected:` list of its `config.yaml` (tests, build files, wrappers,
   thresholds kept in the repository): a path the gnome's work may not change

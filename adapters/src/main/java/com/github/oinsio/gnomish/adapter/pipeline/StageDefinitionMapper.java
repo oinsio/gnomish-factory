@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ArtifactOutput;
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits;
 import com.github.oinsio.gnomish.domain.pipeline.CommandLine;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
+import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType;
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
@@ -24,7 +25,8 @@ import org.jspecify.annotations.Nullable;
  * add-sandbox-core (sandbox mapping); FR9, FR10 of define-executor-contract (the
  * {@code program} type and the executor {@code name}); FR1, FR2 of add-command-executor (the
  * {@code command} type and the executor {@code command}); FR13 of extract-agent-round-runner (the
- * one block mapping, for a stage and a {@code judge} check).
+ * one block mapping, for a stage and a {@code judge} check); FR1 of add-decision-arbiter (the {@code
+ * decisions:} section, whose block goes through the same mapping).
  */
 final class StageDefinitionMapper {
 
@@ -96,13 +98,44 @@ final class StageDefinitionMapper {
             String manifest, int index, @Nullable ExecutorDto executor, List<ConfigError> errors) {
         String where = "verify[%d].executor".formatted(index);
         if (executor == null) {
-            errors.add(new ConfigError(
-                    manifest,
-                    where,
-                    "missing required field '%s'; a judge check declares the executor block that judges, as a stage declares its own"
-                            .formatted(where)));
+            errors.add(missing(manifest, where, "; a judge check declares the executor block that judges"));
         }
         return mapExecutor(manifest, where, executor, errors);
+    }
+
+    /**
+     * A stage's {@code decisions:} section (FR1 of add-decision-arbiter): its block through {@link
+     * #mapExecutor} at {@code decisions.executor}, the one mapping a stage's and a judge's go through;
+     * an absent block or {@code rulesFile} is a located error, since no arbiter is defaulted, and an
+     * absent {@code maxDecisions} takes {@link DecisionsSection#DEFAULT_MAX_DECISIONS}.
+     *
+     * @return the typed section, or {@code null} when the stage declares none
+     */
+    static @Nullable DecisionsSection mapDecisions(
+            String manifest, @Nullable DecisionsDto decisions, List<ConfigError> errors) {
+        if (decisions == null) {
+            return null;
+        }
+        if (decisions.executor() == null) {
+            errors.add(missing(
+                    manifest,
+                    DecisionsSection.EXECUTOR,
+                    "; a decisions section declares the executor block that decides"));
+        }
+        String rulesFile = decisions.rulesFile();
+        if (rulesFile == null || rulesFile.isBlank()) {
+            errors.add(missing(manifest, DecisionsSection.KEY + ".rulesFile", ""));
+        }
+        Integer cap = decisions.maxDecisions();
+        return new DecisionsSection(
+                mapExecutor(manifest, DecisionsSection.EXECUTOR, decisions.executor(), errors),
+                PipelineMapper.orEmpty(rulesFile),
+                cap == null ? DecisionsSection.DEFAULT_MAX_DECISIONS : cap);
+    }
+
+    private static ConfigError missing(String manifest, String where, String why) {
+        String suffix = why.isEmpty() ? "" : why + ", as a stage declares its own";
+        return new ConfigError(manifest, where, "missing required field '%s'%s".formatted(where, suffix));
     }
 
     /**

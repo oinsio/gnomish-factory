@@ -36,13 +36,14 @@ import org.jspecify.annotations.Nullable;
  * — the check's own, alone ({@link #checkErrors}; FR1 of migrate-verify-to-executor-contract,
  * pipeline-config "Explicit executor form") — each violation located at the check's {@code
  * verify[<i>].settings[.<path>]}, or {@code verify[<i>].params[.<path>]} for the {@code external}
- * form. A {@code judge} check whose executor block names the executor is judged exactly as a stage
- * naming it is — the same merge over the block, which is the same block a stage declares ({@link
- * #judgeErrors}; design D12 of extract-agent-round-runner) — each violation located under the
- * check's {@code verify[<i>].executor}. Pure.
+ * form. A {@code judge} check's or a {@code decisions:} section's executor block naming the executor
+ * is judged exactly as a stage naming it is — the same merge over the block, which is the same block
+ * a stage declares ({@link #blockErrors}; design D12 of extract-agent-round-runner, FR1 of
+ * add-decision-arbiter) — each violation located under the block's {@code verify[<i>].executor} or
+ * {@code decisions.executor}. Pure.
  *
  * <p>Implements FR9, UX1 of define-executor-contract; FR1 of migrate-verify-to-executor-contract;
- * FR13, UX1 of extract-agent-round-runner.
+ * FR13, UX1 of extract-agent-round-runner; FR1 of add-decision-arbiter.
  */
 final class SettingsAgreement {
 
@@ -80,29 +81,25 @@ final class SettingsAgreement {
     }
 
     /**
-     * The located errors of the settings {@code judge}'s executor block sends {@code declaration}'s
-     * executor: the merge a stage's block gets, over the judge's block (design D12 of
-     * extract-agent-round-runner), each violation located under {@code verify[<index>].executor}.
+     * The located errors of the settings an executor block declared beside {@code stage}'s own — a
+     * {@code judge} check's or a {@code decisions:} section's — sends {@code declaration}'s executor:
+     * the merge a stage's block gets, over that block (design D12 of extract-agent-round-runner; FR1
+     * of add-decision-arbiter), each violation located under {@code where}.
      *
-     * @param stage the stage whose verify list holds the judge; never null
-     * @param index the judge's position in that list
-     * @param judge the judge check, whose block names {@code declaration}; never null
+     * @param stage the stage declaring the block; never null
+     * @param where the block's location: {@code verify[<i>].executor} or {@code decisions.executor}
+     * @param block the block, which names {@code declaration}; never null
      * @param declaration the law's declaration the block names; never null
      * @param describe that executor's describe answer, in the protocol this factory speaks; never null
      * @return every located error, in the validator's order; immutable, possibly empty
      */
-    static List<ConfigError> judgeErrors(
+    static List<ConfigError> blockErrors(
             StageDefinition stage,
-            int index,
-            VerifyCheck.Judge judge,
+            String where,
+            StageDefinition.Executor block,
             ExecutorDeclaration declaration,
             Describe describe) {
-        return judged(
-                declaration.name(),
-                stage,
-                "verify[%d].executor".formatted(index),
-                ExecutorSettings.of(declaration, judge.executor()),
-                describe);
+        return judged(declaration.name(), stage, where, ExecutorSettings.of(declaration, block), describe);
     }
 
     /**

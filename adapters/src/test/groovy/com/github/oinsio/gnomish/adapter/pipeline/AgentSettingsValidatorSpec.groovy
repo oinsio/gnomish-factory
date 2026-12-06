@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ArtifactInput
 import com.github.oinsio.gnomish.domain.pipeline.ArtifactOutput
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
+import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
@@ -103,6 +104,23 @@ class AgentSettingsValidatorSpec extends Specification {
         expect:
         AgentSettingsValidator.validate(pipeline(stage), judge) == []
         judged.isEmpty()
+    }
+
+    // FR1 of add-decision-arbiter: a decisions section's block is the same block, graded as a stage's
+    def "FR1: a decisions section's #type block settings #outcome, located at decisions.executor.settings"() {
+        given:
+        def plan = stage('plan', ExecutorType.PROGRAM, [:], [])
+        def arbitrated = new StageDefinition(plan.name(), plan.purpose(), plan.inputs(), plan.outputs(), plan.executor(),
+                plan.instructionsRef(), plan.verify(), plan.limits(), plan.advancement(), false,
+                new DecisionsSection(new StageDefinition.Executor(type, 'model', [maxTurns: 4]), 'rules.md', 3))
+
+        expect:
+        AgentSettingsValidator.validate(pipeline(arbitrated), judge)*.where() == expected
+
+        where:
+        type | outcome || expected
+        ExecutorType.AGENT_CLI | 'reach the judge' || ['decisions.executor.settings']
+        ExecutorType.PROGRAM | 'never reach the judge' || []
     }
 
     def "every problem is reported, in stage then check order"() {

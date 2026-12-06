@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.pipeline;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -73,6 +74,25 @@ public final class ExecutorSettings {
             put(values, origins, Map.of(MODEL_KEY, stage.model()), Origin.MODEL);
         }
         return new ExecutorSettings(values, origins);
+    }
+
+    /**
+     * The settings a request to a block's check half carries (design D2 of extract-agent-round-runner;
+     * D2 of add-decision-arbiter): the block's own settings, then its pinned model under {@link
+     * #MODEL_KEY} when it names one. A {@code judge} check's request and an arbiter consult's both take
+     * them from here, so the two blocks are read alike.
+     *
+     * <p>Implements FR4 of extract-agent-round-runner; FR7 of add-decision-arbiter.
+     *
+     * @param block the check's or the consult's executor block; never null
+     * @return the settings, the model replacing a {@code model} key of the block's own; immutable
+     */
+    public static Map<String, Object> ofCheckHalf(StageDefinition.Executor block) {
+        Map<String, Object> settings = new LinkedHashMap<>(block.settings());
+        if (!block.model().isBlank()) {
+            settings.put(MODEL_KEY, block.model());
+        }
+        return Collections.unmodifiableMap(settings);
     }
 
     private static void put(

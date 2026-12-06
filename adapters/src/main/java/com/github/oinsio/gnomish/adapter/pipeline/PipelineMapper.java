@@ -62,9 +62,8 @@ import org.jspecify.annotations.Nullable;
  * tighten-only {@code binding} violation is caught earlier by
  * {@link StructuralValidation} and never carried into the domain.
  *
- * <p><b>Executor declarations (FR9 of define-executor-contract).</b> The
- * {@code config.yaml} {@code executors:} section maps through
- * {@link ExecutorDeclarations}, in declaration order.
+ * <p><b>Executor declarations (FR9 of define-executor-contract).</b> The {@code config.yaml}
+ * {@code executors:} section maps through {@link ExecutorDeclarations}, in declaration order.
  *
  * <p><b>Protected paths (FR2 of harden-verification-integrity).</b> The top-level {@code protected:}
  * globs map through {@link ProtectedDeclarations#globs}, which reads each by the one glob grammar
@@ -72,9 +71,9 @@ import org.jspecify.annotations.Nullable;
  * shape of a malformed duration or an unknown severity; a stage's {@code allows-protected}
  * defaults to false and is judged after mapping, by {@link ProtectedDeclarations#check}.
  *
- * <p>Implements FR7, FR11, D2, D5a of load-pipeline-config; FR12, FR13 of
- * add-sandbox-core (sandbox mapping); FR9 of define-executor-contract; FR2 of
- * harden-verification-integrity.
+ * <p>Implements FR7, FR11, D2, D5a of load-pipeline-config; FR12, FR13 of add-sandbox-core (sandbox
+ * mapping); FR9 of define-executor-contract; FR2 of harden-verification-integrity; FR1 of
+ * add-decision-arbiter (a stage's {@code decisions:} section, through {@link StageDefinitionMapper}).
  */
 public final class PipelineMapper {
 
@@ -178,7 +177,8 @@ public final class PipelineMapper {
                 VerifyCheckMapper.mapAll(manifest, dto.verify(), errors),
                 StageDefinitionMapper.resolveLimits(defaultLimit, dto.autonomy()),
                 StageDefinitionMapper.mapAdvancement(dto.advancement()),
-                Boolean.TRUE.equals(dto.allowsProtected()));
+                Boolean.TRUE.equals(dto.allowsProtected()),
+                StageDefinitionMapper.mapDecisions(manifest, dto.decisions(), errors));
     }
 
     /** A {@code null} wire string becomes blank, so a domain rule (task 4.x) reports it, not an NPE. */

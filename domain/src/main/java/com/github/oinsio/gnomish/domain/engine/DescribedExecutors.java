@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors;
+import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -107,6 +108,20 @@ public record DescribedExecutors(ExecutorVersions all, ExecutorCredentialNames c
      */
     public RoundExecutor executorOf(VerifyCheck.Executor check) {
         return named(check.executorName());
+    }
+
+    /**
+     * The executor a consult of {@code decisions}' stage runs (design D2, D7 of add-decision-arbiter):
+     * the registry entry the section's block resolves to, the name the consult's round resolves and
+     * the author its decision records, with that entry's version.
+     *
+     * <p>Implements FR7, FR10 of add-decision-arbiter.
+     *
+     * @param decisions the stage's arbiter section; never null
+     * @return the consult's executor; never null
+     */
+    public RoundExecutor executorOf(DecisionsSection decisions) {
+        return named(decisions.executor().registryName());
     }
 
     /**
