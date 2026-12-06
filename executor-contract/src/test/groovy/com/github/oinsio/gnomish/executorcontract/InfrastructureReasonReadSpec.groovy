@@ -1,0 +1,137 @@
+package com.github.oinsio.gnomish.executorcontract
+
+import static com.github.oinsio.gnomish.executorcontract.WireJson.t
+
+import com.github.oinsio.gnomish.pendingkey.PendingKey
+import spock.lang.Specification
+
+/**
+ * FR11 of add-decision-arbiter (design D13): a {@code failed/infrastructure} result may carry its
+ * infrastructure reason. Read from a result file, the field never fails the read: an unknown token,
+ * a value that is no string and an executor's own {@code environment} read as no reason, and the
+ * field is ignored on any other status or class. In process, the record refuses a reason anywhere
+ * but on {@code failed/infrastructure}, and still builds one with none.
+ */
+class InfrastructureReasonReadSpec extends Specification {
+
+    private static ExecutorResult read(String json) {
+        WireJson.readValue(json, ExecutorResult)
+    }
+
+    private static String infrastructure(String member) {
+        '{"status":"failed","failureClass":"infrastructure","reason":"r","usage":{"provenance":"ABSENT"},' + member + '}'
+    }
+
+    def "FR11: a result carrying the reason #reason, written as a result file, reads back with it"() {
+        given:
+        def written = new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, t('r'), null,
+                Usage.absent(), [], null, null, null, reason)
+        def json = WireJson.writeValueAsString(written)
+
+        expect:
+        WireJson.readTree(json).path('infrastructureReason').asText() == reason.wire()
+        WireSchemas.judge(WireDocument.RESULT, json).isEmpty()
+        read(json) == written
+
+        where:
+        reason << InfrastructureReason.values().findAll {
+            it != InfrastructureReason.ENVIRONMENT
+        }
+    }
+
+    // Scenario: executor/wire-contract / Unknown reason token reads as no reason
+    def "FR11: a failed/infrastructure result with the reason #why reads without error as a result with no reason"() {
+        when:
+        def result = read(infrastructure(member))
+
+        then:
+        result.status() == Status.FAILED
+        result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.reason() == t('r')
+        result.infrastructureReason() == null
+
+        where:
+        why | member
+        'token cosmic' | '"infrastructureReason":"cosmic"'
+        'token in another case' | '"infrastructureReason":"DEADLINE"'
+        'of a number' | '"infrastructureReason":7'
+        'of JSON null' | '"infrastructureReason":null'
+        'absent' | '"details":"d"'
+    }
+
+    // Scenario: executor/wire-contract / An executor's own environment claim reads as no reason
+    def "FR11: an executor's own result file claiming environment reads as a result with no reason"() {
+        given:
+        def json = infrastructure('"infrastructureReason":"environment"')
+
+        when:
+        def result = read(json)
+
+        then: 'the schema accepts the token, and the reading drops it'
+        WireSchemas.judge(WireDocument.RESULT, json).isEmpty()
+        result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.reason() == t('r')
+        result.infrastructureReason() == null
+    }
+
+    def "FR11: a reason on a #status result is ignored, never a failure of the read"() {
+        when:
+        def result = read(json)
+
+        then:
+        result.status() == status
+        result.failureClass() == failureClass
+        result.infrastructureReason() == null
+        result.reason() == t('r')
+
+        where:
+        status | failureClass | json
+        Status.COMPLETED | null | '{"status":"completed","infrastructureReason":"deadline","reason":"r","usage":{"provenance":"ABSENT"}}'
+        Status.FAILED | FailureClass.QUALITY | '{"status":"failed","failureClass":"quality","infrastructureReason":"refused","reason":"r","usage":{"provenance":"ABSENT"}}'
+        Status.FAILED | FailureClass.LIMIT | '{"status":"failed","failureClass":"limit","infrastructureReason":"no-result","reason":"r","usage":{"provenance":"ABSENT"}}'
+        Status.PENDING | null | '{"status":"pending","pendingKey":"k","infrastructureReason":"deadline","reason":"r","usage":{"provenance":"ABSENT"}}'
+    }
+
+    def "FR11: a failed/infrastructure the reading composes carries no reason"() {
+        expect:
+        read('{"status":"done","infrastructureReason":"deadline","usage":{"provenance":"ABSENT"}}').with {
+            failureClass() == FailureClass.INFRASTRUCTURE && infrastructureReason() == null
+        }
+        read('{"status":"failed","failureClass":"oops","infrastructureReason":"refused","usage":{"provenance":"ABSENT"}}').with {
+            failureClass() == FailureClass.INFRASTRUCTURE && infrastructureReason() == null
+        }
+    }
+
+    def "FR11: the record refuses a reason on #why"() {
+        when:
+        new ExecutorResult(status, failureClass, key, null, null, Usage.absent(), [], null, null, null,
+        InfrastructureReason.NO_RESULT)
+
+        then:
+        def refused = thrown(IllegalArgumentException)
+        refused.message.contains('infrastructureReason')
+
+        where:
+        why | status | failureClass | key
+        'completed' | Status.COMPLETED | null | null
+        'failed/quality' | Status.FAILED | FailureClass.QUALITY | null
+        'failed/limit' | Status.FAILED | FailureClass.LIMIT | null
+        'pending' | Status.PENDING | null | new PendingKey('k')
+    }
+
+    def "FR11: the record builds failed/infrastructure with a reason or with none, and its copies keep it"() {
+        given:
+        def named = new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, t('r'), null,
+                Usage.absent(), [], null, null, t('d'), InfrastructureReason.DEADLINE)
+        def answer = WireJson.readTree('{"kind":"select","chosen":"a"}')
+
+        expect:
+        named.infrastructureReason() == InfrastructureReason.DEADLINE
+        named.withUsage(Usage.knownZero()).infrastructureReason() == InfrastructureReason.DEADLINE
+        named.withAnswer(answer).infrastructureReason() == InfrastructureReason.DEADLINE
+        new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, t('r'), null, Usage.absent(), [],
+        null, null, null).infrastructureReason() == null
+        new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, t('r'), null, Usage.absent(), [])
+        .infrastructureReason() == null
+    }
+}

@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
  * and the vote index when it records the entry. Wire shape: {@code {"provenance", "wallMillis"?,
  * "models"?: {<model id>: ModelUsage}, "tools"?: [ToolUsage]}}.
  *
- * <p>Implements NFR-O1 of define-executor-contract.
+ * <p>Implements NFR-O1 of define-executor-contract; FR12 of add-decision-arbiter.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record Usage(
@@ -50,5 +50,24 @@ public record Usage(
      */
     public static Usage knownZero() {
         return new Usage(UsageProvenance.REPORTED, null, Map.of(), List.of());
+    }
+
+    // @DoNotMutate, JVMTI redefinition limit (testing.md): every mutant of a record's method ends its
+    // minion with "class redefinition failed: attempted to change the class ... Record ... attribute"
+    // (RUN_ERROR, hcoles/pitest#1285), so the sum's decisions live in UsageSum, a class the engine can
+    // mutate; this method only hands the two values over, and UsagePlusSpec pins it through the sum.
+    /**
+     * The usage of two runs together, such as the tries of one request issued again (design D14 of
+     * add-decision-arbiter): {@link #absent()} is the identity; otherwise the per-model tokens and the
+     * wall time are added, the tools appended, and the weaker provenance of the two is kept, so a sum
+     * that misses one run's report never claims to be reported. A wall time or a model's cost only
+     * one side reports is kept as that side's, and is absent only where neither reports it.
+     *
+     * @param other the usage to add; never null
+     * @return the sum; never null
+     */
+    @DoNotMutate
+    public Usage plus(Usage other) {
+        return UsageSum.of(this, other);
     }
 }
