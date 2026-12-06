@@ -63,8 +63,134 @@ fresh check box are theirs. TDD throughout (`.claude/rules/testing.md`).
 - [x] 4.2 `maxDecisions` engine wall with per-stage consult accounting in
       the persisted state (additive field); exhaustion parks with history
       (FR6, NFR-C1)
-- [ ] 4.3 Consult infrastructure failures: retry policy, no attempt
-      burned, persistent → human park "cannot consult" (NFR-R2)
+Task 4.3 (consult infrastructure failures, NFR-R2) is tasks 4.3a–4.3e, as
+D13 and D14 decide. Both decisions were added on 2026-12-06 on this task's
+escalation and reviewed against the code the same day by a scoped,
+read-only review (`design-decisions.md`, "A decision added during
+implementation is reviewed before its task runs"); its findings are folded
+into D13, D14, the deltas and the tasks below.
+
+- [ ] 4.3a Contract: `InfrastructureReason` in `:executor-contract`
+      (`environment`, `no-result`, `deadline`, `refused`; wire tokens; an
+      unknown token reads as absent), the optional `infrastructureReason`
+      component of `ExecutorResult` and the same field in
+      `executor-result.schema.json`. `ResultReading` ignores the field on a
+      result that is not `failed/infrastructure` and reads `environment`
+      from an executor's file as no reason. `Usage.plus` beside `Usage`:
+      per-model tokens and wall time added, tools appended, `absent` the
+      identity, otherwise the weaker provenance kept.
+      `WireVocabularyRoundTripSpec` iterates `values()` and pins the unknown
+      token; specs for the `wire-contract` scenarios "Every reason survives
+      the wire", "Unknown reason token reads as no reason", "An executor's
+      own environment claim reads as no reason". The reason is no field of
+      `:domain` (FR11, D13)
+- [ ] 4.3b Every producer names its reason, by D13's table.
+      `ProgramFailures.infrastructure` and `.discarded` gain a required
+      `InfrastructureReason` parameter; every other construction of a
+      `failed/infrastructure` `ExecutorResult` passes one. Sites, by module:
+      `adapters/agent` — `GuardedExecutor` (before; after: `environment`,
+      or `no-result` when the discarded answer carries a `pendingKey`),
+      `AgentCheckBinding.refused` (wrong workspace and law seal `refused`;
+      box not created `environment`; failed self-check `refused`),
+      `ProgramCheckBinding` (the same split), `RoundJudgement.failure` with
+      its callers in `AgentRound` (expired bound and post-exit bound
+      `deadline`, the rest `no-result`),
+      `ProgramResultRead.FailureContext.failure` with its callers in
+      `ProgramSpawn` (expired bound `deadline`, refused start and
+      interrupted `no-result`), `AnswerOutcome.refused`,
+      `ProgramExecutor.refused`, `AgentRoundRunner.poll`,
+      `IsolationArgv.refusal`, `RecordedKeyAdoption`, `WorkingCopyRefusal`
+      (`before` and `unverified` `no-result`, `changed` `refused`),
+      `JudgeCriteriaPreflight`, `CommandRoundReport` (five arms);
+      `adapters` (`adapter.check`) — `ShellExecutor` with `ShellOutcome`
+      (`Unanswerable` carries which of "no box" and "process did not start"
+      it is: the first follows the binding split above, the second is
+      `no-result`), `FilesExistExecutor`, `DiffScopeExecutor`,
+      `PinCheck.unverifiable`, `HttpResults`; `adapters/scm` —
+      `ScmStatusResults`, `GithubActionsResults`; `:bootstrap` —
+      `VerdictInput`. `SandboxCheckEnvironmentSource.materialized` wraps a
+      failed self-check, a runtime refusal and a failed law seal in one
+      exception: make the three tellable apart (a typed cause), since only
+      the runtime refusal is `environment`; `RuntimeDiskRefusedException`
+      keeps propagating. A site in doubt takes a reason other than
+      `environment`; a site the table missed is added to D13's table. The
+      mapped reason text opens with the token in `ProgramResultMapping` and
+      `ConsultResultMapping`. Old-way sweep: `grep -rn
+      "FailureClass.INFRASTRUCTURE" --include='*.java'` over every
+      `src/main`, each hit shown to pass a reason or listed as the stated
+      exception of `InfrastructureReasonOwnerSpec` (`:bootstrap`, allowlist
+      asserted reached; `InfrastructureReason.ENVIRONMENT` spelled only in
+      the files D13 names). Specs for the remaining `wire-contract`
+      scenarios, each beside its producer's spec (FR11, D13)
+- [ ] 4.3c The retry owner. `InfrastructureRetry` in `:bootstrap`'s `app`,
+      built with the `TimeEquipment`, over its role interface
+      `IssuedRequest` (one call binds a box, issues `start`, releases in
+      `finally`; it names its executor and role): again only for
+      `failed/infrastructure` with `environment`, at most two retries,
+      waits 2 s then 10 s; usage (`Usage.plus`) and denials of every try on
+      the returned result; after a retry the returned failure's reason
+      reads "<token>, after <n> tries: <last reason>", composed as factory
+      text; a result issued once is returned unchanged. A throw from a try
+      propagates and is not retried; an interrupt during a wait restores
+      the flag and returns the last result. One operator line per retry at
+      INFO through a new `OperatorEvent` (next free GF id; executor, role,
+      reason, try, wait as arguments; task and stage from the MDC) — the
+      `factory-logging` requirement on a recovered transient holds.
+      Consumers, each checked off: the start path of `CheckRound` (the
+      six-argument constructor takes, in place of `bound`, `adoption` and
+      `release`, the unit that binds them per try, built in
+      `CheckDispatch.bind`; a round with a pending turn binds once and is
+      issued outside the owner; the three-argument spec constructor stays
+      and issues once; `ExecutorRegistryOwnerSpec` keeps `new CheckRound(`
+      in `CheckDispatch`) and `ConsultRound.consult`. `ExecutorDispatch`
+      (stage rounds) is unchanged. Old-way sweep: `grep -rniE
+      "resilience4j|retry"` over `adapters/agent/src/main`,
+      `adapters/src/main`, `bootstrap/src/main`, `application/src/main`,
+      each hit shown not to issue an executor request. Specs on
+      `VirtualTimeEquipment` for every scenario of
+      `executor/infrastructure-retry`; `ExecutorReissueOwnerSpec`
+      (`:bootstrap`: the files spelling `.start(` on an `Executor` are an
+      allowlist asserted reached, `IssuedRequest` invoked in the owner
+      only) for "No second retry loop exists"; identity spec
+      `InfrastructureRetryFlowSpec` — a check in a real box whose guard is
+      killed once passes in the second box. The MODIFIED scenarios keep
+      their titles and markers; what each linked spec asserts of the new
+      THEN: `StageAttemptLoopSpec`, `JudgeCheckRoundSpec` (`:domain`) —
+      cannot-verify, one request, attempts unchanged; `ClaudeJudgeCheckSpec`
+      — the reason `no-result`; `SelfCheckedEnvironmentSpec`,
+      `ContainerEnvironmentsSpec` (`sandbox/docker`) — the box rejected and
+      kept, nothing executed in it, with a new feature beside the check
+      binding's spec for the reason `refused` and one request;
+      `SandboxRoundOutageSpec`, `ExecutorRoundGuardProbeSpec` — the stage
+      round issued once and escalated; `EgressGuardRecoverySpec` — the
+      stopped guard restarted at the box's next use;
+      `ProgramCheckGuardProbeSpec`, `GuardedExecutorSpec` — the reason of a
+      dead guard, `pending` included; the specs of
+      `ExecutorOutcomeClassifier` and of the verify chain — no engine
+      retry (FR12, NFR-O2, D14)
+- [ ] 4.3d A consult that could not be consulted spends no budget:
+      `DecisionTransition.route` records a `CannotConsult` outcome with
+      `recordUnburnedRound`, its participant entry still attached, and
+      parks with the "cannot consult" report; every other outcome keeps
+      `recordConsultedRound`. This changes behaviour built in 4.2: the
+      javadoc of `TaskState` (`consultsUsed`, `recordConsultedRound`) and
+      of `DecisionTransition` no longer says a consult counts whatever it
+      answered. Specs for the `decision-arbiter` scenarios "Persistent
+      consult failure falls back to human", "A consult failure outside the
+      environment is not retried" and "A consult that could not be
+      consulted spends no budget" (NFR-R2, D14)
+- [ ] 4.3e Durable record: `docs/adr/0022-infrastructure-reason-and-retry.md`
+      (the observer names the reason; one retry owner above the binding;
+      one layer of retries above the agent CLI's own); the sentence
+      "escalates after retries" of `docs/adr/0020-executor-contract.md` and
+      the javadoc of `FailureClass`, `ExecutorOutcomeClassifier` and
+      `DockerUnavailableException` corrected; glossary: a **Retry** entry
+      (the uncounted repeat of a `verdict` or `decision` request whose box
+      the factory saw fail) and an **Infrastructure reason** entry, the
+      **Attempt** entry's parenthesis pointing at the former.
+      `.claude/rules/stage-description.md` (item 7) is corrected by the
+      operator after the merge: say so in the stage's `implement.md`
+      report and change nothing under `.claude/` (FR11, FR12, D13, D14)
 - [ ] 4.4 Crash consistency per D12: the decision, the stage's attempt-counter
       reset and the consult count in one commit, so the decision commit
       classifies as `Answered`; the resume of an `InProgress` tip with a pending

@@ -98,8 +98,11 @@ fake-agent scenario that reports one).
   time (external research).
 - Q2: how a task interrupted mid-round resumes; relation to the `transform` pending/resume of
   `extract-agent-round-runner` (design D11).
-- Q3: judge vote behaviour — today a Resilience4j retry, then cannot-verify; how a limit is told
-  apart from an outage of the judge.
+- Q3: judge check behaviour — how a limit is told apart from an outage of the judge. The premise
+  recorded here on 2026-11-02, "today a Resilience4j retry, then cannot-verify", was false: no
+  component re-issued an executor request (verified 2026-12-06, design D14 of
+  `add-decision-arbiter`). Since that change one owner retries a verdict or decision request,
+  and only for the infrastructure reason `environment`.
 - Q4: **NG15 of `define-executor-contract` must be addressed.** Its pickup condition is met by
   the first change that returns a parked task to work without a human for any cause, including
   a gate that resumes work when its cause clears. This change either takes describe failures
@@ -108,6 +111,16 @@ fake-agent scenario that reports one).
 - Q5: host versus container modes, and `take`/`run` versus `serve`: who waits, and whether a
   single-shot command waits or exits.
 - Q6: whether the gate is closed for the reported reset time, by a probe, or both.
+- Q7: **the infrastructure reason vocabulary must be extended, not bypassed.** FR11 of
+  `add-decision-arbiter` gives every `failed/infrastructure` result a reason from a closed set
+  (`environment`, `no-result`, `deadline`, `refused`), reported by the component that observed
+  the failure; an absent or unknown reason is never retried. A provider limit or outage reaches
+  the factory today as `no-result`. This change adds the reason (or reasons) that name a
+  provider failure, reported by the agent adapter, and routes them to the daemon condition —
+  never to a second retry loop above the CLI's own. It is the named pickup of NG5 (a stage round
+  resumed without a human) and NG6 (provider failures told apart from `no-result`) of
+  `add-decision-arbiter`; each is taken up here or re-deferred in the Non-Goals with its
+  condition restated.
 
 ## Sequencing
 

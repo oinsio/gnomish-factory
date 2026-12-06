@@ -28,6 +28,14 @@ weakening any verification gate.
   note informs the human, veto is a defined transition.
 - MODIFIED: arbiter usage is recorded as the round's `decision` participant in the
   shape `define-executor-contract` owns; no usage field of its own.
+- ADDED: every `failed/infrastructure` result names its reason from a closed
+  set, reported by the component that observed the failure (FR11).
+- ADDED: one owner issues a `verdict` or `decision` request again, a bounded
+  number of times, for the one reason that marks the factory's own
+  environment (FR12). The main specs promised a retry in six requirements
+  ("retried per existing policy", "after the engine's retries") and no
+  component performed it; task 4.3 found the gap (2026-12-06). Those
+  requirements are rewritten to state what happens.
 
 ## Capabilities
 
@@ -36,6 +44,9 @@ weakening any verification gate.
 - `decision-arbiter`: the arbiter tier — configuration, law-frozen decision
   rules, consult protocol, closed verdict schema, read-only workspace
   access, caps, and fallback to human.
+- `infrastructure-retry`: the one owner that issues a `verdict` or `decision`
+  request again after an infrastructure failure — which reason it acts on,
+  how many times, and what it reports.
 
 ### Modified Capabilities
 
@@ -49,6 +60,11 @@ weakening any verification gate.
   `decision-rules.md` joins the law freeze set; validation rules.
 - `git-task-persistence`: decision records carry author and scope
   additively; the append flows through one owner.
+- `wire-contract`: a `failed/infrastructure` result may carry an
+  infrastructure reason, additively.
+- `sandbox-egress`, `execution-environment`, `verification-hardening`, and
+  two more requirements of `stage-engine`: the six requirements that promised
+  a retry nobody performed state what `infrastructure-retry` defines.
 
 ## Goals
 
@@ -71,6 +87,22 @@ weakening any verification gate.
   the gnome explicitly raised via the decision file.
 - NG4: no changes to the human escalation protocol itself (park, resume,
   takeover stay as specified today).
+- NG5: no retry of a stage (`transform`) round. A stage round is durable — it
+  holds a round token and may have committed — so issuing it again is a
+  resume of the task, not a second request; an infrastructure failure of one
+  still escalates at once. Picked up by the first change that returns a task
+  stopped by an infrastructure failure to work without a human
+  (`add-subscription-limit-gate` and `add-claim-return` are queued for it).
+- NG6: no retry for the reasons `no-result` and `deadline`, and no recognition
+  of a model provider's outage or limit. The agent CLI retries its transport
+  itself (by its documentation); a second loop above it multiplies load on a
+  provider that is down. Picked up by the first change that makes the agent adapter recognise
+  a provider failure (`add-subscription-limit-gate`, its Q7), which routes it
+  to a daemon condition.
+- NG7: no retry of a `poll`. A pending run is continued by its pending
+  record, and a poll whose box failed has adopted a recorded key the retry
+  owner knows nothing of. Picked up by the first change that lets a poll
+  round bind its box again under the same adoption.
 
 ## Users & Scenarios
 
@@ -132,6 +164,20 @@ weakening any verification gate.
 - FR10: One builder builds every decision (tracker resume, escalation
   resume, arbiter) and one repository port appends it; the arbiter's
   decision takes both, beside today's callers.
+- FR11: Every `failed/infrastructure` result names an infrastructure reason
+  from a closed set — `environment` (the container runtime could not create
+  the request's box, or the box's guard was not running around the request),
+  `no-result` (the request ended with no result the factory could read or
+  verify), `deadline` (a time bound of the factory ended the run), `refused`
+  (a rule or a failed protection check a repeat would meet again) — chosen
+  by the component that observed the failure. Only factory code names
+  `environment`; an absent or unknown reason is read as "do not retry".
+- FR12: One owner issues a `verdict` or `decision` request again when its
+  `start` ended with the reason `environment`: at most two retries, each in
+  a newly bound box, after waits of 2 s and 10 s. No other reason, role or
+  operation is retried, a `start` that answered `pending` is never issued
+  again, and no other component issues an executor request again. The usage
+  and denials of every try reach the result.
 
 ### Non-Functional Reliability
 
@@ -140,9 +186,10 @@ weakening any verification gate.
   consult and commit re-consults on recovery, and a committed verdict makes
   re-consult a no-op. New kill windows join the kill-point matrix per
   `.claude/rules/crash-consistency.md`.
-- NFR-R2: An arbiter infrastructure failure (timeout, 5xx, process error)
-  is an infrastructure failure of the consult — retried, never a burned
-  attempt, and falls back to the human park if persistent.
+- NFR-R2: A consult that ends in an infrastructure failure burns no stage
+  attempt and spends no `maxDecisions` budget. It is retried only as FR12
+  states; when it still fails, the task parks for the human with a "cannot
+  consult" report naming the reason.
 
 ### Non-Functional Security
 
@@ -161,12 +208,19 @@ weakening any verification gate.
   surfaces; arbiter tokens and cost are reported per round as a `decision`
   participant entry (shape owned by `define-executor-contract`).
 
+- NFR-O2: Every retry writes one operator line (task, stage, executor, role,
+  reason, the try's number and the wait); a request that failed on its last
+  try names the number of tries in its report.
+
 ### Non-Functional Cost
 
 - NFR-C1: `maxDecisions` is an engine wall, not a prompt suggestion; the
   default is small (single digits). At most one recorded consult per
   request — a cascade never re-pays a tier; a kill before the decision
-  commit re-pays one unrecorded consult.
+  commit re-pays one unrecorded consult. A retry (FR12) can issue one
+  request up to three times: the bound is the count, stated as a risk in
+  the design. A consult that could not be consulted spends no budget even
+  when it was paid for; each one parks for the human.
 
 ## Operator Experience Criteria
 
@@ -193,6 +247,16 @@ weakening any verification gate.
   paid-smoke experience.
 - Q2: Should cannot-decide verdicts count against `maxDecisions`? Proposal:
   yes (each consult spends budget) — revisit if it under-asks in practice.
+  A consult that could not be consulted is not a verdict and does not count
+  (NFR-R2; decided 2026-12-06).
+- Sequencing before `add-sandbox-hardening`, which MODIFIES "Mandatory
+  fail-closed self-check" as well: its block is layered on this change's.
+- Scope: FR11, FR12 and the six rewritten requirements grew this change
+  beyond the arbiter (decided 2026-12-06 on the escalation of task 4.3).
+  They stay here because NFR-R2 cannot be met without them and the rule of
+  two forbids a consult-only retry beside the check path; if the change
+  overruns, the cut line is tasks 4.3a–4.3e as a change of their own,
+  sequenced before task 4.4.
 - Sequencing: after `define-executor-contract` (the participant usage shape and the
   usage snapshot this change renders are defined there).
 - Sequencing after `tighten-spec-contract`: that change's text is the base of every

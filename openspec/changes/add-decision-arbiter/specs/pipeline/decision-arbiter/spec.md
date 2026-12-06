@@ -78,14 +78,20 @@ round's snapshot commit, never the gnome's live environment.
 ### Requirement: Consult budget is an engine wall
 The engine SHALL never consult the arbiter again for a decision request whose decision is
 recorded, and SHALL consult at most `maxDecisions` times per stage; a request arriving with
-the cap spent SHALL park for a human with the cap exhaustion named in the report.
-**Implements**: FR6, NFR-C1 of add-decision-arbiter
+the cap spent SHALL park for a human with the cap exhaustion named in the report. A consult
+that could not be consulted SHALL spend none of the cap.
+**Implements**: FR6, NFR-C1, NFR-R2 of add-decision-arbiter
 
 #### Scenario: Cap exhaustion parks
 - **WHEN** a valid decision request follows `maxDecisions` recorded
   consults in the same stage
 - **THEN** no consult happens and the task parks with reason "decision cap
   exhausted" and the consult history attached
+
+#### Scenario: A consult that could not be consulted spends no budget
+- **WHEN** a consult ends in an infrastructure failure on a stage with `maxDecisions` 1, the
+  task parks, and a later decision request of the same stage arrives
+- **THEN** the later request is consulted
 
 ### Requirement: Advisory notify informs without blocking
 Every decided consult SHALL post one attributed tracker note (decision, author, scope) while
@@ -99,16 +105,21 @@ veto SHALL be the existing park-and-supersede flow, requiring no new tracker sta
   the attributed advisory note
 
 ### Requirement: Consult failures are infrastructure failures
-A consult that cannot produce a verdict for infrastructure reasons
-(timeout, transport error, process failure) SHALL be retried per the
-factory's retry policy without burning a stage attempt; persistent failure
-SHALL fall back to the human park with a "cannot consult" report.
-**Implements**: NFR-R2 of add-decision-arbiter
+A consult whose result is `failed/infrastructure` SHALL burn no stage attempt. It SHALL be
+issued again only as the `executor/infrastructure-retry` capability states; when it still
+fails, the task SHALL park for a human with a "cannot consult" report naming the cause, and
+the infrastructure reason when its result carried one.
+**Implements**: NFR-R2, FR12 of add-decision-arbiter
 
 #### Scenario: Persistent consult failure falls back to human
-- **WHEN** every consult retry fails on transport errors
+- **WHEN** a consult and both of its retries end with the reason `environment`
 - **THEN** the task parks for a human and the report names the failed
-  consult, not a quality failure
+  consult, the reason `environment` and three tries, not a quality failure
+
+#### Scenario: A consult failure outside the environment is not retried
+- **WHEN** a consult ends `failed/infrastructure` with the reason `no-result` or `deadline`
+- **THEN** the consult is issued once, the task parks for a human with a "cannot consult"
+  report, and the attempt counter is unchanged
 
 ### Requirement: Verdicts are durable before they act
 The consult SHALL follow intent → effect → receipt: the decided verdict is

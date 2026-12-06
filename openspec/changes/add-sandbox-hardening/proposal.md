@@ -13,7 +13,9 @@ a separate requirement; align the requirement home when the two meet.
 Both rebase bases have since archived. Sequenced after `tighten-spec-contract`:
 its MODIFIED blocks ("Container adapter", "Denials are captured as structured
 findings", "Mandatory fail-closed self-check", "Repo declarations can only
-tighten") are layered on that change's text, which must sync first.
+tighten") are layered on that change's text, which must sync first. Sequenced after
+`add-decision-arbiter` too: it MODIFIES "Mandatory fail-closed self-check" (the scenario
+"Fresh judge environment is self-checked too"), and this change's block is layered on its text.
 
 ## Why
 
