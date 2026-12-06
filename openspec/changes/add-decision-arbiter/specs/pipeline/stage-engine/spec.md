@@ -16,8 +16,8 @@ exhausted — it SHALL escalate at once, with any consult history in the report.
 
 #### Scenario: Decided verdict continues the stage
 - **WHEN** a decision round is followed by a decided consult
-- **THEN** the decision is durable on the branch, the round stays
-  unburned, and the next round's prompt carries the decision
+- **THEN** the decision is durable on the branch with the stage's attempt-counter reset in the
+  same commit, as a human decision's is, and the next round's prompt carries the decision
 
 #### Scenario: cannot-decide escalates with analysis
 - **WHEN** the arbiter returns cannot-decide

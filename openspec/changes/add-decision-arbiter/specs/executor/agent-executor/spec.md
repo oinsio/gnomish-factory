@@ -18,3 +18,38 @@ never a decision request, never a park.
 - **WHEN** the round's answer file holds free text without options on an arbiter-enabled stage
 - **THEN** no consult happens and no task parks, and the round fails with one quality finding
   naming the validation error
+
+## MODIFIED Requirements
+
+### Requirement: Decision request is the answer file
+The gnome's decision request SHALL be the `decision-request` answer at the round's answer file
+path, read by the one answer read on the live path and at recovery alike; the decision file
+SHALL have no transport of its own, and no reader SHALL turn content that is not a valid answer
+into a decision request.
+**Implements**: FR9, FR21, NFR-R5 of extract-agent-round-runner; FR4, NFR-R1 of add-decision-arbiter
+
+#### Scenario: Pending decision survives factory death
+- **WHEN** a factory dies after the snapshot commit carrying the answer file
+- **THEN** a resuming instance finds the decision request in the branch and consults the stage's
+  arbiter first when one is configured and its cap is unspent, and otherwise escalates it
+
+#### Scenario: Answer file read is capped
+- **WHEN** an answer file larger than the result cap is read
+- **THEN** at most the cap is read and the answer is refused as over the cap, never read as a
+  decision request
+
+#### Scenario: Recovery reads a snapshot's answer as the live round does
+- **WHEN** an interrupted verification resumes from a snapshot commit whose answer path holds
+  the bytes a live round would have refused
+- **THEN** the resumed round has the outcome the live round would have had, and no decision
+  request is raised from them
+
+#### Scenario: A salvage commit carries the request
+- **WHEN** a round whose answer is a decision request ends in a salvage commit instead of a
+  snapshot commit
+- **THEN** the request is on the branch under its token, as it would be after a snapshot commit
+
+#### Scenario: A snapshot without a request resumes as Completed
+- **WHEN** an interrupted verification resumes from a snapshot commit whose tree holds nothing
+  at the round's token path
+- **THEN** the resumed round maps to `Completed`

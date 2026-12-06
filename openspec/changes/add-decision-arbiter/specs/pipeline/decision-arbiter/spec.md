@@ -64,10 +64,11 @@ failure — no answer, another answer kind, a malformed answer, a `chosen` outsi
   cannot-decide can result
 
 ### Requirement: The arbiter reads, never writes
-An arbiter consult SHALL run under the contract's read-only policy and SHALL read a fresh
-environment materialized from the round's snapshot commit — never the gnome's live environment
-and never with any write-capable tool.
+An arbiter consult SHALL run under the contract's read-only policy, never with any
+write-capable tool. In container mode it SHALL read a fresh environment materialized from the
+round's snapshot commit, never the gnome's live environment.
 **Implements**: FR7, NFR-S2 of add-decision-arbiter
+**Notes**: Host mode is exempt from the fresh environment as a judge check is (D3): a host consult reads the working copy a host judge check reads, under the same read-only policy.
 
 #### Scenario: Live box is not exposed
 - **WHEN** a consult runs for a sandboxed round

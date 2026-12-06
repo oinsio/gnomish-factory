@@ -8,9 +8,10 @@ fresh check box are theirs. TDD throughout (`.claude/rules/testing.md`).
 
 - [ ] 1.1 Glossary entries: **arbiter** (the tier that decides forks before
       work continues; contrast with judge, which grades results — a render
-      label of role `decision`, never a record value or an author), **decision
-      scope**, **advisory decision**; the **Decision** entry gains the arbiter
-      as an author; ban "referee"/"resolver" as synonyms (D4, D7, FR9)
+      label of role `decision`, never itself a record value), **decision
+      scope**, **advisory decision**; the **Decision** entry states that the
+      arbiter tier authors decisions whose author value is the consult
+      executor's registry name (`claude@built-in`), never the word "arbiter"; ban "referee"/"resolver" as synonyms (D4, D7, FR9)
 - [ ] 1.2 `decisions:` section in the stage manifest: DTO, mapper,
       validation (rulesFile confined to `.gnomish/`, positive cap),
       pipeline-validator rule; fixtures. The arbiter is declared by the
@@ -64,11 +65,14 @@ fresh check box are theirs. TDD throughout (`.claude/rules/testing.md`).
       (FR6, NFR-C1)
 - [ ] 4.3 Consult infrastructure failures: retry policy, no attempt
       burned, persistent → human park "cannot consult" (NFR-R2)
-- [ ] 4.4 Crash consistency per D12: the decision and the consult count in
-      one commit; the decision commit classifies as `Answered`; kill-point
-      specs after steps 1, 3 and 4 of D12's table join the harness — re-consult,
-      no consult, note re-posted — and a second recovery pass is asserted a
-      no-op (NFR-R1, M2)
+- [ ] 4.4 Crash consistency per D12: the decision, the stage's attempt-counter
+      reset and the consult count in one commit, so the decision commit
+      classifies as `Answered`; the resume of an `InProgress` tip with a pending
+      decision request consults first when the stage has an arbiter and budget
+      (the MODIFIED `agent-executor` scenario "Pending decision survives factory
+      death"); kill-point specs after steps 1, 3 and 4 of D12's table join the
+      harness — re-consult, no consult, note re-posted — and a second recovery
+      pass is asserted a no-op (NFR-R1, M2)
 
 ## 5. Decision records: owner, scope, injection
 

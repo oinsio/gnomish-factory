@@ -51,7 +51,11 @@ under the contract's `Policy.ReadOnly`, which the dialect compiles (the Claude d
 read-only tool list, narrowed never widened). In container mode it reads a box the
 `FreshBoxSource` (`SandboxCheckEnvironmentSource`) creates for the request at the round's
 snapshot commit — the commit that carries the answer file — and disposes when the consult
-ends; on the host it reads the host environment a judge check reads today. The box carries the
+ends. Host mode is exempt from the fresh environment, as a host judge check is: it reads the
+host environment a judge check reads today — the gnome's working copy
+(`AgentCheckBinding`, `HostCheckEnvironmentSource`) — under the same read-only policy, so
+FR7 and the requirement "The arbiter reads, never writes" promise the fresh environment for
+container mode only and state the host exemption. The box carries the
 `judge` role stamp (ADR 0021): its lifecycle — one box per request, read-only, at an attempt's
 commit, never entered again — is a judge box's, so the sweep, retention and forensics need no
 new role. *Rationale:* both mechanisms exist, are spec-covered, and were built for exactly
@@ -172,20 +176,29 @@ fourth DTO tree, which the contract change removes.
 
 | # | Step | Durable? | Shape a pickup sees after a kill here | Recovery owner |
 |---|------|----------|----------------------------------------|----------------|
-| 1 | The round's snapshot commit carrying the decision request | yes | the pending decision request the main `agent-executor` scenario "Pending decision survives factory death" finds | the resume path that today escalates it: it consults first when the stage has an arbiter and budget (roll forward) |
+| 1 | The round's snapshot commit carrying the decision request | yes | `InProgress` with the pending decision request the `agent-executor` scenario "Pending decision survives factory death" finds | the resume path that today escalates it: it consults first when the stage has an arbiter and budget, else escalates (roll forward) — the scenario is MODIFIED in this change's `agent-executor` delta |
 | 2 | The consult | no | as after step 1 | as after step 1: re-consult, one more consult paid |
-| 3 | The decision commit: the decision (author, scope, chosen text, rationale, the request it answers) and the stage's consult count, together | yes | `Answered` — a decision appended, no round run since | resume, as for a human decision (roll forward) |
+| 3 | The decision commit: the decision (author, scope, chosen text, rationale, the request it answers), the stage's attempt-counter reset and its consult count, together | yes | `Answered` — a decision appended and the attempt counter reset, so no round of the stage is recorded (`BranchShapeClassifier.resumable`) | resume, as for a human decision (roll forward) |
 | 4 | The tracker note of D9 | external | as after step 3 | the pickup of an `Answered` tip whose last decision an arbiter authored re-posts the note before step 5 |
 | 5 | The next round | — | — | — |
 
 - Step 3 lands the decision and the consult count in one commit (item 4): a count without its
   decision would spend budget on a verdict nobody acts on.
+- Step 3 is a human decision commit's shape: it resets the stage's attempt counter with the
+  decision, as the stage-engine scenario "Decision and reset are inseparable" requires of a
+  human decision, so the tip classifies as `Answered` — `InProgress` holds whenever a round of
+  the stage is recorded, and its resume would find the answered request again. The consult
+  count is a separate per-stage field and is not reset, so `maxDecisions` still bounds the
+  resets. *Alternative rejected:* keeping the attempt counter — the window then freezes an
+  `InProgress` tip whose latest round still carries an answered request, a state no shape of
+  the `task-branch-contract` capability names; naming it would need a new shape and a
+  round-token identity on the decision record, for no gain over the human path's reset.
 - The note (item 7): the intent is the decision commit; the effect is the note; the tracker
   port has no read of notes to probe, so the re-drive is at-least-once, and a duplicate names
   the same decision commit, so a reader sees it is one decision. No round runs before the note
   is attempted, so G4's "visible before the task completes" holds.
-- NFR-C1 counts consults per *recorded* request: a kill in window 1–2 re-pays one consult,
-  the Risks row below. Recovery on a committed decision consults nothing (NFR-R1).
+- NFR-C1 promises at most one *recorded* consult per request: a kill in window 1–2 re-pays
+  one unrecorded consult, the Risks row below. Recovery on a committed decision consults nothing (NFR-R1).
 - Kill-point specs (task 4.4): a kill after each of steps 1, 3 and 4, the pickup, the shape,
   the convergence, and a second recovery pass that changes nothing.
 
@@ -228,7 +241,10 @@ runner (D2), and D7 extends the one builder. No new pair is declared.
   verdict is acted on before it is durable; a kill before the decision
   commit re-pays one consult (D12).
 - The consult adds latency and cost to decision rounds → bounded by
-  `maxDecisions` (engine wall) and at most one consult per recorded request (NFR-C1, D12).
+  `maxDecisions` (engine wall) and at most one recorded consult per request (NFR-C1, D12).
+- A decided consult resets the stage's attempt counter, as a human decision does (D12), so a
+  stage can spend more attempts than its limit → bounded: at most `maxDecisions` resets per
+  stage, each one decision the human may veto (D9).
 - An arbiter decision is announced to the tracker every time (D9), more
   notes than a per-verdict flag would post → accepted: each note is one
   decision the human may veto, and the cap bounds their number.

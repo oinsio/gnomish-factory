@@ -43,7 +43,8 @@ weakening any verification gate.
   escalating; decided verdicts continue the stage without parking; a
   per-stage decision cap bounds consults.
 - `agent-executor`: a valid decision request is what a consult may answer;
-  an invalid answer is never a consult and never a question for a human.
+  an invalid answer is never a consult and never a question for a human; a
+  pending request found on resume is consulted before it is escalated.
 - `pipeline-config`: `stage.yaml` gains the optional `decisions:` section;
   `decision-rules.md` joins the law freeze set; validation rules.
 - `git-task-persistence`: decision records carry author and scope
@@ -105,19 +106,23 @@ weakening any verification gate.
   `extract-agent-round-runner`): no arbiter consult, no park.
 - FR4: On a valid `DECISION_NEEDED` round with an arbiter configured and
   the cap unspent, the engine consults the arbiter for that request — at
-  most once per recorded request (NFR-C1, D12). The consult is a `decision` request of the executor contract, and the
+  most one recorded consult per request (NFR-C1, D12). The consult is a `decision` request of the executor contract, and the
   verdict is its `select` answer: decided when `chosen` is one of the
   request's enumerated options, with its rationale. Any other result except
   an infrastructure failure classifies as cannot-decide.
 - FR5: A decided verdict is appended to the task's decision records (author
   = the consult executor's registry name, scope attached) and the stage continues with the next
-  round; no park, no tracker status change.
+  round, its attempt counter reset in the same commit as for a human decision (D12); no park,
+  no tracker status change.
 - FR6: cannot-decide, an exhausted `maxDecisions` cap, or no arbiter
   configured all park to the human as today, with the arbiter's verdict
   history (if any) included in the escalation report.
 - FR7: The arbiter executes with read-only access only: the contract's
-  read-only policy, and a fresh environment materialized from the round's
-  snapshot commit — never the gnome's live working environment.
+  read-only policy, and in container mode a fresh environment materialized
+  from the round's snapshot commit — never the gnome's live working
+  environment. Host mode is exempt from the fresh environment as a host
+  judge check is: the consult reads the working copy under the same
+  read-only policy (D3).
 - FR8: Every decided verdict posts an advisory tracker note naming the
   decision, its author, and its scope; work does not block. A human veto of an advisory decision is a defined transition:
   park-and-supersede through the existing escalation/resume protocol.
@@ -159,9 +164,9 @@ weakening any verification gate.
 ### Non-Functional Cost
 
 - NFR-C1: `maxDecisions` is an engine wall, not a prompt suggestion; the
-  default is small (single digits). At most one consult per recorded
+  default is small (single digits). At most one recorded consult per
   request — a cascade never re-pays a tier; a kill before the decision
-  commit re-pays one consult.
+  commit re-pays one unrecorded consult.
 
 ## Operator Experience Criteria
 
