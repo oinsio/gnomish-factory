@@ -19,13 +19,13 @@ weakening any verification gate.
   behavior (park to human) exactly.
 - ADDED: a per-stage `decision-rules.md` control file, frozen with the rest
   of the pipeline law at invocation start.
-- MODIFIED: the decision-file request format becomes structured (question,
-  ≥ 2 enumerated options, why-blocked); a malformed request is quality
-  feedback to the gnome, not an arbiter consult.
-- MODIFIED: decision records gain author attribution and scope; a single
-  application-side owner replaces today's four scattered append sites.
-- ADDED: advisory ("notify") verdict flavor — work continues, a tracker
-  comment informs the human, veto is a defined transition.
+- ADDED: only a valid decision request (the contract's `decision-request`:
+  question, ≥ 2 enumerated options) is eligible for an arbiter consult; an
+  invalid answer stays the quality failure it is today, never a consult.
+- MODIFIED: decision records gain author attribution and scope; the one
+  existing decision builder gains the arbiter's authoring.
+- ADDED: every arbiter decision is advisory — work continues, a tracker
+  note informs the human, veto is a defined transition.
 - MODIFIED: arbiter usage is recorded as the round's `decision` participant in the
   shape `define-executor-contract` owns; no usage field of its own.
 
@@ -42,9 +42,8 @@ weakening any verification gate.
 - `stage-engine`: the NeedsDecision transition consults the arbiter before
   escalating; decided verdicts continue the stage without parking; a
   per-stage decision cap bounds consults.
-- `agent-executor`: the decision-file protocol gains the structured request
-  schema (enumerated options) and the malformed-request quality-feedback
-  arm.
+- `agent-executor`: a valid decision request is what a consult may answer;
+  an invalid answer is never a consult and never a question for a human.
 - `pipeline-config`: `stage.yaml` gains the optional `decisions:` section;
   `decision-rules.md` joins the law freeze set; validation rules.
 - `git-task-persistence`: decision records carry author and scope
@@ -76,7 +75,7 @@ weakening any verification gate.
 
 - U1: An operator enables the arbiter on the `implement` stage with rules
   "MVP: breaking changes allowed, must notify". The gnome hits a protocol
-  fork, the arbiter picks the breaking option, posts a notify comment, and
+  fork, the arbiter picks the breaking option, posts an advisory note, and
   the task finishes without a park.
 - U2: A gnome raises a fork the rules do not cover. The arbiter returns
   cannot-decide with its reasoning; the task parks for the human with both
@@ -99,35 +98,35 @@ weakening any verification gate.
 - FR2: The referenced decision-rules file is read once at invocation start
   from the factory-owned clone into the frozen pipeline law; the gnome
   cannot affect it mid-task.
-- FR3: A decision request MUST be structured: question, at least two
-  concrete enumerated options, and why the gnome is blocked. A request
-  failing the schema is returned to the gnome as quality feedback (no
-  arbiter consult, no park, no attempt burned beyond the round's normal
-  accounting).
+- FR3: Only a valid decision request — the contract's `decision-request`
+  answer: a question and at least two concrete enumerated options — is
+  eligible for a consult. An answer that is not valid stays the round's
+  quality failure with one finding naming the validation error (FR20 of
+  `extract-agent-round-runner`): no arbiter consult, no park.
 - FR4: On a valid `DECISION_NEEDED` round with an arbiter configured and
   the cap unspent, the engine consults the arbiter exactly once for that
-  request. The verdict is a closed schema: `decided(optionId, rationale,
-  notify?)` — optionId MUST be one of the request's enumerated options — or
-  `cannotDecide(reason)`. Any other output classifies as cannot-decide.
+  request. The consult is a `decision` request of the executor contract, and the
+  verdict is its `select` answer: decided when `chosen` is one of the
+  request's enumerated options, with its rationale. Any other result except
+  an infrastructure failure classifies as cannot-decide.
 - FR5: A decided verdict is appended to the task's decision records (author
-  = arbiter identity, scope attached) and the stage continues with the next
+  = the consult executor's registry name, scope attached) and the stage continues with the next
   round; no park, no tracker status change.
 - FR6: cannot-decide, an exhausted `maxDecisions` cap, or no arbiter
   configured all park to the human as today, with the arbiter's verdict
   history (if any) included in the escalation report.
-- FR7: The arbiter executes with read-only access only: the narrow-only
-  read tool allowlist, and a fresh environment materialized from the
-  attempt's harvested commit — never the gnome's live working environment.
-- FR8: A `notify` flag on a decided verdict posts an advisory tracker
-  comment naming the decision, its author, and its scope; work does not
-  block. A human veto of an advisory decision is a defined transition:
+- FR7: The arbiter executes with read-only access only: the contract's
+  read-only policy, and a fresh environment materialized from the round's
+  snapshot commit — never the gnome's live working environment.
+- FR8: Every decided verdict posts an advisory tracker note naming the
+  decision, its author, and its scope; work does not block. A human veto of an advisory decision is a defined transition:
   park-and-supersede through the existing escalation/resume protocol.
 - FR9: Decision records carry scope (item / stage / task) and author
   additively; prompt injection of prior decisions includes only in-scope
   records; a superseding decision references the superseded one.
-- FR10: One application-side owner performs every decision append
-  (tracker-resume, operator dialog, arbiter); the four existing
-  construction sites converge on it.
+- FR10: One builder builds every decision (tracker resume, escalation
+  resume, arbiter) and one repository port appends it; the arbiter's
+  decision takes both, beside today's callers.
 
 ### Non-Functional Reliability
 
@@ -147,7 +146,7 @@ weakening any verification gate.
   later prompts as data (same channel as human decisions today).
 - NFR-S2: All working-copy content in the arbiter prompt is delimited as
   untrusted data; the decision-rules file is the only instruction source
-  beside the engine's own template. The notify text is display data, never
+  beside the engine's own template. The advisory note text is display data, never
   an engine directive.
 
 ### Non-Functional Observability
@@ -160,8 +159,9 @@ weakening any verification gate.
 ### Non-Functional Cost
 
 - NFR-C1: `maxDecisions` is an engine wall, not a prompt suggestion; the
-  default is small (single digits). Exactly one consult per request — a
-  cascade never re-pays a tier.
+  default is small (single digits). At most one consult per recorded
+  request — a cascade never re-pays a tier; a kill before the decision
+  commit re-pays one consult.
 
 ## Operator Experience Criteria
 
@@ -198,4 +198,7 @@ weakening any verification gate.
   `extract-agent-round-runner`, sequenced before this change, whose answer-file transport they
   build on); the two `stage-engine` blocks are `MODIFIED` blocks of `Gnome-initiated decision
   escalation` and `Human decisions as pass-through context`, the requirements they rewrite,
-  layered on `tighten-spec-contract`'s text.
+  layered on `tighten-spec-contract`'s text. Both keep all their scenarios — "Undecidable choice" narrowed
+  to a stage without an arbiter (D1), "Decision-carrying resume" to the decisions in scope (D8) —
+  and add "Decided verdict continues the stage", "cannot-decide escalates with analysis",
+  "Out-of-scope decision not injected" and "Superseded decision excluded".

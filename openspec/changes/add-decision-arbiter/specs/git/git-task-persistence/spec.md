@@ -6,8 +6,8 @@
 The decision record wire shape SHALL gain `scope` (one of item, stage,
 task; absent reads as task) and `supersedes` (optional reference to an
 earlier decision) additively under contract v1; existing documents parse
-unchanged. The `author` field SHALL distinguish at least tracker (human
-via tracker), operator (console dialog), and the arbiter identity.
+unchanged. An arbiter decision's `author` SHALL be the registry name of the consult's
+executor, beside `tracker` and `operator` for human decisions.
 **Implements**: FR9 of add-decision-arbiter
 
 #### Scenario: Old documents parse unchanged
@@ -16,14 +16,14 @@ via tracker), operator (console dialog), and the arbiter identity.
 
 #### Scenario: Arbiter decision attributed
 - **WHEN** an arbiter verdict is appended
-- **THEN** the record's author names the arbiter identity, not a human
+- **THEN** the record's author is the consult executor's registry name, never `tracker`,
+  `operator` or the word `arbiter`
 
 ### Requirement: Decision append has one owner
-All decision appends — tracker resume, operator dialog, arbiter verdict —
-SHALL flow through a single application-side owner that stamps author and
-scope and preserves the commit-before-acknowledge ordering; both
-persistence media SHALL receive identical record content for the same
-append.
+Every decision — tracker resume, escalation resume, arbiter verdict — SHALL be built by the
+one decision builder, which stamps author and scope, and appended through the one repository
+port, preserving the commit-before-acknowledge ordering; both persistence media SHALL receive
+identical record content for the same append.
 **Implements**: FR10 of add-decision-arbiter
 
 #### Scenario: Both media write identical records

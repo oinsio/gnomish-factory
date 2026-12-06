@@ -7,8 +7,9 @@
 block a stage declares, parsed and validated by the same owner), `rulesFile`
 (required, resolved inside `.gnomish/`) and `maxDecisions` (positive,
 defaulted when absent). Validation SHALL reject a missing or invalid
-`executor` block, a `rulesFile` resolving outside `.gnomish/`, an unknown
-key or a non-positive cap as located config errors at load time.
+`executor` block, a block whose executor does not support the `decision` role, a `rulesFile`
+resolving outside `.gnomish/`, an unknown key or a non-positive cap as located config errors at
+load time.
 **Implements**: FR1 of add-decision-arbiter
 
 #### Scenario: Valid section loads
@@ -21,6 +22,10 @@ key or a non-positive cap as located config errors at load time.
 - **WHEN** a `decisions:` section declares no `executor` block, or an agent
   block with no model, or `model` or `settings` beside the block
 - **THEN** loading fails with the located ConfigError a stage's block gets
+
+#### Scenario: An arbiter executor without the decision role is rejected
+- **WHEN** a `decisions:` block names a `program` whose describe lists no `decision` role
+- **THEN** the load fails with a located error naming the stage, `decisions`, the executor and the role
 
 #### Scenario: Escaping rulesFile rejected
 - **WHEN** rulesFile resolves outside `.gnomish/` (including via symlink)

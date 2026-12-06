@@ -2,28 +2,19 @@
 
 ## ADDED Requirements
 
-### Requirement: Decision-file protocol carries a structured request
-The decision-file schema SHALL support the structured request: `question`,
-`options` (at least two entries, each with an id and concrete text), and
-`whyBlocked`. The executor prompt SHALL document the schema. A file
-missing the structure SHALL still be tolerated for the human path (raw
-text as question, park to human), but SHALL NOT qualify for an arbiter
-consult; when an arbiter is configured, the round's feedback SHALL name
-the missing fields so the gnome can re-raise the fork well-formed.
+### Requirement: Only a valid decision request is eligible for a consult
+A decision request that is a valid `decision-request` answer — a question and at least two
+options — SHALL be eligible for an arbiter consult. An answer that is not valid SHALL stay the
+round's `failed/quality` result with one finding naming the validation error: never a consult,
+never a decision request, never a park.
 **Implements**: FR3 of add-decision-arbiter
+**Notes**: The gate is decided with NG13 of extract-agent-round-runner (a request with fewer than two options stays refused); the no-arbiter case is the FR1 scenario "No arbiter configured".
 
 #### Scenario: Well-formed request qualifies for consult
-- **WHEN** the decision file parses with question, two options, and
-  whyBlocked
+- **WHEN** the round's answer file holds a valid `decision-request` with a question and two options
 - **THEN** the request is eligible for an arbiter consult
 
 #### Scenario: Malformed request falls back to human path with feedback
-- **WHEN** the decision file holds free text without options on an
-  arbiter-enabled stage
-- **THEN** no consult happens, and the recorded feedback names the
-  missing schema fields
-
-#### Scenario: Legacy behavior without an arbiter
-- **WHEN** the stage configures no arbiter
-- **THEN** any decision file — structured or raw — parks to the human
-  exactly as before this change
+- **WHEN** the round's answer file holds free text without options on an arbiter-enabled stage
+- **THEN** no consult happens and no task parks, and the round fails with one quality finding
+  naming the validation error

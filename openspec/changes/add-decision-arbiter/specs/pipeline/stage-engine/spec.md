@@ -2,14 +2,6 @@
 
 ## MODIFIED Requirements
 
-Layered on `Gnome-initiated decision escalation` and `Human decisions as pass-through context`
-as modified by `tighten-spec-contract` (sequenced before this change): all their scenarios are
-kept — "Undecidable choice" narrowed to a stage without an arbiter, "Decision-carrying resume" to
-the decisions in scope. This text adds the arbiter consult before the escalation, with
-"Decided verdict continues the stage" and "cannot-decide escalates with analysis", and the scope
-filter and superseded exclusion, with "Out-of-scope decision not injected" and "Superseded
-decision excluded"; all must survive the later sync.
-
 ### Requirement: Gnome-initiated decision escalation
 An executor SHALL be able to return DecisionNeeded instead of completing; the round is recorded
 with its metrics and no attempt is burned. With an arbiter configured and budget remaining, the
