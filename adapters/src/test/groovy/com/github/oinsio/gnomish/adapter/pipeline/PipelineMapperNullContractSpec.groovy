@@ -52,7 +52,7 @@ class PipelineMapperNullContractSpec extends Specification implements PipelineMa
         def stage = new StageDto('p', null, null,
                 new ExecutorDto('api', null, null), 'i.md',
                 [
-                    new VerifyCheckDto.Judge('c.md', new ExecutorDto('agent-cli', null, null))
+                    new VerifyCheckDto.Judge('c.md', new ExecutorDto('agent-cli', null, null), null)
                 ], null, 'auto')
 
         when:
@@ -73,7 +73,7 @@ class PipelineMapperNullContractSpec extends Specification implements PipelineMa
                 [new ArtifactOutputDto(null)],
                 new ExecutorDto('api', 'm', null), 'i.md',
                 [
-                    new VerifyCheckDto.Builtin(null, null)
+                    new VerifyCheckDto.Builtin(null, null, null)
                 ], null, 'auto')
 
         when:
@@ -90,9 +90,9 @@ class PipelineMapperNullContractSpec extends Specification implements PipelineMa
     def "maps null command, criteria file and check id to blank strings"() {
         given:
         def stage = ioLessStage([
-            new VerifyCheckDto.Command(null),
+            new VerifyCheckDto.Command(null, null),
             new VerifyCheckDto.External(null, '1s', '1m', null),
-            new VerifyCheckDto.Judge(null, new ExecutorDto('agent-cli', 'jm', null)),
+            new VerifyCheckDto.Judge(null, new ExecutorDto('agent-cli', 'jm', null), null),
         ] as List<VerifyCheckDto>)
 
         when:
@@ -109,7 +109,7 @@ class PipelineMapperNullContractSpec extends Specification implements PipelineMa
     def "maps a null judge executor block to a located error, discarding the definition"() {
         given:
         def stage = ioLessStage([
-            new VerifyCheckDto.Judge('c.md', null)
+            new VerifyCheckDto.Judge('c.md', null, null)
         ])
 
         when:

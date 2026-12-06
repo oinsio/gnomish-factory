@@ -40,6 +40,8 @@ class TakeEngineExecutionDescribeSpec extends Specification implements RunChainF
     LawBinding binding = LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD)
     List mediums = []
     List assembledWith = []
+    List<OpenedLaw> opened = []
+    List<OpenedLaw> describedWith = []
 
     def "FR4, UX1: a law the preflight refuses parks the task INFRA on the host, before anything is assembled"() {
         given:
@@ -64,7 +66,7 @@ class TakeEngineExecutionDescribeSpec extends Specification implements RunChainF
 
     def "FR13: a described law is the one the host run assembles with"() {
         given:
-        def described = new DescribedLaw(binding, [:])
+        def described = new DescribedLaw(OpenedLaws.of(binding), [:])
 
         when:
         execution(described).run(order(), bootstrap(), bootstrap().context(), state, null)
@@ -72,6 +74,18 @@ class TakeEngineExecutionDescribeSpec extends Specification implements RunChainF
         then:
         thrown(UnsupportedOperationException)
         assembledWith == [described]
+    }
+
+    // D8 as amended 2026-12-04 of harden-verification-integrity: the host twin opens the run's law
+    //     once, from the binding it was handed, and the describe preflight takes that opened law.
+    def "FR1: the host run opens its law once, from its binding, and describes with that opened law"() {
+        when:
+        execution(new DescribedLaw(OpenedLaws.of(binding), [:])).run(order(), bootstrap(), bootstrap().context(), state, null)
+
+        then:
+        thrown(UnsupportedOperationException)
+        opened*.binding() == [binding]
+        describedWith == opened
     }
 
     private TakeEngineExecution execution(LawDescription answer) {
@@ -82,8 +96,14 @@ class TakeEngineExecutionDescribeSpec extends Specification implements RunChainF
         def git = new TaskGit(store, Stub(TaskBranchGit), Mock(TaskWorktreeGit), new ClaimEpochBook())
         def self = null
         self = [
-            describe: { order, medium, credentials, lawBinding ->
+            openLaw: { LawBinding lawBinding ->
+                def law = OpenedLaws.of(lawBinding)
+                opened << law
+                law
+            },
+            describe: { order, medium, credentials, OpenedLaw law ->
                 mediums << medium
+                describedWith << law
                 answer
             },
             workspaceAt: { Path root -> null },
@@ -98,7 +118,7 @@ class TakeEngineExecutionDescribeSpec extends Specification implements RunChainF
     }
 
     private TakeOutcomeDispatch dispatch() {
-        new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3))
+        new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3), RecordedHistoryFixtures.none())
     }
 
     private TakeOrder order() {

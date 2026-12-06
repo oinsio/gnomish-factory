@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
 import com.github.oinsio.gnomish.app.lease.ClaimBeat
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
+import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.project.RegisteredClone
@@ -125,7 +126,7 @@ class ServeShutdownWiringSpec extends Specification implements BareGitRepoFixtur
     // daemon loops (design D9 of supervise-daemon-loops-and-embed-dashboard, covered by
     // ServeShutdownDaemonLoopsSpec) — inert, never-started loops are harmless collaborators here.
     private ServeShutdown newShutdown(ProcessTreeKiller killer) {
-        new ServeShutdown(new SlotLedger(1, new VirtualClock()), new ClaimLossFlag(), Duration.ofMillis(10), killer,
+        new ServeShutdown(new SlotLedger(1, new VirtualClock()), new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()), ClaimEpochSource.NONE, Duration.ofMillis(10), killer,
                 DaemonLoopsFixture.inert(tempDir.resolve('loops')))
     }
 

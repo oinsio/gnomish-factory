@@ -10,6 +10,8 @@ import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.contract.CheckRunnerContract
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Path
 import spock.lang.TempDir
 
@@ -36,7 +38,7 @@ class ShellExecutorVerdictContractSpec extends CheckRunnerContract {
                     case CheckRunnerContract.VerdictVariant.CANNOT_VERIFY -> 'exit 127'
                 }
         def check = VerifyChecks.command(commandLine)
-        def executor = new ShellExecutor(new ShellCommandCheckRunner(new VirtualClock()), check, new DirectoryWorkspace(tempDir))
+        def executor = new ShellExecutor(new ShellCommandCheckRunner(new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty()), check, new DirectoryWorkspace(tempDir))
         Optional.of(BuiltInCheckRounds.answerOf(BuiltInCheckRounds.run(executor, check)))
     }
 

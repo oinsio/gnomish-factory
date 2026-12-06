@@ -23,7 +23,7 @@ class DockerSeedCloneCommandSpec extends Specification {
 
     static final String KEY = 'org-repo-42'
     static final String GIT_CONFIG_GLOBAL = 'GIT_CONFIG_GLOBAL'
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1')
+    static final RunOwnership OWNERSHIP = StampFixture.tracked('proj-1')
 
     /** FR9 of own-git-invocation-policy: the policy's event-level hook switches, after its eight pairs. */
     static final String HOOK_SWITCHES = GitInvocation.configPairs().drop(16).join(' ')
@@ -31,14 +31,14 @@ class DockerSeedCloneCommandSpec extends Specification {
     // Scenario: sandbox/execution-environment / Every factory object is labelled from creation
     def "seedClone is a throwaway, anonymous, network-less helper with the full ownership label set"() {
         when:
-        def argv = DockerCommands.seedClone(KEY, 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, OWNERSHIP)
+        def argv = DockerCommands.seedClone(BoxNames.name(KEY), 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, StampFixture.seedHelper(BoxNames.name(KEY), OWNERSHIP))
 
         then: 'throwaway and anonymous: --rm, and no --name for the sweep to classify it by'
         argv[0..1] == ['run', '--rm']
         !argv.contains('--name')
 
-        and: 'all four ownership labels, in the same order every other factory object carries them'
-        argv[2..9] == [
+        and: 'the whole stamp, in the same order every other factory object carries it'
+        argv[2..15] == [
             '--label',
             'com.github.oinsio.gnomish.factory=true',
             '--label',
@@ -46,59 +46,73 @@ class DockerSeedCloneCommandSpec extends Specification {
             '--label',
             'com.github.oinsio.gnomish.mode=tracked',
             '--label',
-            'com.github.oinsio.gnomish.project=proj-1'
+            'com.github.oinsio.gnomish.project=proj-1',
+            '--label',
+            'com.github.oinsio.gnomish.role=seed-helper',
+            '--label',
+            'com.github.oinsio.gnomish.instance=' + StampFixture.INSTANCE.value(),
+            '--label',
+            'com.github.oinsio.gnomish.epoch=7'
         ]
 
         and: 'no network, the factory clone read-only, the task volume at the working copy'
-        argv[10..15] == [
+        argv[16..21] == [
             '--network',
             'none',
             '-v',
             '/factory/clone:' + DockerSeedCloneCommand.SEED_SOURCE + ':ro',
             '-v',
-            'gnomish-vol-' + KEY + ':' + ContainerTaskExecutionEnvironment.WORKING_COPY
+            'gnomish-vol-' + KEY + '-s1:' + ContainerTaskExecutionEnvironment.WORKING_COPY
         ]
 
         and: 'the branch reaches the constant script as a positional parameter, never interpolated'
-        argv[16] == 'gnomish/img'
-        argv[17..18] == ['sh', '-c']
-        !argv[19].contains('gnomish/task-x')
-        argv[20..21] == ['gnomish', 'gnomish/task-x']
+        argv[22] == 'gnomish/img'
+        argv[23..24] == ['sh', '-c']
+        !argv[25].contains('gnomish/task-x')
+        argv[26..27] == ['gnomish', 'gnomish/task-x']
 
         and: 'no pin argument when none was chosen'
-        argv.size() == 22
+        argv.size() == 28
     }
 
     def "an explicit commit pin is appended as the script's second positional parameter"() {
         when:
-        def argv = DockerCommands.seedClone(KEY, 'gnomish/img', '/factory/clone', 'gnomish/task-x', 'abc123', OWNERSHIP)
+        def argv = DockerCommands.seedClone(BoxNames.name(KEY), 'gnomish/img', '/factory/clone', 'gnomish/task-x', 'abc123', StampFixture.seedHelper(BoxNames.name(KEY), OWNERSHIP))
 
         then:
-        argv.size() == 23
+        argv.size() == 29
         argv[-3..-1] == [
             'gnomish',
             'gnomish/task-x',
             'abc123'
         ]
-        !argv[19].contains('abc123')
+        !argv[25].contains('abc123')
     }
 
-    def "a manual-mode helper differs from a tracked one in the mode label alone"() {
+    def "a manual-mode helper differs from a tracked one in the mode label and the epoch it has no tenure for"() {
         given:
         def manual = DockerCommands.seedClone(
-                KEY, 'gnomish/img', '/factory/clone', 'gnomish/task-x', null,
-                new ObjectOwnership(OwnershipMode.MANUAL, 'proj-1'))
+                BoxNames.name(KEY), 'gnomish/img', '/factory/clone', 'gnomish/task-x', null,
+                StampFixture.seedHelper(BoxNames.name(KEY), StampFixture.manual('proj-1')))
 
         def tracked = DockerCommands.seedClone(
-                KEY, 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, OWNERSHIP)
+                BoxNames.name(KEY), 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, StampFixture.seedHelper(BoxNames.name(KEY), OWNERSHIP))
 
         expect:
         manual.contains('com.github.oinsio.gnomish.mode=manual')
         tracked.contains('com.github.oinsio.gnomish.mode=tracked')
 
+        and: 'a manual helper carries no epoch: its mode has no tenure (design D14 of harden-verification-integrity)'
+        !manual.any { it.startsWith(FactoryDockerLabels.EPOCH_LABEL) }
+        tracked.contains(FactoryDockerLabels.EPOCH_LABEL + '=' + StampFixture.EPOCH.token())
+
         and: 'nothing else about the helper changes with the ownership mode'
+        def trackedWithoutEpoch = new ArrayList<String>(tracked)
+        def at = trackedWithoutEpoch.indexOf(FactoryDockerLabels.EPOCH_LABEL + '=' + StampFixture.EPOCH.token())
+        trackedWithoutEpoch.remove(at)
+        trackedWithoutEpoch.remove(at - 1)
         manual.findAll { it != 'com.github.oinsio.gnomish.mode=manual' } ==
-        tracked.findAll {
+        trackedWithoutEpoch.findAll {
             it != 'com.github.oinsio.gnomish.mode=tracked'
         }
     }
@@ -114,13 +128,13 @@ class DockerSeedCloneCommandSpec extends Specification {
 
         when:
         def script = DockerCommands.seedClone(
-                KEY, 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, OWNERSHIP)[19]
+                BoxNames.name(KEY), 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, StampFixture.seedHelper(BoxNames.name(KEY), OWNERSHIP))[25]
 
         then: 'the production script is the rendering of that value, and nothing else'
         script == DockerSeedCloneCommand.seedScript(owner)
 
         and: 'the clone line, literally: unsets first, then the assignments, then git and the owner\'s argv, the invocation policy\'s pairs first (FR4 of own-git-invocation-policy), the eight spelled here and the event-level hook switches after them (FR9; their list is pinned by GitInvocationSpec)'
-        script.readLines().contains('  env'
+        script.readLines().contains('env'
                 + ' -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT -u GIT_OBJECT_DIRECTORY'
                 + ' -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_WORK_TREE -u GIT_INDEX_FILE'
                 + ' GIT_ALLOW_PROTOCOL=file GIT_CONFIG_GLOBAL=/tmp/gnomish-seed-gitconfig'
@@ -147,8 +161,9 @@ class DockerSeedCloneCommandSpec extends Specification {
         !script.contains(GitTransfer.BRANCH_PARAMETER)
         !script.contains('gnomish/task-x')
 
-        and: 're-seeding a volume that already holds the clone changes nothing but an explicit pin'
-        script.contains('if [ ! -d ' + ContainerTaskExecutionEnvironment.WORKING_COPY + '/.git ]; then')
+        and: 'FR9, D12 of harden-verification-integrity: no reuse branch — the helper seeds a new volume only, and a pin is applied after the clone'
+        !script.contains('if [ ! -d')
+        !script.contains('fi\ncd ')
         script.contains('if [ -n "${2:-}" ]; then git reset --hard "$2"; fi')
 
         and: 'the box keeps no remote at all — harvest fetches factory-side'

@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.adapter.agent.program.ProgramStageExecutor
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.LocalBoxEnvironment
+import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.adapter.git.RoundSubject
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource
 import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck
@@ -44,8 +45,7 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -97,14 +97,10 @@ class UnverifiedSnapshotResumeSpec extends Specification implements BareGitRepoF
     }
 
     private SandboxRoundEnvironmentSource source(CurrentRound rounds) {
-        def lease = new EnvironmentLease({
-            -> new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('box')))
-        },
-        BRANCH,
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [STAGE])
-        ])
-        new SandboxRoundEnvironmentSource(lease, runner, cloneDir, TASK, rounds, new VirtualClock())
+        def roundBox = new RoundBox({ RoundToken served ->
+            new LocalBoxEnvironment(cloneDir, Files.createTempDirectory(tempDir, 'box'))
+        }, runner, cloneDir, TASK, rounds)
+        new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, cloneDir, TASK, rounds, new VirtualClock())
     }
 
     private ProgramStageExecutor programStage(Path program, SandboxRoundEnvironmentSource rounds) {

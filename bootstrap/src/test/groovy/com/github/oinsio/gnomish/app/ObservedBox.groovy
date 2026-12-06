@@ -6,6 +6,8 @@ import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
+import com.github.oinsio.gnomish.sandbox.LawDir
+import com.github.oinsio.gnomish.sandbox.SealedTree
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.GuardUnavailableException
 import com.github.oinsio.gnomish.subprocess.ChildOutput
@@ -106,6 +108,11 @@ class ObservedBox implements TaskExecutionEnvironment {
     }
 
     @Override
+    LawDir sealTree(SealedTree tree) {
+        box.sealTree(tree)
+    }
+
+    @Override
     Optional<byte[]> readFile(String path, long sizeCap) {
         channelCalls << new ChannelCall('readFile', path, running.size())
         box.readFile(path, sizeCap)
@@ -127,6 +134,11 @@ class ObservedBox implements TaskExecutionEnvironment {
     @Override
     void harvest() {
         box.harvest()
+    }
+
+    @Override
+    void stop() {
+        box.stop()
     }
 
     @Override

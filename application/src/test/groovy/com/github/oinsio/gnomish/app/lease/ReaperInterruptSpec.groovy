@@ -36,8 +36,7 @@ class ReaperInterruptSpec extends Specification {
 
     private final Tracker tracker = Mock(Tracker) { listReady(_) >> [] }
     private final VirtualMonotonicTime time = new VirtualMonotonicTime()
-    private final OpenTaskListingSink sink = Mock()
-    private final Reaper reaper = new Reaper(tracker, new StalenessMemory(time, TTL), sink)
+    private final Reaper reaper = new Reaper(tracker, new StalenessMemory(time, TTL))
     private final LogCaptureSupport logs = LogCaptureSupport.attach(Reaper)
 
     def cleanup() {
@@ -69,7 +68,6 @@ class ReaperInterruptSpec extends Specification {
             Thread.currentThread().interrupt()
             throw new RuntimeException('call cancelled')
         }
-        0 * sink.onListingFailed()
         !anyWarning()
         Thread.currentThread().isInterrupted()
 
@@ -96,7 +94,6 @@ class ReaperInterruptSpec extends Specification {
 
         then:
         1 * tracker.listOpen() >> { throw new RuntimeException('tracker down') }
-        1 * sink.onListingFailed()
         logs.list.any {
             it.level == Level.WARN && it.formattedMessage.startsWith(OperatorEvent.REAPER_SWEEP_LISTING_FAILED.head())
         }

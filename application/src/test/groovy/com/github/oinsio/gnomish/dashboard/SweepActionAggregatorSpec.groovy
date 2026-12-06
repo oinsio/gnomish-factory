@@ -3,6 +3,8 @@ package com.github.oinsio.gnomish.dashboard
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
+import com.github.oinsio.gnomish.serveobservability.json.LedgerJsonMapper
+import com.github.oinsio.gnomish.serveobservability.json.RoundOutcomeLineMapperSpec
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -42,7 +44,7 @@ class SweepActionAggregatorSpec extends Specification {
         window.rows() == [
             new SweepActionRow(
             Instant.parse('2026-08-06T09:00:00Z'), 'box-1', 'main-box', 'tracked', 'task-1',
-            SweepVerdictCategory.STOPPED_ORPHAN, 'unowned running', 900L)
+            SweepVerdictCategory.STOPPED_ORPHAN, 'unowned running', 900L, 'gnomish-a-ab12cd', 4L)
         ]
     }
 
@@ -117,6 +119,19 @@ class SweepActionAggregatorSpec extends Specification {
 
         then:
         window.rows()*.objectName() == ['box-1']
+    }
+
+    // FR6 of harden-verification-integrity: the reader end of the ledger pair — an advisory check's
+    //     roundOutcome line, written by the real mapper with its severity, is not this section's
+    def "an advisory check's roundOutcome line is ignored"() {
+        given:
+        writeLedgerFile(TODAY, [
+            new LedgerJsonMapper().serialize(RoundOutcomeLineMapperSpec.checkLine(null)),
+            actionLine('stoppedOrphan', 'box-1', 'tracked', 'task-1', 5)
+        ])
+
+        expect:
+        aggregator.aggregate(tempDir, TODAY, 1).rows()*.objectName() == ['box-1']
     }
 
     // NFR-O3: a line from a newer factory version must never crash the render.
@@ -225,6 +240,6 @@ class SweepActionAggregatorSpec extends Specification {
     private static String actionLine(String category, String object, String mode, String taskKey, long ageSeconds) {
         return """{"version":1,"type":"sweepAction","at":"2026-08-06T09:00:00Z","objectName":"${object}",\
 "role":"main-box","mode":"${mode}","taskKey":"${taskKey}","category":"${category}",\
-"reason":"unowned running","ageSeconds":${ageSeconds}}"""
+"reason":"unowned running","ageSeconds":${ageSeconds},"stampInstance":"gnomish-a-ab12cd","stampEpoch":4}"""
     }
 }

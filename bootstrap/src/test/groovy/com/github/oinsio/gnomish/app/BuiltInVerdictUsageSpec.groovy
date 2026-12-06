@@ -29,10 +29,12 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson
 import com.github.oinsio.gnomish.executorcontract.ExecutorName
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest
@@ -92,8 +94,7 @@ class BuiltInVerdictUsageSpec extends Specification {
 
     private static VerifyCheck.Executor scm(String executor, String checkId) {
         new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, executor, checkId, [:], Duration.ofSeconds(1),
-        Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX,
-        Threshold.ERROR, ['build'])
+        Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, ['build'], Severity.DEFAULT)
     }
 
     private List<VerifyCheck.Executor> checks() {
@@ -152,7 +153,7 @@ class BuiltInVerdictUsageSpec extends Specification {
         Map<String, Object> outcomes = [:]
         checks().eachWithIndex { VerifyCheck.Executor check, int vote ->
             def entry = registry.resolve(new ExecutorName(check.executorName()))
-            def result = entry.executor(check, CheckRef.of(0, check), workspaceOf(check)).start(verdict(check))
+            def result = entry.executor(check, CheckRef.of(0, check), workspaceOf(check), VerifyingStages.of([])).start(verdict(check))
             outcomes[check.executorName()] = [status: result.status(), usage: result.usage(), reports: entry.describe().reportsUsage()]
             def usage = ProgramResultMapping.toEngine(check.executorName(), Role.VERDICT,
                     new AttemptKey('TASK-1', 'build', 0), result, []).usage()

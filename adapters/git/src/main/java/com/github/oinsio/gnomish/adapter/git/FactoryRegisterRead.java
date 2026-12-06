@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.app.port.git.ClosedRound;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.branch.TipRelation;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -70,11 +71,12 @@ public final class FactoryRegisterRead {
         Optional<RegisteredCommit> registered = registered(repo, taskId);
         if (registered.isEmpty()) {
             String name = FactoryRegisterRefs.of(taskId).name();
-            return new RegisterReading(registered, new TipRelation.NoRegister(name, tip, carriesEnvelope(repo, tip)));
+            return new RegisterReading(
+                    tip, registered, new TipRelation.NoRegister(name, tip, carriesEnvelope(repo, tip)));
         }
         String id = registered.get().id();
         if (id.equals(tip)) {
-            return new RegisterReading(registered, new TipRelation.AtRegister());
+            return new RegisterReading(tip, registered, new TipRelation.AtRegister());
         }
         GitCommandResult ancestry =
                 GitReadGate.answered(id, "merge-base", runner.run(repo, "merge-base", "--is-ancestor", id, tip));
@@ -82,8 +84,8 @@ public final class FactoryRegisterRead {
         // cannot walk — is no better: either way the tip is not above the register, so the branch
         // is quarantined rather than read.
         TipRelation relation =
-                ancestry.exitCode() == 0 ? new TipRelation.AboveRegister() : new TipRelation.Diverged(id, tip);
-        return new RegisterReading(registered, relation);
+                ancestry.exitCode() == 0 ? new TipRelation.AboveRegister(id, tip) : new TipRelation.Diverged(id, tip);
+        return new RegisterReading(tip, registered, relation);
     }
 
     /**
@@ -137,6 +139,17 @@ public final class FactoryRegisterRead {
                 UntrustedText.factory("the registered commit carries no envelope and is not the cleanup commit")));
     }
 
+    /**
+     * The registered commit a round recorded as its attempt: the cell's snapshot, which the cell
+     * holds only after the snapshot's ref transaction moved the register onto it, or restores from
+     * the register a resume read — the round's own value through the live path, never derived again
+     * by a read ({@code crash-consistency.md} item 14). The attempt range reads the task base at it
+     * (design D2 as amended 2026-12-04 of harden-verification-integrity).
+     */
+    static RegisteredCommit snapshotOf(ClosedRound round) {
+        return Optional.of(round.attemptCommit()).map(RegisteredCommit::new).orElseThrow();
+    }
+
     /** Whether the tip's tree carries the envelope directory, for presence only. */
     private boolean carriesEnvelope(Path repo, String tip) {
         String entry = tip + ":" + EnvelopePaths.DIR_NAME;
@@ -146,10 +159,26 @@ public final class FactoryRegisterRead {
     }
 
     /**
-     * One reading of the register against a tip.
+     * One reading of the pair: the tip it read, the register against it, and their relation — what
+     * every write of the pair takes as its expected values (design D22 rule 3, D23 of
+     * harden-verification-integrity).
      *
+     * @param tip the branch tip the reading was made at
      * @param registered the registered commit, or empty when the clone holds no register
      * @param relation the tip's relation to it
      */
-    record RegisterReading(Optional<RegisteredCommit> registered, TipRelation relation) {}
+    record RegisterReading(String tip, Optional<RegisteredCommit> registered, TipRelation relation) {
+
+        /**
+         * The pair as a round recorded it, the branch on its register: the reading a write on the
+         * registered commit takes ({@link RegisteredCommitWrite}). It is the round's own value
+         * through the live path, never derived again by a read ({@code crash-consistency.md} item
+         * 14); the write's transaction holds both refs to it, so a pair that moved since lands
+         * nothing.
+         */
+        static RegisterReading recorded(String registered) {
+            return new RegisterReading(
+                    registered, Optional.of(registered).map(RegisteredCommit::new), new TipRelation.AtRegister());
+        }
+    }
 }

@@ -64,7 +64,7 @@ class CloneMutationConcurrencySpec extends Specification implements BareGitRepoF
                     def runner = new GitProcessRunner(gitWrapper.toString())
                     def branchCreator = new TaskBranchCreator(runner)
                     def worktreeManager = new TaskWorktreeManager(runner, registeredClone)
-                    def push = new RefspecPush(runner)
+                    def push = new ClosingPush(runner)
 
                     def branchName = (branchCreator.createBranch(cloneDir, taskId, TaskStart.commit(cloneDir, 'HEAD'))
                             as BranchCreationResult.Created).branchName()
@@ -74,6 +74,9 @@ class CloneMutationConcurrencySpec extends Specification implements BareGitRepoF
                     runner.run(worktree, 'add', "${taskId}.txt")
                     runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', "round by ${taskId}")
                     localTips[taskId] = runner.run(worktree, 'rev-parse', 'HEAD').stdout().forParsing().trim()
+                    // The round registered its commit, as a closing commit's transaction does, so the
+                    // push carries the pair (design D25 of harden-verification-integrity).
+                    runner.run(worktree, 'update-ref', FactoryRegisterRefs.of(taskId).name(), 'HEAD')
 
                     // Exercises a mutating fetch issued with cwd INSIDE the worktree (like
                     // the replica-pair reconciler/TaskBranchLocator do) — the branch is not yet on the
@@ -83,7 +86,7 @@ class CloneMutationConcurrencySpec extends Specification implements BareGitRepoF
                     def trackingRef = "refs/remotes/origin/${branchName}"
                     fetchFromOrigin(worktree, "refs/heads/${branchName}:${trackingRef}")
 
-                    push.push(worktree, branchName)
+                    push.push(worktree, taskId)
 
                     def cleanup = new TaskWorktreeCleanup(runner)
                     def outcome = new TaskOutcome.Completed(TaskState.atStageStart('build'))
@@ -107,12 +110,14 @@ class CloneMutationConcurrencySpec extends Specification implements BareGitRepoF
         finished
         failures.isEmpty()
 
-        and: 'every task branch landed on the remote at exactly its local tip'
+        and: 'every task branch landed on the remote at exactly its local tip, its register with it'
         (0..<slots).every { i ->
             def taskId = "PROJ-${i}"
             def branchName = "gnomish/${taskId}"
             def remoteTip = seedRunner.run(bare, 'rev-parse', branchName).stdout().forParsing().trim()
-            remoteTip == localTips[taskId]
+            def remoteRegister = seedRunner.run(bare, 'rev-parse', FactoryRegisterRefs.of(taskId).name())
+                    .stdout().forParsing().trim()
+            remoteTip == localTips[taskId] && remoteRegister == localTips[taskId]
         }
 
         and: 'the mutating git calls this scenario drove were serialized: no two recorded intervals overlap'

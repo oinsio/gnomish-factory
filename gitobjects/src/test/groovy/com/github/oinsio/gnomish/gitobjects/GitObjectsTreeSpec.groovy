@@ -26,7 +26,7 @@ class GitObjectsTreeSpec extends Specification implements GitObjectsFixture {
         def base = git.resolveRef('refs/heads/base').get()
 
         when: 'a commit adds a file only under docs/'
-        def tip = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        def tip = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('docs/b.md', 'B'.bytes)
                 ], metadata()))
@@ -46,7 +46,7 @@ class GitObjectsTreeSpec extends Specification implements GitObjectsFixture {
         def base = git.resolveRef('refs/heads/base').get()
 
         when: 'a commit deletes the whole directory'
-        def tip = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        def tip = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.DeletePath('.gnomish-task')
                 ], metadata()))
@@ -68,7 +68,7 @@ class GitObjectsTreeSpec extends Specification implements GitObjectsFixture {
         def base = git.resolveRef('refs/heads/base').get()
 
         when: 'a commit advances a ref'
-        def tip = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        def tip = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('.gnomish-task/task.json', '{}'.bytes)
                 ], metadata()))
@@ -85,7 +85,7 @@ class GitObjectsTreeSpec extends Specification implements GitObjectsFixture {
         def base = git.resolveRef('refs/heads/base').get()
 
         when: 'a commit succeeds'
-        git.commit(new CommitRequest('refs/heads/gnomish/ok', Optional.empty(), base,
+        git.commit(FixtureCommits.request('refs/heads/gnomish/ok', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('.gnomish-task/task.json', '{}'.bytes)
                 ], metadata()))
@@ -94,7 +94,7 @@ class GitObjectsTreeSpec extends Specification implements GitObjectsFixture {
         leftoverIndexes() == 0
 
         when: 'a commit fails mid-plumbing (parent object does not exist)'
-        git.commit(new CommitRequest('refs/heads/gnomish/bad', Optional.empty(),
+        git.commit(FixtureCommits.request('refs/heads/gnomish/bad', Optional.empty(),
                 new ObjectId('deadbeefdeadbeefdeadbeefdeadbeefdeadbeef'),
                 [
                     new TreeEdit.PutFile('x', 'x'.bytes)

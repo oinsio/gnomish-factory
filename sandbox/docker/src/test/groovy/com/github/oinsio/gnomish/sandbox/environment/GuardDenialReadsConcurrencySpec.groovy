@@ -27,12 +27,12 @@ class GuardDenialReadsConcurrencySpec extends Specification {
     private RecordingDockerCli blockingOnLogsRead() {
         def docker = new RecordingDockerCli()
         docker.onRun = { List<String> args ->
-            if (args == GuardCommands.guardLogs('k1', 1000, null)) {
+            if (args == GuardCommands.guardLogs(BoxNames.name('k1'), 1000, null)) {
                 logsEntered.countDown()
                 releaseLogs.await(GENEROUSLY_SECONDS, TimeUnit.SECONDS)
                 return DockerResult.of(0, '', '')
             }
-            args == GuardCommands.inspectGuardId('k1') ? DockerResult.of(0, 'sha256:c1', '') : DockerResult.of(0, '', '')
+            args == GuardCommands.inspectGuardId(BoxNames.name('k1')) ? DockerResult.of(0, 'sha256:c1', '') : DockerResult.of(0, '', '')
         }
         docker
     }
@@ -40,7 +40,7 @@ class GuardDenialReadsConcurrencySpec extends Specification {
     // lock-scope.md: cursor() reads in-memory state only; it must not wait out a read() in flight.
     def "cursor() does not wait for an in-flight read()"() {
         given:
-        def reads = new GuardDenialReads(blockingOnLogsRead(), 'k1')
+        def reads = new GuardDenialReads(blockingOnLogsRead(), BoxNames.minted('k1'))
 
         when: 'a read is in flight'
         def reader = Thread.ofPlatform().start { reads.read() }
@@ -64,7 +64,7 @@ class GuardDenialReadsConcurrencySpec extends Specification {
     // lock-scope.md: sourceRecreated() is a pure in-memory invalidation; same obligation as cursor().
     def "sourceRecreated() does not wait for an in-flight read()"() {
         given:
-        def reads = new GuardDenialReads(blockingOnLogsRead(), 'k1')
+        def reads = new GuardDenialReads(blockingOnLogsRead(), BoxNames.minted('k1'))
 
         when:
         def reader = Thread.ofPlatform().start { reads.read() }

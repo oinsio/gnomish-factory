@@ -20,6 +20,7 @@ import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -172,7 +173,7 @@ class ProgramStageExecutorPollSpec extends Specification {
     // Scenario: pipeline/stage-engine / A poll with no open round is refused
     def "a poll with no open round is failed/infrastructure naming the missing round, and no round is opened"() {
         given: 'the host round source, which holds no open round and has no cell to restore one from'
-        def rounds = new HostRoundEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist())
+        def rounds = new HostRoundEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist(), TestLaws.empty())
 
         when:
         def result = stageExecutor(rounds).poll(request(), new PendingTurn(KEY, PendingTurn.Origin.ISSUED))

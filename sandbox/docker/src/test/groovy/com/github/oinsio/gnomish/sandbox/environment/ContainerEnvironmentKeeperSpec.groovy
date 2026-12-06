@@ -16,13 +16,15 @@ class ContainerEnvironmentKeeperSpec extends Specification {
     def docker = new RecordingDockerCli()
     def keeper = new ContainerEnvironmentKeeper(docker)
 
+    static final BoxName BOX = BoxNames.name('k1')
+
     def "FR11: stopKeeping stops the container, leaving volume and network in place"() {
         when:
-        def kept = keeper.stopKeeping('k1')
+        def kept = keeper.stopKeeping(BOX)
 
         then: 'only a stop is issued — no volume or network removal'
         docker.runs == [
-            DockerCommands.stop('gnomish-box-k1')
+            DockerCommands.stop('gnomish-box-k1-s1')
         ]
 
         and: 'and the caller is told the runtime accepted it (FR3 of polish-sandbox-forensics)'
@@ -36,7 +38,7 @@ class ContainerEnvironmentKeeperSpec extends Specification {
         } as Closure<DockerResult>
 
         when:
-        def kept = keeper.stopKeeping('k1')
+        def kept = keeper.stopKeeping(BOX)
 
         then:
         noExceptionThrown()
@@ -54,7 +56,7 @@ class ContainerEnvironmentKeeperSpec extends Specification {
         }
 
         when:
-        def kept = keeper.stopKeeping('k1')
+        def kept = keeper.stopKeeping(BOX)
 
         then:
         noExceptionThrown()
@@ -70,12 +72,12 @@ class ContainerEnvironmentKeeperSpec extends Specification {
         def capture = LogCaptureSupport.attach(ContainerEnvironmentKeeper)
 
         when:
-        keeper.stopKeeping('k1')
+        keeper.stopKeeping(BOX)
 
-        then:
-        def notice = capture.list.find { it.level == Level.INFO }
-        notice != null
-        notice.formattedMessage.contains('gnomish-box-k1')
+        then: 'one INFO line, naming the container and, apart from it, the task the box is kept for'
+        def notices = capture.list.findAll { it.level == Level.INFO }
+        notices.size() == 1
+        notices[0].formattedMessage.startsWith('kept container gnomish-box-k1-s1 of task k1 stopped')
 
         cleanup:
         capture.detach()
@@ -89,7 +91,7 @@ class ContainerEnvironmentKeeperSpec extends Specification {
         def capture = LogCaptureSupport.attach(ContainerEnvironmentKeeper, Level.DEBUG)
 
         when:
-        keeper.stopKeeping('k1')
+        keeper.stopKeeping(BOX)
 
         then: 'no keep was announced — nothing was kept'
         noExceptionThrown()
@@ -98,7 +100,7 @@ class ContainerEnvironmentKeeperSpec extends Specification {
         and: 'but the swallowed failure still left a trace naming the container'
         def trace = capture.list.find { it.level == Level.DEBUG }
         trace != null
-        trace.formattedMessage.contains('gnomish-box-k1')
+        trace.formattedMessage.contains('gnomish-box-k1-s1')
 
         cleanup:
         capture.detach()

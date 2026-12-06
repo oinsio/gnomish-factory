@@ -4,17 +4,19 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorRole;
 import java.util.List;
 
 /**
- * The seven built-in executor names (design D18 of migrate-verify-to-executor-contract, "The six
- * built-in names have one owner"; design D12 of extract-agent-round-runner): the five verdict
- * built-ins, the {@code command} stage built-in, and {@code claude}, the agent entry an {@code
+ * The eight built-in executor names (design D18 of migrate-verify-to-executor-contract, "The six
+ * built-in names have one owner"; design D12 of extract-agent-round-runner; design D2 of
+ * harden-verification-integrity, {@code diff-scope}): the six verdict built-ins, the {@code command}
+ * stage built-in, and {@code claude}, the agent entry an {@code
  * agent-cli} block resolves to — compiled into the factory and registered by it, never declared by a
  * law. This is the one spelling of the set: the law's load validation refuses a declaration under
- * any of the seven, and the executor registry's refusal reads the same set as a safety net behind
+ * any of the eight, and the executor registry's refusal reads the same set as a safety net behind
  * that load error. A check names a verdict built-in or the {@code command} built-in by name, never
  * {@link #CLAUDE}: an agent reaches a check only through a {@code judge} check's executor block
  * ({@link #CHECK_NAMES}). Each built-in's own {@code NAME} constant refers to its constant here.
  *
- * <p>Implements FR1, FR13 of migrate-verify-to-executor-contract; FR14 of extract-agent-round-runner.
+ * <p>Implements FR1, FR13 of migrate-verify-to-executor-contract; FR14 of extract-agent-round-runner;
+ * FR3 of harden-verification-integrity.
  */
 public final class BuiltInExecutors {
 
@@ -32,6 +34,12 @@ public final class BuiltInExecutors {
 
     /** The built-in status-code probe a {@code provider: http} check maps to. */
     public static final String HTTP = "http";
+
+    /**
+     * The built-in judge of what the attempt changed against the task base, over the law's {@code
+     * protected:} globs (design D2 of harden-verification-integrity); never pending.
+     */
+    public static final String DIFF_SCOPE = "diff-scope";
 
     /** The built-in a {@code command} stage runs: its declared command line. */
     public static final String COMMAND = "command";
@@ -60,9 +68,9 @@ public final class BuiltInExecutors {
      */
     public static final String VERSION = "built-in";
 
-    /** The seven names, in the order an operator reads them. */
+    /** The eight names, in the order an operator reads them. */
     public static final List<String> NAMES =
-            List.of(FILES_EXIST, SHELL, GITHUB_ACTIONS, SCM_STATUS, HTTP, COMMAND, CLAUDE);
+            List.of(FILES_EXIST, SHELL, GITHUB_ACTIONS, SCM_STATUS, HTTP, DIFF_SCOPE, COMMAND, CLAUDE);
 
     /**
      * The built-in names a check may name by its {@code executor} or {@code provider}: every name but
@@ -75,7 +83,7 @@ public final class BuiltInExecutors {
     private BuiltInExecutors() {}
 
     /**
-     * Whether {@code name} is one of the seven built-in names.
+     * Whether {@code name} is one of the eight built-in names.
      *
      * @param name an executor name; never null
      * @return {@code true} for a built-in's name

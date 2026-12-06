@@ -24,7 +24,8 @@ import org.jspecify.annotations.Nullable;
  * interpolated into commands, refspecs, or paths, never materialized as a
  * factory-owned file (NFR-S3).
  *
- * <p>Implements FR1, FR2, FR3, FR4, FR14 of add-sandbox-core.
+ * <p>Implements FR1, FR2, FR3, FR4, FR14 of add-sandbox-core; FR1 of
+ * harden-verification-integrity ({@link #sealTree}).
  */
 public interface TaskExecutionEnvironment {
 
@@ -86,11 +87,47 @@ public interface TaskExecutionEnvironment {
     Optional<byte[]> readFile(String path, long sizeCap);
 
     /**
+     * Writes the whole {@code tree} under the adapter's factory-owned law directory, outside the
+     * working copy, and seals it before returning: afterwards the task
+     * user can read and execute every entry and write none — no file changes, none is added or
+     * removed (design D1 of harden-verification-integrity). The directory then holds exactly the
+     * tree's files, byte for byte; whatever an earlier seal left there is replaced, so a re-run with
+     * the same tree finds the same content (NFR-R1). Valid between rounds, like {@link #putFile},
+     * which this operation leaves unchanged: the sealing is what {@code putFile}'s channel cannot do.
+     *
+     * <p>Host adapter: the directory is {@link LawDir#NAME} of the host scratch area, outside the
+     * working copy, every entry at mode 0555. Container adapter: the directory is the fixed {@code
+     * /gnomish-law}, outside {@code /gnomish}, whose parent is owned by root, so no directory on its
+     * path is writable by the task user; the tree is written and sealed by one exec running as root
+     * that creates and writes only that directory (NFR-S3), every entry owned by root at mode 0555,
+     * while every other exec runs as the task user.
+     *
+     * <p>Implements FR1, NFR-S1, NFR-S3, NFR-R1 of harden-verification-integrity.
+     *
+     * @param tree the files to seal; never null, may be empty
+     * @return the sealed directory, as a path valid within the environment; never null
+     */
+    LawDir sealTree(SealedTree tree);
+
+    /**
      * Makes the task branch fetchable by the factory (container adapter: a
      * fast-forward-only fetch from the environment; host adapter: a no-op, the
      * branch is already in the factory clone). Precedes any push (FR5).
      */
     void harvest();
+
+    /**
+     * Stops the environment and keeps it (design D13 of harden-verification-integrity, as amended
+     * 2026-12-02; ADR 0021, AwaitingVerdict): no process of it runs any more, and what it holds stays
+     * for {@link #dispose()} or for the keep. A second call is a no-op, and a stopped environment is
+     * never started again: the factory writes nothing into it and runs nothing in it afterwards.
+     *
+     * <p>Container adapter: the box's container is stopped, its volume and network kept, as the keep
+     * stops one box. Host adapter: nothing to do — a host round leaves no process behind its exec.
+     *
+     * <p>Implements FR8, NFR-R5 of harden-verification-integrity.
+     */
+    void stop();
 
     /** Tears the environment down; SHALL be idempotent and remove all scratch content (NFR-R2). */
     void dispose();

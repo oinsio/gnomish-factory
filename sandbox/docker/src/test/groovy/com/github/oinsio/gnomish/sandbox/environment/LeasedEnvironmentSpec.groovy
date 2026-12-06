@@ -8,6 +8,8 @@ import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
+import com.github.oinsio.gnomish.sandbox.LawDir
+import com.github.oinsio.gnomish.sandbox.SealedTree
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import java.nio.charset.StandardCharsets
 import spock.lang.Specification
@@ -56,8 +58,9 @@ class LeasedEnvironmentSpec extends Specification {
         seenPassport.is(passport)
     }
 
-    // FR12: exec, putFile and harvest act on the environment of the stage in flight
-    def "exec, putFile and harvest forward to the leased environment"() {
+    // FR12: exec, putFile and harvest act on the environment of the stage in flight; and so does a
+    //     stop (FR8 of harden-verification-integrity, design D13 as amended)
+    def "exec, putFile, harvest and stop forward to the leased environment"() {
         given:
         def command = ExecCommand.of(['sh', '-c', 'true'])
         def handle = Mock(ExecHandle)
@@ -66,11 +69,13 @@ class LeasedEnvironmentSpec extends Specification {
         def seenHandle = leased.exec(command)
         leased.putFile('a.txt', 'x'.getBytes(StandardCharsets.UTF_8))
         leased.harvest()
+        leased.stop()
 
         then:
         1 * box.exec(command) >> handle
         1 * box.putFile('a.txt', _)
         1 * box.harvest()
+        1 * box.stop()
         seenHandle.is(handle)
     }
 
@@ -138,5 +143,19 @@ class LeasedEnvironmentSpec extends Specification {
             throw new GuardUnavailableException('guard down')
         }
         thrown(GuardUnavailableException)
+    }
+
+    // FR1 of harden-verification-integrity: the seal reaches the decorated environment, and its directory comes back
+    def "sealTree forwards the tree and returns the decorated environment's law directory"() {
+        given:
+        def tree = SealedTree.of(['verify/run.sh': 'echo law'.bytes])
+        def dir = new LawDir('/gnomish-law')
+
+        when:
+        def sealed = leased.sealTree(tree)
+
+        then:
+        1 * box.sealTree(tree) >> dir
+        sealed.is(dir)
     }
 }

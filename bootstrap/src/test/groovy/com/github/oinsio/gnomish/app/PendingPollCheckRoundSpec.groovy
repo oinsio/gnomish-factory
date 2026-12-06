@@ -34,6 +34,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
@@ -85,7 +86,7 @@ class PendingPollCheckRoundSpec extends Specification {
 
     private static VerifyCheck.Executor check(String executor, List<String> expected, Duration timeout) {
         new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, executor, 'ci', [:], Duration.ofSeconds(30), timeout,
-        VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, expected)
+        VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, expected, Severity.DEFAULT)
     }
 
     /** The check's answer through the pending poll over {@code bound}; each round's result noted with its instant. */

@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import spock.lang.Specification
 
 /**
@@ -37,7 +38,7 @@ class CheckEquipmentCommandRunnerSpec extends Specification {
     //     tracker credential it names is scrubbed from every command check's environment.
     def "host mode: the runner composes child environments from the run's allowlist"() {
         when:
-        def runner = equipment.commandRunner(childEnv, null)
+        def runner = equipment.commandRunner(childEnv, null, TestLaws.empty())
 
         then:
         runner.childEnv().is(childEnv)
@@ -48,10 +49,10 @@ class CheckEquipmentCommandRunnerSpec extends Specification {
     def "container mode: the runner runs checks in the sandbox pieces' check environments"() {
         given:
         def checkEnvironments = Mock(CheckEnvironmentSource)
-        def pieces = new SandboxRunPieces(null, checkEnvironments, null, null, null, new CurrentRound(), null)
+        def pieces = new SandboxRunPieces(null, checkEnvironments, null, null, null, new CurrentRound(), null, null, null)
 
         when:
-        def runner = equipment.commandRunner(childEnv, pieces)
+        def runner = equipment.commandRunner(childEnv, pieces, TestLaws.empty())
 
         then:
         runner.environments().is(checkEnvironments)

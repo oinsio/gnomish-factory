@@ -5,6 +5,8 @@ import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
+import com.github.oinsio.gnomish.sandbox.LawDir
+import com.github.oinsio.gnomish.sandbox.SealedTree
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Path
@@ -61,22 +63,22 @@ class EnvironmentSelfCheckSpec extends Specification {
 
     private EnvironmentSelfCheck selfCheck(List<String> allowlist = [ALLOWED]) {
         docker.onRun = { List<String> args ->
-            if (args == GuardCommands.inspectGuardRunning('k1')) {
+            if (args == GuardCommands.inspectGuardRunning(BoxNames.name('k1'))) {
                 return DockerResult.of(0, 'true\n', '')
             }
-            if (args == GuardCommands.inspectNetworkInternal('k1')) {
+            if (args == GuardCommands.inspectNetworkInternal(BoxNames.name('k1'))) {
                 return DockerResult.of(0, 'true\n', '')
             }
-            if (args == GuardCommands.inspectRuntime('k1')) {
+            if (args == GuardCommands.inspectRuntime(BoxNames.name('k1'))) {
                 return DockerResult.of(0, 'runc\n', '')
             }
             DockerResult.of(0, '', '')
         }
         environment.onExec = probes
         def guard = new EgressGuard(
-                docker, 'k1', 'mitmproxy/mitmproxy:12', allowlist, tempDir.resolve('cfg'),
-                new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
-        new EnvironmentSelfCheck(environment, guard, docker, 'k1', 'runc', allowlist, { Duration d ->
+                docker, BoxNames.minted('k1'), 'mitmproxy/mitmproxy:12', allowlist, tempDir.resolve('cfg'),
+                StampFixture.tracked('proj-1'))
+        new EnvironmentSelfCheck(environment, guard, docker, BoxNames.minted('k1'), 'runc', allowlist, { Duration d ->
             sleeps++
         } as Sleeper)
     }
@@ -334,7 +336,7 @@ class EnvironmentSelfCheckSpec extends Specification {
         def check = selfCheck()
         def base = docker.onRun
         docker.onRun = { List<String> args ->
-            args == GuardCommands.inspectNetworkInternal('k1') ? DockerResult.of(0, 'false\n', '') : base.call(args)
+            args == GuardCommands.inspectNetworkInternal(BoxNames.name('k1')) ? DockerResult.of(0, 'false\n', '') : base.call(args)
         }
 
         when:
@@ -350,7 +352,7 @@ class EnvironmentSelfCheckSpec extends Specification {
         def check = selfCheck()
         def base = docker.onRun
         docker.onRun = { List<String> args ->
-            args == GuardCommands.inspectRuntime('k1') ? DockerResult.of(0, 'runsc\n', '') : base.call(args)
+            args == GuardCommands.inspectRuntime(BoxNames.name('k1')) ? DockerResult.of(0, 'runsc\n', '') : base.call(args)
         }
 
         when:
@@ -378,7 +380,7 @@ class EnvironmentSelfCheckSpec extends Specification {
         given: 'every guard state probe reports it not running and repair does nothing'
         def check = selfCheck()
         docker.onRun = { List<String> args ->
-            args == GuardCommands.inspectGuardRunning('k1')
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1'))
             ? DockerResult.of(0, 'false\n', '')
             : DockerResult.of(0, '', '')
         }
@@ -416,12 +418,22 @@ class EnvironmentSelfCheckSpec extends Specification {
         }
 
         @Override
+        LawDir sealTree(SealedTree tree) {
+            throw new UnsupportedOperationException()
+        }
+
+        @Override
         Optional<byte[]> readFile(String path, long sizeCap) {
             throw new UnsupportedOperationException()
         }
 
         @Override
         void harvest() {
+            throw new UnsupportedOperationException()
+        }
+
+        @Override
+        void stop() {
             throw new UnsupportedOperationException()
         }
 

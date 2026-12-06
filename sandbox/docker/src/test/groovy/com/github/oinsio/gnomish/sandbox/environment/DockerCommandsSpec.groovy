@@ -15,26 +15,26 @@ class DockerCommandsSpec extends Specification {
 
     static final String KEY = 'org-repo-42'
     static final ResourceLimits LIMITS = new ResourceLimits('4', '3g', 256L, '20g')
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1')
+    static final RunOwnership OWNERSHIP = StampFixture.tracked('proj-1')
     static final DeclaredVolumeOverrides NO_OVERRIDES = new DeclaredVolumeOverrides([])
 
     private static ContainerRunSpec runSpec(
             Map opts = [:]) {
         new ContainerRunSpec(
-                opts.get('key', KEY) as String,
+                BoxNames.name(opts.get('key', KEY) as String),
                 opts.get('image', 'gnomish/img:1') as String,
                 opts.get('runtime', 'sysbox-runc') as String,
                 opts.get('limits', LIMITS) as ResourceLimits,
                 opts.get('enforceDiskQuota', false) as boolean,
                 opts.get('workingCopy', '/gnomish/work') as String,
-                opts.get('ownership', OWNERSHIP) as ObjectOwnership,
+                (opts.get('stamp') ?: StampFixture.box(BoxNames.name(opts.get('key', KEY) as String), OWNERSHIP)) as BoxStamp,
                 opts.get('overrides', NO_OVERRIDES) as DeclaredVolumeOverrides)
     }
 
     // Scenario: sandbox/sandbox-lifecycle / Object is born owned
-    def "FR3: createNetwork is internal-only and carries all four ownership labels"() {
+    def "FR3: createNetwork is internal-only and carries the whole stamp"() {
         when:
-        def argv = DockerCommands.createNetwork(KEY, OWNERSHIP)
+        def argv = DockerCommands.createNetwork(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP))
 
         then:
         argv == [
@@ -49,14 +49,20 @@ class DockerCommandsSpec extends Specification {
             'com.github.oinsio.gnomish.mode=tracked',
             '--label',
             'com.github.oinsio.gnomish.project=proj-1',
-            'gnomish-net-' + KEY
+            '--label',
+            'com.github.oinsio.gnomish.role=main',
+            '--label',
+            'com.github.oinsio.gnomish.instance=' + StampFixture.INSTANCE.value(),
+            '--label',
+            'com.github.oinsio.gnomish.epoch=7',
+            'gnomish-net-' + KEY + '-s1'
         ]
     }
 
     // Scenario: sandbox/sandbox-lifecycle / Object is born owned
-    def "FR3: createVolume carries all four ownership labels"() {
+    def "FR3: createVolume carries the whole stamp"() {
         when:
-        def argv = DockerCommands.createVolume(KEY, OWNERSHIP)
+        def argv = DockerCommands.createVolume(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP))
 
         then:
         argv == [
@@ -70,13 +76,14 @@ class DockerCommandsSpec extends Specification {
             'com.github.oinsio.gnomish.mode=tracked',
             '--label',
             'com.github.oinsio.gnomish.project=proj-1',
-            'gnomish-vol-' + KEY
+            '--label',
+            'com.github.oinsio.gnomish.role=main',
+            '--label',
+            'com.github.oinsio.gnomish.instance=' + StampFixture.INSTANCE.value(),
+            '--label',
+            'com.github.oinsio.gnomish.epoch=7',
+            'gnomish-vol-' + KEY + '-s1'
         ]
-    }
-
-    def "FR6: startContainer starts a stopped task container by name"() {
-        expect:
-        DockerCommands.startContainer('gnomish-box-' + KEY) == ['start', 'gnomish-box-' + KEY]
     }
 
     // Scenario: sandbox/sandbox-lifecycle / Object is born owned
@@ -85,11 +92,11 @@ class DockerCommandsSpec extends Specification {
         def argv = DockerCommands.runContainer(runSpec())
 
         then: 'the run is detached, named, labelled, on the internal network'
-        argv.subList(0, 16) == [
+        argv.subList(0, 22) == [
             'run',
             '-d',
             '--name',
-            'gnomish-box-' + KEY,
+            'gnomish-box-' + KEY + '-s1',
             '--label',
             'com.github.oinsio.gnomish.factory=true',
             '--label',
@@ -98,8 +105,14 @@ class DockerCommandsSpec extends Specification {
             'com.github.oinsio.gnomish.mode=tracked',
             '--label',
             'com.github.oinsio.gnomish.project=proj-1',
+            '--label',
+            'com.github.oinsio.gnomish.role=main',
+            '--label',
+            'com.github.oinsio.gnomish.instance=' + StampFixture.INSTANCE.value(),
+            '--label',
+            'com.github.oinsio.gnomish.epoch=7',
             '--network',
-            'gnomish-net-' + KEY,
+            'gnomish-net-' + KEY + '-s1',
             '--runtime',
             'sysbox-runc'
         ]
@@ -121,7 +134,7 @@ class DockerCommandsSpec extends Specification {
         !argv.contains('--storage-opt')
 
         and: 'the volume mounts at the working copy, which is the working directory'
-        argv[argv.indexOf('-v') + 1] == 'gnomish-vol-' + KEY + ':/gnomish/work'
+        argv[argv.indexOf('-v') + 1] == 'gnomish-vol-' + KEY + '-s1:/gnomish/work'
         argv[argv.indexOf('-w') + 1] == '/gnomish/work'
 
         and: 'the image is the last flagless entry before the keepalive command'
@@ -204,7 +217,7 @@ class DockerCommandsSpec extends Specification {
 
         and: 'exactly one -v, the factory\'s own working-copy volume'
         argv.count { it == '-v' } == 1
-        argv[argv.indexOf('-v') + 1] == 'gnomish-vol-' + KEY + ':/gnomish/work'
+        argv[argv.indexOf('-v') + 1] == 'gnomish-vol-' + KEY + '-s1:/gnomish/work'
     }
 
     // FR4, design D6 of fix-image-declared-volumes: the one exemption from the mechanism. The
@@ -213,7 +226,7 @@ class DockerCommandsSpec extends Specification {
     // Scenario: sandbox/execution-environment / The seed-clone helper is exempt from the overrides
     def "FR4: the seed helper stays exempt by being self-removing"() {
         expect:
-        DockerCommands.seedClone(KEY, 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, OWNERSHIP)
+        DockerCommands.seedClone(BoxNames.name(KEY), 'gnomish/img', '/factory/clone', 'gnomish/task-x', null, StampFixture.seedHelper(BoxNames.name(KEY), OWNERSHIP))
                 .subList(0, 2) == ['run', '--rm']
     }
 
@@ -227,7 +240,7 @@ class DockerCommandsSpec extends Specification {
     // Scenario: sandbox/execution-environment / No environment value on any spawn argv
     def "FR1: exec sets the workdir, one -e per name, and container, then appends the argv"() {
         when:
-        def argv = DockerCommands.exec(KEY, '/gnomish/work', ['FOO', 'BAZ'] as LinkedHashSet,
+        def argv = DockerCommands.exec(BoxNames.name(KEY), '/gnomish/work', ['FOO', 'BAZ'] as LinkedHashSet,
         StdinSource.NONE, ['echo', 'hi'])
 
         then:
@@ -237,7 +250,7 @@ class DockerCommandsSpec extends Specification {
         argv.every { !it.contains('=') }
         !argv.contains('-i')
         argv[-3..-1] == [
-            'gnomish-box-' + KEY,
+            'gnomish-box-' + KEY + '-s1',
             'echo',
             'hi'
         ]
@@ -248,7 +261,7 @@ class DockerCommandsSpec extends Specification {
     // Scenario: sandbox/execution-environment / Process table during a round shows names only
     def "NFR-S1: the exec argv carries exactly the names, in order, and no value, for #label"() {
         when:
-        def argv = DockerCommands.exec(KEY, '/gnomish/work', names as LinkedHashSet,
+        def argv = DockerCommands.exec(BoxNames.name(KEY), '/gnomish/work', names as LinkedHashSet,
                 StdinSource.NONE, ['claude', '-p'])
 
         then:
@@ -267,9 +280,9 @@ class DockerCommandsSpec extends Specification {
     //     chosen beside it, so input cannot travel to a client that does not forward it
     def "FR24: exec adds -i exactly when the source carries input"() {
         expect:
-        DockerCommands.exec(KEY, '/w', [] as Set, StdinSource.of('x'.bytes), ['cat']).contains('-i')
-        DockerCommands.exec(KEY, '/w', [] as Set, StdinSource.of(new byte[0]), ['cat']).contains('-i')
-        !DockerCommands.exec(KEY, '/w', [] as Set, StdinSource.NONE, ['cat']).contains('-i')
+        DockerCommands.exec(BoxNames.name(KEY), '/w', [] as Set, StdinSource.of('x'.bytes), ['cat']).contains('-i')
+        DockerCommands.exec(BoxNames.name(KEY), '/w', [] as Set, StdinSource.of(new byte[0]), ['cat']).contains('-i')
+        !DockerCommands.exec(BoxNames.name(KEY), '/w', [] as Set, StdinSource.NONE, ['cat']).contains('-i')
     }
 
     // FR1 of fix-image-declared-volumes, design D3 of add-sandbox-base-image: one inspect of the

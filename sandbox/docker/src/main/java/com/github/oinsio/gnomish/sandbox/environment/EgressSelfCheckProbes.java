@@ -24,7 +24,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Every probe's {@code curl} takes {@code -q} as its first argument — the only position where
  * curl honours it — so no {@code ~/.curlrc} an operator layer bakes into the image can change a
- * verdict; the self-check runs again on every reattach (FR3, NFR-S2 of add-sandbox-base-image,
+ * verdict; the self-check runs on every box created (FR3, NFR-S2 of add-sandbox-base-image,
  * design D14).
  */
 @UntrustedParser

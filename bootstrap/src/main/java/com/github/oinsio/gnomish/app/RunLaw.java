@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.adapter.check.PinCheck;
+import com.github.oinsio.gnomish.adapter.law.LawMaterializer;
 import com.github.oinsio.gnomish.adapter.law.LawSource;
 import com.github.oinsio.gnomish.adapter.law.LawSources;
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw;
@@ -8,6 +9,7 @@ import com.github.oinsio.gnomish.adapter.law.PipelineLawReader;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -22,19 +24,31 @@ import org.jspecify.annotations.Nullable;
  * repository root, so the pin paths — repository-relative by design — and the law commit are read
  * from the same object store by construction.
  *
+ * <p><b>One opening per run</b> (design D8 as amended 2026-12-04 of harden-verification-integrity):
+ * a run's law is opened once, where its binding is first known, through {@link RunAssembly#openLaw}
+ * — the one production call of {@link #open} — and returned to the use-case layer as the {@link
+ * OpenedLaw} this class alone implements. The engine assembly takes it back through {@link #of},
+ * which refuses any other implementation, so the frozen law, the pin-check and the law tree sealed
+ * into every environment of the run are read through one opening; the tree itself is read once, at
+ * the run's first seal ({@link LawMaterializer}).
+ *
  * <p>Implements FR11, M5 of add-base-ref-resolution; FR16, D10 of add-sandbox-core; FR16 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR1 of harden-verification-integrity.
  */
-final class RunLaw {
+final class RunLaw implements OpenedLaw {
 
+    private final LawBinding binding;
     private final LawSource source;
     private final GitObjects gitObjects;
     private final @Nullable ObjectId lawCommit;
+    private final LawMaterializer environmentLaw;
 
-    private RunLaw(LawSource source, GitObjects gitObjects, @Nullable ObjectId lawCommit) {
+    private RunLaw(LawBinding binding, LawSource source, GitObjects gitObjects, @Nullable ObjectId lawCommit) {
+        this.binding = binding;
         this.source = source;
         this.gitObjects = gitObjects;
         this.lawCommit = lawCommit;
+        this.environmentLaw = new LawMaterializer(source);
     }
 
     /**
@@ -50,7 +64,34 @@ final class RunLaw {
     static RunLaw open(LawBinding binding) {
         var gitObjects = LawSources.gitObjectsOf(binding.repositoryRoot());
         var bound = LawSources.open(binding, gitObjects);
-        return new RunLaw(bound.source(), gitObjects, bound.lawCommit());
+        return new RunLaw(binding, bound.source(), gitObjects, bound.lawCommit());
+    }
+
+    /**
+     * The run law behind an opened law: the engine assembly's way back from the use-case layer's
+     * value to the law it freezes and pin-checks from.
+     *
+     * @param law the run's opened law; never null
+     * @return the same law; never null
+     * @throws IllegalArgumentException when {@code law} was not opened by {@link #open} — a second
+     *     implementation would be a second opening of the run's law
+     */
+    static RunLaw of(OpenedLaw law) {
+        if (law instanceof RunLaw opened) {
+            return opened;
+        }
+        throw new IllegalArgumentException("a run's law is opened only through RunAssembly.openLaw, got "
+                + law.getClass().getName());
+    }
+
+    @Override
+    public LawBinding binding() {
+        return binding;
+    }
+
+    @Override
+    public EnvironmentLaw environmentLaw() {
+        return environmentLaw;
     }
 
     /**
@@ -60,8 +101,8 @@ final class RunLaw {
      *
      * @return the law commit, or {@code null} where a working-tree binding's root is no repository
      */
-    @Nullable
-    ObjectId lawCommit() {
+    @Override
+    public @Nullable ObjectId lawCommit() {
         return lawCommit;
     }
 

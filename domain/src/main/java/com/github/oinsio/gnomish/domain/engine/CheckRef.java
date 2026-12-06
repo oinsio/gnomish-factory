@@ -58,7 +58,7 @@ public record CheckRef(int index, UntrustedText label) {
         String label =
                 switch (check) {
                     case VerifyCheck.Executor executor -> executorLabel(executor);
-                    case VerifyCheck.Judge(String criteriaFile, var _) -> "judge:" + criteriaFile;
+                    case VerifyCheck.Judge judge -> "judge:" + judge.criteriaFile();
                 };
         // The manifest mint (design D3): every discriminator in the label — a builtin's name, a
         // command line, a provider and check id, a criteria file — is text the target repository's

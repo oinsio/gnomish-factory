@@ -15,9 +15,12 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * The container end of the pending commit (design D21 of migrate-verify-to-executor-contract,
- * "Container: in the box, through a private index"): the commit is built in the box so the box's
- * {@code HEAD} follows it, and the round's state commit has it as its parent.
+ * A sandboxed round's own pending commit (design D21 of migrate-verify-to-executor-contract,
+ * "Container: in the box, through a private index"; D11 of extract-agent-round-runner): the commit
+ * is built in the round's running box so the box's {@code HEAD} follows it, and the round's closing
+ * snapshot descends from it. A check's pending commit is built from objects in the factory clone
+ * instead ({@link HostPendingCommit}; design D19 of harden-verification-integrity), since its round's
+ * box is stopped by then.
  *
  * <ol>
  *   <li>The {@code state.json} bytes go to the box's scratch area, never the working copy, so the
@@ -38,7 +41,7 @@ import java.util.List;
  * <p>A refusal moves nothing factory-side and throws; the box's {@code HEAD} then names the refused
  * commit, so the round's state commit is not on the registered commit and its parent-check aborts the
  * task. The {@code state.json} carries the registered commit's denial cursor unchanged
- * ({@link EnvironmentRoundDocuments#pendingState}).
+ * ({@link EnvironmentRoundDocuments#state}).
  *
  * <p>Implements FR2, FR20, NFR-R1 of migrate-verify-to-executor-contract.
  */
@@ -91,7 +94,7 @@ final class InBoxPendingCommit {
         var cursor = new TaskLifecycleCommitWriter(
                         gitObjects, TaskLifecycleCommitWriter.FACTORY_IDENTITY, Instant.EPOCH, epochs)
                 .tipStateCursor(taskId, ObjectId.of(registered));
-        byte[] stateBytes = EnvironmentRoundDocuments.pendingState(taskId, key, state, cursor);
+        byte[] stateBytes = EnvironmentRoundDocuments.state(taskId, key, state, cursor);
         String scratch = environment.scratchRoot();
         String statePath = scratch + "/gnomish-pending-state.json";
         environment.putFile(statePath, stateBytes);

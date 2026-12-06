@@ -8,7 +8,8 @@ import org.jspecify.annotations.Nullable;
  * checks} array — mirrors {@code state.json}'s {@code StateCheckDto} field-for-field (design D5),
  * as a distinct class in this package.
  *
- * <p>Implements FR14, NFR-C1 of add-git-workflow; FR7 of migrate-verify-to-executor-contract.
+ * <p>Implements FR14, NFR-C1 of add-git-workflow; FR7 of migrate-verify-to-executor-contract; FR6 of
+ * harden-verification-integrity.
  *
  * @param ref the label of the check that ran
  * @param verdict the lowerCamel verdict discriminator ({@code pass}/{@code fail}/{@code
@@ -21,6 +22,8 @@ import org.jspecify.annotations.Nullable;
  * @param details the {@code cannotVerify} free-text detail, or {@code null} otherwise
  * @param runUrl the passing external check's platform run URL, or {@code null} when the verdict
  *     carries none (NFR-O2 of add-sandbox-core)
+ * @param severity the check's severity token, {@code "blocking"} or {@code "advisory"} (FR6 of
+ *     harden-verification-integrity)
  */
 public record CheckDto(
         String ref,
@@ -29,4 +32,5 @@ public record CheckDto(
         long durationMillis,
         @Nullable String reason,
         @Nullable String details,
-        @Nullable String runUrl) {}
+        @Nullable String runUrl,
+        String severity) {}

@@ -15,11 +15,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
-import com.github.oinsio.gnomish.sandbox.AdapterBinding
-import com.github.oinsio.gnomish.sandbox.BindingNames
-import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -28,8 +24,8 @@ import spock.lang.TempDir
 
 /**
  * FR4, FR5, FR21, FR23 of add-sandbox-core (design D15, D17): the sandboxed
- * {@link RoundEnvironmentSource} opens a round in the task's leased container
- * environment, wires the in-branch decision transport (path and env
+ * {@link RoundEnvironmentSource} opens each round in a box created for it
+ * (design D11 of harden-verification-integrity), wires the in-branch decision transport (path and env
  * fragment), exposes the rate-limited mid-round harvest listener, and closes
  * the round with the snapshot-commit protocol. FR13 of make-checkpoint-gate-durable (D10):
  * the round's token is the tip it opened on, opened in the run's {@link CurrentRound}, and the
@@ -46,7 +42,7 @@ class SandboxRoundEnvironmentSourceSpec extends Specification implements BareGit
 
     Path cloneDir
     CurrentRound rounds = new CurrentRound()
-    EnvironmentLease lease
+    RoundBox box
 
     def setup() {
         cloneDir = initWorkingRepo(tempDir, 'factory-clone')
@@ -56,17 +52,11 @@ class SandboxRoundEnvironmentSourceSpec extends Specification implements BareGit
         // The branch starts at a registered closing commit, as STARTED leaves it (design D13).
         gitOutput(cloneDir, 'update-ref', 'refs/gnomish-factory/' + BRANCH.substring('gnomish/'.length()), 'refs/heads/' + BRANCH)
 
-        def stage = stageDefinition()
         def boxCounter = 0
-        lease = new EnvironmentLease({
-            ->
+        box = new RoundBox({ RoundToken served ->
             def boxRoot = Files.createDirectories(tempDir.resolve('box' + (boxCounter++)))
             new LocalBoxEnvironment(cloneDir, boxRoot)
-        },
-        BRANCH,
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage])
-        ])
+        }, new GitProcessRunner(), cloneDir, TASK, rounds)
     }
 
     private static StageDefinition stageDefinition() {
@@ -84,7 +74,7 @@ class SandboxRoundEnvironmentSourceSpec extends Specification implements BareGit
     }
 
     private SandboxRoundEnvironmentSource source() {
-        new SandboxRoundEnvironmentSource(lease, new GitProcessRunner(), cloneDir, TASK, rounds, new VirtualClock())
+        new SandboxRoundEnvironmentSource(box, TestLaws.empty(), new GitProcessRunner(), cloneDir, TASK, rounds, new VirtualClock())
     }
 
     private String branchTip() {
@@ -103,7 +93,7 @@ class SandboxRoundEnvironmentSourceSpec extends Specification implements BareGit
         round != null
         round.environment() != null
         round.environment() instanceof LocalBoxEnvironment
-        // the leased environment is genuinely materialized: the working copy exists on disk
+        // the round's box is genuinely materialized: the working copy exists on disk
         ((LocalBoxEnvironment) round.environment()).workingCopy.toFile().isDirectory()
     }
 
@@ -152,7 +142,7 @@ class SandboxRoundEnvironmentSourceSpec extends Specification implements BareGit
         def failing = new GitProcessRunner(gitFailingOn(tempDir, 'rev-parse').toString())
 
         when:
-        new SandboxRoundEnvironmentSource(lease, failing, cloneDir, TASK, rounds, new VirtualClock())
+        new SandboxRoundEnvironmentSource(box, TestLaws.empty(), failing, cloneDir, TASK, rounds, new VirtualClock())
                 .openRound(request(1))
 
         then:

@@ -4,10 +4,14 @@ import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.git.AdversarialLocalConfig
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
+import com.github.oinsio.gnomish.adapter.git.GitOperatorAdmission
+import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
+import com.github.oinsio.gnomish.app.port.git.OperatorAdmission
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import java.nio.file.Files
 import java.nio.file.Path
@@ -88,6 +92,10 @@ class HostContinuationMedium implements ContinuationMedium, BareGitRepoFixture, 
         gitOutput(worktree, 'commit', '-q', '-m', 'a request left on the tip')
         String branch = TaskIdSanitizer.branchName(taskId)
         gitOutput(cloneDir, 'push', 'origin', "refs/heads/${branch}:refs/heads/${branch}")
+        // A commit above a parked register is a foreign range (D28 of harden-verification-
+        // integrity): the operator's admission (D27) closes it and pushes the pair.
+        assert new GitOperatorAdmission(new GitProcessRunner(), new VirtualClock()).admit(cloneDir, taskId)
+        instanceof OperatorAdmission.Admitted
     }
 
     @Override

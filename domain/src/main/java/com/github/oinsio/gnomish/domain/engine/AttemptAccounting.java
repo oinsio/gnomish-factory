@@ -61,6 +61,9 @@ sealed interface AttemptAccounting
      * A round that records nothing and escalates its report from the state it started from.
      *
      * @param report the escalation the stage ends with; never null
+     * @param failed whether the result was a failure — {@code failed/infrastructure}, reported or
+     *     thrown — rather than a {@code pending} no one can poll: the fact the attempt loop's
+     *     failed-round gate asks the free-space probe on (FR15 of harden-verification-integrity)
      */
-    record Escalate(EscalationReport.CannotExecute report) implements AttemptAccounting {}
+    record Escalate(EscalationReport.CannotExecute report, boolean failed) implements AttemptAccounting {}
 }

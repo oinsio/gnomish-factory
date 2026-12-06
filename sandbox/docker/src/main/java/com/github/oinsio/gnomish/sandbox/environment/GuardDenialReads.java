@@ -24,13 +24,14 @@ import org.slf4j.LoggerFactory;
  * timestamp, immune to in-box clock skew; a failed read leaves it where it was,
  * so nothing is lost to a transient docker outage.
  *
- * <p>Across processes the cursor travels through {@code state.json} (FR5): the
- * guard container outlives a lease, so a resume that reattaches to a surviving
- * container would otherwise re-read its whole log tail and re-attach rounds that
- * already committed their own denials. A restored position is applied only when
+ * <p>Across processes the cursor travels through {@code state.json} (FR5). A
+ * restored position is applied only when
  * it names the live container — matched by runtime id, since a position stamped
  * by another machine's daemon clock, or by a container since recreated, could
  * filter real denials out of the report instead.
+ *
+ * <p>It reads only the guard of the box its own environment created (design D12 of
+ * harden-verification-integrity); a kept box's guard is read through {@link KeptBox#guardDenials}.
  *
  * <p>A lost position is therefore cheap, not lossy: the fallback re-read is merged against the
  * identities the branch already records ({@link RecordedDenialMerge}, FR7), and the two losses
@@ -46,10 +47,11 @@ final class GuardDenialReads {
 
     private static final Logger log = LoggerFactory.getLogger(GuardDenialReads.class);
 
-    private static final int LOG_TAIL_LINES = 1000;
+    /** The bounded tail of one guard-log read, shared with the read of a kept guard ({@link KeptBox}). */
+    static final int LOG_TAIL_LINES = 1000;
 
     private final DockerCli docker;
-    private final String key;
+    private final BoxNameCell name;
 
     /**
      * The daemon-side lower bound of the next read — null means "from container start" (D3).
@@ -64,11 +66,11 @@ final class GuardDenialReads {
     /** The live guard container's identity as a denial source — what stamps every read (FR5, FR7). */
     private final GuardSourceIdentity identity;
 
-    GuardDenialReads(DockerCli docker, String key) {
+    GuardDenialReads(DockerCli docker, BoxNameCell name) {
         this.docker = docker;
-        this.key = key;
-        this.restored = new RestoredDenials(key);
-        this.identity = new GuardSourceIdentity(docker, key);
+        this.name = name;
+        this.restored = new RestoredDenials(name.environmentKey());
+        this.identity = new GuardSourceIdentity(docker, name);
     }
 
     /**
@@ -94,7 +96,9 @@ final class GuardDenialReads {
      * nothing here needs the lock.
      */
     Optional<DenialCursor> cursor() {
-        return cursorFor(sourceId());
+        // A box no materialize has named has no guard, so no source to stamp a position with
+        // (design D12 of harden-verification-integrity).
+        return name.named().isEmpty() ? Optional.empty() : cursorFor(sourceId());
     }
 
     private Optional<DenialCursor> cursorFor(@Nullable String liveSource) {
@@ -148,25 +152,32 @@ final class GuardDenialReads {
      * outside that thread adds the claim flag with itself.
      */
     DenialRead read() {
+        BoxName box = name.named().orElse(null);
+        if (box == null) {
+            // No materialize has named the box yet, so no guard exists to have denied anything
+            // (design D12 of harden-verification-integrity): the read is the loss owed, unchanged.
+            log.debug("no egress guard log to read for {}: the box is not created yet", name.environmentKey());
+            return recordUnreadable(null);
+        }
         String liveSource = sourceId();
         String window = beginRead(liveSource);
         DockerResult logs;
         try {
-            logs = docker.run(GuardCommands.guardLogs(key, LOG_TAIL_LINES, window));
+            logs = docker.run(GuardCommands.guardLogs(box, LOG_TAIL_LINES, window));
         } catch (DockerUnavailableException e) {
             // The runtime outage classification (NFR-R1) applies to work the factory still owes;
             // a denial read is pure observability of work already finished, so an unreachable
             // daemon here is silence with the cursor left where it was — never a thrown round.
             log.warn(
                     OperatorEvent.GUARD_DENIAL_LOG_UNREADABLE.head() + "could not read egress guard log for {}",
-                    key,
+                    name.environmentKey(),
                     e);
             return recordUnreadable(liveSource);
         }
         if (!logs.ok()) {
             log.warn(
                     OperatorEvent.GUARD_DENIAL_LOG_READ_FAILED.head() + "could not read egress guard log for {}: {}",
-                    key,
+                    name.environmentKey(),
                     logs.stderr().forLog());
             return recordUnreadable(liveSource);
         }
@@ -200,9 +211,9 @@ final class GuardDenialReads {
                     OperatorEvent.GUARD_DENIAL_TAIL_WINDOW_FULL.head()
                             + "egress guard log read for {} filled its {}-line tail window; older lines of this"
                             + " window were dropped before parsing and are not in the findings (NFR-O1)",
-                    key,
+                    name.environmentKey(),
                     LOG_TAIL_LINES);
-            denials.add(DenialLossMarker.tailWindowFull(key, LOG_TAIL_LINES, window));
+            denials.add(DenialLossMarker.tailWindowFull(name.environmentKey(), LOG_TAIL_LINES, window));
         }
         String advanced = GuardLogCursor.advance(logs.stdout().forParsing());
         if (advanced != null) {
@@ -210,7 +221,7 @@ final class GuardDenialReads {
         }
         Optional<DenialCursor> position = cursorFor(liveSource);
         denials.addAll(restored.merge(GuardDenialLog.denials(
-                key,
+                name.environmentKey(),
                 position.map(DenialCursor::source).orElse(null),
                 logs.stdout().forParsing())));
         return new DenialRead(denials, position);

@@ -65,7 +65,7 @@ public final class FilesExistCheckRunner {
     /**
      * Returns a copy of this runner whose sandboxed leg answers existence from {@code
      * attemptReader} — the factory clone the attempt commit was harvested into (FR21, D15 of
-     * add-sandbox-core). Mirrors {@code ShellCommandCheckRunner.withChildEnv}'s per-run rebind
+     * add-sandbox-core). Mirrors {@code ShellCommandCheckRunner.forRun}'s per-run rebind
      * pattern.
      *
      * @param attemptReader the factory clone's bare-object reader; never null

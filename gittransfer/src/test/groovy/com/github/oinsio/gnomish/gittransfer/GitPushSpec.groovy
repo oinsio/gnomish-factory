@@ -3,11 +3,11 @@ package com.github.oinsio.gnomish.gittransfer
 import spock.lang.Specification
 
 /**
- * FR13, NFR-S2 of tighten-spec-contract (design D13): the owner builds the factory's two pushes to
- * origin. The closing push moves the task branch and the factory register in one atomic push; the
- * mid-round push moves the branch alone. One feature per push pins the whole value, so a flag that
- * appears, disappears or moves is a red spec. Both open with the invocation policy's pairs (FR4 of
- * own-git-invocation-policy).
+ * FR13, NFR-S2 of tighten-spec-contract (design D13); FR21 of harden-verification-integrity (design
+ * D25): the owner builds the factory's one push to origin, the task branch and the factory register
+ * in one atomic push — the closing pushes and the mid-round pushes alike. One feature pins the whole
+ * value, so a flag that appears, disappears or moves is a red spec; it opens with the invocation
+ * policy's pairs (FR4 of own-git-invocation-policy).
  */
 class GitPushSpec extends Specification {
 
@@ -43,34 +43,25 @@ class GitPushSpec extends Specification {
         push.environment() == ORIGIN_ENVIRONMENT
     }
 
-    // FR13: a mid-round push leaves the register where the last closing push put it.
-    def "FR13: the mid-round push names the branch alone and is not atomic"() {
-        when:
-        def push = GitPush.branchOnly('gnomish/T-1')
-
-        then:
-        push.argv() == GitInvocation.configPairs() + ['push'] + COMMON + [
-            'refs/heads/gnomish/T-1:refs/heads/gnomish/T-1'
-        ]
-        push.environment() == ORIGIN_ENVIRONMENT
+    // FR21 (design D25): the owner has one push form, so no push can leave the register behind — a
+    //     branch-only value reappearing as a second public factory is a red spec.
+    def "FR21: the closing push is the owner's only push form"() {
+        expect:
+        GitPush.declaredMethods.findAll {
+            java.lang.reflect.Modifier.isPublic(it.modifiers)
+        }*.name == ['closing']
     }
 
     def "a branch that is blank or carries a refspec separator is refused: '#branch'"() {
         when:
-        build(branch)
+        GitPush.closing(branch, RegisterRef.forTask('T-1'))
 
         then:
         def e = thrown(IllegalArgumentException)
         e.message.contains('no \':\'')
 
         where:
-        [branch, build] << [
-            ['', ' ', 'a:b'],
-            [
-                { String b -> GitPush.closing(b, RegisterRef.forTask('T-1')) },
-                { String b -> GitPush.branchOnly(b) }
-            ]
-        ].combinations()
+        branch << ['', ' ', 'a:b']
     }
 
     def "a missing input is refused outright"() {
@@ -84,7 +75,6 @@ class GitPushSpec extends Specification {
         construct << [
             { GitPush.closing(null, RegisterRef.forTask('T-1')) },
             { GitPush.closing('gnomish/T-1', null) },
-            { GitPush.branchOnly(null) },
         ]
     }
 }

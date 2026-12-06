@@ -18,7 +18,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import java.nio.file.Path
 import spock.lang.Specification
 
@@ -48,7 +47,7 @@ abstract class ClaimlessDeliveredCleanupWorld extends Specification implements R
     }, new ClaimEpochBook())
 
     protected static final BranchLocation LOCAL = new BranchLocation.Local('refs/heads/gnomish/PROJ-1')
-    protected static final BranchLocation TRACKING = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1')
+    protected static final BranchLocation TRACKING = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1', new BranchLocation.OriginRead.Observed('a' * 40))
 
     protected static def finished() {
         TrackerTaskFixtures.taskWith(TASK_REF, new TrackerTaskState.Finished(), true)
@@ -62,14 +61,13 @@ abstract class ClaimlessDeliveredCleanupWorld extends Specification implements R
     protected ClaimlessDeliveredCleanup containerCleanup() {
         def selector = new SandboxModeSelector(
                 new BindingProperties(null, [:]),
-                new SandboxProperties('an-image', null, null, null, [], false, null, null, null, null),
+                new SandboxProperties('an-image', null, null, null, [], false, null, null, null, null, null, null),
                 AdapterBindingRegistry.ratified([containerProvider()], BindingTrustTable.firstParty()),
                 { -> true } as ContainerRuntimeProbe)
-        def containers = new ContainerTakeSupport(selector, { Path cloneDir, String taskId, List<Segment> segments, definition, List<String> creds ->
+        def containers = new ContainerTakeSupport(selector, { Path cloneDir, String taskId, definition, List<String> creds ->
             supportsBuilt << [
                 cloneDir,
                 taskId,
-                segments.size(),
                 definition,
                 creds
             ]

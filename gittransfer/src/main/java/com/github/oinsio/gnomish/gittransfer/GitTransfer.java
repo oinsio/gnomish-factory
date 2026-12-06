@@ -95,9 +95,11 @@ public record GitTransfer(List<String> argv, SequencedMap<String, Optional<Strin
      * so every ref it moves reflects one advertisement of the source — from {@code origin} into the
      * clone the runner executes it in. A touchpoint fetch names the task branch and the factory
      * register together this way (FR13 of tighten-spec-contract). A fetch of more than one refspec
-     * passes {@code --atomic}: the branch refspec is unforced and can be rejected as a
-     * non-fast-forward while a forced register lands, and {@code --atomic} makes every ref of the
-     * transfer land together or none (design D13 of tighten-spec-contract, as amended 2026-10-13).
+     * passes {@code --atomic}: one ref can still fail to be written in the clone (another writer's
+     * value under the fetch's read, a ref standing under its name) while the others would land, and
+     * {@code --atomic} makes every ref of the transfer land together or none (design D13 of
+     * tighten-spec-contract, as amended 2026-10-13; both refspecs of a touchpoint fetch are forced
+     * since design D24 of harden-verification-integrity, as amended 2026-12-03).
      * A fetch of one refspec has nothing to pair and keeps the plain form.
      *
      * @param source the named remote; never null

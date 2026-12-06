@@ -3,21 +3,20 @@ package com.github.oinsio.gnomish.sandbox.environment
 import spock.lang.Specification
 
 /**
- * FR2 of add-serve-sandbox-lifecycle: {@code ownershipLabelArgs} is the single seam every
- * creation command splices its label flags from, so a factory object with a partial label set
- * (e.g. factory + task but no mode/project) is impossible by construction — there is no other
- * code path that builds {@code --label} flags. Also covers {@link ObjectOwnership}'s own
- * blank-projectId guard.
+ * FR2 of add-serve-sandbox-lifecycle; FR11, design D14 of harden-verification-integrity: {@code
+ * ownershipLabelArgs} is the single seam every creation command splices its label flags from, and
+ * it takes a whole {@link BoxStamp}, so a factory object with a partial label set is impossible by
+ * construction — there is no other code path that builds {@code --label} flags. Also covers the
+ * blank-projectId guard of the {@link ObjectOwnership} the stamp extends.
  */
 class FactoryDockerLabelsSpec extends Specification {
 
-    // Scenario: sandbox/execution-environment / Every factory object is labelled from creation
-    def "FR2: ownershipLabelArgs carries exactly the four ownership labels, in order"() {
-        given:
-        def ownership = new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1')
+    static final BoxName BOX = BoxNames.name('k1')
 
+    // Scenario: sandbox/execution-environment / Every factory object is labelled from creation
+    def "FR2, FR11: ownershipLabelArgs carries the whole stamp, in order"() {
         expect:
-        FactoryDockerLabels.ownershipLabelArgs('k1', ownership) == [
+        FactoryDockerLabels.ownershipLabelArgs(StampFixture.box(BOX, StampFixture.tracked('proj-1'))) == [
             '--label',
             'com.github.oinsio.gnomish.factory=true',
             '--label',
@@ -26,28 +25,39 @@ class FactoryDockerLabelsSpec extends Specification {
             'com.github.oinsio.gnomish.mode=tracked',
             '--label',
             'com.github.oinsio.gnomish.project=proj-1',
+            '--label',
+            'com.github.oinsio.gnomish.role=main',
+            '--label',
+            'com.github.oinsio.gnomish.instance=' + StampFixture.INSTANCE.value(),
+            '--label',
+            'com.github.oinsio.gnomish.epoch=7',
         ]
     }
 
-    def "FR2: the manual mode assigns the manual label value"() {
-        expect:
-        FactoryDockerLabels.ownershipLabelArgs('k1', new ObjectOwnership(OwnershipMode.MANUAL, 'proj-1'))
-                .containsAll([
-                    '--label',
-                    'com.github.oinsio.gnomish.mode=manual'
-                ])
+    def "FR2, FR11: a manual stamp carries the manual mode, its role and instance, and no epoch"() {
+        when:
+        def args = FactoryDockerLabels.ownershipLabelArgs(StampFixture.guard(BOX, StampFixture.manual('proj-1')))
+
+        then:
+        args.containsAll([
+            'com.github.oinsio.gnomish.mode=manual',
+            'com.github.oinsio.gnomish.role=guard',
+            'com.github.oinsio.gnomish.instance=' + StampFixture.INSTANCE.value()
+        ])
+        !args.any { it.startsWith(FactoryDockerLabels.EPOCH_LABEL) }
+        args.count { it == '--label' } == 6
     }
 
     // Scenario: sandbox/sandbox-lifecycle / No secret material in labels
-    def "NFR-S1 of add-serve-sandbox-lifecycle: label values come only from the key, the mode and the project id"() {
-        given: 'the sanitized environment key, the mode, and a digest-shaped project identity'
-        def ownership = new ObjectOwnership(OwnershipMode.TRACKED, 'a1b2c3d4e5f6')
+    def "NFR-S1 of add-serve-sandbox-lifecycle: label values come only from the key, the mode, the project id and the stamp's identifiers"() {
+        given: 'the sanitized environment key, the mode, a digest-shaped project identity, a role, the instance and the epoch'
+        def stamp = StampFixture.seedHelper(BoxNames.name('task-42'), StampFixture.tracked('a1b2c3d4e5f6'))
 
         when:
-        def args = FactoryDockerLabels.ownershipLabelArgs('task-42', ownership)
+        def args = FactoryDockerLabels.ownershipLabelArgs(stamp)
 
-        then: 'exactly four labels, and every value is one of the three inputs (or the fixed marker)'
-        args.count { it == '--label' } == 4
+        then: 'exactly seven labels, and every value is one of the inputs (or the fixed marker)'
+        args.count { it == '--label' } == 7
 
         and:
         args.findAll {
@@ -59,7 +69,10 @@ class FactoryDockerLabelsSpec extends Specification {
             'true',
             'task-42',
             'tracked',
-            'a1b2c3d4e5f6'
+            'a1b2c3d4e5f6',
+            'seed-helper',
+            StampFixture.INSTANCE.value(),
+            '7'
         ] as Set
     }
 
@@ -68,9 +81,9 @@ class FactoryDockerLabelsSpec extends Specification {
         FactoryDockerLabels.projectLabelFilter('proj-1') == 'label=com.github.oinsio.gnomish.project=proj-1'
     }
 
-    def "NFR-S1: ObjectOwnership refuses a blank project id"() {
+    def "NFR-S1: the stamp's ownership refuses a blank project id"() {
         when:
-        new ObjectOwnership(OwnershipMode.TRACKED, projectId)
+        BoxStamp.readinessProbe(projectId, StampFixture.INSTANCE)
 
         then:
         thrown(IllegalArgumentException)

@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.ScmBuiltInRegistry
 import com.github.oinsio.gnomish.app.workspace.fake.AttemptCommitWorkspaces
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
+import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.executorcontract.ExecutorName
 import com.github.oinsio.gnomish.testsupport.RepoSourceTree
 import java.util.regex.Pattern
@@ -74,7 +75,7 @@ class GithubPluginAbsenceSpec extends Specification {
         and: 'the executor registry, which reads no service registration, still resolves the built-in'
         def entry = registry.resolve(new ExecutorName(name))
         entry.describe().egress() == egress
-        type.isInstance(entry.executor(ScmBuiltInRegistry.check(name), CheckRef.of(0, ScmBuiltInRegistry.check(name)), AttemptCommitWorkspaces.at('abc')))
+        type.isInstance(entry.executor(ScmBuiltInRegistry.check(name), CheckRef.of(0, ScmBuiltInRegistry.check(name)), AttemptCommitWorkspaces.at('abc'), VerifyingStages.of([])))
 
         where:
         name | type || egress
@@ -98,7 +99,8 @@ class GithubPluginAbsenceSpec extends Specification {
         !trackerValidators.containsKey('github')
         checkValidators.keySet() == [
             BuiltInExecutors.HTTP,
-            BuiltInExecutors.GITHUB_ACTIONS
+            BuiltInExecutors.GITHUB_ACTIONS,
+            BuiltInExecutors.DIFF_SCOPE
         ] as Set
     }
 

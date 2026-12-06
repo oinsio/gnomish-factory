@@ -16,16 +16,20 @@ import com.github.oinsio.gnomish.status.StatusReport;
  * naming what the classifier saw, so inspection reports every legal shape calmly instead of failing
  * on the files a shape does not have (FR16 of harden-task-branch-contract).
  *
- * <p>Implements FR13 of add-git-workflow; FR16 of harden-task-branch-contract.
+ * <p>Implements FR13 of add-git-workflow; FR16 of harden-task-branch-contract; FR23 of
+ * harden-verification-integrity.
  */
 public sealed interface BranchStateResult {
 
     /**
      * The task branch was found and its state files read successfully.
      *
-     * @param report the status report built from the branch tip (design D13)
+     * @param report the status report built from the registered commit (design D13)
+     * @param shape the classifier's verdict for this branch, whose diagnosis the caller shows
+     *     beside the report where the name is not the whole answer — a {@link
+     *     BranchShape.ForeignRange} (FR23 of harden-verification-integrity); never null
      */
-    record Found(StatusReport report) implements BranchStateResult {}
+    record Found(StatusReport report, BranchShape shape) implements BranchStateResult {}
 
     /**
      * The task branch was found and classified, but its tip carries no report to render — {@link

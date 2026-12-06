@@ -10,6 +10,8 @@ import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
+import com.github.oinsio.gnomish.sandbox.LawDir
+import com.github.oinsio.gnomish.sandbox.SealedTree
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
@@ -96,6 +98,7 @@ class WireObservationPassThroughSpec extends Specification {
         observation.harvest()
         observation.probeGuard()
         observation.restoreDenials(restoration)
+        observation.stop()
         observation.dispose()
         def answers = [
             observation.scratchRoot(),
@@ -110,6 +113,7 @@ class WireObservationPassThroughSpec extends Specification {
         1 * delegate.harvest()
         1 * delegate.probeGuard()
         1 * delegate.restoreDenials(restoration)
+        1 * delegate.stop()
         1 * delegate.dispose()
         answers == [
             '/scratch',
@@ -117,5 +121,19 @@ class WireObservationPassThroughSpec extends Specification {
             DenialRead.none(),
             Optional.of(new com.github.oinsio.gnomish.sandbox.DenialCursor('guard-1', '42'))
         ]
+    }
+
+    // FR1 of harden-verification-integrity: the seal reaches the decorated environment, and its directory comes back
+    def "sealTree forwards the tree and returns the decorated environment's law directory"() {
+        given:
+        def tree = SealedTree.of(['verify/run.sh': 'echo law'.bytes])
+        def dir = new LawDir('/gnomish-law')
+
+        when:
+        def sealed = new WireObservation(delegate, true).sealTree(tree)
+
+        then:
+        1 * delegate.sealTree(tree) >> dir
+        sealed.is(dir)
     }
 }

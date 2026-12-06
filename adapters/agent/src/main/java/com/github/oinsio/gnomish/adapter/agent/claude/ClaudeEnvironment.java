@@ -18,8 +18,9 @@ import java.util.Map;
  * subscription token from {@code claude setup-token}) and {@code ANTHROPIC_API_KEY}. Nothing is
  * inherited by a child, so a round receives these names only as resolved through the run's
  * child-environment allowlist — whose values are the secrets port, in production (finding F107 of
- * tighten-spec-contract) — and only those that resolve: a CLI logged in through {@code HOME} needs
- * none. They reach agent rounds and judge votes, never a {@code command} check (NFR-S3 of
+ * tighten-spec-contract) — and only those that resolve. They are a round's only credentials: the
+ * configuration directory is a fresh one the factory makes per round, so a login under the
+ * operator's {@code HOME} does not reach it (NFR-S2 of harden-verification-integrity). They reach agent rounds and judge votes, never a {@code command} check (NFR-S3 of
  * fix-operator-blockers).
  *
  * <p>This class is the only production source that spells the credential names ({@code
@@ -27,7 +28,8 @@ import java.util.Map;
  * names moved here (NFR-S1 of extract-agent-round-runner).
  *
  * <p>Implements FR7, NFR-S1 of extract-agent-round-runner; FR9 of add-sandbox-core; FR5, NFR-S3 of
- * fix-operator-blockers; NFR-S3 of tighten-spec-contract; FR1, NFR-S1 of add-doctor-command.
+ * fix-operator-blockers; NFR-S3 of tighten-spec-contract; FR1, NFR-S1 of add-doctor-command; FR5, NFR-S2 of
+ * harden-verification-integrity.
  */
 public final class ClaudeEnvironment {
 
@@ -50,12 +52,14 @@ public final class ClaudeEnvironment {
     static final String CONFIG_DIR_VARIABLE = "CLAUDE_CONFIG_DIR";
 
     /**
-     * The flags that disable the CLI's repo-local policy sources: only the user's settings are loaded
-     * (never the working copy's {@code .claude/settings*.json}), and only the MCP servers the argv
-     * names (never the working copy's {@code .mcp.json}). Declared here; their enforcement is
-     * {@code harden-verification-integrity}'s (NG4 of extract-agent-round-runner).
+     * The flag that disables the CLI's repo-local policy sources: only the user's settings are loaded
+     * — those of the configuration directory the runner makes for each round — never the working
+     * copy's {@code .claude/settings*.json}. The runner appends it to every round's argv (design D4 of
+     * harden-verification-integrity). The flag that keeps the working copy's {@code .mcp.json} out is
+     * not declared here: {@link ClaudePolicyCompiler} renders it on every round, and a flag has one
+     * owner — that class is the only production source spelling it (design D8).
      */
-    static final List<String> POLICY_DISABLING_FLAGS = List.of("--setting-sources=user", "--strict-mcp-config");
+    static final List<String> POLICY_DISABLING_FLAGS = List.of("--setting-sources=user");
 
     /** The host the CLI reaches when no base URL is configured. */
     static final String DEFAULT_HOST = "api.anthropic.com";

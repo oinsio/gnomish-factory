@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import com.github.oinsio.gnomish.domain.pipeline.Severity;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.Threshold;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -46,7 +47,7 @@ final class RoundRecords {
         var ref = new CheckRef(0, UntrustedText.manifest(EXECUTOR_LABEL_PREFIX + stage.name()));
         var record = round.record(
                 AttemptRecord.Result.QUALITY_FAILURE,
-                List.of(new CheckResult(ref, verdict, Duration.ZERO)),
+                List.of(new CheckResult(ref, verdict, Duration.ZERO, Severity.BLOCKING)),
                 List.of(),
                 result.denials(),
                 Stop.none());
@@ -79,16 +80,17 @@ final class RoundRecords {
     }
 
     /**
-     * Collects every non-{@link Verdict.Pass} result of all prior recorded rounds, in round order,
-     * into the feedback the next executor request carries (FR4) — an executor-reported quality
-     * failure's findings included, since its record carries them as a check result. Empty on the
-     * first round.
+     * Collects every result of all prior recorded rounds that {@link CheckResult#failsStage() failed
+     * the stage}, in round order, into the feedback the next executor request carries (FR4) — an
+     * executor-reported quality failure's findings included, since its record carries them as a
+     * check result; an advisory note is passed for control flow and stays out (FR6 of
+     * harden-verification-integrity). Empty on the first round.
      */
     static List<CheckResult> priorFailures(TaskState state) {
         var failures = new ArrayList<CheckResult>();
         for (var attempt : state.attempts()) {
             for (var result : attempt.checkResults()) {
-                if (!(result.verdict() instanceof Verdict.Pass)) {
+                if (result.failsStage()) {
                     failures.add(result);
                 }
             }
@@ -97,15 +99,17 @@ final class RoundRecords {
     }
 
     /**
-     * Derives the round's overall verdict from the verify chain (design D4): an empty chain passes
-     * vacuously; otherwise the chain's last result — the pass, or the {@link Verdict.Fail}/{@link
-     * Verdict.CannotVerify} that broke it.
+     * Derives the round's overall verdict from the verify chain (design D4): the {@link
+     * Verdict.Fail}/{@link Verdict.CannotVerify} of the blocking check that broke it — the chain's
+     * last result, since only a result that {@link CheckResult#failsStage() fails the stage} breaks
+     * it — and otherwise a pass with nothing to report, an empty chain's and one whose every
+     * non-pass was advisory alike (FR6 of harden-verification-integrity).
      */
     static Verdict overallVerdict(VerificationResult verification) {
         var results = verification.results();
-        if (results.isEmpty()) {
-            return VerdictDerivation.derive(new VerdictAnswer.Sarif(List.of(), null), Threshold.DEFAULT);
+        if (!results.isEmpty() && results.getLast().failsStage()) {
+            return results.getLast().verdict();
         }
-        return results.getLast().verdict();
+        return VerdictDerivation.derive(new VerdictAnswer.Sarif(List.of(), null), Threshold.DEFAULT);
     }
 }

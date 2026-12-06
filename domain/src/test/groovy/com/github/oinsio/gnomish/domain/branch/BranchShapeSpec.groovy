@@ -3,7 +3,8 @@ package com.github.oinsio.gnomish.domain.branch
 import spock.lang.Specification
 
 /**
- * FR1, FR2 of harden-task-branch-contract, FR1 of fix-claim-epoch-fence: the closed shape set
+ * FR1, FR2 of harden-task-branch-contract, FR1 of fix-claim-epoch-fence, FR23 of
+ * harden-verification-integrity: the closed shape set
  * declares, per shape, the one component that converges it and whether that owner rolls the
  * transition forward, quarantines it, or has nothing left to do.
  * The table asserted here is the one owned by {@code docs/adr/0003-crash-consistency.md}.
@@ -29,6 +30,7 @@ class BranchShapeSpec extends Specification {
         new BranchShape.CompletedUncleaned() || RecoveryOwner.COMPLETION_FINISH | RecoveryDisposition.ROLL_FORWARD
         new BranchShape.Delivered() || RecoveryOwner.NONE | RecoveryDisposition.TERMINAL
         new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40) || RecoveryOwner.TOUCHPOINT_FETCH | RecoveryDisposition.QUARANTINE
+        new BranchShape.ForeignRange('a' * 40, 'b' * 40) || RecoveryOwner.OPERATOR_ADMISSION | RecoveryDisposition.QUARANTINE
         new BranchShape.UnsupportedVersion('state.json', 2, 1) || RecoveryOwner.RECOVERY_BUDGET | RecoveryDisposition.QUARANTINE
         new BranchShape.Corrupt('task.json: truncated') || RecoveryOwner.RECOVERY_BUDGET | RecoveryDisposition.QUARANTINE
         new BranchShape.Unknown('state without task') || RecoveryOwner.RECOVERY_BUDGET | RecoveryDisposition.QUARANTINE
@@ -51,6 +53,7 @@ class BranchShapeSpec extends Specification {
         new BranchShape.Parked() || false
         new BranchShape.CompletedUncleaned() || false
         new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40) || false
+        new BranchShape.ForeignRange('a' * 40, 'b' * 40) || false
         new BranchShape.UnsupportedVersion('task.json', 9, 1) || false
         new BranchShape.Corrupt('task.json: truncated') || false
         new BranchShape.Unknown('state without task') || false
@@ -85,6 +88,7 @@ class BranchShapeSpec extends Specification {
         new BranchShape.Bare() || false
         new BranchShape.Delivered() || false
         new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40) || false
+        new BranchShape.ForeignRange('a' * 40, 'b' * 40) || true
         new BranchShape.UnsupportedVersion('state.json', 2, 1) || false
         new BranchShape.Corrupt('task.json: truncated') || false
         new BranchShape.Unknown('state without task') || false
@@ -93,7 +97,7 @@ class BranchShapeSpec extends Specification {
     // FR16: the closed set names itself once — a table cell, a log line and a diagnosis all read
     // the same word for the same shape. Labels are load-bearing (the kill-point harness asserts on
     // them), so every shape's label is pinned as a literal, and the pin is checked against the
-    // sealed set itself: a renamed shape fails its row, a thirteenth shape fails the coverage check.
+    // sealed set itself: a renamed shape fails its row, a fourteenth shape fails the coverage check.
     // Scenario: lifecycle/task-branch-contract / No shape name collides with a domain type
     def "label() pins every shape of the closed set"() {
         given: 'one instance of every shape, each with its pinned label'
@@ -107,6 +111,7 @@ class BranchShapeSpec extends Specification {
             (new BranchShape.CompletedUncleaned()): 'CompletedUncleaned',
             (new BranchShape.Delivered()): 'Delivered',
             (new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40)): 'Unregistered',
+            (new BranchShape.ForeignRange('a' * 40, 'b' * 40)): 'ForeignRange',
             (new BranchShape.UnsupportedVersion('state.json', 2, 1)): 'UnsupportedVersion',
             (new BranchShape.Corrupt('task.json: truncated')): 'Corrupt',
             (new BranchShape.Unknown('state without task')): 'Unknown',
@@ -136,6 +141,7 @@ class BranchShapeSpec extends Specification {
             new BranchShape.CompletedUncleaned(),
             new BranchShape.Delivered(),
             new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40),
+            new BranchShape.ForeignRange('a' * 40, 'b' * 40),
             new BranchShape.UnsupportedVersion('state.json', 2, 1),
             new BranchShape.Corrupt('task.json: truncated'),
             new BranchShape.Unknown('state without task'),

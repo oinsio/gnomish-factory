@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ArtifactOutput
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -91,7 +92,7 @@ class ExternalCheckSeamValidatorSpec extends Specification {
         given:
         def check = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'http', 'gate', [url: 'x'],
         Duration.ofSeconds(30), Duration.ofMinutes(5), VerifyCheck.TimeoutClass.QUALITY, [],
-        VerifyCheck.VerifyIn.SAME_BOX, Threshold.ERROR, [])
+        Threshold.ERROR, [], Severity.DEFAULT)
 
         expect:
         ExternalCheckSeamValidator.validate([stage([check])], [http: REJECTING])*.where() == ['verify[0].settings']

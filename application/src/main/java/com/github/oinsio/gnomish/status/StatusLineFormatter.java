@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.status;
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.CheckResult;
 import com.github.oinsio.gnomish.domain.engine.Decision;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Finding;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
@@ -18,9 +19,12 @@ import java.util.List;
  * files under the project's file-size guidance — the renderer assembles the
  * full-report block, this class formats the individual lines it assembles from.
  *
- * <p>Implements FR10, UX2, D7 of add-manual-run.
+ * <p>Implements FR10, UX2, D7 of add-manual-run; FR6, UX2 of harden-verification-integrity.
  */
 final class StatusLineFormatter {
+
+    /** The tag an advisory note's line opens with (UX2 of harden-verification-integrity). */
+    static final String ADVISORY = "advisory: ";
 
     private StatusLineFormatter() {}
 
@@ -94,22 +98,64 @@ final class StatusLineFormatter {
     }
 
     /**
-     * One line per check of the round that passed carrying the platform's run URL — the label and
-     * the URL — so a green external check is auditable from the report the take publishes to the
-     * tracker (NFR-O2 of add-sandbox-core; finding F109 of tighten-spec-contract). A check with no
-     * run URL renders nothing. The URL is the platform's answer, untrusted and not yet carried, so
-     * it takes the plane's {@link ReportPlane#line} exit, the one finding text takes; the label is a
-     * carrier and takes {@link ReportPlane#render}. Both planes show it, as they show every other
-     * line of the report: only the neutralization differs by plane.
+     * The lines that hang under a round's summary line, check by check in run order: a check that
+     * passed carrying the platform's run URL — the label and the URL — so a green external check is
+     * auditable from the report the take publishes to the tracker (NFR-O2 of add-sandbox-core;
+     * finding F109 of tighten-spec-contract); and an advisory note, tagged {@code advisory} so it
+     * reads distinct from a failure (FR6, UX2 of harden-verification-integrity): one line per
+     * finding of an advisory fail, one {@code failed} line for one with none, and one {@code
+     * unavailable} line with the reason for an advisory check that could not verify. Any other check
+     * renders nothing. The URL and a finding are the check's answer, untrusted and not yet carried,
+     * so they take the plane's {@link ReportPlane#line} exit; the label and the reason are carriers
+     * and take {@link ReportPlane#render}. Both planes show the lines; only the neutralization
+     * differs by plane.
      */
-    static List<String> runUrlLines(AttemptRecord record, ReportPlane plane) {
+    static List<String> checkLines(AttemptRecord record, ReportPlane plane) {
         List<String> lines = new ArrayList<>();
         for (CheckResult check : record.checkResults()) {
+            String label = plane.render(check.checkRef().label());
             if (check.verdict() instanceof Verdict.Pass pass && pass.runUrl() != null) {
-                lines.add(plane.render(check.checkRef().label()) + " passed: " + plane.line(pass.runUrl()));
+                lines.add(label + " passed: " + plane.line(pass.runUrl()));
+            } else if (check.advisoryNote()) {
+                advisoryLines(lines, label, check.verdict(), plane);
             }
         }
         return lines;
+    }
+
+    private static void advisoryLines(List<String> lines, String label, Verdict verdict, ReportPlane plane) {
+        String head = ADVISORY + label;
+        switch (verdict) {
+            case Verdict.Fail fail when fail.findings().isEmpty() -> lines.add(head + " failed");
+            case Verdict.Fail fail ->
+                fail.findings().forEach(finding -> lines.add(head + ": " + findingLine(finding, plane)));
+            case Verdict.CannotVerify cannotVerify ->
+                lines.add(head + " unavailable: " + plane.render(cannotVerify.reason()));
+            case Verdict.Pass ignored -> {
+                // An advisory note is never a pass.
+            }
+        }
+    }
+
+    /**
+     * Every line that hangs under a round's summary line: its {@link #checkLines}, then its egress
+     * denials in the shape a finding is read in (UX1 of fix-denial-report-attachment) — the reviewer
+     * needs to know nothing about guard logs to see that the gnome tried to reach somewhere it may
+     * not. A quiet round has none: no empty heading, no "0 denials" noise (UX2). The one owner of a
+     * round's detail, for the current stage's attempts and for a tracker report's round listing alike.
+     */
+    static List<String> roundDetailLines(AttemptRecord record, ReportPlane plane) {
+        List<String> lines = checkLines(record, plane);
+        Denial.findings(record.denials()).forEach(denial -> lines.add(denialLine(denial, plane)));
+        return lines;
+    }
+
+    /**
+     * One egress denial as a line, through {@link #findingLine} and therefore the findings funnel,
+     * so a gnome-chosen host or path cannot rewrite the plane it is read on (NFR-S1).
+     */
+    static String denialLine(Finding denial, ReportPlane plane) {
+        return "egress denial: " + findingLine(denial, plane);
     }
 
     static String resultLabel(AttemptRecord.Result result) {
@@ -122,17 +168,23 @@ final class StatusLineFormatter {
         };
     }
 
+    /**
+     * The round's verdict highlight: how many checks failed the stage out of those that ran, or how
+     * many passed — an advisory note counted apart, as {@code n advisory}, never as a pass or a
+     * failure (FR6, UX2 of harden-verification-integrity) — and the checks' total time.
+     */
     static String checkHighlight(AttemptRecord record) {
-        if (record.checkResults().isEmpty()) {
+        var checks = record.checkResults();
+        if (checks.isEmpty()) {
             return "no checks";
         }
-        long failed = record.checkResults().stream()
-                .filter(check -> !(check.verdict() instanceof Verdict.Pass))
-                .count();
+        long failed = checks.stream().filter(CheckResult::failsStage).count();
+        long advisory = checks.stream().filter(CheckResult::advisoryNote).count();
         String verdictSummary = failed == 0
-                ? record.checkResults().size() + " checks passed"
-                : failed + "/" + record.checkResults().size() + " checks failed";
-        return verdictSummary + ", " + totalMillis(record) + "ms";
+                ? (checks.size() - advisory) + " checks passed"
+                : failed + "/" + checks.size() + " checks failed";
+        String notes = advisory == 0 ? "" : ", " + advisory + " advisory";
+        return verdictSummary + notes + ", " + totalMillis(record) + "ms";
     }
 
     private static long totalMillis(AttemptRecord record) {

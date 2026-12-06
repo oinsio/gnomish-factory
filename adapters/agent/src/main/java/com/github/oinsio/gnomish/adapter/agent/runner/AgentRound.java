@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.adapter.agent.program.ProgramRoundEquipment;
 import com.github.oinsio.gnomish.adapter.agent.program.ProgressLines;
 import com.github.oinsio.gnomish.app.describe.ProgramChannel;
 import com.github.oinsio.gnomish.app.port.agent.AgentProgressListener;
+import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.Status;
@@ -36,13 +37,18 @@ import org.jspecify.annotations.Nullable;
  * the run's time equipment ({@code ProgressWait}), an expiry killing the process tree. The dialect
  * renders the request with those same bounds as its time hints, so the bound the CLI is told and the
  * bound it is killed at are one value. How the process ended is judged by {@link
- * RoundJudgement}.
+ * RoundJudgement}. The describe's repo-policy isolation is applied by {@link IsolationArgv}: its flags
+ * appended to the dialect's argv, its configuration-directory variable naming a directory the factory
+ * made for this round; a describe declaring neither never reaches a round, since the runner refuses it
+ * before anything starts ({@link AgentRoundRunner#start}; FR5, NFR-S2 of
+ * harden-verification-integrity).
  *
  * <p>Every outcome is a result, never a throw: a refused start, an expired bound, an interrupt and a
  * stdout that did not end within the handle's post-exit bound are each {@code failed/infrastructure}
  * naming what went wrong, with the stderr tail.
  *
- * <p>Implements FR1, FR7, FR8, FR9, FR16, FR19, NFR-R1 of extract-agent-round-runner.
+ * <p>Implements FR1, FR7, FR8, FR9, FR16, FR19, NFR-R1 of extract-agent-round-runner; FR5, NFR-S2 of
+ * harden-verification-integrity.
  *
  * @param <E> the dialect's own event type
  */
@@ -87,18 +93,24 @@ final class AgentRound<E> {
      * Runs {@code request} as one round; never throws for what the CLI did.
      *
      * @param request the run, in exactly one role; never null
+     * @param describe the dialect's describe, read once by the runner for this start; never null
+     * @param isolation the isolation {@code describe} declares, which declares a variable or a flag:
+     *     the runner refused a round of one declaring neither ({@link IsolationArgv#declaresNone});
+     *     never null
      * @return the round's result; never null
      */
-    ExecutorResult run(ExecutorRequest request) {
-        RoundBounds bounds = RoundBounds.of(equipment.bounds(), dialect.describe(), request);
+    ExecutorResult run(ExecutorRequest request, Describe describe, IsolationArgv isolation) {
+        RoundBounds bounds = RoundBounds.of(equipment.bounds(), describe, request);
         RenderedArgv rendered = dialect.render(bounds.hinted(request));
         String answerFile = answerFile();
-        Map<String, String> variables = new LinkedHashMap<>(credentials());
+        Map<String, String> variables = new LinkedHashMap<>(credentials(describe));
+        variables.putAll(isolation.variables(environment, name));
         variables.put(ProgramChannel.ANSWER_FILE_VARIABLE, answerFile);
         try (RoundScratchDirectory scratch =
                 RoundScratchDirectory.open(equipment.stderrParent(), RoundScratchDirectory.Writer.AGENT_CLI)) {
             ExecutorResult result = launched(
-                    new ExecCommand(rendered.argv(), variables, rendered.stdin(), scratch.stderr()),
+                    new ExecCommand(
+                            isolation.appendedTo(rendered.argv()), variables, rendered.stdin(), scratch.stderr()),
                     answerFile,
                     scratch,
                     bounds,
@@ -124,16 +136,16 @@ final class AgentRound<E> {
     }
 
     /**
-     * The credentials the dialect's describe declares, granted through the run allowlist's grant —
-     * those that can be granted, that is: an agent CLI authenticates by any one of several
-     * credentials, or through its own logged-in {@code HOME}, so a declared name with no value is
-     * omitted rather than a failure, and so is a name the allowlist withholds (a declared tracker
-     * or check credential) or passes through to every child already (NFR-S1 of
-     * extract-agent-round-runner; NFR-S3 of tighten-spec-contract).
+     * The credentials {@code describe} declares, granted through the run allowlist's grant — those
+     * that can be granted: an agent CLI authenticates by any one of several, so a declared name with
+     * no value is omitted rather than a failure, and so is a name the allowlist withholds or passes to
+     * every child already (NFR-S1 of extract-agent-round-runner; NFR-S3 of tighten-spec-contract).
+     * They are the round's only credentials: its configuration directory is the factory's, so no
+     * login under the operator's {@code HOME} reaches it (NFR-S2 of harden-verification-integrity).
      */
-    private Map<String, String> credentials() {
+    private Map<String, String> credentials(Describe describe) {
         ProgramCredentialGrant grant = equipment.grant();
-        List<String> grantable = dialect.describe().credentials().stream()
+        List<String> grantable = describe.credentials().stream()
                 .filter(name -> grant.standing(name) == CredentialGrantStanding.GRANTABLE)
                 .toList();
         return grant.grant(grantable);

@@ -78,7 +78,7 @@ class ExecutorDispatchSpec extends Specification {
     private ExecutorDispatch dispatch(Map answers, String... declared) {
         def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, VirtualTimeEquipment.create(),
                 TestChildEnvironment.hostAllowlist().programGrant(), Path.of('/tmp'), LastRegisteredCommit.NONE)
-        def described = new DescribedLaw(LawBinding.workingTree(Path.of('/tmp/law')), answers)
+        def described = new DescribedLaw(RunLaw.open(LawBinding.workingTree(Path.of('/tmp/law'))), answers)
         new ExecutorDispatch(ExecutorRegistry.of(described, definition(declared), law, equipment,
                 BuiltInEntriesFixture.of(new VirtualClock()), null, AgentEntryFixture.idle(equipment, law)), rounds)
     }

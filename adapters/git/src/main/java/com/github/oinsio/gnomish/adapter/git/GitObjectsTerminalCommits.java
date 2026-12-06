@@ -3,12 +3,10 @@ package com.github.oinsio.gnomish.adapter.git;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
-import com.github.oinsio.gnomish.gitobjects.CommitRequest;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.gitobjects.TreeEdit;
 import java.util.List;
-import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,8 +26,8 @@ import org.slf4j.LoggerFactory;
  * index.lock}, a lock with no compare-and-swap behind it. {@link #clearPending} stays the
  * container's: its host twin is {@link TerminalWriteMarker}.
  *
- * <p>Both are idempotent, each guarding on exactly what it edits: the receipt skips a tip carrying
- * no {@code task.json}, the cleanup skips a tip carrying no {@code .gnomish-task/}. A tip whose
+ * <p>Both are idempotent, each guarding on exactly what it edits: the receipt skips a registered
+ * commit carrying no {@code task.json}, the cleanup skips a tip carrying no {@code .gnomish-task/}. A tip whose
  * envelope is already gone has nothing left to clear or remove, so the call changes nothing. That
  * is what lets a recovery run twice and equal running once. The receipt's guard has no host
  * counterpart, because {@link TerminalWriteMarker#clearPending} reads its envelope unguarded and
@@ -80,29 +78,29 @@ final class GitObjectsTerminalCommits {
      * the constant here is a label, not a claim about what was recorded; giving the confirm commit
      * an event of its own is a vocabulary change to a port enum, not a local edit.
      *
-     * @param gitObjects the bare-object facade the tip is read and written through
+     * @param gitObjects the bare-object facade the registered commit is read through
      * @param writer the lifecycle commit builder bound to this write's timestamp and identity
      * @param taskId the task whose marker is cleared; for error reporting
-     * @param ref the task branch's full ref name
+     * @param closing the pair the receipt lands on, its range judged; the envelope it rewrites is
+     *     the registered commit's (design D26 of harden-verification-integrity)
      */
-    static void clearPending(GitObjects gitObjects, TaskLifecycleCommitWriter writer, String taskId, String ref) {
-        ObjectId tip = writer.requireTip(taskId, ref, TaskLifecycleEvent.RESUMED);
-        if (!gitObjects.exists(tip, EnvelopePaths.TASK_JSON_PATH)) {
-            log.debug("pending-marker clear for task {} is a no-op: the tip carries no envelope", taskId);
+    static void clearPending(
+            GitObjects gitObjects, TaskLifecycleCommitWriter writer, String taskId, LifecycleRange.Closing closing) {
+        ObjectId registered = closing.registered();
+        if (!gitObjects.exists(registered, EnvelopePaths.TASK_JSON_PATH)) {
+            log.debug("pending-marker clear for task {} is a no-op: the registered commit carries no envelope", taskId);
             return;
         }
-        TaskJsonDto cleared = writer.readCommitted(taskId, tip, TaskLifecycleEvent.RESUMED)
+        TaskJsonDto cleared = writer.readCommitted(taskId, registered, TaskLifecycleEvent.RESUMED)
                 .dto()
                 .withTrackerWritePending(null);
         writer.build(
                 taskId,
-                new CommitRequest(
-                        ref,
-                        Optional.of(tip),
-                        tip,
+                PairCommitWrite.Draft.of(
                         writer.putTaskJson(taskId, cleared, TaskLifecycleEvent.RESUMED),
                         writer.metadata(taskId, ServiceCommitMessages.trackerWriteConfirmed())),
-                TaskLifecycleEvent.RESUMED);
+                TaskLifecycleEvent.RESUMED,
+                closing);
     }
 
     /**
@@ -112,27 +110,26 @@ final class GitObjectsTerminalCommits {
      * FR2 anchor line ({@code task lifecycle commit written for task {}: event={}}) is logged by
      * {@link TaskLifecycleCommitWriter#build} after the commit lands (harden-logging-observability).
      *
-     * @param gitObjects the bare-object facade the tip is read and written through
+     * @param gitObjects the bare-object facade the tip is read through
      * @param writer the lifecycle commit builder bound to this write's timestamp and identity
      * @param taskId the completed task; for error reporting
-     * @param ref the task branch's full ref name
+     * @param closing the pair the cleanup lands on, its range judged — on the host {@link
+     *     JudgedRange#hostUndefended}
      */
-    static void cleanUp(GitObjects gitObjects, TaskLifecycleCommitWriter writer, String taskId, String ref) {
-        ObjectId tip = writer.requireTip(taskId, ref, TaskLifecycleEvent.COMPLETED);
+    static void cleanUp(
+            GitObjects gitObjects, TaskLifecycleCommitWriter writer, String taskId, LifecycleRange.Closing closing) {
         // The directory, not task.json: this step removes the directory, so the directory is what
         // "already cleaned" means.
-        if (!gitObjects.exists(tip, EnvelopePaths.DIR_NAME)) {
+        if (!gitObjects.exists(closing.tip(), EnvelopePaths.DIR_NAME)) {
             log.debug("cleanup commit for task {} is a no-op: the tip carries no envelope", taskId);
             return;
         }
         writer.build(
                 taskId,
-                new CommitRequest(
-                        ref,
-                        Optional.of(tip),
-                        tip,
+                PairCommitWrite.Draft.of(
                         List.of(new TreeEdit.DeletePath(EnvelopePaths.DIR_NAME)),
                         writer.metadata(taskId, ServiceCommitMessages.cleanup())),
-                TaskLifecycleEvent.COMPLETED);
+                TaskLifecycleEvent.COMPLETED,
+                closing);
     }
 }

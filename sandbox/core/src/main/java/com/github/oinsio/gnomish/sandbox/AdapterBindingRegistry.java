@@ -129,7 +129,7 @@ public final class AdapterBindingRegistry {
      * The class of the provider that declared each binding, in discovery order — the origin half of
      * the startup report, which for a trust boundary with no runtime enforcement is the
      * compensating control (NFR-O1). Kept beside the bindings rather than inside {@link
-     * AdapterBinding}, whose value equality is the segment-boundary test (D3).
+     * AdapterBinding}, which is compared by value (D3).
      *
      * @return config name → declaring provider class, in provider encounter order; never null,
      *     immutable

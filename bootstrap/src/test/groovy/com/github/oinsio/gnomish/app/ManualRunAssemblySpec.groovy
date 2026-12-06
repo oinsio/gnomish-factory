@@ -86,7 +86,7 @@ class ManualRunAssemblySpec extends Specification implements AppAssemblyFixture 
         when:
         def run = assembly.assemble(
                 new RunOrder(workspaceDir, null, definition(), false), context('task-1'),
-                initialState(), new InMemoryAttemptPersistence(), [], new DescribedLaw(LawBinding.workingTree(workspaceDir), [:]))
+                initialState(), new InMemoryAttemptPersistence(), [], new DescribedLaw(RunLaw.open(LawBinding.workingTree(workspaceDir)), [:]))
 
         // The port is the check-round route (task 4.2f of migrate-verify-to-executor-contract), whose
         // stage chain in place is the name-keyed dispatch (task 7.3 of define-executor-contract); the
@@ -105,7 +105,7 @@ class ManualRunAssemblySpec extends Specification implements AppAssemblyFixture 
         def assembly = newAssembly(fakeAgentProperties('plain-round'))
         def run = assembly.assemble(new RunOrder(workspaceDir, null, definition(), false),
                 context('task-1'), initialState(),
-                new InMemoryAttemptPersistence(), [], new DescribedLaw(LawBinding.workingTree(workspaceDir), [:]))
+                new InMemoryAttemptPersistence(), [], new DescribedLaw(RunLaw.open(LawBinding.workingTree(workspaceDir)), [:]))
 
         def stage = new StageDefinition(
                 'build', 'purpose', [], [],

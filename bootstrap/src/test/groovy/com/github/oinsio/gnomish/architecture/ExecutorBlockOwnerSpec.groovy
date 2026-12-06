@@ -93,13 +93,15 @@ class ExecutorBlockOwnerSpec extends Specification {
         'the judge block mapping call, in production' | '' | /StageDefinitionMapper\.mapJudgeExecutor\(/ || [JUDGE_CALLER]
     }
 
-    // FR13, UX1: the judge carries the block and nothing of its own, on the wire and typed
-    def "FR13: the judge check's wire record and typed record each hold the criteria and the block only"() {
+    // FR13, UX1: the judge carries the block and nothing of its own, on the wire and typed — beside
+    // the severity every check kind declares (FR6 of harden-verification-integrity), which is not a
+    // mechanism field
+    def "FR13: the judge check's wire record and typed record each hold the criteria, the block and the check severity only"() {
         expect:
         squeezed(JUDGE_WIRE).contains(
-                'record Judge(@Nullable String criteriaFile, @Nullable ExecutorDto executor) implements VerifyCheckDto')
+                'record Judge( @Nullable String criteriaFile, @Nullable ExecutorDto executor, @Nullable String severity) implements VerifyCheckDto')
         squeezed(JUDGE_TYPED).contains(
-                'record Judge(String criteriaFile, StageDefinition.Executor executor) implements VerifyCheck')
+                'record Judge(String criteriaFile, StageDefinition.Executor executor, Severity severity) implements VerifyCheck')
     }
 
     private String squeezed(String path) {

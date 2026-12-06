@@ -13,10 +13,13 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjectsFixture
 import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -43,7 +46,7 @@ class CheckDispatchPinSpec extends Specification implements GitObjectsFixture {
     static VerifyCheck.Executor actions() {
         new VerifyCheck.Executor(VerifyCheck.Token.EXTERNAL, BuiltInExecutors.GITHUB_ACTIONS, WORKFLOW, [:],
         Duration.ofSeconds(1), Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [],
-        VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, [])
+        Threshold.ERROR, [], Severity.DEFAULT)
     }
 
     // Scenario: verification/github-external-check / Operator enables the adapter with config alone
@@ -53,7 +56,7 @@ class CheckDispatchPinSpec extends Specification implements GitObjectsFixture {
         def bare = seedBareRepo(tempDir, [(WORKFLOW): "name: ci\n"])
         def objects = openGitObjects(bare, tempDir)
         def law = objects.resolveRef('refs/heads/base').orElseThrow()
-        def attempt = objects.commit(new CommitRequest('refs/heads/gnomish/task-1', Optional.empty(), law,
+        def attempt = objects.commit(FixtureCommits.request('refs/heads/gnomish/task-1', Optional.empty(), law,
                 [
                     new TreeEdit.PutFile(WORKFLOW, 'name: weakened'.getBytes(StandardCharsets.UTF_8))
                 ], metadata()))
@@ -63,7 +66,7 @@ class CheckDispatchPinSpec extends Specification implements GitObjectsFixture {
         def workspace = AttemptCommitWorkspaces.at(attempt.hex())
 
         when:
-        def result = dispatch.bind(actions(), CheckRef.of(0, actions()), workspace).execute(request(workspace))
+        def result = dispatch.bind(actions(), CheckRef.of(0, actions()), workspace, VerifyingStages.of([])).execute(request(workspace))
 
         then: 'the built-in declares the flag, and the manifest named no pin path'
         GithubActionsExecutor.describeAnswer().checkIdIsPinnedPath()

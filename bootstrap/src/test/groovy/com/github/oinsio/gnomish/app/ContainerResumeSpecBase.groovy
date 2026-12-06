@@ -34,13 +34,13 @@ import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.CommitMetadata
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import java.nio.file.Files
 import java.nio.file.Path
@@ -60,7 +60,7 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
     Path tempDir
 
     def docker = new ScriptedSandboxDocker()
-    def sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null)
+    def sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null, null, null)
     Path cloneDir
     GitObjects gitObjects
     TaskLifecycleStore repository
@@ -76,7 +76,7 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
         // Behind the closing push, as production assembles the container lifecycle store: every
         // closing commit a spec seeds becomes the factory register (design D13 of tighten-spec-contract).
         repository = new PushBestEffortTaskLifecycleStore(
-                new GitObjectsTaskRepository(gitObjects, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
+                new GitObjectsTaskRepository(gitObjects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
                 new GitProcessRunner(), cloneDir, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock())
     }
 
@@ -101,12 +101,6 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
         new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
     }
 
-    protected List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
-    }
-
     /**
      * A resume runner whose per-run support runs over the scripted fake docker (seam ctor), with
      * the fake agent playing {@code plain-round} as the gnome (FR6 of remove-interactive-console).
@@ -114,10 +108,10 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
      * operator's decision arrives as the {@code --decision} argument of {@link #resume}.
      */
     protected ContainerResumeRunner runner(PrintStream output) {
-        def factory = { Path c, String t, List<Segment> s, definition, List<String> creds ->
+        def factory = { Path c, String t, definition, List<String> creds ->
             def environments = docker.environments(
             TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard'))
-            new ContainerRunSupport(new GitProcessRunner(), c, t, environments, s, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
+            new ContainerRunSupport(new GitProcessRunner(), c, t, environments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
         } as ContainerSupportFactory
         new ContainerResumeRunner(
                 newAssembly(new ByteArrayInputStream(new byte[0]), output, FakeAgentSupport.propertiesFor('plain-round')),
@@ -128,7 +122,7 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
     protected void resume(String taskId, String decision, PrintStream output, boolean discardWork = false) {
         runner(output).run(
                 new RunOrder(cloneDir, null, pipeline(), discardWork),
-                taskId, decision, segments())
+                taskId, decision)
     }
 
     protected static PrintStream sink() {
@@ -140,7 +134,7 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
         def tip = gitObjects.resolveRef(ref).get()
         def identity = new CommitIdentity('test', 'test@localhost')
         def now = Instant.parse('2026-01-01T00:00:00Z')
-        gitObjects.commit(new CommitRequest(ref, Optional.of(tip), tip,
+        gitObjects.commit(FixtureCommits.request(ref, Optional.of(tip), tip,
                 [
                     new TreeEdit.PutFile(path, bytes)
                 ],

@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app.take;
 
+import com.github.oinsio.gnomish.status.TrackerCommentLimit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 
 /**
@@ -21,18 +22,18 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * site: those cap log lines and plugin findings tail-only, this caps tracker
  * comment bodies head+tail. Different boundary, different invariant.
  *
- * <p>Implements FR1, NFR-O1, UX1 of cap-abort-cause-length.
+ * <p>Implements FR1, NFR-O1, UX1 of cap-abort-cause-length; FR24 of harden-verification-integrity.
  */
 final class AbortCauseBudget {
 
     /**
-     * Max characters of abort cause any tracker write may carry. Derived from the smallest
-     * comment limit among supported and planned trackers — Jira Cloud's 32,767 characters
-     * (GitHub's is 65,536) — less headroom for the fuse-trip report's own framing (counts,
-     * timestamps, guidance: well under 1,000 characters today) and the abort marker's fixed
-     * prefix. Not configurable: it guards a hard API limit, not a preference (design D2).
+     * Max characters of abort cause any tracker write may carry: the factory's one tracker comment
+     * budget ({@link TrackerCommentLimit#BUDGET_CHARS}), derived from the tightest comment limit
+     * with headroom for the fuse-trip report's own framing and the abort marker's fixed prefix — the
+     * same budget the round listing of a finish or checkpoint report is fitted to (FR24 of
+     * harden-verification-integrity). Not configurable: it guards a hard API limit (design D2).
      */
-    static final int BUDGET_CHARS = 28_000;
+    static final int BUDGET_CHARS = TrackerCommentLimit.BUDGET_CHARS;
 
     private AbortCauseBudget() {}
 

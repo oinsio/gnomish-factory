@@ -8,8 +8,9 @@ import spock.lang.Specification
  * interrupted-verification resume": the one owner of "no salvage over an interrupted verification"
  * is {@code NoSalvageOverVerification}. Every path that settles an interrupted round's leftovers —
  * both media's resume preparation and both revocation stops — reaches the salvage and the discard
- * through it, so none can salvage over a registered snapshot or pending commit again; the in-box
- * reset over a pending round (D11 of extract-agent-round-runner, "Resume") is reached the same way. Before it,
+ * through it, so none can salvage over a registered snapshot or pending commit again; the release of
+ * the kept boxes over one (D20 of harden-verification-integrity), a pending round's included, is
+ * reached the same way. Before it,
  * {@code GitResumeContinuation}, {@code TakeResumeRunner}, {@code RevocationHandler} and {@code
  * ContainerRunSupport.revocationSalvageAndPush} each salvaged unconditionally.
  *
@@ -23,23 +24,19 @@ class NoSalvageOwnerSpec extends Specification {
 
     private static final String OWNER = 'application/src/main/java/com/github/oinsio/gnomish/app/NoSalvageOverVerification.java'
 
-    private static final String BOX = 'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerRunSupport.java'
-
     /** Per call shape, the files allowed to make it, each with why. */
     private static final Map<String, Map<String, String>> ALLOWED = [
         salvage: [
-            (OWNER): 'the owner: the worktree salvage handle, then its salvage commit',
-            (BOX): 'salvageLeftovers itself, the in-box mechanism the owner calls',
+            (OWNER): 'the owner: the worktree salvage handle, then its salvage commit; and the revocation salvage in the run\'s own live box',
         ],
         discard: [
             (OWNER): 'the owner: the host discard over an interrupted verification or under --discard-work',
-            (BOX): 'discardLeftovers itself, the in-box reset the owner calls over a pending round',
         ],
         salvageLeftovers: [
-            (OWNER): 'the owner: the in-box salvage when the register names no interrupted verification',
+            (OWNER): 'the owner: the kept boxes salvaged when the register names no interrupted verification',
         ],
-        discardLeftovers: [
-            (OWNER): 'the owner: the in-box reset over a pending round, so its resumed poll runs at the register (D11 of extract-agent-round-runner)',
+        releaseLeftovers: [
+            (OWNER): 'the owner: the kept boxes released unsalvaged over an interrupted verification, a pending round included (D20 of harden-verification-integrity)',
         ],
     ]
 
@@ -47,7 +44,7 @@ class NoSalvageOwnerSpec extends Specification {
         salvage: /\.\s*salvage\s*\(/,
         discard: /\.\s*discard\s*\(\s*\)/,
         salvageLeftovers: /\.\s*salvageLeftovers\s*\(/,
-        discardLeftovers: /\.\s*discardLeftovers\s*\(/,
+        releaseLeftovers: /\.\s*releaseLeftovers\s*\(/,
     ]
 
     // FR19: the leftovers of an interrupted round are settled through the one owner only
@@ -76,7 +73,7 @@ class NoSalvageOwnerSpec extends Specification {
             'salvage',
             'discard',
             'salvageLeftovers',
-            'discardLeftovers'
+            'releaseLeftovers'
         ]
     }
 
@@ -95,7 +92,7 @@ class NoSalvageOwnerSpec extends Specification {
         'a discard of something else' | 'discard' | 'round.discardLater();' || false
         'an in-box salvage' | 'salvageLeftovers' | 'support.salvageLeftovers(taskId);' || true
         'its declaration' | 'salvageLeftovers' | 'void salvageLeftovers(String taskId);' || false
-        'an in-box reset' | 'discardLeftovers' | 'support.discardLeftovers();' || true
-        'its declaration' | 'discardLeftovers' | 'public void discardLeftovers() {' || false
+        'a release of the kept boxes' | 'releaseLeftovers' | 'support.releaseLeftovers();' || true
+        'its declaration' | 'releaseLeftovers' | 'public void releaseLeftovers() {' || false
     }
 }

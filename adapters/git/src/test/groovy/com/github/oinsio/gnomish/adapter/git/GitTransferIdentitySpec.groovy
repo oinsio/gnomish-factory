@@ -67,9 +67,9 @@ class GitTransferIdentitySpec extends Specification implements TransferAdversary
         assert refsBefore["refs/remotes/origin/${branch}"] != originTip
         assert !Files.exists(clone.resolve('.git/FETCH_HEAD'))
 
-        when: 'the owner\'s Origin fetch, in the short-name source shape the task-branch locate uses'
+        when: 'the owner\'s Origin fetch, in the forced short-name source shape the task-branch locate uses'
         def result = runner.run(clone,
-                GitTransfer.fetch(TransferSource.ORIGIN, new Refspec("${branch}:refs/remotes/origin/${branch}")))
+                GitTransfer.fetch(TransferSource.ORIGIN, new Refspec("+${branch}:refs/remotes/origin/${branch}")))
 
         then:
         result.exitCode() == 0

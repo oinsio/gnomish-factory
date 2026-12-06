@@ -98,6 +98,7 @@ final class DeliveredCleanupWorld implements BareGitRepoFixture, AppAssemblyFixt
         store.createTask(context(taskId), TaskStart.commit(projectDir, base),
                 TaskStart.pin(base, BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         store.recordOutcome(taskId, new TaskOutcome.Completed(TaskState.atStageStart('build')), TrackerWrite.OWED)
+        medium.seedWorkspace(taskId)
         assert shape(taskId) == 'CompletedUncleaned'
         assert !medium.workspaceGone(clone, taskId): 'the seeded workspace must exist for its removal to mean anything'
     }
@@ -131,7 +132,8 @@ final class DeliveredCleanupWorld implements BareGitRepoFixture, AppAssemblyFixt
      * touchpoint fetch, which lands the register and would erase the posture it is asked about.
      */
     String shapeAtHeldTracking(String taskId = TASK_ID) {
-        git.branches().classifyShape(projectDir, taskId, new BranchLocation.RemoteTracking(trackingRef(taskId)))
+        git.branches().classifyShape(projectDir, taskId, new BranchLocation.RemoteTracking(trackingRef(taskId),
+                new BranchLocation.OriginRead.Observed(gitOutput(projectDir, 'rev-parse', trackingRef(taskId)))))
                 .class.simpleName
     }
 

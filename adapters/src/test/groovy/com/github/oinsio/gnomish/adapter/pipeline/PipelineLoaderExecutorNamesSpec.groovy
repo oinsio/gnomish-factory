@@ -77,7 +77,7 @@ executors:
         (outcome as LoadOutcome.Invalid).errors().any {
             it.file() == 'stages/build/stage.yaml' && it.where() == 'verify[1].provider' &&
             it.message() == "check 'ci' names unknown executor 'sonar'; the registry's executors are " +
-            'files-exist, shell, github-actions, scm-status, http, command, acme'
+            'files-exist, shell, github-actions, scm-status, http, diff-scope, command, acme'
         }
     }
 
@@ -91,7 +91,6 @@ executors:
     timeout: 60s
 ''', '''  - executor: acme
     checkId: gate
-    verifyIn: fresh-box
     interval: 5s
     timeout: 60s
 '''))

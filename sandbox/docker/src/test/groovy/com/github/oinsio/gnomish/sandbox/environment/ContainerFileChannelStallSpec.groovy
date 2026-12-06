@@ -23,7 +23,7 @@ class ContainerFileChannelStallSpec extends Specification {
     }
 
     private ContainerFileChannel channel() {
-        new ContainerFileChannel(docker, new ContainerExecLaunches('k1', '/gnomish/work', [] as Set), '/gnomish/work', '/gnomish/scratch')
+        new ContainerFileChannel(docker, new ContainerExecLaunches(BoxNames.minted('k1'), '/gnomish/work', [] as Set), '/gnomish/work', '/gnomish/scratch')
     }
 
     /**

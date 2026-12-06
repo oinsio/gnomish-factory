@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
  * the read-only tracker board. Resolves the pipeline and {@code tracker:} section from {@code
  * --dir} exactly as {@link TakeCommand}/{@link ServeCommand} do (via {@link TakeCommandSupport}),
  * the directory being the registered clone the configuration loader resolved ({@link ProjectScope},
- * FR3 of add-project-registry), mints a throwaway {@link InstanceId} solely to satisfy {@link
+ * FR3 of add-project-registry), reads the process's one {@link InstanceId} solely to satisfy {@link
  * TrackerAdapterFactory#create}'s constructor contract (design D8 — the id is never written
  * anywhere; it names the project all the same, FR10 of add-project-registry), then calls only {@link
  * Tracker#listReady(int)} and {@link Tracker#listOpen()} — never a write method (NG3) — to build
@@ -65,8 +65,7 @@ final class BoardCommand {
      */
     void run(ApplicationArguments args) throws IOException {
         BoardArguments boardArguments = argumentsParser.parse(args, scope.registeredClone());
-        ReadOnlyTrackerResolution resolution =
-                trackerWiring.resolveReadOnly(boardArguments.dir(), scope.mintInstanceId());
+        ReadOnlyTrackerResolution resolution = trackerWiring.resolveReadOnly(boardArguments.dir(), scope.instanceId());
         TrackerConfig trackerConfig = resolution.trackerConfig();
 
         BoardModel model = BoardComposition.compose(

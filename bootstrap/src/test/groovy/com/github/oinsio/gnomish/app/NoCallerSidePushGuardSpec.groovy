@@ -13,7 +13,7 @@ import spock.lang.Specification
  *
  * <p>The scan covers the WHOLE composition root, recursively, and matches any push call rather than
  * one helper's name: the failure mode is "a caller pushes again", which a hand-rolled {@code
- * RefspecPush}, a second helper, or a call in a sibling class would all reproduce. Exactly one
+ * ClosingPush}, a second helper, or a call in a sibling class would all reproduce. Exactly one
  * caller-side push is allowed to exist, and it is named below.
  *
  * <p>A source scan for the same reason the git adapter's own guards use one: the rule is about which

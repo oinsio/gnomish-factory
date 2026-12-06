@@ -3,6 +3,8 @@ package com.github.oinsio.gnomish.app
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException
 import com.github.oinsio.gnomish.app.port.git.DivergedBranchException
+import com.github.oinsio.gnomish.app.port.git.SampleBoundaryViolation
+import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
@@ -19,7 +21,8 @@ import spock.lang.Unroll
  * FR9, D16 of add-tracker-port: the deliberate arms of the post-claim failure classification. A
  * deliberate, dedicated-exit-code failure of a claimed run is rethrown unchanged, keeping its exit
  * code, after the claim is dropped best-effort. FR14, D18 of add-sandbox-base-image: an operator
- * precondition ends on the typed result after a plain release. The quarantine, outage and crash arms are pinned
+ * precondition ends on the typed result after a plain release. FR23 of
+ * harden-verification-integrity: a boundary violation takes the quarantine arm. The shape quarantine, outage and crash arms are pinned
  * through the claim choke point that feeds this class ({@code TakeClaimAndWorkSpec}, {@code
  * TakeClaimLocateOutageSpec}), where each scenario's routing is also observed.
  *
@@ -135,6 +138,32 @@ class ClaimedRunFailureDispatchSpec extends Specification implements RunChainFak
 
         cleanup:
         logs.detach()
+    }
+
+    // FR23 of harden-verification-integrity (design D28 rule 4): a boundary violation that reaches
+    //     the dispatch was raised outside a round — the engine turns one inside a round into the
+    //     Aborted outcome — so the next pickup would read the same range. It takes the quarantine
+    //     arm ahead of the crash arm: one park with the violation's own sentence, no abort counted,
+    //     no release that would return the task to the pool.
+    def "FR23: a boundary violation parks the task with its own sentence, counting no abort"() {
+        given:
+        def tracker = Mock(Tracker)
+        def merge = 'c' * 40
+
+        when:
+        def result = dispatch(tracker).onFailure(
+                takeOrder(readyTask(), tracker), SampleBoundaryViolation.mergeFromOrigin('PROJ-1', merge))
+
+        then:
+        1 * tracker.park(REF, ParkReason.INFRA, { String report ->
+            report.contains(merge) && report.contains('not admitted by this clone')
+        })
+        0 * tracker.recordAbort(_, _)
+        0 * tracker.release(_)
+
+        and:
+        result instanceof TakeResult.AwaitingHuman
+        (result as TakeResult.AwaitingHuman).reason() == ParkReason.INFRA
     }
 
     // NFR-R2 in spirit: the release is best-effort. A tracker that is itself the reason the run is

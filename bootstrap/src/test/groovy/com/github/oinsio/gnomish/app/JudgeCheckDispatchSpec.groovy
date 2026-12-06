@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Files
 
 /**
@@ -34,7 +35,7 @@ class JudgeCheckDispatchSpec extends JudgeDispatchSpecBase {
         def dialect = new FakeDialect()
         def runners = runners(dialect)
         def law = PipelineLaw.ofContent(['criteria.md': CRITERIA])
-        def checks = AgentCheckBinding.onHost(runners, TestChildEnvironment.hostAllowlist(), launch)
+        def checks = AgentCheckBinding.onHost(runners, TestChildEnvironment.hostAllowlist(), launch, TestLaws.empty())
 
         when:
         def result = run(dispatch(checks, runners, law), JudgeChecks.agent('criteria.md', 'opus'), new DirectoryWorkspace(copy))
@@ -77,7 +78,7 @@ class JudgeCheckDispatchSpec extends JudgeDispatchSpecBase {
         def judge = JudgeChecks.agent('missing.md', 'opus')
         def workspace = AttemptCommitWorkspaces.at('a' * 40)
         def round = request(judge, workspace)
-        def polled = dispatch(checks, runners, PipelineLaw.ofContent([:])).bind(round.check(), round.checkRef(), workspace)
+        def polled = dispatch(checks, runners, PipelineLaw.ofContent([:])).bind(round.check(), round.checkRef(), workspace, round.stage())
         .poll(round, new PendingTurn(new PendingKey('k-1'), PendingTurn.Origin.ISSUED))
 
         then: 'the poll answers the same refusal, and still nothing is launched'

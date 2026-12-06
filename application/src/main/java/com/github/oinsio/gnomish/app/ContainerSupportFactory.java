@@ -1,8 +1,9 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.BoxOwnership;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -16,7 +17,7 @@ import java.util.List;
  * <p>Implements FR6, FR21, FR25 of add-sandbox-core (testability seam, no behavioral change).
  */
 @FunctionalInterface
-interface ContainerSupportFactory {
+public interface ContainerSupportFactory {
 
     /**
      * Builds the run's sandbox support, bound to the task branch that already exists.
@@ -34,9 +35,20 @@ interface ContainerSupportFactory {
      * make-checkpoint-gate-durable).
      */
     SandboxRunSupport create(
-            Path cloneDir,
-            String taskId,
-            List<Segment> segments,
-            PipelineDefinition definition,
-            List<String> credentialEnvVarsToScrub);
+            Path cloneDir, String taskId, PipelineDefinition definition, List<String> credentialEnvVarsToScrub);
+
+    /**
+     * This factory with every box creation of its runs reclaiming the run's own unowned leftovers
+     * through {@code ownership} before it reads the runtime's free space again (design D17 of
+     * harden-verification-integrity): {@code take} and {@code serve} hand their {@link BoxOwnership}
+     * here when their slot wiring is built ({@link SlotWiringFactory}), since the tracker that
+     * ownership lists is the invocation's. The production realization overrides it; a spec's
+     * scripted support, which runs no sweep, answers itself.
+     *
+     * @param ownership the sweep ownership of the command's tracked objects; never null
+     * @return the factory whose runs reclaim through {@code ownership}; never null
+     */
+    default ContainerSupportFactory reclaimingThrough(SweepOwnership ownership) {
+        return this;
+    }
 }

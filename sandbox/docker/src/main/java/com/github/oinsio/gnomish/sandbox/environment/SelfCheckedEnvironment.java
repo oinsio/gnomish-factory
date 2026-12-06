@@ -7,6 +7,8 @@ import com.github.oinsio.gnomish.sandbox.DenialRead;
 import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import com.github.oinsio.gnomish.sandbox.ExecCommand;
 import com.github.oinsio.gnomish.sandbox.ExecHandle;
+import com.github.oinsio.gnomish.sandbox.LawDir;
+import com.github.oinsio.gnomish.sandbox.SealedTree;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -19,27 +21,24 @@ import org.slf4j.LoggerFactory;
  * A {@link TaskExecutionEnvironment} decorator enforcing the mandatory
  * fail-closed self-check (FR8, design D5) by construction: {@link #materialize}
  * delegates and then runs the environment's self-check before returning, so no
- * caller — round lease, fresh judge box, fresh-box verification — can obtain a
+ * caller — round box, fresh judge box, verification box — can obtain a
  * materialized guarded environment that has not proven its cage from inside.
  * A failed probe propagates as {@link SelfCheckFailedException} (an
  * infrastructure failure) and no gnome-product process ever executes in the
  * rejected environment.
  *
- * <p>Every {@link #exec} additionally merges the guard's proxy variables into
- * the factory-set env fragment (task 7.1, FR9): the reference image bakes the
- * same values, but processes must see them even under a stripped-down image.
- * Explicit caller-set variables win over the proxy fragment.
+ * <p>Every {@link #exec} merges the guard's proxy variables into the factory-set env fragment (task
+ * 7.1, FR9), so processes see them even under a stripped-down image; caller-set variables win.
  *
- * <p>The guard is also this environment's denial source: {@link #readDenials()}
- * delegates to it, so a consumer holding the port type reaches the round's
- * denials through the contract and never by downcasting to this class. The guard
- * itself is deliberately NOT exposed as a public accessor (FR1 of
- * fix-denial-report-attachment) — the contract is the whole surface.
+ * <p>The guard is also this environment's denial source: {@link #readDenials()} delegates to it, so
+ * a consumer reaches the round's denials through the contract, never by downcasting; the guard is
+ * deliberately not a public accessor (FR1 of fix-denial-report-attachment).
  *
  * <p>A rejected box is <em>kept</em>, not disposed (FR3 of polish-sandbox-forensics): a failed
  * self-check is precisely the failure whose evidence — the image, the runtime, the allowlist as
  * they actually are inside the box — lives in the box, so {@link #materialize} stops it and
- * leaves its container, volume and network in place for the operator to inspect. The keep notice
+ * leaves its container, volume and network in place for the operator to inspect, reached from then
+ * on only as a {@link KeptBox} (design D12 of harden-verification-integrity). The keep notice
  * logged here is the operator-facing carrier of the container name; the rejection exception is
  * rethrown untouched, and the keep is best-effort in both directions — a stop the runtime refuses
  * is warned about, never allowed to mask or reclassify the self-check failure (NFR-R1). Retention
@@ -50,7 +49,8 @@ import org.slf4j.LoggerFactory;
  * round, judge and verification environments by construction, so no mode twin of the rule exists.
  *
  * <p>Implements FR8, FR9 of add-sandbox-core; FR1, NFR-R1 of
- * fix-denial-report-attachment; FR3, NFR-R1, NFR-O1, UX3 of polish-sandbox-forensics.
+ * fix-denial-report-attachment; FR3, NFR-R1, NFR-O1, UX3 of polish-sandbox-forensics; NFR-R3 of
+ * harden-verification-integrity.
  */
 public final class SelfCheckedEnvironment implements TaskExecutionEnvironment {
 
@@ -73,6 +73,11 @@ public final class SelfCheckedEnvironment implements TaskExecutionEnvironment {
         this.guard = guard;
     }
 
+    /**
+     * Materializes, then self-checks. A box the check rejects is kept; one whose check could not run
+     * is left as it is. Either stays its tenure's until the tenure ends, and the sweep judges it
+     * after that (NFR-R3, D9, D15 as amended).
+     */
     @Override
     public void materialize(String branch, @Nullable String commitPin) {
         delegate.materialize(branch, commitPin);
@@ -92,12 +97,12 @@ public final class SelfCheckedEnvironment implements TaskExecutionEnvironment {
      * is told about the self-check itself (NFR-R1).
      */
     private void keepRejectedBox() {
-        String key = guard.key();
-        if (!new ContainerEnvironmentKeeper(guard.docker()).stopKeeping(key)) {
+        BoxName name = guard.boxName();
+        if (!KeptBox.rejected(guard.docker(), name).stop()) {
             log.warn(
                     OperatorEvent.SELF_CHECK_BOX_KEEP_FAILED.head()
                             + "could not stop rejected box {} for inspection; it is kept as the runtime left it",
-                    FactoryDockerLabels.containerName(key));
+                    FactoryDockerLabels.containerName(name));
         }
     }
 
@@ -119,8 +124,18 @@ public final class SelfCheckedEnvironment implements TaskExecutionEnvironment {
     }
 
     @Override
+    public LawDir sealTree(SealedTree tree) {
+        return delegate.sealTree(tree);
+    }
+
+    @Override
     public void harvest() {
         delegate.harvest();
+    }
+
+    @Override
+    public void stop() {
+        delegate.stop();
     }
 
     @Override

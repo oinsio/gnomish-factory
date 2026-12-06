@@ -17,7 +17,6 @@ import com.github.oinsio.gnomish.serveobservability.SweepActionLine;
 import com.github.oinsio.gnomish.serveobservability.SweepTickLine;
 import com.github.oinsio.gnomish.serveobservability.TaskOutcome;
 import com.github.oinsio.gnomish.serveobservability.TaskOutcomeLine;
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -38,7 +37,8 @@ import org.jspecify.annotations.Nullable;
  * D2's membership rule is the {@code raw()} call, not the family. A ledger line that later carries the
  * carrier adds the marker in the same change that adds the field — or, as the {@code roundOutcome}
  * line does, maps through a marked class of its own ({@link RoundOutcomeLineMapper}), so this
- * mapper still reads no raw text.
+ * mapper still reads no raw text; so does the {@code sweepAction} line, whose stamped instance is a
+ * label's value ({@link SweepActionLineMapper}).
  *
  */
 public final class LedgerJsonMapper {
@@ -64,7 +64,7 @@ public final class LedgerJsonMapper {
                     case TaskOutcomeLine taskOutcome -> toDto(taskOutcome);
                     case LifecycleLine lifecycle -> toDto(lifecycle);
                     case RunSummaryLine runSummary -> toDto(runSummary);
-                    case SweepActionLine sweepAction -> toDto(sweepAction);
+                    case SweepActionLine sweepAction -> SweepActionLineMapper.toDto(sweepAction);
                     case SweepTickLine sweepTick -> toDto(sweepTick);
                     case RemoteOutageLine remoteOutage -> toDto(remoteOutage);
                     case RoundOutcomeLine roundOutcome -> RoundOutcomeLineMapper.toDto(roundOutcome);
@@ -144,29 +144,6 @@ public final class LedgerJsonMapper {
                 line.wallMillis(),
                 toCounts(line.counts()),
                 toTokensByModel(line.tokensByModel()));
-    }
-
-    /**
-     * Builds the JSON-contract DTO for a {@code sweepAction} line (NFR-O2 of
-     * add-serve-sandbox-lifecycle).
-     *
-     * @param line the line to map; never null
-     * @return the equivalent DTO
-     */
-    public SweepActionLineDto toDto(SweepActionLine line) {
-        Duration age = line.age();
-        return new SweepActionLineDto(
-                1,
-                "sweepAction",
-                InstanceDto.from(line.instance()),
-                line.at().toString(),
-                line.objectName(),
-                line.role(),
-                line.mode(),
-                line.taskKey(),
-                toCategory(line.category()),
-                line.reason(),
-                age == null ? null : age.toSeconds());
     }
 
     /**

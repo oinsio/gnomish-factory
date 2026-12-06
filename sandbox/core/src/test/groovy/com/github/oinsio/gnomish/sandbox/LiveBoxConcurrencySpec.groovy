@@ -36,7 +36,10 @@ class LiveBoxConcurrencySpec extends Specification {
     /** The first build blocks until the spec releases it, then fails with buildFailure if set. */
     private LiveBox<String> live = new LiveBox<String>({
         boxes[built.getAndIncrement()]
-    }, { env, key ->
+    })
+
+    /** The materializer each request hands the live box with the call (D8 as amended 2026-12-04). */
+    private LiveBox.Materializer<String> materializer = { env, key ->
         events << "materialize-${boxes.indexOf(env) + 1}:${key}".toString()
         if (buildEntered.count> 0) {
             buildEntered.countDown()
@@ -45,7 +48,7 @@ class LiveBoxConcurrencySpec extends Specification {
                 throw buildFailure
             }
         }
-    })
+    }
 
     /** An action on its own thread: its value or throwable, and its interrupt flag at the end. */
     private final class Worker {
@@ -68,7 +71,7 @@ class LiveBoxConcurrencySpec extends Specification {
 
     /** The build of key 'a', in flight on its own thread and blocked in materialize. */
     private Worker buildInFlight() {
-        def owner = new Worker({ live.environmentFor('a') })
+        def owner = new Worker({ live.environmentFor('a', materializer) })
         assert buildEntered.await(GENEROUSLY.toSeconds(), TimeUnit.SECONDS)
         owner
     }
@@ -110,7 +113,7 @@ class LiveBoxConcurrencySpec extends Specification {
     def "a same-key request joins the build in flight"() {
         given:
         def owner = buildInFlight()
-        def joiner = parked { live.environmentFor('a') }
+        def joiner = parked { live.environmentFor('a', materializer) }
 
         when:
         cleanup()
@@ -127,7 +130,7 @@ class LiveBoxConcurrencySpec extends Specification {
         given:
         buildFailure = failure
         def owner = buildInFlight()
-        def joiner = parked { live.environmentFor('a') }
+        def joiner = parked { live.environmentFor('a', materializer) }
 
         when:
         cleanup()
@@ -138,7 +141,7 @@ class LiveBoxConcurrencySpec extends Specification {
         live.current().isEmpty()
 
         and: 'the claim was cleared: the next request builds again'
-        live.environmentFor('a').is(boxes[1])
+        live.environmentFor('a', materializer).is(boxes[1])
 
         where:
         kind | failure
@@ -150,7 +153,7 @@ class LiveBoxConcurrencySpec extends Specification {
     def "another key's request waits for the build, then retires its box"() {
         given:
         def owner = buildInFlight()
-        def other = parked { live.environmentFor('b') }
+        def other = parked { live.environmentFor('b', materializer) }
 
         when:
         cleanup()
@@ -183,7 +186,7 @@ class LiveBoxConcurrencySpec extends Specification {
     def "an interrupted wait gives up promptly and restores the flag: #waiter"() {
         given:
         buildInFlight()
-        def waiting = parked { action(live) }
+        def waiting = parked { action(live, materializer) }
 
         when:
         waiting.thread.interrupt()
@@ -196,8 +199,14 @@ class LiveBoxConcurrencySpec extends Specification {
 
         where:
         waiter | action
-        'same key' | { LiveBox<String> l -> l.environmentFor('a') }
-        'another key' | { LiveBox<String> l -> l.environmentFor('b') }
-        'dispose' | { LiveBox<String> l -> l.dispose() }
+        'same key' | { LiveBox<String> l, LiveBox.Materializer<String> m ->
+            l.environmentFor('a', m)
+        }
+        'another key' | { LiveBox<String> l, LiveBox.Materializer<String> m ->
+            l.environmentFor('b', m)
+        }
+        'dispose' | { LiveBox<String> l, LiveBox.Materializer<String> m ->
+            l.dispose()
+        }
     }
 }

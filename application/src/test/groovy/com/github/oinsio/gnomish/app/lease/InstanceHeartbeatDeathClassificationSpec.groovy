@@ -69,7 +69,7 @@ class InstanceHeartbeatDeathClassificationSpec extends Specification {
         started << dying
         def capture = LogCaptureSupport.attach(InstanceHeartbeat)
         try {
-            dying.register(REF)
+            dying.register(REF, new ClaimEpoch(1))
             def deadWorker = dying.worker()
             base.awaitEntered()
             base.releaseOne()

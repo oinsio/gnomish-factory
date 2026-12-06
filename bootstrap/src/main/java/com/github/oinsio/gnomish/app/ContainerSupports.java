@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
  * fix-claim-epoch-fence), so a container run stamps from the book its claim fills.
  *
  * <p>Implements FR1, FR2 of add-serve-sandbox-lifecycle; D10 of collapse-composition-roots; FR18,
- * FR22 of supervise-daemon-loops-and-embed-dashboard.
+ * FR22 of supervise-daemon-loops-and-embed-dashboard; NFR-R3 of harden-verification-integrity.
  */
 @Component
 public final class ContainerSupports {
@@ -43,6 +43,7 @@ public final class ContainerSupports {
     private final SandboxProperties sandboxProperties;
     private final SandboxModeSelector modeSelector;
     private final ClaimEpochSource epochs;
+    private final ProjectScope scope;
     private final TimeEquipment time;
 
     /**
@@ -54,6 +55,9 @@ public final class ContainerSupports {
      *     null
      * @param modeSelector the root's execution-mode selector; never null
      * @param git the task-git capability set, read only for its tenure record; never null
+     * @param scope the project scope the process's one instance id is read through, stamped on
+     *     every object a run creates (design D14 as amended of harden-verification-integrity); never
+     *     null
      * @param time the root's one time equipment, handed to the support factory; never null
      */
     ContainerSupports(
@@ -62,12 +66,14 @@ public final class ContainerSupports {
             SandboxProperties sandboxProperties,
             SandboxModeSelector modeSelector,
             TaskGit git,
+            ProjectScope scope,
             TimeEquipment time) {
         this.checks = checks;
         this.factoryProperties = factoryProperties;
         this.sandboxProperties = sandboxProperties;
         this.modeSelector = modeSelector;
         this.epochs = git.epochs();
+        this.scope = scope;
         this.time = time;
     }
 
@@ -111,6 +117,7 @@ public final class ContainerSupports {
                 checks.subsections(),
                 mode,
                 epochs,
+                scope,
                 sandboxProperties,
                 factoryProperties,
                 time);

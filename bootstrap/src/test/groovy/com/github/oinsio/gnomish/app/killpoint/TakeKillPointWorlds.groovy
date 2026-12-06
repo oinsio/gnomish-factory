@@ -106,10 +106,18 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
      * an escalation commits (FR5 of fix-denial-attribution-durability).
      */
     TakeKillPointWorld takeContainerWorld(Path root, PipelineDefinition definition, DenialCursorSource cursors) {
+        takeContainerWorld(root, definition, cursors, new ScriptedSandboxDocker())
+    }
+
+    /**
+     * The container medium over {@code docker}, so a row can plant the boxes an earlier tenure left
+     * and script what their harvest holds (design D28 rule 4 of harden-verification-integrity).
+     */
+    TakeKillPointWorld takeContainerWorld(
+            Path root, PipelineDefinition definition, DenialCursorSource cursors, ScriptedSandboxDocker docker) {
         Path clone = takeClone(root)
         def registered = RegisteredCloneFixture.registered(root.resolve('home'), clone)
         def git = TaskGitFixture.real()
-        def docker = new ScriptedSandboxDocker()
         def objects = GitObjects.open(clone.resolve('.git'), Files.createDirectories(root.resolve('index')))
         def world = new TakeKillPointWorld(definition: definition, repoDir: clone, epochs: git.epochs(),
         secondGit: TaskGitFixture.real(),
@@ -119,7 +127,7 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
             } as Integer
         })
         world.store = RegisteringStore.of(
-                new GitObjectsTaskRepository(objects, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), git.epochs(), cursors),
+                new GitObjectsTaskRepository(objects, new GitProcessRunner(), clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), git.epochs(), cursors),
                 new GitProcessRunner(), clone)
         world.roundWriter = { TaskState expected ->
             new ContainerRoundWriter(world, root, objects).write(expected)

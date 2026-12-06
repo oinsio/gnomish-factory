@@ -42,13 +42,13 @@ class ServeShutdownDrainRaceSpec extends ServeShutdownSpecBase {
         def flag = new ClaimLossFlag()
         def killer = new RecordingKiller()
         def grace = Duration.ofMillis(300)
-        def shutdown = new ServeShutdown(ledger, flag, grace, killer, inertLoops())
+        def shutdown = new ServeShutdown(ledger, tenureOf(flag), NO_BOOK, grace, killer, inertLoops())
         def released = new ConcurrentLinkedQueue<TaskRef>()
 
         and: "slot A's fake round checks the flag frequently and reacts as soon as it is set"
         def slotAReleased = new CountDownLatch(1)
         Thread.ofVirtual().start({
-            while (!flag.isLost(A)) {
+            while (!flag.isLost(A, EPOCH)) {
                 Thread.sleep(5)
             }
             released.add(A)
@@ -93,7 +93,7 @@ class ServeShutdownDrainRaceSpec extends ServeShutdownSpecBase {
         slotAReleased.await(2, TimeUnit.SECONDS)
         released.contains(A)
         !released.contains(B)
-        flag.reason(A) == ServeShutdown.SHUTDOWN_REASON
+        flag.reason(A, EPOCH) == ServeShutdown.SHUTDOWN_REASON
 
         and: 'the feed thread stopped promptly once interrupted'
         feedThread.join(2000)
@@ -130,7 +130,7 @@ class ServeShutdownDrainRaceSpec extends ServeShutdownSpecBase {
         def flag = new ClaimLossFlag()
         def killer = new RecordingKiller()
         def grace = Duration.ofSeconds(10)
-        def shutdown = new ServeShutdown(ledger, flag, grace, killer, inertLoops())
+        def shutdown = new ServeShutdown(ledger, tenureOf(flag), NO_BOOK, grace, killer, inertLoops())
         def interruptedAfterShutdown = new AtomicInteger(-1)
         def shutdownReturned = new CountDownLatch(1)
 

@@ -117,10 +117,9 @@ final class StageDefinitionMapper {
 
     /**
      * Maps the Mechanism's {@code sandbox} block into the domain {@link Sandbox}
-     * (FR12, FR13 of add-sandbox-core): {@code null}/absent maps to
-     * {@link Sandbox#none()} (no needs, segment-reuse default), an absent
-     * {@code needs} to an empty list, and an absent {@code requiresFresh} to
-     * {@code false}. The tighten-only {@code binding} field is deliberately not
+     * (FR12 of add-sandbox-core): {@code null}/absent maps to
+     * {@link Sandbox#none()} (no needs), and an absent {@code needs} to an empty
+     * list. The tighten-only {@code binding} field is deliberately not
      * carried into the domain — a repo-declared binding is a violation
      * {@code StructuralValidation} already reported (FR14), never a domain value.
      */
@@ -129,7 +128,7 @@ final class StageDefinitionMapper {
             return Sandbox.none();
         }
         List<String> needs = sandbox.needs() == null ? List.of() : List.copyOf(sandbox.needs());
-        return new Sandbox(needs, Boolean.TRUE.equals(sandbox.requiresFresh()));
+        return new Sandbox(needs);
     }
 
     /** Total on structurally-valid input (task 5.2 guaranteed a known value); absent maps to API. */

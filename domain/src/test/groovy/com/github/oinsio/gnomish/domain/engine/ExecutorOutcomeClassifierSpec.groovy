@@ -41,11 +41,11 @@ class ExecutorOutcomeClassifierSpec extends Specification {
                 new Stop.DecisionNeeded(UntrustedText.agent('which db?'), [UntrustedText.agent('pg')]))
         'failed/quality' | result(failed(ExecutionResult.FailureClass.QUALITY)) | new AttemptAccounting.BurnAttempt([FINDING])
         'failed/infrastructure' | result(failed(ExecutionResult.FailureClass.INFRASTRUCTURE)) |
-                new AttemptAccounting.Escalate(new EscalationReport.CannotExecute(REASON, [DENIAL]))
+                new AttemptAccounting.Escalate(new EscalationReport.CannotExecute(REASON, [DENIAL]), true)
         'failed/limit' | result(failed(ExecutionResult.FailureClass.LIMIT)) |
                 new AttemptAccounting.EndStage(AttemptRecord.Result.BUDGET_EXHAUSTED, new Stop.BudgetExhausted(REASON))
         'pending (transform)' | result(new ExecutionResult.Pending(new PendingKey('k-1'), null, PendingState.RUNNING, null, null)) |
-                new AttemptAccounting.Escalate(new EscalationReport.CannotExecute(ExecutorOutcomeClassifier.UNPOLLABLE, [DENIAL]))
+                new AttemptAccounting.Escalate(new EscalationReport.CannotExecute(ExecutorOutcomeClassifier.UNPOLLABLE, [DENIAL]), false)
     }
 
     // FR7: the table covers every failure class — a new class without a row fails here

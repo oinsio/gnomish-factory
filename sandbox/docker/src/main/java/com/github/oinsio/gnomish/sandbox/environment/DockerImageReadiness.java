@@ -13,14 +13,16 @@ import java.time.Duration;
  * no spelling of either check. The inspection alone is {@link #inspectContract} (design D1 of
  * add-doctor-command); {@link #assess} is both halves in that order.
  *
- * <p>The floor probe's helper carries the fixed environment key {@link #HELPER_KEY} and the
- * daemon's ownership labels, so the sandbox lifecycle sweep recognizes a helper a killed process
- * left behind like any other helper. A runtime the inspection or the probe could not reach is the
+ * <p>The floor probe carries the readiness probe's stamp ({@link BoxStamp#readinessProbe}: the
+ * fixed environment key {@link #HELPER_KEY}, the role {@code probe} and the creating instance, no
+ * epoch — design D14 as amended of harden-verification-integrity), so the sandbox lifecycle sweep
+ * recognizes a probe a killed process left behind like any other helper. A runtime the inspection or the probe could not reach is the
  * typed {@link ContainerRuntimeUnavailableException}, as on materialize; an image the runtime does
  * not hold fails the inspection as it would fail a box ({@link DockerCommandFailedException},
  * unclassified).
  *
- * <p>Implements FR13, NFR-R3 of add-sandbox-base-image; FR1, FR4, NFR-R1 of add-doctor-command.
+ * <p>Implements FR13, NFR-R3 of add-sandbox-base-image; FR1, FR4, NFR-R1 of add-doctor-command;
+ * FR11 of harden-verification-integrity.
  */
 public final class DockerImageReadiness implements SandboxImageReadiness {
 
@@ -29,20 +31,21 @@ public final class DockerImageReadiness implements SandboxImageReadiness {
 
     private final DockerImageContractInspection contract;
     private final BoxGitFloor boxGit;
+    private final BoxStamp probeStamp;
 
     /**
      * @param commandTimeout the installation's docker command bound ({@code
      *     factory.docker-command-timeout}); never null
-     * @param ownership the daemon's ownership mode and project identity, stamped on the probe's
-     *     helper; never null
+     * @param probeStamp the readiness probe's stamp, {@link BoxStamp#readinessProbe}; never null
      */
-    public DockerImageReadiness(Duration commandTimeout, ObjectOwnership ownership) {
-        this(new DockerCli(commandTimeout), ownership, ImageContractCheck.current());
+    public DockerImageReadiness(Duration commandTimeout, BoxStamp probeStamp) {
+        this(new DockerCli(commandTimeout), probeStamp, ImageContractCheck.current());
     }
 
-    DockerImageReadiness(DockerCli docker, ObjectOwnership ownership, ImageContractCheck imageContract) {
+    DockerImageReadiness(DockerCli docker, BoxStamp probeStamp, ImageContractCheck imageContract) {
         this.contract = new DockerImageContractInspection(docker, imageContract);
-        this.boxGit = new BoxGitFloor(docker, HELPER_KEY, ownership);
+        this.boxGit = new BoxGitFloor(docker);
+        this.probeStamp = probeStamp;
     }
 
     @Override
@@ -59,7 +62,7 @@ public final class DockerImageReadiness implements SandboxImageReadiness {
     public void assess(String image) {
         contract.inspect(image);
         try {
-            boxGit.require(image);
+            boxGit.require(image, probeStamp);
         } catch (DockerUnavailableException e) {
             throw DockerImageContractInspection.runtimeUnavailable(image, e);
         }

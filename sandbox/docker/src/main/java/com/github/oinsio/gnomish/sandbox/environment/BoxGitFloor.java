@@ -21,8 +21,10 @@ import java.util.Optional;
  *
  * <p>The rule is the host's ({@code GitVersionCheck} in the git adapter): one parser and one
  * floor, owned by the transfer leaf's {@link GitVersion}; this class only asks a different git —
- * {@code docker run --rm --network none <image> git --version}, stamped with the environment's
- * ownership labels so a helper the process loses is swept like the seed helper. It is checked on
+ * {@code docker run --rm --network none <image> git --version}, a probe stamped with the role
+ * {@code probe} and the stamp of the box it is asked for (or, for the readiness probe asked for no
+ * task, role and instance only — design D14 as amended of harden-verification-integrity), so a
+ * probe the process loses is swept like any other helper. It is checked on
  * every materialize that seeds, not once per process: an image tag can be rebuilt between boxes.
  *
  * <p>Only the image is judged here. A runtime that could not start the probe is not a version
@@ -33,7 +35,8 @@ import java.util.Optional;
  * the one line.
  *
  * <p>Implements NFR-S2 of tighten-spec-contract (findings F122, F135); FR10 of
- * own-git-invocation-policy; FR11, NFR-R2 of add-sandbox-base-image.
+ * own-git-invocation-policy; FR11, NFR-R2 of add-sandbox-base-image; FR11 of
+ * harden-verification-integrity.
  */
 @UntrustedParser
 final class BoxGitFloor {
@@ -43,30 +46,23 @@ final class BoxGitFloor {
             "it opens the factory clone's reftable ref store (readable since git 2.45), and " + GitVersion.FLOOR_REASON;
 
     private final DockerCli docker;
-    private final String key;
-    private final ObjectOwnership ownership;
 
-    /**
-     * @param docker the docker subprocess seam; never null
-     * @param key the environment key whose labels the probe helper carries; never blank
-     * @param ownership the mode and project identity stamped on the probe helper
-     */
-    BoxGitFloor(DockerCli docker, String key, ObjectOwnership ownership) {
+    /** @param docker the docker subprocess seam; never null */
+    BoxGitFloor(DockerCli docker) {
         this.docker = docker;
-        this.key = key;
-        this.ownership = ownership;
     }
 
     /**
      * Refuses {@code image} unless its git reports a version at or above {@link GitVersion#FLOOR}.
      *
      * @param image the sandbox image the seed clone is about to run on; never blank
+     * @param stamp the probe's stamp, taken by the caller as it asks; never null
      * @throws BoxGitVersionRefusedException below the floor, or when the image's git reports no
      *     version (a missing git, a failed run: its stderr is what the refusal quotes)
      * @throws DockerUnavailableException when the runtime could not run the probe at all
      */
-    void require(String image) {
-        DockerResult result = docker.run(versionProbe(image));
+    void require(String image, BoxStamp stamp) {
+        DockerResult result = docker.run(versionProbe(image, stamp));
         Optional<GitVersion> reported =
                 result.ok() ? GitVersion.parse(result.stdout().forParsing()) : Optional.empty();
         if (reported.isPresent() && !reported.get().isBelow(GitVersion.FLOOR)) {
@@ -76,10 +72,10 @@ final class BoxGitFloor {
         throw new BoxGitVersionRefusedException(image, GitVersion.FLOOR.toString(), printed, REASON);
     }
 
-    /** The one-shot probe: the image's own git, no network, the environment's ownership labels. */
-    List<String> versionProbe(String image) {
+    /** The one-shot probe: the image's own git, no network, the probe's stamp. */
+    static List<String> versionProbe(String image, BoxStamp stamp) {
         List<String> argv = new ArrayList<>(List.of("run", "--rm"));
-        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(key, ownership));
+        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(stamp));
         argv.addAll(List.of("--network", "none", image, "git", "--version"));
         return List.copyOf(argv);
     }

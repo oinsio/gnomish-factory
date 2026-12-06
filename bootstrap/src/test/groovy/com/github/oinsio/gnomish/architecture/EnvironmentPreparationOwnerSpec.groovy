@@ -11,8 +11,9 @@ import spock.lang.Specification
  * gnome-touched environment into a reusable image.
  *
  * <ul>
- *   <li>The port's whole surface is the lifecycle, the exec seam, the file channel, the passport
- *       the denial surface and the guard's liveness probe (D14 of tighten-spec-contract); no operation persists the environment, and the docker command
+ *   <li>The port's whole surface is the lifecycle, the exec seam, the file channel, the sealed
+ *       law tree (D1 of harden-verification-integrity), the passport, the denial surface and the
+ *       guard's liveness probe (D14 of tighten-spec-contract); no operation persists the environment, and the docker command
  *       owners spell none of the runtime's image-making subcommands.
  *   <li>The production callers of {@code .materialize(} are exactly the fresh environments' owners
  *       and the decorators that pass the call on, and the in-box preparation itself — the seed
@@ -32,7 +33,13 @@ class EnvironmentPreparationOwnerSpec extends Specification {
         'exec',
         'putFile',
         'readFile',
+        // FR1 of harden-verification-integrity: writes the law tree into the environment and seals
+        // it; it reads nothing out, so it persists no environment.
+        'sealTree',
         'harvest',
+        // FR8 of harden-verification-integrity (design D13 as amended): stops the box and keeps it;
+        // it reads nothing out, so it persists no environment.
+        'stop',
         'dispose',
         'scratchRoot',
         'passport',
@@ -46,7 +53,7 @@ class EnvironmentPreparationOwnerSpec extends Specification {
     static final Map<String, String> MATERIALIZE_CALLERS = [
         ('adapters/src/main/java/com/github/oinsio/gnomish/adapter/check/SandboxCheckEnvironmentSource.java'): 'fresh-box verification, pinned at the attempt commit',
         ('adapters/src/main/java/com/github/oinsio/gnomish/adapter/check/HostCheckEnvironmentSource.java') : 'the host check environment over the adopted workspace',
-        (ENV + 'EnvironmentLease.java') : 'the round box — and the box a --discard-work resume rebuilds after its disposal',
+        ('adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/RoundBox.java') : 'the round box, created for each round at its tip or its last registered commit (design D11 of harden-verification-integrity)',
         (ENV + 'SelfCheckedEnvironment.java') : 'decorator: delegates, then self-checks',
         ('bootstrap/src/main/java/com/github/oinsio/gnomish/app/conformance/WireObservation.java'): 'decorator: the conformance kit\'s wire observation delegates (D19 of define-executor-contract)',
         ('bootstrap/src/main/java/com/github/oinsio/gnomish/app/conformance/ProgramCandidate.java'): 'the host environment over a conformance case\'s own scratch working copy (D19 of define-executor-contract), adopted as the host describe environment adopts its directory',
@@ -78,13 +85,14 @@ class EnvironmentPreparationOwnerSpec extends Specification {
         }
         declared*.name as Set == PORT_SURFACE
 
-        and: 'none of them hands back anything but a handle, bytes, a path, a passport or a denial value'
+        and: 'none of them hands back anything but a handle, bytes, a path, a sealed law directory, a passport or a denial value'
         declared*.returnType*.simpleName.every {
             it in [
                 'void',
                 'ExecHandle',
                 'Optional',
                 'String',
+                'LawDir',
                 'CapabilityPassport',
                 'DenialRead'
             ]

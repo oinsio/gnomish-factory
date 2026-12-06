@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import spock.lang.Specification
@@ -22,7 +23,7 @@ class EngineEventSpec extends Specification {
     }
 
     private static CheckResult sampleCheckResult() {
-        new CheckResult(sampleCheckRef(), new Verdict.Pass(null, []), Duration.ofMillis(5))
+        new CheckResult(sampleCheckRef(), new Verdict.Pass(null, []), Duration.ofMillis(5), Severity.BLOCKING)
     }
 
     private static TaskState sampleState() {

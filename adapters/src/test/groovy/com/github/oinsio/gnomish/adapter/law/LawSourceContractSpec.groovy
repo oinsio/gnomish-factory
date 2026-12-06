@@ -201,6 +201,27 @@ class LawSourceContractSpec extends Specification implements GitObjectsFixture {
         kind << ['working tree', 'git objects']
     }
 
+    // FR1 of harden-verification-integrity (D8 as amended 2026-12-04): a run's law tree is listed from
+    //     its root at the first seal; a project with no law directory has an empty law in every medium.
+    def "FR11: a law root that is absent lists as empty, never a fault (#kind)"() {
+        given:
+        def source = kind == 'working tree'
+                ? new WorkingTreeLawSource(tempDir.resolve('no-clone/.gnomish'))
+                : absentRootGitObjectsSource()
+
+        expect:
+        source.list('') == []
+
+        where:
+        kind << ['working tree', 'git objects']
+    }
+
+    private LawSource absentRootGitObjectsSource() {
+        Path bare = seedBareRepo(tempDir, TREE, LINKS)
+        def git = openGitObjects(bare, tempDir)
+        new GitObjectsLawSource(git, git.resolveRef('refs/heads/base').get(), '.no-law')
+    }
+
     /** Builds the requested realization over the shared tree — on disk, or committed into a bare repo. */
     private LawSource source(String kind) {
         kind == 'working tree' ? workingTreeSource() : gitObjectsSource()

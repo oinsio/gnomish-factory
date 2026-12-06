@@ -55,7 +55,7 @@ class StructuralValidationSpec extends Specification {
                 new ExecutorDto('agent-cli', 'model', null),
                 'stages/build/instructions.md',
                 [
-                    new VerifyCheckDto.Command('true')
+                    new VerifyCheckDto.Command('true', null)
                 ],
                 null,
                 'auto')
@@ -100,8 +100,8 @@ class StructuralValidationSpec extends Specification {
     def "a judge check's executor block is shape-checked at its own location: #scenario"() {
         given:
         def stage = stageWith(verify: [
-            new VerifyCheckDto.Command('true'),
-            new VerifyCheckDto.Judge('accept.md', block)
+            new VerifyCheckDto.Command('true', null),
+            new VerifyCheckDto.Judge('accept.md', block, null)
         ])
 
         expect:
@@ -113,7 +113,7 @@ class StructuralValidationSpec extends Specification {
         'no block (the mapper reports it)' | null || []
         'missing type' | exec(type: null) || ['verify[1].executor.type']
         'unknown type' | exec(type: 'foo') || ['verify[1].executor.type']
-        'a sandbox binding' | exec(sandbox: new SandboxDto([], false, 'host')) || [
+        'a sandbox binding' | exec(sandbox: new SandboxDto([], 'host')) || [
             'verify[1].executor.sandbox.binding'
         ]
         'a blank model on a command block' | exec(type: 'command', model: ' ') || ['verify[1].executor.model']
@@ -143,33 +143,22 @@ class StructuralValidationSpec extends Specification {
         StructuralValidation.checkStage('stages/build/stage.yaml', stage).isEmpty()
     }
 
-    // --- stage.yaml: tighten-only sandbox policy (add-sandbox-core FR14) ----
-
-    // FR14 delta-spec scenario: tightening is accepted — a sandbox declaring
-    // needs and requiresFresh, but no binding, is structurally clean
-    // Scenario: pipeline/pipeline-config / Tightening is accepted
-    def "a sandbox that only tightens (needs + requiresFresh) is structurally clean"() {
-        given: 'a stage whose executor declares a binding-free sandbox'
-        def stage = stageWith(executor: exec(sandbox: new SandboxDto(['docker-inside'], true, null)))
-
-        expect:
-        StructuralValidation.checkStage('stages/build/stage.yaml', stage).isEmpty()
-    }
+    // --- stage.yaml: the sandbox block cannot weaken isolation (add-sandbox-core FR14) ----
 
     // FR14 delta-spec scenario: a repo asking for host execution or a named
     // adapter binding is rejected — binding lives only in factory config
     // Scenario: pipeline/pipeline-config / Host request from the repo is rejected
-    def "a repo-declared sandbox binding (#binding) is a located tighten-only error"() {
+    def "a repo-declared sandbox binding (#binding) is a located error: a manifest cannot weaken isolation"() {
         when:
         def errors = StructuralValidation.checkStage('stages/build/stage.yaml',
-                stageWith(executor: exec(sandbox: new SandboxDto(null, null, binding))))
+                stageWith(executor: exec(sandbox: new SandboxDto(null, binding))))
 
         then: 'exactly one error locating executor.sandbox.binding'
         errors.size() == 1
         with(errors[0] as ConfigError) {
             file() == 'stages/build/stage.yaml'
             where() == 'executor.sandbox.binding'
-            message() == "repo may not declare a sandbox binding '$binding'; adapter binding and any weakening live only in factory installation config (a stage manifest may only tighten)" as String
+            message() == "repo may not declare a sandbox binding '$binding'; adapter binding and any weakening live only in factory installation config (a stage manifest cannot weaken isolation)" as String
         }
 
         where:
@@ -183,7 +172,7 @@ class StructuralValidationSpec extends Specification {
         StructuralValidation.checkStage('stages/build/stage.yaml',
                 stageWith(executor: exec(sandbox: null))).isEmpty()
         StructuralValidation.checkStage('stages/build/stage.yaml',
-                stageWith(executor: exec(sandbox: new SandboxDto(['x'], false, null)))).isEmpty()
+                stageWith(executor: exec(sandbox: new SandboxDto(['x'], null)))).isEmpty()
     }
 
     // --- helpers -----------------------------------------------------------
@@ -206,7 +195,7 @@ class StructuralValidationSpec extends Specification {
                 overrides.containsKey('executor') ? overrides.executor : new ExecutorDto('agent-cli', 'model', null),
                 overrides.containsKey('instructions') ? overrides.instructions : 'instructions.md',
                 overrides.containsKey('verify') ? overrides.verify : [
-                    new VerifyCheckDto.Command('true')
+                    new VerifyCheckDto.Command('true', null)
                 ],
                 overrides.containsKey('autonomy') ? overrides.autonomy : null,
                 overrides.containsKey('advancement') ? overrides.advancement : 'auto')

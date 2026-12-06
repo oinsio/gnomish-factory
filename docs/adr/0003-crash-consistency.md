@@ -196,6 +196,7 @@ returns to a known-good tip.
 | `Corrupt(reason)`    | recovery budget → quarantine                  | neither: quarantine on first classification                             |
 | `Unknown`            | recovery budget → quarantine                  | neither: quarantine on first classification                             |
 | `Unregistered`       | touchpoint fetch                              | quarantine after the fetch: the fetch lands the register and the branch then classifies by its content; a claimed take quarantines a branch still `Unregistered` after it |
+| `ForeignRange`       | the operator's admission (`gnomish admit`), or the range removed at origin | quarantine after the reconcile: the pickup parks once with no lifecycle commit and no abort counted; the admission commit closes the range and the branch is the parked shape it had (design D27, D28 of `harden-verification-integrity`) |
 
 Automatic recovery is budgeted by one persisted counter shared with the crash
 fuse; exhaustion quarantines with the failure history. The three

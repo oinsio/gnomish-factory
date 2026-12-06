@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app.take;
 
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 
 /**
@@ -11,12 +12,17 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * not the inline one, because the note is a heading over one capture (design D6, revised
  * 2026-09-19).
  *
- * <p>The last sentence names the decision {@code NoSalvageOverVerification} took: a salvage commit,
- * or, over a registered snapshot or pending commit, the discard (design D22 of
- * migrate-verify-to-executor-contract). One owner of the text, so the two media cannot report the
- * same stop differently.
+ * <p>The last sentence names the decision {@code NoSalvageOverVerification} took ({@link
+ * RevocationLeftovers}): a salvage commit; over a registered snapshot or pending commit, the discard
+ * (design D22 of migrate-verify-to-executor-contract); no salvage, the round box having been stopped
+ * after its closing harvest (design D13 as amended of harden-verification-integrity); or a salvage
+ * the gnome range rule refused,
+ * quoting the violation's sentence through the comment plane's inline exit, since it is one field of
+ * a line the factory wrote (design D28 rule 4 of harden-verification-integrity, the revocation-stop
+ * exception). One owner of the text, so the two media cannot report the same stop differently.
  *
- * <p>Implements FR15 of add-tracker-port; FR19 of migrate-verify-to-executor-contract.
+ * <p>Implements FR15 of add-tracker-port; FR19 of migrate-verify-to-executor-contract; FR23 of
+ * harden-verification-integrity.
  */
 public final class RevocationStopNote {
 
@@ -26,17 +32,29 @@ public final class RevocationStopNote {
      * The note a revoked claim posts.
      *
      * @param reason the tracker-sourced revocation reason; never blank
-     * @param keptOverVerification {@code true} when the register named an interrupted verification,
-     *     so the leftovers were discarded rather than salvage-committed
+     * @param leftovers what the stop did with the interrupted round's leftovers; never null
      * @return the note to post; never blank
      */
-    public static String of(String reason, boolean keptOverVerification) {
-        String leftovers = keptOverVerification
-                ? "\nA verification was interrupted above the registered snapshot: its leftovers were discarded, no"
-                        + " salvage commit landed, and the branch was left in place for whoever resumes this task to"
-                        + " verify the round again."
-                : "\nUncommitted work was salvage-committed and the branch left in place for whoever resumes"
-                        + " this task.";
-        return "Work stopped:\n" + UntrustedText.tracker(reason).forComment() + leftovers;
+    public static String of(String reason, RevocationLeftovers leftovers) {
+        String outcome =
+                switch (leftovers) {
+                    case RevocationLeftovers.Salvaged ignored ->
+                        "\nUncommitted work was salvage-committed and the branch left in place for whoever resumes"
+                                + " this task.";
+                    case RevocationLeftovers.KeptOverVerification ignored ->
+                        "\nA verification was interrupted above the registered snapshot: its leftovers were discarded, no"
+                                + " salvage commit landed, and the branch was left in place for whoever resumes this task to"
+                                + " verify the round again.";
+                    case RevocationLeftovers.StoppedAfterHarvest ignored ->
+                        "\nThe round's work was already harvested onto the branch and its box stopped, so nothing was"
+                                + " salvaged: the branch was left in place and the box kept for whoever resumes this task.";
+                    case RevocationLeftovers.Refused refused ->
+                        "\nThe salvage of the uncommitted work was refused — "
+                                + refused.violation().forCommentInline()
+                                + ". Nothing landed: the branch and its factory register were left in place and the box"
+                                + " was kept, so whoever resumes this task meets the same content and parks it for a"
+                                + " human.";
+                };
+        return "Work stopped:\n" + UntrustedText.tracker(reason).forComment() + outcome;
     }
 }

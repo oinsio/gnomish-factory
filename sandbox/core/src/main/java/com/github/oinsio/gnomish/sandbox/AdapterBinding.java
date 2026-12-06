@@ -14,12 +14,11 @@ package com.github.oinsio.gnomish.sandbox;
  * and the passport the core trust table ratifies for it (FR1). A new backend
  * therefore contributes a binding from its own module, with no core enum edit.
  * The passport is still available with no live adapter instance (FR2), so
- * reconciliation and segment planning stay daemon-free.
+ * reconciliation and the mode decision stay daemon-free.
  *
  * <p>Bindings are compared <em>by value</em>, not by reference: the registry
- * guarantees one instance per config name, but every caller — including
- * {@link SegmentPlanner}'s segment-boundary test, once a reference {@code !=} —
- * compares {@link #configName()}, so a binding minted anywhere equal to another
+ * guarantees one instance per config name, but every caller compares {@link
+ * #configName()}, so a binding minted anywhere equal to another
  * behaves identically (D3).
  *
  * <p>Implements FR14 of add-sandbox-core; FR1, FR2, FR9 of

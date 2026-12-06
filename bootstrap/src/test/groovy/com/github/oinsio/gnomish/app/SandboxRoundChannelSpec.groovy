@@ -8,12 +8,13 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
-import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Files
+import java.util.function.BiFunction
+import java.util.function.Function
 
 /**
  * FR1, NFR-S3 of add-sandbox-core over a real sandboxed round (the engine, the round adapters, a
@@ -111,7 +112,7 @@ class SandboxRoundChannelSpec extends RoundFlowSpecBase {
 
         // A judge request's box is a fresh box at the workspace's attempt commit (design D2 of
         //     extract-agent-round-runner): its binding reads the commit as below.
-        when: 'a judge request\'s fresh box and the fresh-box check source build their boxes'
+        when: 'a judge request\'s fresh box and the verification box build their boxes'
         def pins = []
         def recording = {
             ->
@@ -120,13 +121,15 @@ class SandboxRoundChannelSpec extends RoundFlowSpecBase {
                 }, dispose: { -> }] as TaskExecutionEnvironment
         }
         def workspace = new RecordedAttemptCommitWorkspace(rounds)
-        def source = new SandboxCheckEnvironmentSource(new EnvironmentLease({
-            -> box
-        }, BRANCH, []), recording, { List<String> grant ->
+        def source = new SandboxCheckEnvironmentSource({ String commit ->
             recording()
-        }, BRANCH)
-        source.freshBox(workspace.attemptCommitSha(), [])
-        source.acquire(VerifyChecks.command('make check', VerifyCheck.VerifyIn.FRESH_BOX), workspace)
+        } as Function<String, TaskExecutionEnvironment>, new SandboxCheckEnvironmentSource.RequestBoxes({ String commit, List<String> grant ->
+            recording()
+        } as BiFunction<String, List<String>, TaskExecutionEnvironment>, { String commit, List<String> grant ->
+            recording()
+        } as BiFunction<String, List<String>, TaskExecutionEnvironment>), BRANCH, TestLaws.recording())
+        source.judgeBox(workspace.attemptCommitSha(), [])
+        source.acquire(VerifyChecks.command('make check'), workspace)
 
         then: 'both are pinned at the factory\'s resolution of the harvested tip'
         pins == [harvested, harvested]

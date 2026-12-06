@@ -16,7 +16,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Inert value data compared by content.
  *
- * <p>Implements NFR-O3, UX1, UX2 of add-serve-sandbox-lifecycle.
+ * <p>Implements NFR-O3, UX1, UX2 of add-serve-sandbox-lifecycle; UX4 of
+ * harden-verification-integrity.
  *
  * @param at when the action was performed; never null
  * @param objectName the acted-on Docker object's own name; never null
@@ -26,6 +27,9 @@ import org.jspecify.annotations.Nullable;
  * @param category the verdict category that licensed the action; never null
  * @param reason a short explanation of the verdict; never null
  * @param ageSeconds the object's age when the verdict measured one; null otherwise
+ * @param stampInstance the instance the object was stamped with (UX4 of
+ *     harden-verification-integrity); null when the line names none
+ * @param stampEpoch the claim epoch the object was stamped with; null when the line names none
  */
 public record SweepActionRow(
         Instant at,
@@ -35,7 +39,9 @@ public record SweepActionRow(
         String taskKey,
         SweepVerdictCategory category,
         String reason,
-        @Nullable Long ageSeconds) {
+        @Nullable Long ageSeconds,
+        @Nullable String stampInstance,
+        @Nullable Long stampEpoch) {
 
     /** The ownership mode whose stopped-orphan actions read as a dead-instance incident (UX2). */
     public static final String TRACKED_MODE = "tracked";

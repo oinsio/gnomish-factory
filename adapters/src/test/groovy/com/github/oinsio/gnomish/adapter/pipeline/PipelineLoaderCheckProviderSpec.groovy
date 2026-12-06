@@ -139,10 +139,10 @@ class PipelineLoaderCheckProviderSpec extends Specification implements PipelineL
         check.expected() == ['ci/build']
     }
 
-    // NFR-S1, FR4 of migrate-verify-to-executor-contract: the loader runs the verdict-check rules —
-    // a credentialed executor declared same-box and an scm-status check with no expected contexts
-    // are each a located error, in the one pass
-    def "a same-box check on a credentialed executor and an scm-status check without expected are located load errors"() {
+    // FR4 of migrate-verify-to-executor-contract: the loader runs the verdict-check rules — an
+    // scm-status check with no expected contexts is a located error, and a check naming a
+    // credentialed executor is none (FR10, D11 of harden-verification-integrity: no check declares its box)
+    def "an scm-status check without expected is a located load error, and a credentialed executor's check is none"() {
         given:
         writeValidTree()
         write('config.yaml', """schemaVersion: "1"
@@ -158,7 +158,6 @@ executors:
     checkId: ci
 """, """  - executor: sonarqube
     checkId: gate
-    verifyIn: same-box
     interval: 5s
     timeout: 60s
   - executor: scm-status
@@ -173,11 +172,7 @@ executors:
         def errors = (outcome as LoadOutcome.Invalid).errors().findAll {
             it.file() == 'stages/build/stage.yaml'
         }
-        errors.any {
-            it.where() == 'verify[1].verifyIn' && it.message().contains('SONAR_TOKEN')
-        }
-        errors.any {
-            it.where() == 'verify[2].expected' && it.message().contains("'ci'")
-        }
+        errors*.where() == ['verify[2].expected']
+        errors[0].message().contains("'ci'")
     }
 }

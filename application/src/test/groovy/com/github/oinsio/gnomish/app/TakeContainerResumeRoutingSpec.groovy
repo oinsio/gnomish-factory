@@ -45,11 +45,9 @@ import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
-
 
 /**
  * FR1, NFR-R4 of add-serve-sandbox-lifecycle: the SHARED resume routing table ({@code
@@ -67,16 +65,16 @@ import spock.lang.Specification
 class TakeContainerResumeRoutingSpec extends Specification implements RunChainFakes {
 
     private static SandboxRunPieces pieces() {
-        new SandboxRunPieces(null, null, null, null, null, null, null)
+        new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
     }
 
     private TakeDispositionResume disposition(TaskGit git) {
-        def containerSupportFactory = { cloneDir, taskId, segments, definition, creds ->
+        def containerSupportFactory = { cloneDir, taskId, definition, creds ->
             builtSupport
         } as ContainerSupportFactory
         def containerTakeSupport = new ContainerTakeSupport(new SandboxModeSelector(
                         new BindingProperties(null, [:]),
-                        new SandboxProperties(null, null, null, null, null, false, null, null, null, null),
+                        new SandboxProperties(null, null, null, null, null, false, null, null, null, null, null, null),
                         AdapterBindingRegistry.ratified([], BindingTrustTable.firstParty()),
                         { -> false } as ContainerRuntimeProbe),
                 containerSupportFactory)
@@ -84,7 +82,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
                         assemblyRunning(new ScriptedExecutor([completedRound()])), git, tracker, CLONE,
                         containerTakeSupport))
         def mechanics = new ContainerResumeMechanics(
-                resumeRunner, [] as List<Segment>, completingPipeline())
+                resumeRunner, completingPipeline())
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
     }
 
@@ -162,7 +160,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         then: 'the finish is posted from branch history, and no box is reattached or salvaged'
         1 * tracker.finish(REF, _)
-        0 * builtSupport.reattachFor(_)
+        0 * builtSupport.firstBox(_)
         0 * builtSupport.salvageLeftovers(_)
         0 * builtSupport.readFinalState()
         result instanceof TakeResult.Delivered
@@ -206,7 +204,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             readFinalState() >> TaskState.atStageStart('build')
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> pieces()
+            pieces(_, _) >> pieces()
             pendingVerification() >> Optional.empty()
         }
         tracker.fetchTask(_) >> heldByUs()
@@ -217,10 +215,8 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         then:
         1 * branches.requireRefFormat(CLONE_DIR)
-        1 * builtSupport.reattachFor('build')
-
-        then:
         1 * builtSupport.salvageLeftovers('PROJ-1')
+        0 * builtSupport.firstBox(_)
 
         then:
         1 * tracker.finish(REF, _)
@@ -250,7 +246,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         1 * builtSupport.recordPark(new TaskOutcome.Paused(gated, 'build'), TrackerWrite.OWED)
         1 * tracker.park(REF, ParkReason.CHECKPOINT, _)
         1 * builtSupport.confirmTerminalWrite()
-        0 * builtSupport.reattachFor(_)
+        0 * builtSupport.firstBox(_)
         0 * builtSupport.salvageLeftovers(_)
         0 * builtSupport.taskRepository()
         0 * tracker.finish(_, _)
@@ -275,7 +271,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             taskRepository() >> repository
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> pieces()
+            pieces(_, _) >> pieces()
             pendingVerification() >> Optional.empty()
         }
         tracker.fetchTask(_) >> heldByUs()
@@ -311,7 +307,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             readFinalState() >> TaskState.atStageStart('build')
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> pieces()
+            pieces(_, _) >> pieces()
             pendingVerification() >> Optional.empty()
         }
         tracker.fetchTask(_) >> heldByUs()
@@ -322,7 +318,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         then:
         1 * builtSupport.disposeExistingEnvironment()
-        0 * builtSupport.reattachFor(_)
+        0 * builtSupport.firstBox(_)
         0 * builtSupport.salvageLeftovers(_)
     }
 
@@ -349,7 +345,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
                 takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
 
         then:
-        0 * builtSupport.reattachFor(_)
+        0 * builtSupport.firstBox(_)
         0 * builtSupport.salvageLeftovers(_)
         0 * builtSupport.sweepOrphans()
         1 * tracker.park(REF, ParkReason.ESCALATION, _)
@@ -395,7 +391,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         1 * builtSupport.disposeExistingEnvironment()
 
         and: 'no paid round, no environment reattached'
-        0 * builtSupport.reattachFor(_)
+        0 * builtSupport.firstBox(_)
         0 * builtSupport.salvageLeftovers(_)
         result instanceof TakeResult.Delivered
     }
@@ -422,7 +418,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
                 takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
 
         then:
-        0 * builtSupport.reattachFor(_)
+        0 * builtSupport.firstBox(_)
         0 * builtSupport.salvageLeftovers(_)
         1 * tracker.park(REF, ParkReason.CHECKPOINT, _)
         result instanceof TakeResult.AwaitingHuman
@@ -444,7 +440,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             taskRepository() >> repository
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> pieces()
+            pieces(_, _) >> pieces()
             pendingVerification() >> Optional.empty()
         }
         tracker.collectDecisions(REF) >> []
@@ -455,7 +451,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
                 takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
 
         then: 'no reattach/salvage — resumeWithDecision skips the null-outcome salvage step entirely'
-        0 * builtSupport.reattachFor(_)
+        0 * builtSupport.firstBox(_)
         1 * tracker.finish(REF, _)
         result instanceof TakeResult.Delivered
 
@@ -486,7 +482,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             taskRepository() >> Mock(TaskLifecycleStore)
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> pieces()
+            pieces(_, _) >> pieces()
             pendingVerification() >> Optional.empty()
         }
         tracker.collectDecisions(REF) >> []
@@ -521,7 +517,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             readFinalState() >> TaskState.atStageStart('build')
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> pieces()
+            pieces(_, _) >> pieces()
             pendingVerification() >> Optional.empty()
             taskRepository() >> repository
         }

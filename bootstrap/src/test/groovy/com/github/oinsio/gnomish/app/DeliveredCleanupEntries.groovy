@@ -69,7 +69,7 @@ final class DeliveredCleanupEntries implements AppAssemblyFixture, ApplicationAr
             new GitResumeRunner(assembly, world.git, world.clone, 'taskId').run(order, DeliveredCleanupWorld.TASK_ID, null)
         } else {
             new ContainerResumeRunner(assembly, world.git, 'taskId', world.medium.supportFactory())
-                    .run(order, DeliveredCleanupWorld.TASK_ID, null, DeliveredCleanupMedium.segments())
+                    .run(order, DeliveredCleanupWorld.TASK_ID, null)
         }
     }
 

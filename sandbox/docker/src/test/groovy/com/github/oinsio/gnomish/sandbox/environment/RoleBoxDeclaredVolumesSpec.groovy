@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import spock.lang.Specification
 
 /**
@@ -38,12 +39,12 @@ class RoleBoxDeclaredVolumesSpec extends Specification implements ContainerEnvir
         def environments = environments(KEY)
 
         when: 'the round box and the role box are materialized from an image declaring /cache and the working copy'
-        materialize(environments.roundEnvironment())
+        materialize(environments.roundEnvironment(RoundToken.of('c0ffee')))
         materialize(pick(environments))
 
         then: 'both task containers carry the override for /cache, and none for the explicitly mounted working copy'
-        def round = runOf(FactoryDockerLabels.containerName(KEY))
-        def box = runOf(FactoryDockerLabels.containerName(KEY + suffix))
+        def round = runOf(FactoryDockerLabels.containerName(BoxNames.name(KEY)))
+        def box = runOf(FactoryDockerLabels.containerName(BoxNames.name(KEY, boxRole, 2)))
         round != null && box != null
         carries(round, CACHE_OVERRIDE)
         carries(box, CACHE_OVERRIDE)
@@ -53,12 +54,12 @@ class RoleBoxDeclaredVolumesSpec extends Specification implements ContainerEnvir
         docker.runs.indexOf(DockerCommands.inspectImageConfig(sandbox.image())) <docker.runs.indexOf(box)
 
         where:
-        role | suffix | pick
-        'judge' | '-j' | { ContainerEnvironments e ->
-            e.judgeEnvironment()
+        role | boxRole | pick
+        'request' | ObjectRole.VERIFICATION | { ContainerEnvironments e ->
+            e.verificationEnvironment('c0ffee', [])
         }
-        'verification' | '-v' | { ContainerEnvironments e ->
-            e.verificationEnvironment()
+        'verification' | ObjectRole.VERIFICATION | { ContainerEnvironments e ->
+            e.verificationEnvironment('c0ffee')
         }
     }
 

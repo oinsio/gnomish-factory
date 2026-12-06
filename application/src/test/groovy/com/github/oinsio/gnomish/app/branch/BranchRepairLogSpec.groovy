@@ -118,4 +118,20 @@ class BranchRepairLogSpec extends Specification {
         line.contains('owner=TOUCHPOINT_FETCH')
         line.contains('action=parking for a human')
     }
+
+    // FR23 of harden-verification-integrity (design D28): a foreign range's line names the range
+    //     by the register and the tip, and the operator's admission as its owner.
+    def "FR23: a ForeignRange branch's line names the range and the operator's admission as its owner"() {
+        given:
+        def shape = new BranchShape.ForeignRange('a' * 40, 'b' * 40)
+
+        when:
+        def line = capture {
+            repairLog.classified('PROJ-1', shape, new ClaimEpoch(1), BranchRepairAction.phrase(shape), 0)
+        }.first().formattedMessage
+
+        then:
+        line.contains("shape=ForeignRange(${'a' * 40}..${'b' * 40} above a register that awaits a human)")
+        line.contains('owner=OPERATOR_ADMISSION')
+    }
 }

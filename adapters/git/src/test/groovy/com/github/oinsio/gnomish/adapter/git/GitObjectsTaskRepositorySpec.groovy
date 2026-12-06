@@ -29,8 +29,11 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
+import com.github.oinsio.gnomish.gitobjects.CommitMetadata
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gitobjects.ObjectId
+import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.DenialCursor
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -78,7 +81,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         def gitObjects = GitObjects.open(bareDir, indexDir)
         def identity = new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost')
         def clock = Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC)
-        repository = new GitObjectsTaskRepository(gitObjects, identity, clock, ClaimEpochSource.NONE, DenialCursorSource.NONE)
+        repository = new GitObjectsTaskRepository(gitObjects, new GitProcessRunner(), bareDir, identity, clock, ClaimEpochSource.NONE, DenialCursorSource.NONE)
     }
 
     /** The base's own commit — the caller's single peel, which the port now takes in place of a name. */
@@ -427,7 +430,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     /** A repository whose parks read their denial position from {@code source} (FR3). */
     private GitObjectsTaskRepository parkingRepository(DenialCursorSource source) {
         new GitObjectsTaskRepository(
-                GitObjects.open(bareDir, Files.createDirectories(tempDir.resolve('index-park-' + System.identityHashCode(source)))),
+                GitObjects.open(bareDir, Files.createDirectories(tempDir.resolve('index-park-' + System.identityHashCode(source)))), new GitProcessRunner(), bareDir,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_100L), ZoneOffset.UTC),
                 ClaimEpochSource.NONE,
@@ -447,7 +450,8 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         Files.writeString(stateJson, TaskStateJson.mapper().writeValueAsString(
                         new StateJsonDto(dto.version(), dto.position(), dto.attemptsUsed(), dto.attempts(), dto.totals(), cursor, null, null)))
         commitAll(work, 'round state')
-        gitOutput(work, 'push', 'origin', "HEAD:refs/heads/gnomish/${taskId}")
+        // A round's state commit is a closing commit: it lands with its register (design D13).
+        gitOutput(work, 'push', 'origin', "HEAD:refs/heads/gnomish/${taskId}", "HEAD:refs/gnomish-factory/${taskId}")
     }
 
     def "FR25: createTask commit ids are deterministic for fixed metadata"() {
@@ -463,7 +467,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         Path index2 = tempDir.resolve('index2')
         Files.createDirectories(index2)
         def repo2 = new GitObjectsTaskRepository(
-                GitObjects.open(bare2, index2),
+                GitObjects.open(bare2, index2), new GitProcessRunner(), bare2,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
                 ClaimEpochSource.NONE,
@@ -786,26 +790,57 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     }
 
     // Scenario: git/git-task-persistence / A violation's Aborted outcome is built from the registered envelope
-    def "FR13: the outcome is built from the registered envelope, never a tip the admission never judged"() {
+    def "FR18: an outcome other than Aborted over a range that fails the judgement lands nothing"() {
         given: 'a registered STARTED, and a commit above it carrying a forged envelope — moved by no factory writer'
         repository.createTask(sampleContext(), baseCommit(), PIN, TaskState.atStageStart('implement'))
-        def registered = gitOutput(bareDir, 'rev-parse', 'refs/gnomish-factory/PROJ-1')
-        def gitObjects = GitObjects.open(bareDir, tempDir.resolve('index'))
-        gitObjects.commit(new com.github.oinsio.gnomish.gitobjects.CommitRequest(refFor('PROJ-1'),
-                Optional.of(ObjectId.of(registered)), ObjectId.of(registered),
-                [
-                    new com.github.oinsio.gnomish.gitobjects.TreeEdit.PutFile('.gnomish-task/task.json', '{"forged":true}'.bytes)
-                ],
-                new com.github.oinsio.gnomish.gitobjects.CommitMetadata(
-                        new CommitIdentity('g', 'g@b.c'), Instant.ofEpochSecond(1_700_000_100L), new CommitIdentity('g', 'g@b.c'), Instant.ofEpochSecond(1_700_000_100L), 'wip')))
+        def forged = forgeAboveRegister()
 
         when:
         repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(TaskState.atStageStart('implement'), 'implement'), TrackerWrite.OWED)
 
-        then: 'the outcome commit carries the registered task.json, rewritten, and lands with its register'
+        then: 'the boundary violation names the commit and says the range was not admitted by this clone'
+        def violation = thrown(RoundBoundaryViolationException)
+        violation.message.contains(forged)
+        violation.message.contains('not admitted by this clone')
+
+        and: 'neither ref moved'
+        gitOutput(bareDir, 'rev-parse', refFor('PROJ-1')) == forged
+        gitOutput(bareDir, 'rev-parse', 'refs/gnomish-factory/PROJ-1') != forged
+    }
+
+    def "FR13, FR18: the Aborted outcome of a refused range stands on the tip and takes its envelope from the register"() {
+        given: 'a registered STARTED, and a commit above it forging both envelope files'
+        repository.createTask(sampleContext(), baseCommit(), PIN, TaskState.atStageStart('implement'))
+        def registered = gitOutput(bareDir, 'rev-parse', 'refs/gnomish-factory/PROJ-1')
+        def registeredState = gitOutput(bareDir, 'show', registered + ':.gnomish-task/state.json')
+        def forged = forgeAboveRegister()
+
+        when:
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Aborted(TaskState.atStageStart('implement'), new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.factory('range refused')), TrackerWrite.OWED)
+
+        then: 'the outcome commit stands on the tip, and the branch and the register both name it'
+        def tip = gitOutput(bareDir, 'rev-parse', refFor('PROJ-1'))
+        gitOutput(bareDir, 'rev-parse', tip + '^') == forged
+        gitOutput(bareDir, 'rev-parse', 'refs/gnomish-factory/PROJ-1') == tip
+
+        and: 'its envelope is the registered one, rewritten with the outcome'
         !readTaskJson('PROJ-1').contains('forged')
         readTaskJson('PROJ-1').contains('PROJ-1')
-        gitOutput(bareDir, 'rev-parse', 'refs/gnomish-factory/PROJ-1') == gitOutput(bareDir, 'rev-parse', refFor('PROJ-1'))
+        gitOutput(bareDir, 'show', tip + ':.gnomish-task/state.json') == registeredState
+    }
+
+    /** A commit above the register forging task.json and state.json, moved by no factory writer. */
+    private String forgeAboveRegister() {
+        def registered = gitOutput(bareDir, 'rev-parse', 'refs/gnomish-factory/PROJ-1')
+        def gitObjects = GitObjects.open(bareDir, tempDir.resolve('index'))
+        def who = new CommitIdentity('g', 'g@b.c')
+        gitObjects.commit(FixtureCommits.request(refFor('PROJ-1'),
+                Optional.of(ObjectId.of(registered)), ObjectId.of(registered),
+                [
+                    new TreeEdit.PutFile('.gnomish-task/task.json', '{"forged":true}'.bytes),
+                    new TreeEdit.PutFile('.gnomish-task/state.json', '{"forged":true}'.bytes)
+                ],
+                new CommitMetadata(who, Instant.ofEpochSecond(1_700_000_100L), who, Instant.ofEpochSecond(1_700_000_100L), 'wip'))).hex()
     }
 
     def "FR13: an outcome over a task whose register is gone refuses, naming the register"() {

@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.app.lease.InstanceHeartbeat;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerHealthTracker;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.BoxOwnership;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepTickLog;
 import com.github.oinsio.gnomish.app.serve.DaemonConditions;
 import com.github.oinsio.gnomish.app.serve.DaemonLoops;
@@ -167,7 +168,9 @@ final class ServeRuntimeAssembly {
         SandboxLifecycleTick sandboxLifecycleTick = builders.sandboxLifecycleTick(
                 serveArguments,
                 sandboxLifecyclePass,
-                heartbeat.livenessOracle(),
+                // FR12, D15 of harden-verification-integrity: ownership derived on every pass, from the
+                // daemon's one tenure book, the stamps and a listing the pass makes itself.
+                new BoxOwnership(git.epochs(), served.tracker()::listOpen, served::instanceId),
                 sweepTickLog,
                 observability.sweepLedgerWriter(),
                 observability.sweepLedgerWriter());
@@ -176,7 +179,7 @@ final class ServeRuntimeAssembly {
         // group, which the shutdown stops before its grace wait — built last, once the sweep tick
         // (which needs the observability's ledger writers) exists.
         DaemonLoops daemonLoops = new DaemonLoops(heartbeat.standingReaper(), worktreeJanitor, sandboxLifecycleTick);
-        ServeShutdown shutdown = builders.shutdown(slotLedger, heartbeat.flag(), daemonLoops);
+        ServeShutdown shutdown = builders.shutdown(slotLedger, heartbeat.tenure(), git.epochs(), daemonLoops);
         // FR9, FR10, D11 of supervise-daemon-loops-and-embed-dashboard: the page's board reader is
         // built from the binding as serve made it — never the health-wrapped tracker — so its
         // failures stay out of the daemon's tracker health.

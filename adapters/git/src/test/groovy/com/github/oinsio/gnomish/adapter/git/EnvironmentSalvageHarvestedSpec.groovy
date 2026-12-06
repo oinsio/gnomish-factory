@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.git.GitSalvageFailedException
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
+import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
 import com.github.oinsio.gnomish.sandbox.ProcessStartException
@@ -15,10 +16,10 @@ import spock.lang.Specification
 import spock.lang.TempDir
 
 /**
- * FR13 of tighten-spec-contract (design D13): the in-box salvage answers whether a salvage commit
- * reached the factory clone — the one case its driver registers the tip as a closing commit. Every
- * other outcome (nothing to salvage, a box lost before the commit, a harvest that failed) answers
- * {@code false}, so a tip the gnome left is never registered.
+ * FR13 of tighten-spec-contract (design D13); FR17 of harden-verification-integrity (design D21): the
+ * in-box salvage answers what it came to — a salvage commit the factory landed with its register, a
+ * box that owed nothing, or an environment lost before its content was read — so a tip the gnome
+ * left is never registered, and only a settled box may go.
  */
 class EnvironmentSalvageHarvestedSpec extends Specification implements BareGitRepoFixture {
 
@@ -41,7 +42,7 @@ class EnvironmentSalvageHarvestedSpec extends Specification implements BareGitRe
         box
     }
 
-    def "FR13: a salvage commit that was made and harvested answers true"() {
+    def "FR13: a salvage commit that was made and harvested answers landed"() {
         given:
         def box = box { Path clone, Path dir ->
             new LocalBoxEnvironment(clone, dir)
@@ -49,18 +50,18 @@ class EnvironmentSalvageHarvestedSpec extends Specification implements BareGitRe
         new File(box.workingCopy.toFile(), 'work.txt').text = 'interrupted round'
 
         expect:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvageHarvested('SALV-H')
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvageHarvested('SALV-H') == SalvageOutcome.LANDED
     }
 
-    def "FR13: nothing to salvage answers false"() {
+    def "FR13: nothing to salvage answers owed nothing"() {
         expect:
-        !new EnvironmentSalvage(box { Path clone, Path dir ->
+        new EnvironmentSalvage(box { Path clone, Path dir ->
             new LocalBoxEnvironment(clone, dir)
-        }, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir)
-        .salvageHarvested('SALV-H')
+        }, ClaimEpochSource.NONE, SalvageImports.over(cloneDir))
+        .salvageHarvested('SALV-H') == SalvageOutcome.OWED_NOTHING
     }
 
-    def "FR13: a box lost before the commit answers false"() {
+    def "FR13: a box lost before the commit answers environment lost"() {
         given:
         def box = box { Path clone, Path dir ->
             new LocalBoxEnvironment(clone, dir) {
@@ -77,11 +78,33 @@ class EnvironmentSalvageHarvestedSpec extends Specification implements BareGitRe
 
         expect:
         LogCaptureSupport.capture(EnvironmentSalvage, Level.INFO) {
-            assert !new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvageHarvested('SALV-H')
+            assert new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvageHarvested('SALV-H') == SalvageOutcome.ENVIRONMENT_LOST
         }
     }
 
-    def "FR13: a salvage commit whose harvest failed answers false"() {
+    def "FR13: a working copy git cannot read answers environment lost, with one warning"() {
+        given: 'a box whose repository is gone, its directory still there'
+        def box = box { Path clone, Path dir ->
+            new LocalBoxEnvironment(clone, dir)
+        }
+        box.workingCopy.resolve('.git').toFile().deleteDir()
+
+        when:
+        def outcome
+        def events = LogCaptureSupport.capture(EnvironmentSalvage, Level.WARN) {
+            outcome = new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvageHarvested('SALV-H')
+        }
+
+        then:
+        outcome == SalvageOutcome.ENVIRONMENT_LOST
+        events*.formattedMessage.every {
+            it.startsWith(OperatorEvent.SALVAGE_SKIPPED_ENVIRONMENT_LOST.head())
+        }
+        events.size() == 1
+        events[0].formattedMessage.contains('taskId=SALV-H')
+    }
+
+    def "FR13: a salvage commit whose harvest failed answers environment lost"() {
         given:
         def box = box { Path clone, Path dir ->
             new LocalBoxEnvironment(clone, dir) {
@@ -95,7 +118,7 @@ class EnvironmentSalvageHarvestedSpec extends Specification implements BareGitRe
 
         expect:
         LogCaptureSupport.capture(EnvironmentSalvage, Level.INFO) {
-            assert !new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvageHarvested('SALV-H')
+            assert new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvageHarvested('SALV-H') == SalvageOutcome.ENVIRONMENT_LOST
         }
     }
 
@@ -113,7 +136,7 @@ class EnvironmentSalvageHarvestedSpec extends Specification implements BareGitRe
         new File(box.workingCopy.toFile(), 'work.txt').text = 'interrupted round'
 
         when:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvageHarvested('SALV-H')
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvageHarvested('SALV-H')
 
         then:
         def ex = thrown(RoundBoundaryViolationException)
@@ -121,7 +144,7 @@ class EnvironmentSalvageHarvestedSpec extends Specification implements BareGitRe
         gitOutput(cloneDir, 'rev-parse', 'refs/heads/' + BRANCH) == before
     }
 
-    def "FR13: factory-owned dirt alone is no salvage, #gnome"() {
+    def "FR13, D21: factory-owned dirt alone is no salvage, #gnome"() {
         given: 'a branch carrying state.json, and a box whose only dirt is under the state directory'
         def box = box { Path clone, Path dir ->
             Files.createDirectories(clone.resolve('.gnomish-task'))
@@ -139,31 +162,39 @@ class EnvironmentSalvageHarvestedSpec extends Specification implements BareGitRe
         }
         Files.writeString(box.workingCopy.resolve('.gnomish-task/state.json'), '{"stale":true}')
 
-        expect: 'nothing was salvaged, nothing refused, nothing registered'
-        !new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvageHarvested('SALV-H')
-        gitOutput(cloneDir, 'rev-parse', 'refs/heads/' + BRANCH) == before
-        gitOutput(cloneDir, 'rev-parse', 'refs/gnomish-factory/SALV-H') == before
+        when:
+        def outcome = new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvageHarvested('SALV-H')
+
+        then: 'no salvage of the dirt; the restore put the recorded state back in the box'
+        outcome == expected
         Files.readString(box.workingCopy.resolve('.gnomish-task/state.json')) == '{"recorded":true}'
+        def tip = gitOutput(cloneDir, 'rev-parse', 'refs/heads/' + BRANCH)
+        gitOutput(cloneDir, 'rev-parse', 'refs/gnomish-factory/SALV-H') == tip
+        gitOutput(cloneDir, 'show', tip + ':.gnomish-task/state.json') == '{"recorded":true}'
+
+        and: 'a gnome commit the branch never took is owed, and lands by its content alone'
+        (tip != before) == committed
+        !committed || gitOutput(cloneDir, 'show', tip + ':work.txt') == 'committed by the gnome'
 
         where:
-        committed | gnome
-        true | 'with a gnome commit above the register'
-        false | 'with the box HEAD already on the branch'
+        committed | gnome | expected
+        true | 'with a gnome commit above the register' | SalvageOutcome.LANDED
+        false | 'with the box HEAD already on the branch' | SalvageOutcome.OWED_NOTHING
     }
 
-    def "FR13: a salvage the admission cannot judge fails the salvage, naming the admission"() {
-        given: 'a clone whose register is gone'
+    def "FR13: a salvage the import cannot judge fails the salvage, naming the read"() {
+        given: 'a clone whose task branch is gone'
         def box = box { Path clone, Path dir ->
             new LocalBoxEnvironment(clone, dir)
         }
-        gitOutput(cloneDir, 'update-ref', '-d', 'refs/gnomish-factory/SALV-H')
+        gitOutput(cloneDir, 'update-ref', '-d', 'refs/heads/' + BRANCH)
         new File(box.workingCopy.toFile(), 'work.txt').text = 'interrupted round'
 
         when:
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), cloneDir).salvageHarvested('SALV-H')
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(cloneDir)).salvageHarvested('SALV-H')
 
         then:
         def ex = thrown(GitSalvageFailedException)
-        ex.message.contains('harvest admission')
+        ex.message.contains('refs/heads/' + BRANCH)
     }
 }

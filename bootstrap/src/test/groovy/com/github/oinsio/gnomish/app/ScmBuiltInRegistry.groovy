@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -43,8 +44,7 @@ final class ScmBuiltInRegistry {
     /** The check of {@code executor} the law names, in a fresh box. */
     static VerifyCheck.Executor check(String executor) {
         new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, executor, 'ci', [:], Duration.ofSeconds(1),
-        Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX,
-        Threshold.ERROR, ['build'])
+        Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, ['build'], Severity.DEFAULT)
     }
 
     /** The registry of a run whose law names {@code github-actions} and {@code scm-status}. */

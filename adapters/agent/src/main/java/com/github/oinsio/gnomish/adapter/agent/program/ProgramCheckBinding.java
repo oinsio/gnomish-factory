@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptCommitWorkspace;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
@@ -76,6 +77,8 @@ public final class ProgramCheckBinding {
         CheckEnvironmentSource.Acquired box;
         try {
             box = boxes.freshBox(commit, egress);
+        } catch (RuntimeDiskRefusedException refused) {
+            throw refused; // the run's operator precondition, never this request's answer (D17 as amended)
         } catch (RuntimeException e) {
             // The source disposed what it built; the failure is this request's answer, reported by
             // the check round's outcome — one failure, one log, at the engine's decision.

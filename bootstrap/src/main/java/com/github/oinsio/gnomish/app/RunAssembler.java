@@ -9,6 +9,8 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe;
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
 import com.github.oinsio.gnomish.status.CompositeEngineEventListener;
@@ -27,7 +29,8 @@ import java.util.List;
  * providers contribute — so this class wires, and asks.
  *
  * <p>Implements FR7, FR10, NFR-O1, UX1, D6, D10 of add-agent-executor; D10 of add-manual-run; FR7
- * of add-git-workflow; FR11 of add-claim-heartbeat; FR16, FR26, D14 of add-sandbox-core.
+ * of add-git-workflow; FR11 of add-claim-heartbeat; FR16, FR26, D14 of add-sandbox-core; FR15 of
+ * harden-verification-integrity.
  */
 final class RunAssembler {
 
@@ -71,9 +74,10 @@ final class RunAssembler {
             AttemptPersistence attemptPersistence,
             List<String> credentialEnvVarsToScrub,
             DescribedLaw law) {
-        LawBinding lawBinding = law.binding();
         PipelineDefinition definition = order.definition();
-        var runLaw = RunLaw.open(lawBinding);
+        // The law the run opened once, where its binding was first known; the assembly opens nothing
+        // (design D8 as amended 2026-12-04 of harden-verification-integrity).
+        var runLaw = RunLaw.of(law.law());
         var frozen = runLaw.freeze(definition);
         var holder = new StatusSnapshotHolder(initialState);
         var console = new DialogConsole(assembly.systemConsoleIO);
@@ -112,7 +116,14 @@ final class RunAssembler {
                 stageRounds.identity(),
                 // FR10 of extract-agent-round-runner (D11): the factory's own pending interval and
                 // ceiling of a pending transform round; no law key sets them.
-                PendingBounds.DEFAULTS);
+                PendingBounds.DEFAULTS,
+                // D11 of harden-verification-integrity: the end of each verify chain reaches the
+                // same check source the command checks acquire from, which disposes the attempt's
+                // verification box; host checks hold nothing across a chain.
+                sandbox == null ? VerifyChainEnd.unscoped() : sandbox.checkEnvironments(),
+                // FR15, D17 as amended 2026-12-04 of harden-verification-integrity: the probe the
+                // failed-round gate asks — the run's runtime's, none for a host run.
+                sandbox == null ? RuntimeDiskProbe.noRuntime() : sandbox.diskProbe());
 
         var loop = new RunnerOutcomeLoop(new Engine(), console, assembly.errorConsole);
         return new Run(loop, ports);

@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.adapter.git.DenialCursorSource
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.LocalBoxEnvironment
+import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.adapter.git.RoundSubject
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource
 import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck
@@ -17,6 +18,7 @@ import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
@@ -29,8 +31,7 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -138,7 +139,7 @@ class AnswerReadIdentitySpec extends Specification implements BareGitRepoFixture
         commit(clone, 'seed.txt', 'seed')
         // Converged on purpose: the subject is the answer read, not base resolution.
         addConvergedOrigin(clone, dir)
-        new GitObjectsTaskRepository(objectsOf(clone), new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')),
+        new GitObjectsTaskRepository(objectsOf(clone), new GitProcessRunner(), clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')),
                 ClaimEpochSource.NONE, DenialCursorSource.NONE)
                 .createTask(FakeAgentSupport.defaultTaskContext(), TaskStart.commit(clone, 'HEAD'),
                 TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
@@ -156,17 +157,15 @@ class AnswerReadIdentitySpec extends Specification implements BareGitRepoFixture
                 [
                     new TreeEdit.PutFile(answerPath, bytes)
                 ],
-                new CommitMetadata(identity, now, identity, now, RoundSubject.snapshot('build', 0, rounds.opened())))
-                .alongside(REGISTER))
+                new CommitMetadata(identity, now, identity, now, RoundSubject.snapshot('build', 0, rounds.opened())),
+                new CommitRequest.Alongside(REGISTER, objects.resolveRef(REGISTER))))
     }
 
     private SandboxRoundEnvironmentSource roundSource(LocalBoxEnvironment box, Path clone, CurrentRound rounds) {
-        def lease = new EnvironmentLease({
-            -> box
-        }, BRANCH, [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [request.stage()])
-        ])
-        new SandboxRoundEnvironmentSource(lease, runner, clone, TASK, rounds, new VirtualClock())
+        def roundBox = new RoundBox({ RoundToken served ->
+            box
+        }, runner, clone, TASK, rounds)
+        new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, clone, TASK, rounds, new VirtualClock())
     }
 
     private GitObjects objectsOf(Path clone) {

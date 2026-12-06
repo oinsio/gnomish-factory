@@ -66,7 +66,7 @@ class EgressGuardIntegrationSpec extends Specification implements BareGitRepoFix
 
         and_startAllowedTargetOnBridge()
         and_materializeBoxOnInternalNetwork()
-        guard = new EgressGuard(docker, key, GuardImageAvailability.IMAGE, [targetIp], tempDir.resolve('guard-cfg'), new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
+        guard = new EgressGuard(docker, BoxNames.minted(key), GuardImageAvailability.IMAGE, [targetIp], tempDir.resolve('guard-cfg'), StampFixture.tracked('proj-1'))
     }
 
     def cleanup() {
@@ -80,7 +80,7 @@ class EgressGuardIntegrationSpec extends Specification implements BareGitRepoFix
     // Scenario: sandbox/sandbox-egress / Non-allowlisted host is denied
     def "M2: the self-check passes against a real guard and the denial reads back as a finding"() {
         given: 'the production self-check over the real box, guard, and allowlist'
-        def selfCheck = new EnvironmentSelfCheck(env, guard, docker, key, 'runc', [targetIp], REAL_PAUSE)
+        def selfCheck = new EnvironmentSelfCheck(env, guard, docker, BoxNames.minted(key), 'runc', [targetIp], REAL_PAUSE)
 
         when: 'all probes run — direct egress, denied host, allowlisted host, isolation'
         selfCheck.verify()
@@ -143,13 +143,13 @@ class EgressGuardIntegrationSpec extends Specification implements BareGitRepoFix
     def "NFR-R1: a stopped guard is brought back by ensureRunning"() {
         given: 'a running guard that then dies'
         guard.ensureRunning()
-        assert docker.run(DockerCommands.stop(FactoryDockerLabels.guardName(key))).ok()
+        assert docker.run(DockerCommands.stop(FactoryDockerLabels.guardName(BoxNames.name(key)))).ok()
 
         when:
         guard.ensureRunning()
 
         then:
-        docker.run(GuardCommands.inspectGuardRunning(key)).stdout().forParsing().strip() == 'true'
+        docker.run(GuardCommands.inspectGuardRunning(BoxNames.name(key))).stdout().forParsing().strip() == 'true'
     }
 
     /** A local HTTP target on the default bridge — the allowlisted destination the guard can reach. */
@@ -194,7 +194,7 @@ class EgressGuardIntegrationSpec extends Specification implements BareGitRepoFix
         gitOutput(source, 'branch', 'task/egress')
         env = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, EgressProbeImage.ensureBuilt(), LIMITS, clock),
-                key, new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), StampFixture.tracked())
         env.materialize('task/egress', null)
     }
 }

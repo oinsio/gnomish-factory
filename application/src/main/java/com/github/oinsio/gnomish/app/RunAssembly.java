@@ -13,11 +13,9 @@ import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
-import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Builds one run's collaborators once its {@link TaskContext} and initial {@link TaskState} are
@@ -97,13 +95,13 @@ public interface RunAssembly {
      * @param medium the task's live execution environment; never null
      * @param credentialEnvVarsToScrub as for {@link #assemble}: the names the child environment
      *     withholds; never null
-     * @param lawBinding which tree the law was read from, carried into the described law; the
-     *     describe answers are cached per run by each program's declared argv, not by this binding;
-     *     never null
+     * @param law the run's opened law ({@link #openLaw}), carried into the described law; a box
+     *     the preflight makes live is sealed with it; the describe answers are cached per run by each
+     *     program's declared argv, not by this law; never null
      * @return the described law, or every located error; never null
      */
     LawDescription describe(
-            RunOrder order, DescribeMedium medium, List<String> credentialEnvVarsToScrub, LawBinding lawBinding);
+            RunOrder order, DescribeMedium medium, List<String> credentialEnvVarsToScrub, OpenedLaw law);
 
     /**
      * The run's output console for the resume paths that print before any {@link #assemble} call
@@ -155,7 +153,7 @@ public interface RunAssembly {
 
     /**
      * Returns a copy of this assembly whose runs execute in container mode through {@code pieces}:
-     * executor rounds in the leased box with snapshot-closed rounds, judge votes in fresh boxes,
+     * executor rounds each in a box created for the round, snapshot-closed, judge votes in fresh boxes,
      * command checks per their freshness knob, builtin checks against the attempt commit, external
      * checks behind the delivery precondition. Host runs never call this and are untouched (G4,
      * D20 of add-sandbox-core).
@@ -207,22 +205,17 @@ public interface RunAssembly {
     BoundTaskTier bindTaskTier(LawBinding binding) throws IOException;
 
     /**
-     * Peels {@code binding} to the commit its law is read from — the one peel of design D12,
-     * exposed for the paths that need the commit before a run is assembled. The manual {@code run}
-     * tier is the only such caller today: it must create the task branch from the same commit its
-     * law comes from (FR15, D12 revised 2026-09-10), and it has no tracker-driven refresh to hand
-     * it one.
+     * Opens one run's law, once, where the run's binding is first known (design D8 as amended
+     * 2026-12-04 of harden-verification-integrity; D12 of add-base-ref-resolution): the binding peeled
+     * exactly once, the source its files are read through, and the run's environment law, which reads
+     * the law tree once at the run's first seal. Every later consumer of the run's law — the describe
+     * preflight, the engine assembly, every operation that may create a box, a manual tier's branch
+     * start point — takes the value returned here; nothing opens the law again.
      *
-     * <p>Reading the law tier is deliberately not required for this: a manual run has already
-     * loaded its definition, and {@link #bindTaskTier} would demand a pipeline source only {@code
-     * take} and {@code serve} attach.
-     *
-     * @param binding which repository and tree the law is bound to; never null
-     * @return the peeled law commit, or {@code null} when a working-tree binding's root resolves no
-     *     checkout at all — an in-place workspace that is no repository, which the caller refuses
-     *     rather than falls back from
+     * @param binding which repository and tree the run's law is bound to; never null
+     * @return the opened law; never null — its law commit is {@code null} where a working-tree
+     *     binding's root resolves no checkout at all
      * @throws UsageException when the binding names a revision the repository resolves to no commit
      */
-    @Nullable
-    ObjectId lawCommitOf(LawBinding binding);
+    OpenedLaw openLaw(LawBinding binding);
 }

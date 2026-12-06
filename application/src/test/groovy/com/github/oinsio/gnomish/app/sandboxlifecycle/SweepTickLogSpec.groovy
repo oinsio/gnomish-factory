@@ -21,7 +21,7 @@ class SweepTickLogSpec extends Specification {
 
     private static SweepVerdict verdict(SweepVerdictCategory category, String taskKey = 'task-1', Duration age = null) {
         new SweepVerdict(category, 'obj', 'main-box', 'tracked', taskKey, 'reason', age,
-                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null)
+                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE)
     }
 
     // NFR-O1: no tick has completed, so the snapshot honestly says "no sweep data yet".
@@ -253,7 +253,7 @@ class SweepTickLogSpec extends Specification {
         given:
         def skipped = { SkippedVerdictSource source ->
             new SweepVerdict(SweepVerdictCategory.SKIPPED_NO_VERDICT, 'obj', 'main-box', 'tracked', 'task-1',
-            'reason', null, source)
+            'reason', null, source, SweepStamp.NONE)
         }
 
         when:

@@ -38,6 +38,31 @@ class ContainerE2eDocker {
         names
     }
 
+    /**
+     * The name of the round box's object of {@code kind} ({@code box}, {@code guard}, {@code vol},
+     * {@code net}) for {@code key}: every name carries a suffix its creation minted (design D12 of
+     * harden-verification-integrity), so a spec reads it off the runtime instead of spelling it.
+     * The newest when several exist; a name no object carries when none does.
+     */
+    static String named(String kind, String key) {
+        def listing = kind in ['box', 'guard'] ? [
+            'ps',
+            '-a',
+            '--format',
+            '{{.Names}}'
+        ]
+        : [
+            kind == 'vol' ? 'volume' : 'network',
+            'ls',
+            '--format',
+            '{{.Name}}'
+        ]
+        def own = ~('^gnomish-' + kind + '-' + java.util.regex.Pattern.quote(key) + '-[a-z0-9]+$')
+        run(listing).readLines().find {
+            it ==~ own
+        } ?: "gnomish-${kind}-${key}-none".toString()
+    }
+
     /** Force-removes every factory object of {@code key}; idempotent, best-effort. */
     static void removeTaskObjects(String key) {
         run([
@@ -92,6 +117,11 @@ class ContainerE2eDocker {
         ])
     }
 
+    /** Runs {@code docker stop} on a container, as the owner stops a round box after its harvest. */
+    static void stop(String containerName) {
+        run(['stop', containerName])
+    }
+
     /** Runs {@code docker start} on a container. */
     static void start(String containerName) {
         run(['start', containerName])
@@ -125,6 +155,26 @@ class ContainerE2eDocker {
             '{{.Id}}',
             containerName
         ]).trim()
+    }
+
+    /** The runtime's own labels of one factory object, the factory's keys only. */
+    static Map<String, String> factoryLabelsOf(String name) {
+        def field = name.startsWith('gnomish-vol-') || name.startsWith('gnomish-net-') ? '.Labels' : '.Config.Labels'
+        def kind = name.startsWith('gnomish-vol-') ? ['volume'] : name.startsWith('gnomish-net-') ? ['network'] : []
+        def inspect = ['docker'] + kind + [
+            'inspect',
+            '-f',
+            '{{range $k, $v := ' + field + '}}{{$k}}={{$v}}\n{{end}}',
+            name
+        ]
+        def process = inspect.execute()
+        def out = process.text
+        assert process.waitFor() == 0: "${inspect} failed"
+        out.readLines().findAll {
+            it.startsWith('com.github.oinsio.gnomish.')
+        }.collectEntries { String line ->
+            [(line.substring(0, line.indexOf('='))): line.substring(line.indexOf('=') + 1)]
+        }
     }
 
     private static String run(List<String> args) {

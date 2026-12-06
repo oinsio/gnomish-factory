@@ -27,6 +27,7 @@ import com.github.oinsio.gnomish.serveobservability.writer.LedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.RotatingLedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.RoundOutcomeLedgerWriter
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -75,12 +76,12 @@ class ProgramRoundLedgerSpec extends Specification {
                         PipelineLaw.ofContent(['instructions.md': 'build it\n']), described,
                         ProgramFixtures.equipment(stderrParent, ProgramBounds.DEFAULTS, VirtualTimeEquipment.on(clock)),
                         new PendingRuns()),
-                new HostRoundEnvironmentSource(clock, TestChildEnvironment.hostAllowlist()))
+                new HostRoundEnvironmentSource(clock, TestChildEnvironment.hostAllowlist(), TestLaws.empty()))
         def versions = new DescribedExecutors(
                 new ExecutorVersions([acme: UntrustedText.subprocess('1')]), ExecutorCredentialNames.none(), [] as Set)
         def ports = new EnginePorts(CheckRouting.of(executor, new ScriptedCheckRounds(), new ScriptedCheckRounds(), new ScriptedCheckRounds()), writer, new InMemoryAttemptPersistence(),
                 VirtualTimeEquipment.on(clock), AttemptDelivery.assumedDelivered(), versions,
-                new HostRoundEnvironmentSource(clock, TestChildEnvironment.hostAllowlist()).identity())
+                new HostRoundEnvironmentSource(clock, TestChildEnvironment.hostAllowlist(), TestLaws.empty()).identity())
         new Engine().run(new PipelineDefinition('1', new AutonomyLimits(1), [ProgramFixtures.stage()]),
         new TaskContext('TASK-7', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
         TaskState.atStageStart('build'), new DirectoryWorkspace(workspace), ports)

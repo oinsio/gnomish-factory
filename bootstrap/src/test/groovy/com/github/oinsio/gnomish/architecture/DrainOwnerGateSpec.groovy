@@ -10,7 +10,7 @@ import spock.lang.Specification
  * derives — and the cut flag of a capture is judged by one owner, never read and dropped by a caller.
  *
  * <p><b>M12.</b> The readers of a child's output — {@code CaptureRunner}, {@code GitExec},
- * {@code CapturedExec}, {@code BoundedCapture}, {@code BoundedTail}, {@code ContainerFileChannel}, {@code ProgressLines} (the
+ * {@code CapturedExec}, {@code BoundedCapture}, {@code BoundedTail}, {@code InBoxExec}, {@code ProgressLines} (the
  * design's Drain row; {@code StreamDrain}, the old agent round's reader, left with task 5.1 of
  * extract-agent-round-runner) — spell no unbounded join ({@code .join()} on a thread or a future) and no
  * {@code Duration.of…} literal, since the bound is the supervisor's or the handle's, never a
@@ -51,7 +51,9 @@ class DrainOwnerGateSpec extends Specification {
         // a non-streaming program run and the working-copy view take instead of a drain of their own.
         'sandbox/core/src/main/java/com/github/oinsio/gnomish/sandbox/BoundedCapture.java': 'drains the ExecHandle\'s ChildOutput on one capped Drain under the handle\'s bounded wait',
         'adapters/src/main/java/com/github/oinsio/gnomish/adapter/command/BoundedTail.java': 'keeps the tail of the ExecHandle\'s ChildOutput on one Drain',
-        'sandbox/docker/src/main/java/com/github/oinsio/gnomish/sandbox/environment/ContainerFileChannel.java': 'drains the exec\'s stdout and stderr as ChildOutput on two Drains',
+        // Task 1.1 of harden-verification-integrity: the container file channel's exec, moved out of
+        // ContainerFileChannel when the sealed law tree's root exec became its second user.
+        'sandbox/docker/src/main/java/com/github/oinsio/gnomish/sandbox/environment/InBoxExec.java': 'drains the exec\'s stdout and stderr as ChildOutput on two Drains',
         // Task 7.1 of define-executor-contract: the live progress reader of a streams_progress program run;
         // task 1.2 of extract-agent-round-runner: also the agent round runner's line reader (one reader, two sinks).
         'adapters/agent/src/main/java/com/github/oinsio/gnomish/adapter/agent/program/ProgressLines.java': 'reads lines from the ChildOutput\'s stream view, the owner\'s pull form, for a progress-streaming program and an agent round',

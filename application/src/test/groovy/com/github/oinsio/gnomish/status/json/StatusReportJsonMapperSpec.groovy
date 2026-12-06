@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.executorcontract.usagewire.UsageCostDto
 import com.github.oinsio.gnomish.executorcontract.usagewire.UsageSnapshotDto
 import com.github.oinsio.gnomish.status.Outcome
@@ -189,11 +190,11 @@ class StatusReportJsonMapperSpec extends Specification {
 
     def "verdict pass renders empty findings and no reason/details"() {
         given:
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("builtin:files_exist")), new Verdict.Pass(null, []), Duration.ofMillis(3))
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("builtin:files_exist")), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
 
         expect:
         AttemptMapper.toCheck(check) ==
-                new CheckDto("builtin:files_exist", "pass", [], 3L, null, null, null)
+                new CheckDto("builtin:files_exist", "pass", [], 3L, null, null, null, "blocking")
     }
 
     // FR7 of migrate-verify-to-executor-contract (D5 as amended): a pass's below-threshold findings render as a failure's do
@@ -203,14 +204,14 @@ class StatusReportJsonMapperSpec extends Specification {
                 new Verdict.Pass("https://ci.example/runs/8", [
                     new Finding("unused import", "A.java:3", null),
                     new Finding("long line", null, "121 > 120")
-                ]), Duration.ofMillis(5))
+                ]), Duration.ofMillis(5), Severity.BLOCKING)
 
         expect:
         AttemptMapper.toCheck(check) ==
                 new CheckDto("builtin:lint", "pass", [
                     new FindingDto("unused import", "A.java:3", null),
                     new FindingDto("long line", null, "121 > 120")
-                ], 5L, null, null, "https://ci.example/runs/8")
+                ], 5L, null, null, "https://ci.example/runs/8", "blocking")
     }
 
     // Scenario: observability/status-report / Findings are carried in full
@@ -218,25 +219,25 @@ class StatusReportJsonMapperSpec extends Specification {
         given:
         def finding = new Finding("command exited with 1", null, "…output tail…")
         def check = new CheckResult(
-                new CheckRef(1, UntrustedText.manifest("command:./gradlew test")), new Verdict.Fail([finding]), Duration.ofMillis(41250))
+                new CheckRef(1, UntrustedText.manifest("command:./gradlew test")), new Verdict.Fail([finding]), Duration.ofMillis(41250), Severity.BLOCKING)
 
         expect:
         AttemptMapper.toCheck(check) ==
                 new CheckDto("command:./gradlew test", "fail",
                 [
                     new FindingDto("command exited with 1", null, "…output tail…")
-                ], 41250L, null, null, null)
+                ], 41250L, null, null, null, "blocking")
     }
 
     def "verdict cannotVerify surfaces reason and details, empty findings"() {
         given:
         def check = new CheckResult(
                 new CheckRef(0, UntrustedText.manifest("external:ci")), new Verdict.CannotVerify(UntrustedText.subprocess("timeout"), UntrustedText.subprocess("poll exceeded 5m")),
-                Duration.ofMillis(300000))
+                Duration.ofMillis(300000), Severity.BLOCKING)
 
         expect:
         AttemptMapper.toCheck(check) ==
-                new CheckDto("external:ci", "cannotVerify", [], 300000L, "timeout", "poll exceeded 5m", null)
+                new CheckDto("external:ci", "cannotVerify", [], 300000L, "timeout", "poll exceeded 5m", null, "blocking")
     }
 
     def "escalation attemptsExhausted renders limit, stage and at are null"() {
@@ -363,7 +364,7 @@ class StatusReportJsonMapperSpec extends Specification {
         given: 'a round that passed every check and denied one egress attempt'
         def denial = new Finding(
                 "egress denied: paste.example.com:443", "paste.example.com:443/upload", "kind=http method=POST")
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("builtin:files_exist")), new Verdict.Pass(null, []), Duration.ofMillis(3))
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("builtin:files_exist")), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
         def attempt = AttemptRecords.of(
                 0, AttemptRecord.Result.PASSED, Instant.parse("2026-07-16T14:35:10Z"),
                 [check], ExecutorUsage.none(), [Denial.unidentified(denial)], Stop.none())

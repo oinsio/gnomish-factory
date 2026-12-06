@@ -24,10 +24,12 @@ class BoxGitFloorSpec extends Specification {
 
     static final String KEY = 'org-repo-7'
     static final String IMAGE = 'gnomish/img'
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1')
+    static final RunOwnership OWNERSHIP = StampFixture.tracked('proj-1')
 
     def docker = new RecordingDockerCli()
-    def floor = new BoxGitFloor(docker, KEY, OWNERSHIP)
+    static final BoxStamp STAMP = StampFixture.probe(BoxNames.name(KEY), OWNERSHIP)
+
+    def floor = new BoxGitFloor(docker)
 
     private LogCaptureSupport logs
 
@@ -39,9 +41,9 @@ class BoxGitFloorSpec extends Specification {
         logs.detach()
     }
 
-    def "F122: the probe is the image's own git, off the network, carrying the environment's ownership labels"() {
+    def "F122: the probe is the image's own git, off the network, carrying the probe's stamp"() {
         expect:
-        floor.versionProbe(IMAGE) == ['run', '--rm'] + FactoryDockerLabels.ownershipLabelArgs(KEY, OWNERSHIP) +
+        BoxGitFloor.versionProbe(IMAGE, STAMP) == ['run', '--rm'] + FactoryDockerLabels.ownershipLabelArgs(STAMP) +
         [
             '--network',
             'none',
@@ -51,17 +53,33 @@ class BoxGitFloorSpec extends Specification {
         ]
     }
 
+    // Scenario: sandbox/execution-environment / A one-shot probe carries the probe role
+    def "FR11: the git-floor probe asked for a box carries the probe role, the creating instance and the box's tenure"() {
+        when:
+        def argv = BoxGitFloor.versionProbe(IMAGE, STAMP)
+
+        then:
+        argv.containsAll([
+            FactoryDockerLabels.ROLE_LABEL + '=probe',
+            FactoryDockerLabels.INSTANCE_LABEL + '=' + StampFixture.INSTANCE.value(),
+            FactoryDockerLabels.EPOCH_LABEL + '=' + StampFixture.EPOCH.token(),
+            FactoryDockerLabels.TASK_LABEL + '=' + KEY
+        ])
+    }
+
     // Scenario: sandbox/execution-environment / An image at or above the floor seeds as before
     def "F122, FR11: an image at or above the factory's one floor passes silently: #line"() {
         given:
         docker.boxGitVersion = line
 
         when:
-        floor.require(IMAGE)
+        floor.require(IMAGE, STAMP)
 
         then:
         noExceptionThrown()
-        docker.runs == [floor.versionProbe(IMAGE)]
+        docker.runs == [
+            BoxGitFloor.versionProbe(IMAGE, STAMP)
+        ]
         logs.list.isEmpty()
 
         where:
@@ -79,7 +97,7 @@ class BoxGitFloorSpec extends Specification {
         docker.boxGitVersion = line
 
         when:
-        floor.require(IMAGE)
+        floor.require(IMAGE, STAMP)
 
         then: 'the refusal names the image, the floor, what the image printed, why and what to do'
         def refused = thrown(BoxGitVersionRefusedException)
@@ -112,7 +130,7 @@ class BoxGitFloorSpec extends Specification {
         }
 
         when:
-        floor.require(IMAGE)
+        floor.require(IMAGE, STAMP)
 
         then:
         def refused = thrown(BoxGitVersionRefusedException)
@@ -129,7 +147,7 @@ class BoxGitFloorSpec extends Specification {
         }
 
         when:
-        floor.require(IMAGE)
+        floor.require(IMAGE, STAMP)
 
         then: "the runtime's own signal leaves the check unchanged, not a version refusal"
         thrown(DockerUnavailableException)
@@ -138,7 +156,7 @@ class BoxGitFloorSpec extends Specification {
         logs.list.isEmpty()
     }
 
-    def "F135: a fresh materialize on an old image creates nothing — the probe is its only docker run after the inspections"() {
+    def "F135: a fresh materialize on an old image creates nothing — the two probes are its only docker runs after the inspection"() {
         given:
         docker.boxGitVersion = 'git version 2.43.0'
         docker.onRun = { List<String> args ->
@@ -146,9 +164,9 @@ class BoxGitFloorSpec extends Specification {
             ?: (args[0] == 'inspect' ? DockerResult.of(1, '', 'No such object') : DockerResult.of(0, '', ''))
         }
         def env = new ContainerTaskExecutionEnvironment(
-                BoxEquipmentFixture.forBox(docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock(), OWNERSHIP.mode()),
-                KEY, new BoxGitLink(Path.of('/factory/clone'), { String c, String b -> } as ContainerHarvest),
-                ChildEnvAllowlist.none(), OWNERSHIP.projectId())
+                BoxEquipmentFixture.forBox(docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock()),
+                BoxNames.cell(KEY), new BoxGitLink(Path.of('/factory/clone'), { String c, String b -> } as ContainerHarvest),
+                ChildEnvAllowlist.none(), OWNERSHIP)
 
         when:
         env.materialize('gnomish/task-x', null)
@@ -156,10 +174,11 @@ class BoxGitFloorSpec extends Specification {
         then:
         thrown(BoxGitVersionRefusedException)
         docker.runs == [
-            DockerCommands.inspectContainerState(FactoryDockerLabels.containerName(KEY)),
             // the image's one inspection precedes the probe (design D3 of add-sandbox-base-image)
             DockerCommands.inspectImageConfig(IMAGE),
-            floor.versionProbe(IMAGE)
+            // the free-space probe precedes it (design D17 of harden-verification-integrity)
+            DockerRuntimeDiskProbe.argv(IMAGE, STAMP),
+            BoxGitFloor.versionProbe(IMAGE, STAMP)
         ]
     }
 }

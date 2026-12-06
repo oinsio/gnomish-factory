@@ -78,7 +78,8 @@ class DaemonConditionsSpec extends Specification {
         DaemonConditionKind.CONTAINER_RUNTIME,
         DaemonConditionKind.IMAGE_CONTRACT,
         DaemonConditionKind.BOX_GIT_FLOOR,
-        DaemonConditionKind.EGRESS
+        DaemonConditionKind.EGRESS,
+        DaemonConditionKind.RUNTIME_DISK
     ]
 
     private static TakeResult.OperatorPreconditionUnmet refusal(DaemonConditionKind kind, String reason = "${kind} refused") {
@@ -92,7 +93,8 @@ class DaemonConditionsSpec extends Specification {
         (OperatorEvent.CONDITION_CONTAINER_RUNTIME_OPENED.code()) : DaemonConditionKind.CONTAINER_RUNTIME,
         (OperatorEvent.CONDITION_IMAGE_CONTRACT_OPENED.code()) : DaemonConditionKind.IMAGE_CONTRACT,
         (OperatorEvent.CONDITION_BOX_GIT_FLOOR_OPENED.code()) : DaemonConditionKind.BOX_GIT_FLOOR,
-        (OperatorEvent.CONDITION_EGRESS_OPENED.code()) : DaemonConditionKind.EGRESS
+        (OperatorEvent.CONDITION_EGRESS_OPENED.code()) : DaemonConditionKind.EGRESS,
+        (OperatorEvent.CONDITION_RUNTIME_DISK_OPENED.code()) : DaemonConditionKind.RUNTIME_DISK
     ]
 
     private static Set<DaemonConditionKind> opened(def logs) {
@@ -378,7 +380,7 @@ class DaemonConditionsSpec extends Specification {
         thrown(IllegalArgumentException)
     }
 
-    def "FR15: the production set holds the remote and the four operator preconditions"() {
+    def "FR15: the production set holds the remote and every operator precondition"() {
         given:
         def logs = LogCaptureSupport.attach(DaemonCondition)
         def set = RemoteOutageGates.forServe(BaseRefGit.UNWIRED, Path.of('.'),

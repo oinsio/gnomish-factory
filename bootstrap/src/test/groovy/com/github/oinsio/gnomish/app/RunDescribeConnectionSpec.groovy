@@ -12,10 +12,12 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import java.nio.file.Path
 import java.time.Duration
@@ -38,7 +40,7 @@ class RunDescribeConnectionSpec extends Specification implements AppAssemblyFixt
 
     private static final VerifyCheck.Executor STATUS = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR,
     'scm-status', 'ci', [:], Duration.ofSeconds(1), Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [],
-    VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, ['build'])
+    Threshold.ERROR, ['build'], Severity.DEFAULT)
 
     private ManualRunAssembly assembly() {
         newAssembly(FakeAgentSupport.propertiesFor('plain-round'))
@@ -68,7 +70,7 @@ class RunDescribeConnectionSpec extends Specification implements AppAssemblyFixt
 
         when:
         def described = assembly().describe(order(definition), new DescribeMedium.Host(tempDir), [],
-        LawBinding.workingTree(tempDir)) as DescribedLaw
+        RunLaw.open(LawBinding.workingTree(tempDir))) as DescribedLaw
         def checks = ExecutorAdapterSelector.stageRounds(assembly(), TestChildEnvironment.hostAllowlist(),
                 PipelineLaw.ofContent([:]), described, definition, HttpRunContext.none(),
                 RunLaw.open(LawBinding.workingTree(tempDir)).pinCheck()).checks()
@@ -76,7 +78,7 @@ class RunDescribeConnectionSpec extends Specification implements AppAssemblyFixt
         then:
         described.connectionOf('scm-status').isEmpty()
         described.connectionOf('github-actions').isEmpty()
-        checks.bind(files, CheckRef.of(0, files), new DirectoryWorkspace(tempDir)) instanceof StageExecutor
+        checks.bind(files, CheckRef.of(0, files), new DirectoryWorkspace(tempDir), VerifyingStages.of([])) instanceof StageExecutor
     }
 
     def "FR13, NFR-S2: a law whose check names scm-status with no factory.check.scm-status is refused with a located error naming the check, the executor and the key"() {
@@ -85,7 +87,7 @@ class RunDescribeConnectionSpec extends Specification implements AppAssemblyFixt
             VerifyChecks.builtin('files', [files: ['a']]),
             STATUS
         ])),
-        new DescribeMedium.Host(tempDir), [], LawBinding.workingTree(tempDir))
+        new DescribeMedium.Host(tempDir), [], RunLaw.open(LawBinding.workingTree(tempDir)))
 
         then:
         def errors = (described as LawDescription.Refused).errors()
@@ -99,7 +101,7 @@ class RunDescribeConnectionSpec extends Specification implements AppAssemblyFixt
     def "FR13: the refusal joins the describe preflight's own located errors in one refusal"() {
         when:
         def described = assembly().describe(order(law([STATUS], tempDir.resolve('no-such-program').toString())),
-        new DescribeMedium.Host(tempDir), [], LawBinding.workingTree(tempDir))
+        new DescribeMedium.Host(tempDir), [], RunLaw.open(LawBinding.workingTree(tempDir)))
 
         then:
         def errors = (described as LawDescription.Refused).errors()
@@ -111,7 +113,7 @@ class RunDescribeConnectionSpec extends Specification implements AppAssemblyFixt
     def "FR13: a run past the pipeline's end runs no check, so it admits no connection and is described"() {
         when:
         def described = assembly().describe(order(law([STATUS])), new DescribeMedium.NoStageRuns(), [],
-        LawBinding.workingTree(tempDir))
+        RunLaw.open(LawBinding.workingTree(tempDir)))
 
         then:
         described instanceof DescribedLaw
@@ -121,7 +123,7 @@ class RunDescribeConnectionSpec extends Specification implements AppAssemblyFixt
     def "FR13, UX1: on run the unconnected built-in is the located error exit of an invalid law"() {
         when:
         ManualRunDescribe.described(assembly(), order(law([STATUS])), new DescribeMedium.Host(tempDir),
-        LawBinding.workingTree(tempDir))
+        RunLaw.open(LawBinding.workingTree(tempDir)))
 
         then:
         def failed = thrown(PipelineLoadFailedException)

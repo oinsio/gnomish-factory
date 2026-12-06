@@ -60,7 +60,7 @@ class BranchTipFactsRegisterSpec extends Specification {
         where:
         relation << [
             new TipRelation.AtRegister(),
-            new TipRelation.AboveRegister()
+            new TipRelation.AboveRegister('a' * 40, 'b' * 40)
         ]
     }
 

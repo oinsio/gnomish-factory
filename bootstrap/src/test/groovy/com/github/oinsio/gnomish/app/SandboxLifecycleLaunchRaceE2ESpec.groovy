@@ -3,8 +3,8 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
-import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -17,9 +17,10 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
+import com.github.oinsio.gnomish.sandbox.environment.StampFixture
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -80,12 +81,6 @@ class SandboxLifecycleLaunchRaceE2ESpec extends Specification implements BareGit
                 'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
     }
 
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
-    }
-
     // M2: a slot launch (box materialized, labelled from birth) races a sweep tick whose liveness
     // verdict has not yet observed this task's claim — the real minimum-age default (2m) protects
     // it regardless, so the launching environment is never lost to a concurrent tick.
@@ -97,19 +92,19 @@ class SandboxLifecycleLaunchRaceE2ESpec extends Specification implements BareGit
         def image = FakeAgentSandboxImage.ensureBuilt('plain-round')
         // The real, un-overridden minimum-age default (SandboxProperties' own 2 minutes) — the
         // exact protection this spec is proving, not something to bypass.
-        def sandboxProps = new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
-        def support = ContainerSupportFixture.direct(cloneDir, taskId, segments(), sandboxProps,
-                new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, ClaimEpochSource.NONE)
+        def sandboxProps = new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
+        def support = ContainerSupportFixture.direct(cloneDir, taskId, sandboxProps,
+                new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, StampFixture.HELD)
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        support.lease().environmentFor('work')
-        def boxName = "gnomish-box-${taskId}"
+        support.roundBox().first(TestLaws.empty())
+        def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
 
         when: 'a sweep tick evaluates the host with a liveness verdict that omits this task entirely'
         // real-time-wiring: a real Docker daemon stamps the boxes' creation on the wall clock, and the
         //     pass ages them against its clock; the end-to-end layer needs the same time.
         def pass = SandboxLifecyclePassFactory.create(sandboxProps, new FactoryProperties(null, null, null, null), InstantSource.system())
-        pass.run(cloneDir, new LivenessVerdict.Live(Set.of()))
+        pass.run(cloneDir, OwnershipFixture.holding())
 
         then: 'the launching box is untouched — still running, nothing stopped or disposed'
         ContainerE2eDocker.containerRunning(boxName)

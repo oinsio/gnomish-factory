@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app.lease;
 
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.logtext.RepeatSuppressor;
@@ -11,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
@@ -25,7 +27,7 @@ import org.slf4j.LoggerFactory;
  * tracker.heartbeat} call and its beat-failure taxonomy (design D7, FR8) live in {@link
  * HeartbeatBeater}; the held-claim state machine and its lock live in {@link HeldClaims}.
  *
- * <p><b>Lifecycle.</b> The thread auto-starts on the FIRST {@link #register(TaskRef)} and stops
+ * <p><b>Lifecycle.</b> The thread auto-starts on the FIRST {@link #register(TaskRef, ClaimEpoch)} and stops
  * itself after any tick whose held set is empty; start and the empty-and-stop decision share one
  * lock (in {@link HeldClaims}), so a claim registered exactly as the thread stops is never lost. An
  * <i>abnormal</i> death (an {@code Error} or a throwing sleeper) is not resurrected — the designed
@@ -46,9 +48,15 @@ import org.slf4j.LoggerFactory;
  * instance can be handed the task. A beat that lands confirms the claim again and lifts the freeze;
  * the thread keeps beating throughout, since an outage that ends is not a lost claim.
  *
+ * <p><b>Tenure of a beat (design D16 of harden-verification-integrity).</b> A claim is registered
+ * with the epoch of its tenure, and each tick beats a snapshot of the claims with their epochs: a
+ * lost claim is reported under the epoch the beat was made for, and dropped only while it is still
+ * held under that epoch. A former tenure's answer that arrives after the same task was claimed
+ * again is thus recorded under the former epoch and leaves the new tenure's beats running.
+ *
  * <p>Implements FR1, FR8 of add-claim-heartbeat. Implements FR7 of add-serve-observability (the
  * {@link HeartbeatVitals} read-model and the {@link HeartbeatStateListener} state trigger).
- * Implements FR13 of harden-task-branch-contract.
+ * Implements FR13 of harden-task-branch-contract; FR13 of harden-verification-integrity.
  */
 public final class InstanceHeartbeat implements ClaimBeat, HeartbeatVitals {
 
@@ -143,18 +151,20 @@ public final class InstanceHeartbeat implements ClaimBeat, HeartbeatVitals {
     }
 
     /**
-     * Registers a newly claimed task and starts the beat thread on the first claim; idempotent for
-     * an already-held ref. Implements FR1 of add-claim-heartbeat (design D3).
+     * Registers a newly claimed task under its tenure's epoch and starts the beat thread on the first
+     * claim; a second registration of a held ref replaces the epoch. Implements FR1 of
+     * add-claim-heartbeat (design D3); FR13 of harden-verification-integrity (design D16).
      *
      * @param ref the claimed task to begin beating; never null
+     * @param epoch the epoch of the tenure the claim was issued with; never null
      */
     @Override
-    public void register(TaskRef ref) {
+    public void register(TaskRef ref, ClaimEpoch epoch) {
         // A tenure starts confirmed: the claim was just acquired, so its liveness is known now and
         // the lost-detection clock runs from here rather than from some earlier tenure's beat.
         lastConfirmedAt.put(ref, clock.instant());
         // IDLE/DIED → RUNNING is the FR7 trigger; a register onto a running worker fires nothing.
-        if (claims.registerAndMaybeStart(ref, this::loop, this::onWorkerDeath)) {
+        if (claims.registerAndMaybeStart(new HeldClaim(ref, epoch), this::loop, this::onWorkerDeath)) {
             notifyStateChanged();
         }
     }
@@ -192,6 +202,15 @@ public final class InstanceHeartbeat implements ClaimBeat, HeartbeatVitals {
     @Override
     public void unregister(TaskRef ref) {
         claims.remove(ref);
+        forgetBeats(ref);
+    }
+
+    @Override
+    public Optional<ClaimEpoch> epochOf(TaskRef ref) {
+        return claims.epochOf(ref);
+    }
+
+    private void forgetBeats(TaskRef ref) {
         lastConfirmedAt.remove(ref);
         // A claim released mid-outage has no streak left to roll up, and leaving one behind would
         // grow the suppressor's map for the life of the process (FR4).
@@ -240,19 +259,24 @@ public final class InstanceHeartbeat implements ClaimBeat, HeartbeatVitals {
         }
     }
 
-    void seedHeldForTest(TaskRef ref) { // test seam: seed a claim without starting the worker
-        claims.seed(ref);
+    void seedHeldForTest(TaskRef ref, ClaimEpoch epoch) { // test seam: seed without starting the worker
+        claims.seed(new HeldClaim(ref, epoch));
     }
 
     // Package-private: the deterministic beat specs drive one tick directly.
     void tick() {
         Instant now = clock.instant();
         lastTickAt = now;
-        for (TaskRef ref : claims.snapshot()) {
+        for (HeldClaim claim : claims.snapshot()) {
+            TaskRef ref = claim.ref();
             switch (beater.beat(ref, now)) {
                 case CLAIM_GONE -> {
-                    claimLostSink.claimLost(ref);
-                    unregister(ref);
+                    // D16: written under the tenure this beat was made for, and dropped only while
+                    // still held under it — a re-claim registered meanwhile keeps being beaten.
+                    claimLostSink.claimLost(ref, claim.epoch());
+                    if (claims.removeIfHeldUnder(claim)) {
+                        forgetBeats(ref);
+                    }
                 }
                 case BEATEN -> {
                     lastConfirmedAt.put(ref, now);

@@ -135,6 +135,18 @@ public final class ClaimlessDeliveredCleanup {
             log.debug("delivered cleanup of {} skipped: the clone holds no task branch ({})", taskId, location);
             return Optional.empty();
         }
+        // A tracking ref the locate's fetch could not refresh decides nothing (design D24 of
+        // harden-verification-integrity): it is not origin's branch, so nothing is adopted or
+        // cleaned on it, and the next tick's locate asks origin again.
+        if (location
+                instanceof BranchLocation.RemoteTracking(String ref, BranchLocation.OriginRead.Unobserved(var why))) {
+            log.debug(
+                    "delivered cleanup of {} skipped: origin was not observed, so the tracking ref {} decides nothing ({})",
+                    taskId,
+                    ref,
+                    why.forLog());
+            return Optional.empty();
+        }
         BranchShape tip = branches.classifyShape(cloneDir, taskId, location);
         switch (tip) {
             case BranchShape.CompletedUncleaned() -> clean(cloneDir, taskId, location, finishRead.get(), definition);
@@ -149,6 +161,7 @@ public final class ClaimlessDeliveredCleanup {
                     BranchShape.Parked(),
                     BranchShape.Answered(),
                     BranchShape.Delivered(),
+                    BranchShape.ForeignRange _,
                     BranchShape.UnsupportedVersion _,
                     BranchShape.Corrupt _,
                     BranchShape.Unknown _ ->
@@ -180,7 +193,7 @@ public final class ClaimlessDeliveredCleanup {
                         git.branches(),
                         containers
                                 .containerSupportFactory()
-                                .create(cloneDir, taskId, plan.segments(), definition, credentialEnvVarsToScrub));
+                                .create(cloneDir, taskId, definition, credentialEnvVarsToScrub));
         };
     }
 }

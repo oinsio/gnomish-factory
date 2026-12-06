@@ -16,7 +16,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -101,15 +100,15 @@ class ContainerModeAgentCredentialE2ESpec extends Specification implements BareG
         ContainerE2eDocker.removeTaskObjects(taskId)
     }
 
-    /** One agent round, then a command check in the round's own box and one in a fresh box. */
+    /** One agent round, then two command checks, which share the attempt's verification box (D11). */
     private static StageDefinition stage() {
         new StageDefinition(
                 'work', 'purpose', [], [],
                 new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]),
                 'instructions.md',
                 (List<VerifyCheck>) [
-                    VerifyChecks.command(CREDENTIALS_ABSENT, VerifyCheck.VerifyIn.SAME_BOX),
-                    VerifyChecks.command(CREDENTIALS_ABSENT, VerifyCheck.VerifyIn.FRESH_BOX),
+                    VerifyChecks.command(CREDENTIALS_ABSENT),
+                    VerifyChecks.command(CREDENTIALS_ABSENT),
                 ],
                 new AutonomyLimits(1), AdvancementMode.AUTO)
     }
@@ -141,20 +140,16 @@ class ContainerModeAgentCredentialE2ESpec extends Specification implements BareG
             PRESENT_PASSTHROUGH,
             ABSENT_PASSTHROUGH
         ], false,
-        null, null, null, null)
+        null, null, null, null, null, null)
         def factoryProps = testProperties(agentCliBinary: FakeAgentSandboxImage.CREDENTIAL_CAPTURING_BINARY)
         def git = TaskGitFixture.real()
         def runner = new ContainerGitModeRunner(
                 newAssembly(factoryProps), git, ContainerSupportFixture.real(git.epochs(), sandbox, factoryProps),
                 LiveConsoleIO.onStdout())
-        def segments = [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
 
         when:
         runner.run(new RunOrder(cloneDir, null, new PipelineDefinition('1', new AutonomyLimits(1), [stage()]),
-        false),
-        segments, new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'),
+        false), new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'),
         List.<Decision> of()), TaskState.atStageStart('work'))
 
         then: 'the run raised no error'

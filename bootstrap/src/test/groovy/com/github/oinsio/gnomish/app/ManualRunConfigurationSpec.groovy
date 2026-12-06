@@ -158,7 +158,11 @@ class ManualRunConfigurationSpec extends Specification {
         new FactoryProperties('instance', null, null, [:])) as GnomishDirPipelineSource
 
         then:
-        source.checkProviderRegistry().keySet() == ['http', 'github-actions'] as Set
+        source.checkProviderRegistry().keySet() == [
+            'http',
+            'github-actions',
+            'diff-scope'
+        ] as Set
     }
 
     // FR4 of add-plugin-architecture; task 5.2 of migrate-verify-to-executor-contract: the check

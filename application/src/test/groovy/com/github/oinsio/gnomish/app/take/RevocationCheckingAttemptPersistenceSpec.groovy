@@ -2,12 +2,14 @@ package com.github.oinsio.gnomish.app.take
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.TrackerTaskFixtures
+import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
@@ -28,11 +30,19 @@ class RevocationCheckingAttemptPersistenceSpec extends Specification {
     private static final InstanceId INSTANCE = new InstanceId('gnomish', 'ab12cd')
     private static final TaskState STATE = TaskState.atStageStart('implement')
     private static final ToolTrace TRACE = new ToolTrace(new AttemptKey('PROJ-1', 'implement', 0), [])
+    private static final ClaimEpoch EPOCH = new ClaimEpoch(1)
+
+    /** The run's tenure book: this task held under {@link #EPOCH} (design D16 of harden-verification-integrity). */
+    private final ClaimEpochBook book = new ClaimEpochBook()
+
+    def setup() {
+        book.issued(REF.id(), EPOCH)
+    }
 
     private AttemptPersistence delegate = Mock()
     private Tracker tracker = Mock()
     private RevocationCheckingAttemptPersistence persistence =
-    new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE)
+    new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE, new ClaimLossFlag(), book)
 
     def "persist delegates first, then passes when the task is still Working held by this instance"() {
         given:
@@ -176,8 +186,8 @@ class RevocationCheckingAttemptPersistenceSpec extends Specification {
     def "a set claim-loss flag revokes at the boundary before the fetchTask read"() {
         given: 'the heartbeat flagged this task lost'
         def flag = new ClaimLossFlag()
-        flag.claimLost(REF)
-        def guarded = new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE, flag)
+        flag.claimLost(REF, EPOCH)
+        def guarded = new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE, flag, book)
 
         when:
         guarded.persist('PROJ-1', STATE, TRACE)
@@ -203,8 +213,8 @@ class RevocationCheckingAttemptPersistenceSpec extends Specification {
     def "a claim-loss flag set with an explicit reason surfaces that reason in the revocation"() {
         given: 'the shutdown sequence flagged this task stopped, not the heartbeat'
         def flag = new ClaimLossFlag()
-        flag.claimLost(REF, 'daemon shutting down (signal)')
-        def guarded = new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE, flag)
+        flag.claimLost(REF, EPOCH, 'daemon shutting down (signal)')
+        def guarded = new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE, flag, book)
 
         when:
         guarded.persist('PROJ-1', STATE, TRACE)
@@ -221,7 +231,7 @@ class RevocationCheckingAttemptPersistenceSpec extends Specification {
     // FR8, D7: an empty flag never trips — the boundary decision reduces to the fetchTask check.
     def "an unset claim-loss flag leaves the fetchTask check as the sole boundary decision"() {
         given:
-        def guarded = new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE, new ClaimLossFlag())
+        def guarded = new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE, new ClaimLossFlag(), book)
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
 
         when:
@@ -322,7 +332,7 @@ class RevocationCheckingAttemptPersistenceSpec extends Specification {
         given:
         def flag = new ClaimLossFlag()
         flag.claimUnconfirmed(REF)
-        def frozen = new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE, flag)
+        def frozen = new RevocationCheckingAttemptPersistence(delegate, tracker, REF, INSTANCE, flag, book)
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Gone())
 
         when:

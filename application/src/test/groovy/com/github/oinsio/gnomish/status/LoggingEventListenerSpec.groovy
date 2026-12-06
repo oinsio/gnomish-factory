@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.Verdict
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -112,7 +113,7 @@ class LoggingEventListenerSpec extends Specification {
     def "CheckFinished logs one INFO line"() {
         given:
         def listener = new LoggingEventListener()
-        def result = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3))
+        def result = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
 
         when:
         def events = capture {
@@ -125,6 +126,9 @@ class LoggingEventListenerSpec extends Specification {
         events[0].formattedMessage.contains('check finished')
         events[0].formattedMessage.contains('builtin:files_exist')
         events[0].formattedMessage.contains('Pass')
+
+        and: 'the check\'s severity, so an advisory result is told from a gating one (FR6 of harden-verification-integrity)'
+        events[0].formattedMessage.contains('(blocking)')
     }
 
     // NFR-O2: AttemptFinished logs one INFO line naming attemptsUsed
@@ -187,7 +191,7 @@ class LoggingEventListenerSpec extends Specification {
         given:
         def listener = new LoggingEventListener()
         def check = new CheckRef(0, UntrustedText.manifest('command:./gradlew test\n2026-01-01 ERROR forged record'))
-        def result = new CheckResult(check, new Verdict.Pass(null, []), Duration.ofMillis(3))
+        def result = new CheckResult(check, new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
 
         when:
         def events = capture {

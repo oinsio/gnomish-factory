@@ -35,7 +35,7 @@ import org.slf4j.LoggerFactory;
  * D14 of tighten-spec-contract).
  *
  * <p>Every {@link GuardUnavailableException} names the guard container concretely ({@code
- * gnomish-guard-<key>}), so an operator starts {@code docker logs} from the message alone
+ * gnomish-guard-<key>-<suffix>}), so an operator starts {@code docker logs} from the message alone
  * rather than deriving the name from the environment key (FR2, UX1 of
  * polish-sandbox-forensics). Only object names and the runtime's own answer reach the message —
  * never an environment value or a credential (NFR-S1).
@@ -50,37 +50,39 @@ public final class EgressGuard {
     private static final Logger log = LoggerFactory.getLogger(EgressGuard.class);
 
     private final DockerCli docker;
-    private final String key;
+    private final BoxNameCell name;
     private final String guardImage;
     private final List<String> allowlist;
     private final Path configDir;
     private final GuardDenialReads reads;
-    private final ObjectOwnership ownership;
+    private final RunOwnership ownership;
 
     /**
      * @param docker the docker subprocess seam; never null
-     * @param key the sanitized environment key naming this task's objects; never blank
+     * @param name the cell naming the guarded box, minted by its materialize before the guard is
+     *     brought up (design D12 of harden-verification-integrity); never null
      * @param guardImage the operator-configured {@code factory.sandbox.guard-image}; never blank
      * @param allowlist the box's admitted names — the operator's {@code factory.egress.sandbox} and
      *     the law's executor egress; never null, may be empty (default-deny with nothing allowed)
      * @param configDir the factory-private directory the guard config renders into and the guard
      *     container mounts read-only; never inside a working copy or scratch area
-     * @param ownership the mode and project identity stamped on the guard container at creation
-     *     (FR2 of add-serve-sandbox-lifecycle); never null
+     * @param ownership the run's ownership, asked for the guard container's stamp as it is created
+     *     (FR2 of add-serve-sandbox-lifecycle; design D14 of harden-verification-integrity); never
+     *     null
      */
     EgressGuard(
             DockerCli docker,
-            String key,
+            BoxNameCell name,
             String guardImage,
             List<String> allowlist,
             Path configDir,
-            ObjectOwnership ownership) {
+            RunOwnership ownership) {
         this.docker = docker;
-        this.key = key;
+        this.name = name;
         this.guardImage = guardImage;
         this.allowlist = List.copyOf(allowlist);
         this.configDir = configDir;
-        this.reads = new GuardDenialReads(docker, key);
+        this.reads = new GuardDenialReads(docker, name);
         this.ownership = ownership;
     }
 
@@ -102,10 +104,10 @@ public final class EgressGuard {
         // the facts a first creation read are handed to the recreation rather than asked again.
         DeclaredVolumeOverrides overrides = null;
         if (state.ok()) {
-            log.info("egress guard for {} is stopped; restarting it (NFR-R1)", key);
-            repairStep("start", docker.run(GuardCommands.startGuard(key)));
+            log.info("egress guard for {} is stopped; restarting it (NFR-R1)", name.environmentKey());
+            repairStep("start", docker.run(GuardCommands.startGuard(name.name())));
         } else {
-            log.info("egress guard for {} is missing; creating it", key);
+            log.info("egress guard for {} is missing; creating it", name.environmentKey());
             overrides = guardOverrides();
             create(overrides);
         }
@@ -115,14 +117,14 @@ public final class EgressGuard {
         }
         log.warn(
                 OperatorEvent.EGRESS_GUARD_RECREATED.head() + "egress guard for {} did not come up; recreating it once",
-                key);
-        repairStep("remove", docker.run(GuardCommands.removeGuard(key)));
+                name.environmentKey());
+        repairStep("remove", docker.run(GuardCommands.removeGuard(name.name())));
         create(overrides != null ? overrides : guardOverrides());
         DockerResult recreated = inspect();
         if (!live(recreated)) {
             throw new GuardUnavailableException(
-                    "egress guard for " + key + " (container " + FactoryDockerLabels.guardName(key)
-                            + ") could not be started",
+                    "egress guard for " + name.environmentKey() + " (container "
+                            + FactoryDockerLabels.guardName(name.name()) + ") could not be started",
                     recreated.stderr());
         }
     }
@@ -143,7 +145,8 @@ public final class EgressGuard {
         if (live(state)) {
             return;
         }
-        String guard = "egress guard for " + key + " (container " + FactoryDockerLabels.guardName(key) + ")";
+        String guard = "egress guard for " + name.environmentKey() + " (container "
+                + FactoryDockerLabels.guardName(name.name()) + ")";
         if (state.ok()) {
             throw new GuardUnavailableException(guard + " is not running");
         }
@@ -191,10 +194,11 @@ public final class EgressGuard {
      * rather than passed off as complete: the daemon dropped the window's older
      * lines and the cursor moves past them regardless (NFR-O1).
      *
-     * <p>Across processes the cursor is durable (FR5): the guard container
-     * outlives a lease, so a resumed lease that reattached to a surviving
-     * container would otherwise replay every round still in its log. See {@link
-     * #restoreDenials} and {@link #denialCursor()}.
+     * <p>Across processes the cursor is durable (FR5): it names the guard it was
+     * read from, which outlives its lease as a kept box; since no box is entered
+     * again (design D12 of harden-verification-integrity), a kept guard is read
+     * through {@link KeptBox}. See {@link #restoreDenials} and {@link
+     * #denialCursor()}.
      *
      * <p>The findings and the read position that stands after them come back as one
      * value (design D7 of fix-denial-attribution-durability), so the position can
@@ -233,19 +237,19 @@ public final class EgressGuard {
     }
 
     /**
-     * The environment key this guard belongs to — the same key that names the guarded box, its
-     * volume and its network. Package-private and deliberately not on the public surface: its one
-     * consumer is {@link SelfCheckedEnvironment}, which needs the key of the box it must keep when
-     * a self-check rejects it (FR3 of polish-sandbox-forensics) and holds no other handle on it.
+     * The name of the box this guard belongs to — the same name its box, volume and network are
+     * built from. Package-private and deliberately not on the public surface: its one consumer is
+     * {@link SelfCheckedEnvironment}, which needs the name of the box it must keep when a
+     * self-check rejects it (FR3 of polish-sandbox-forensics) and holds no other handle on it.
      */
-    String key() {
-        return key;
+    BoxName boxName() {
+        return name.name();
     }
 
     /**
      * The docker seam this guard runs through — the same seam the guarded box runs through, since
      * both are built from one {@code DockerCli} per environment. Package-private for the same one
-     * consumer as {@link #key()}: keeping a rejected box needs a runtime to stop it with.
+     * consumer as {@link #boxName()}: keeping a rejected box needs a runtime to stop it with.
      */
     DockerCli docker() {
         return docker;
@@ -267,8 +271,8 @@ public final class EgressGuard {
             // The lower message is already inert — composed from the carrier docker wrote (design
             // D5) — so it is folded as text and the original stays attached as the cause.
             throw new GuardUnavailableException(
-                    "inspecting the egress guard image for " + key + " (container " + FactoryDockerLabels.guardName(key)
-                            + ") failed: " + e.getMessage(),
+                    "inspecting the egress guard image for " + name.environmentKey() + " (container "
+                            + FactoryDockerLabels.guardName(name.name()) + ") failed: " + e.getMessage(),
                     e);
         }
     }
@@ -280,20 +284,26 @@ public final class EgressGuard {
         // NFR-O1, design D7: the guard has no INFO creation anchor of its own — its lifecycle is
         // narrated by ensureRunning — so the override set is stated at DEBUG, where an operator
         // diagnosing a guard that lost its confdir between runs looks.
-        log.debug("egress guard for {} declared volumes made ephemeral: {}", key, overrides.describe());
+        log.debug(
+                "egress guard for {} declared volumes made ephemeral: {}", name.environmentKey(), overrides.describe());
         DockerResult run = docker.run(GuardCommands.runGuard(
-                key, guardImage, configDir.toAbsolutePath().toString(), ownership, overrides, ImageContract.current()));
+                name.name(),
+                guardImage,
+                configDir.toAbsolutePath().toString(),
+                ownership.stampFor(name.name(), ObjectRole.GUARD),
+                overrides,
+                ImageContract.current()));
         if (!run.ok()) {
             throw new GuardUnavailableException(
-                    "docker run of the egress guard for " + key + " (container " + FactoryDockerLabels.guardName(key)
-                            + ") failed",
+                    "docker run of the egress guard for " + name.environmentKey() + " (container "
+                            + FactoryDockerLabels.guardName(name.name()) + ") failed",
                     run.stderr());
         }
-        DockerResult bridge = docker.run(GuardCommands.connectBridge(key));
+        DockerResult bridge = docker.run(GuardCommands.connectBridge(name.name()));
         if (!bridge.ok() && !bridge.stderr().contains("already exists")) {
             throw new GuardUnavailableException(
-                    "connecting the egress guard for " + key + " (container " + FactoryDockerLabels.guardName(key)
-                            + ") to the bridge failed",
+                    "connecting the egress guard for " + name.environmentKey() + " (container "
+                            + FactoryDockerLabels.guardName(name.name()) + ") to the bridge failed",
                     bridge.stderr());
         }
     }
@@ -309,14 +319,14 @@ public final class EgressGuard {
             log.debug(
                     "egress guard repair step '{}' for {} did not succeed: {}",
                     step,
-                    key,
+                    name.environmentKey(),
                     result.stderr().forLog());
         }
     }
 
     /** The one liveness inspect, shared by the converging and the probing path (design D14). */
     private DockerResult inspect() {
-        return docker.run(GuardCommands.inspectGuardRunning(key));
+        return docker.run(GuardCommands.inspectGuardRunning(name.name()));
     }
 
     /** The one liveness predicate: the inspect answered, and the container runs. */

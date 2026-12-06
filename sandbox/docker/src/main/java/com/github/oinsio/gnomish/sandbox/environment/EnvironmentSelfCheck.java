@@ -57,7 +57,7 @@ public final class EnvironmentSelfCheck {
     private final TaskExecutionEnvironment environment;
     private final EgressGuard guard;
     private final DockerCli docker;
-    private final String key;
+    private final BoxNameCell name;
     private final String expectedRuntime;
     private final EgressSelfCheckProbes probes;
 
@@ -65,7 +65,8 @@ public final class EnvironmentSelfCheck {
      * @param environment     the materialized environment under check; probes run through its exec seam
      * @param guard           this environment's egress guard; never null
      * @param docker          the docker subprocess seam for the isolation metadata reads; never null
-     * @param key             the sanitized environment key; never blank
+     * @param name            the cell naming the box under check (design D12 of
+     *     harden-verification-integrity); never null
      * @param expectedRuntime the configured {@code factory.sandbox.runtime} the container must run under
      * @param allowlist       the operator egress allowlist; never null, may be empty
      * @param sleeper         the pause seam of the guard-readiness retry; never null
@@ -74,16 +75,17 @@ public final class EnvironmentSelfCheck {
             TaskExecutionEnvironment environment,
             EgressGuard guard,
             DockerCli docker,
-            String key,
+            BoxNameCell name,
             String expectedRuntime,
             List<String> allowlist,
             Sleeper sleeper) {
         this.environment = environment;
         this.guard = guard;
         this.docker = docker;
-        this.key = key;
+        this.name = name;
         this.expectedRuntime = expectedRuntime;
-        this.probes = new EgressSelfCheckProbes(environment, guard, key, List.copyOf(allowlist), sleeper);
+        this.probes =
+                new EgressSelfCheckProbes(environment, guard, name.environmentKey(), List.copyOf(allowlist), sleeper);
     }
 
     /**
@@ -104,7 +106,7 @@ public final class EnvironmentSelfCheck {
                 probes.probeDeniedHostRefused(),
                 probes.probeAllowlistedPasses(),
                 probeIsolationMatchesPassport());
-        log.info("environment self-check passed for {}: {}", key, String.join("; ", established));
+        log.info("environment self-check passed for {}: {}", name.environmentKey(), String.join("; ", established));
     }
 
     /**
@@ -129,7 +131,7 @@ public final class EnvironmentSelfCheck {
             throw new SelfCheckFailedException(
                     "non-root", "the in-box user is root (uid 0); D16 requires a non-root image user");
         }
-        log.debug("self-check probe non-root passed for {}: in-box uid {}", key, output.forLog());
+        log.debug("self-check probe non-root passed for {}: in-box uid {}", name.environmentKey(), output.forLog());
         return "in-box uid " + output;
     }
 
@@ -146,16 +148,20 @@ public final class EnvironmentSelfCheck {
         //     network internal, is the runtime the configured one — and the values themselves
         //     travel on as carriers, rendered by their own log exit.
         UntrustedText internal =
-                docker.run(GuardCommands.inspectNetworkInternal(key)).stdout();
+                docker.run(GuardCommands.inspectNetworkInternal(name.name())).stdout();
         if (!"true".equals(internal.forParsing().strip())) {
             throw new SelfCheckFailedException("isolation", "task network is not internal-only, Internal", internal);
         }
-        UntrustedText runtime = docker.run(GuardCommands.inspectRuntime(key)).stdout();
+        UntrustedText runtime =
+                docker.run(GuardCommands.inspectRuntime(name.name())).stdout();
         if (!expectedRuntime.equals(runtime.forParsing().strip())) {
             throw new SelfCheckFailedException(
                     "isolation", "expected container runtime '" + expectedRuntime + "', got", runtime);
         }
-        log.debug("self-check probe isolation passed for {}: internal network, runtime {}", key, runtime.forLog());
+        log.debug(
+                "self-check probe isolation passed for {}: internal network, runtime {}",
+                name.environmentKey(),
+                runtime.forLog());
         return "internal network, runtime " + runtime;
     }
 }

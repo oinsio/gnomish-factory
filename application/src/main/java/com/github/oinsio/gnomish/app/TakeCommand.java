@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.ServeProperties;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.BoxOwnership;
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig;
@@ -61,7 +62,7 @@ final class TakeCommand {
      * @param factoryProperties supplies the abort-backoff base/cap defaults (design D5, D6, D10);
      *     never null
      * @param scope the registered clone {@code --dir} names — the directory the invocation works in
-     *     — and the minted {@link InstanceId}, which names the project (FR3, FR10 of
+     *     — and the process's one {@link InstanceId}, which names the project (FR3, FR10 of
      *     add-project-registry); never null
      * @param trackerWiring the one owner of the adapter registry, the credential seam and the
      *     definition source (design D2 of collapse-composition-roots): binds the startup law from the
@@ -117,7 +118,7 @@ final class TakeCommand {
             // claim this invocation makes — never re-read per claim.
             TrustedBaseContext trustedBase = new TrustedBaseContext(startupLaw.base(), startupLaw.defaultBranch());
             TrackerConfig trackerConfig = TakeCommandSupport.requireTrackerConfig(definition);
-            InstanceId instanceId = scope.mintInstanceId();
+            InstanceId instanceId = scope.instanceId();
             TrackerAdapterFactory factory = trackerWiring.resolveFactory(trackerConfig);
             // FR4, design D2 of fix-claim-epoch-fence: the one funnel a claiming command resolves
             // through — the adapter stamps from the bundle's book and the decorator fills the same
@@ -148,14 +149,16 @@ final class TakeCommand {
                 heartbeat.standingReaper().start();
                 try {
                     // FR6, NFR-O4 of add-serve-sandbox-lifecycle: one startup sweep pass before
-                    // dispatch, sharing the heartbeat's own liveness oracle (no second tracker
-                    // listing, NFR-C2). Inside the try: the reaper is already running, so a pass that
-                    // throws (a Docker outage aborts it, NFR-R1) must still stop the reaper thread —
-                    // and must never fail the take, since the sweep is hygiene, not the task.
+                    // dispatch. Its ownership is derived by the pass after its object listing, from
+                    // the process's tenure book, the stamps and at most one listing it makes itself;
+                    // the instance is read when the pass runs (FR12, D15, D18 of
+                    // harden-verification-integrity). Inside the try: the reaper is already running,
+                    // so a pass that throws (a Docker outage aborts it, NFR-R1) must still stop the
+                    // reaper thread — and must never fail the take, since the sweep is hygiene.
                     TakeCommandSupport.sweepSandboxLifecycle(
                             sandboxLifecyclePass,
                             takeArguments.dir(),
-                            heartbeat.livenessOracle().evaluate(),
+                            new BoxOwnership(git.epochs(), tracker::listOpen, scope::instanceId),
                             log);
                     var dispatcher =
                             new TakeDispatcher(wiring, factoryProperties, trackerWiring, seams.takeoverConfirmation());

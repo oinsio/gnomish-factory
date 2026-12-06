@@ -226,6 +226,16 @@ class TypedExceptionMessageSpec extends Specification {
                 }
             ],
             [
+                // The port-level supertype (design D28 rule 4 of harden-verification-integrity) is
+                // abstract: its constructor takes the subclass's composed sentence beside the
+                // carrier, so its one concrete subclass stands in for it here.
+                'BoundaryViolationException',
+                { String raw -> UntrustedText.subprocess(raw) },
+                { UntrustedText carried ->
+                    new RoundBoundaryViolationException('T-1', carried)
+                }
+            ],
+            [
                 // The harvested-boundary arm quotes the paths git printed; the other arms compose
                 // factory prose, so the parameter is the carrier either way (task 7.10).
                 'RoundBoundaryViolationException',

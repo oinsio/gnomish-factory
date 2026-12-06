@@ -31,7 +31,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -152,21 +151,21 @@ class ResumeRoutingParitySpec extends Specification implements RunChainFakes {
             taskRepository() >> Stub(TaskLifecycleStore)
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
             pendingVerification() >> Optional.empty()
         }
         def git = new TaskGit(Stub(TaskStoreGit), branches(), Stub(TaskWorktreeGit), HostGitRounds.NONE,
                 resumingBaseRefGit(), new ClaimEpochBook())
         def selector = new SandboxModeSelector(new BindingProperties(null, [:]),
-        new SandboxProperties(null, null, null, null, null, false, null, null, null, null),
+        new SandboxProperties(null, null, null, null, null, false, null, null, null, null, null, null),
         AdapterBindingRegistry.ratified([], BindingTrustTable.firstParty()), {
             -> false
         } as ContainerRuntimeProbe)
-        def containerTakeSupport = new ContainerTakeSupport(selector, { cloneDir, taskId, segments, definition, creds ->
+        def containerTakeSupport = new ContainerTakeSupport(selector, { cloneDir, taskId, definition, creds ->
             support
         } as ContainerSupportFactory)
         def runner = new TakeContainerResumeRunner(slotWiring(assemblyRunning(executor), git, tracker, CLONE, containerTakeSupport))
-        def mechanics = new ContainerResumeMechanics(runner, [] as List<Segment>, completingPipeline())
+        def mechanics = new ContainerResumeMechanics(runner, completingPipeline())
         resume(new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite()),
                 tracker)
         [effects: effects, rounds: executor.requests.size()]

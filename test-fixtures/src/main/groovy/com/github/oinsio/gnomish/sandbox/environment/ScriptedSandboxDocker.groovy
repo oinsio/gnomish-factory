@@ -2,7 +2,9 @@ package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.adapter.git.ContainerHarvestFetch
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
@@ -17,8 +19,7 @@ import java.util.function.Supplier
 
 /**
  * A scripted {@link RecordingDockerCli} whose answers make a full materialize +
- * self-check pass without a daemon (FR8, D5 of add-sandbox-core): fresh boxes
- * (container-state inspect fails), every create succeeds, the guard reports
+ * self-check pass without a daemon (FR8, D5 of add-sandbox-core): every create succeeds, the guard reports
  * running, the task network reports internal, the runtime reports {@code runc},
  * and the exec'd self-check curl probes behave (direct egress fails, the guard
  * denies with 403). Lets app-layer specs drive {@code ContainerRunSupport} and
@@ -26,6 +27,9 @@ import java.util.function.Supplier
  * assertions — the mutation-gate counterpart of the Docker-gated E2E layer.
  */
 class ScriptedSandboxDocker extends RecordingDockerCli {
+
+    /** The project every box {@link #environments} builds by default is stamped with. */
+    static final String PROJECT = 'test-project'
 
     /**
      * What {@code docker logs} of the guard container answers with — the guard's own stdout, one
@@ -53,6 +57,22 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
     Closure<String> boxFile = { String path -> null }
 
     /**
+     * What a box's harvest lands in the task's quarantine, by the task branch's name: a revision of
+     * the clone. By default a scripted box changed nothing, so its harvest lands the branch's own
+     * tip, as a real harvest of an unchanged box does (design D18 of tighten-spec-contract); a
+     * scenario about what a kept box holds names the commit it made (design D28 rule 4 of
+     * harden-verification-integrity).
+     */
+    Closure<String> harvestedHead = { String branch -> 'refs/heads/' + branch }
+
+    /**
+     * The exit code an exec answers with, empty output, or {@code null} — the default — for the
+     * answers below. A scenario about a working copy git cannot read answers its command here
+     * (design D21 of harden-verification-integrity: a salvage that read nothing keeps its box).
+     */
+    Closure<Integer> execExit = { List<String> args -> null }
+
+    /**
      * What the image inspection answers with (its {@code .Config} JSON), or {@code null} — the
      * default — for an image declaring no volume and carrying this factory's contract label
      * ({@link RecordingDockerCli#answerDeclaredVolumes}). A scenario about the image-contract
@@ -60,24 +80,47 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
      */
     String imageConfig = null
 
+    /**
+     * The runtime id each guard container answers its {@code {{.Id}}} inspect with, by the guard's
+     * name; a guard not named here answers {@link #GUARD_ID}. A scenario about a kept box's guard —
+     * a denial source other than the live box's own — gives it an id of its own here (design D20 of
+     * harden-verification-integrity), so a position the branch records names one guard and no other.
+     */
+    final Map<String, String> guardIds = [:]
+
+    /** The id every guard not named in {@link #guardIds} answers with. */
+    static final String GUARD_ID = 'sha256:guard-container'
+
+    /**
+     * The run's disposal of its own unowned leftovers, asked by a box creation that found too little
+     * free space before it reads again (design D17 of harden-verification-integrity): none by default;
+     * a scenario about the reclaim counts or frees space here.
+     */
+    LeftoverReclaim reclaim = LeftoverReclaim.NONE
+
+    /** The objects the scripted daemon holds with their labels: what a stamped listing selects. */
+    final ScriptedDockerObjects objects = new ScriptedDockerObjects()
+
     ScriptedSandboxDocker() {
         onRun = { List<String> args ->
+            def held = objects.answer(args)
+            if (held != null) {
+                return held
+            }
             if (imageConfig != null && args == DockerCommands.inspectImageConfig(args.last())) {
                 return DockerResult.of(0, imageConfig, '')
             }
-            // Matched against the production command itself, never a copy of its format string:
-            // the container-state inspect grows fields over time, and a stale copy here would
-            // silently stop matching and turn the fresh-materialize path into the reattach path
-            // (a green fixture answering the wrong question).
+            // Matched against the production command itself, never a copy of its format string: the
+            // container-state inspect (the OOM annotation's) grows fields over time.
             if (args[0] == 'inspect' && args == DockerCommands.inspectContainerState(args.last())) {
-                return DockerResult.of(1, '', 'No such object') // fresh materialize path
+                return DockerResult.of(1, '', 'No such object')
             }
             def declared = answerDeclaredVolumes(args)
             if (declared != null) {
                 return declared
             }
             if (args[0] == 'inspect' && args.contains('{{.Id}}')) {
-                return DockerResult.of(0, 'sha256:guard-container\n', '') // the guard's denial-source identity
+                return DockerResult.of(0, (guardIds[args.last()] ?: GUARD_ID) + '\n', '') // the guard's denial-source identity
             }
             if (args[0] == 'inspect' && args.contains('{{.State.Running}}')) {
                 return DockerResult.of(0, 'true\n', '') // guard already running
@@ -99,6 +142,10 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
     Process start(DockerExecLaunch launch, StderrPolicy stderr, StdinSource stdin) {
         List<String> args = launch.argv()
         starts << args
+        Integer scripted = execExit(args)
+        if (scripted != null) {
+            return new FakeExecProcess(scripted, '')
+        }
         // The agent CLI's own exec: every round and vote asks for stream-json output.
         if (args.contains('stream-json')) {
             return new FakeExecProcess(0, agentRound)
@@ -129,8 +176,7 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
             Path sourceClone,
             SandboxProperties sandbox,
             Path guardRoot,
-            OwnershipMode mode = OwnershipMode.MANUAL,
-            String projectId = 'test-project',
+            RunOwnership ownership = StampFixture.manual(PROJECT),
             Supplier<DenialRestoration> restoration = {
                 -> DenialRestoration.none()
             }) {
@@ -138,18 +184,17 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
                         // A fixed instant git accepts as a commit date (the epoch is rejected), never the
                         // wall clock (FR21 of supervise-daemon-loops-and-embed-dashboard).
                         new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), { d -> } as Sleeper), DEFAULT_COMMAND_TIMEOUT)
+        def headroom = new BoxHeadroom(DiskThresholds.DEFAULTS, reclaim)
         new ContainerEnvironments(
-                new BoxEquipment(this, sandbox, SandboxEgress.none(), timing, guardRoot, mode, ImageContractCheck.current()),
+                new BoxEquipment(this, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(),
+                new SequentialBoxSuffixes(), headroom),
                 key,
-                // A scripted box changed nothing: its harvest lands the branch's own tip in the
-                // task's quarantine, as a real harvest of an unchanged box does (design D18 of
-                // tighten-spec-contract), so the admission finds the range already on the branch.
                 new BoxGitLink(sourceClone, { String container, String branch ->
                     new GitProcessRunner().run(sourceClone, 'update-ref',
-                    ContainerHarvestFetch.quarantine(branch).name(), 'refs/heads/' + branch)
+                    ContainerHarvestFetch.quarantine(branch).name(), harvestedHead(branch))
                 } as ContainerHarvest),
                 ChildEnvAllowlist.none(),
-                projectId,
+                ownership,
                 restoration,
                 [])
     }
@@ -163,23 +208,6 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
                 throw new IllegalStateException("no fake-agent scenario '${scenario}' on the test classpath")
             }
             resource.getText('UTF-8')
-        }
-    }
-
-    /**
-     * A finished child process with canned merged output — the exec seam's daemon-free stand-in.
-     * The output is fed through the fake's own pipe ({@code writeStdout}, then the exit's release),
-     * so it reads as a Linux pipe does (design D6 of make-pipe-reads-non-parking).
-     */
-    private static final class FakeExecProcess extends FakeProcess {
-
-        FakeExecProcess(int exitCode, String output) {
-            super(exitCode, output)
-        }
-
-        @Override
-        OutputStream getOutputStream() {
-            new ByteArrayOutputStream()
         }
     }
 }

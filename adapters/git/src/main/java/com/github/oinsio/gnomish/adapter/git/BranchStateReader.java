@@ -44,7 +44,7 @@ import org.jspecify.annotations.Nullable;
  * scenario) and the recorded terminal outcome once finished/paused/escalated.
  *
  * <p>Implements FR13, NFR-O1, NFR-R2 of add-git-workflow; FR16 of
- * harden-task-branch-contract; FR6 of make-run-headless.
+ * harden-task-branch-contract; FR6 of make-run-headless; FR20 of harden-verification-integrity.
  */
 public final class BranchStateReader {
 
@@ -87,7 +87,10 @@ public final class BranchStateReader {
             case BranchLocation.Refused(UntrustedText report) ->
                 throw new BranchLocationRefusedException(taskId, report);
             case BranchLocation.Local local -> readAt(cloneDir, taskId, local.ref());
-            case BranchLocation.RemoteTracking tracking -> readAt(cloneDir, taskId, tracking.ref());
+            // A copy the touchpoint fetch could not refresh is shown, and the reader says so (D24
+            // of harden-verification-integrity).
+            case BranchLocation.RemoteTracking tracking ->
+                readAt(cloneDir, taskId, UnrefreshedTrackingRead.shown(taskId, tracking));
         };
     }
 
@@ -100,8 +103,8 @@ public final class BranchStateReader {
         BranchTipSource source = RefTipSource.at(runner, cloneDir, taskId, ref);
         return switch (tipEnvelopeReader.read(source)) {
             case TipEnvelopeRead.NoState(BranchShape shape) -> new BranchStateResult.Shaped(shape);
-            case TipEnvelopeRead.Loaded(BranchShape ignored, UntrustedText taskJson, UntrustedText stateJson) ->
-                new BranchStateResult.Found(readReport(taskJson, stateJson));
+            case TipEnvelopeRead.Loaded(BranchShape shape, UntrustedText taskJson, UntrustedText stateJson) ->
+                new BranchStateResult.Found(readReport(taskJson, stateJson), shape);
         };
     }
 

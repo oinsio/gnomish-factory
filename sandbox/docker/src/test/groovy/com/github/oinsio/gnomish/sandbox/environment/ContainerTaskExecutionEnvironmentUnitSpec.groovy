@@ -6,7 +6,9 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.ExecCommand
+import com.github.oinsio.gnomish.sandbox.LawDir
 import com.github.oinsio.gnomish.sandbox.ResourceLimits
+import com.github.oinsio.gnomish.sandbox.SealedTree
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.subprocess.StdinSource
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
@@ -28,7 +30,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
     static final String KEY = 'org-repo-7'
     static final ResourceLimits LIMITS = new ResourceLimits('2', '2g', 512L, '10g')
     static final Path SOURCE_CLONE = Path.of('/factory/project-clone')
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1')
+    static final RunOwnership OWNERSHIP = StampFixture.tracked('proj-1')
 
     def docker = new RecordingDockerCli()
     def clock = new VirtualClock()
@@ -39,25 +41,27 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
 
     private ContainerTaskExecutionEnvironment env(String image = 'gnomish/img') {
         new ContainerTaskExecutionEnvironment(
-                BoxEquipmentFixture.forBox(docker, image, LIMITS, clock, OWNERSHIP.mode()),
-                KEY, new BoxGitLink(SOURCE_CLONE, harvester), ChildEnvAllowlist.none(), OWNERSHIP.projectId())
+                BoxEquipmentFixture.forBox(docker, image, LIMITS, clock),
+                BoxNames.cell(KEY), new BoxGitLink(SOURCE_CLONE, harvester), ChildEnvAllowlist.none(), OWNERSHIP)
     }
 
     def setup() {
         // Default fake daemon: no container exists yet (inspect fails), every create succeeds —
-        // the fresh-materialize baseline. Features override onRun for reattach and failure paths.
+        // the materialize baseline. Features override onRun for the failure paths.
         docker.onRun = { List<String> args ->
             declaredVolumes(args)
             ?: (args[0] == 'inspect' ? DockerResult.of(1, '', 'No such object') : DockerResult.of(0, '', ''))
         }
     }
 
-    static final List<String> INSPECT = DockerCommands.inspectContainerState('gnomish-box-' + KEY)
     static final List<String> IMAGE_INSPECT = DockerCommands.inspectImageConfig('gnomish/img')
     static final DeclaredVolumeOverrides NO_OVERRIDES = new DeclaredVolumeOverrides([])
 
     /** The box's git-floor probe that precedes every seed clone (design D13 of tighten-spec-contract). */
-    static final List<String> GIT_PROBE = new BoxGitFloor(new RecordingDockerCli(), KEY, OWNERSHIP).versionProbe('gnomish/img')
+    static final List<String> GIT_PROBE = BoxGitFloor.versionProbe('gnomish/img', StampFixture.probe(BoxNames.name(KEY), OWNERSHIP))
+
+    /** The runtime free-space probe every creation asks first (design D17 of harden-verification-integrity). */
+    static final List<String> DISK_PROBE = DockerRuntimeDiskProbe.argv('gnomish/img', StampFixture.probe(BoxNames.name(KEY), OWNERSHIP))
 
     /** The shared fake's answer to the image-declared-volume read (FR1 of fix-image-declared-volumes). */
     private static DockerResult declaredVolumes(List<String> args, String answer = 'null') {
@@ -66,7 +70,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
 
     private static List<String> runArgv(DeclaredVolumeOverrides overrides = NO_OVERRIDES) {
         DockerCommands.runContainer(new ContainerRunSpec(
-                        KEY, 'gnomish/img', 'runc', LIMITS, false, '/gnomish/work', OWNERSHIP, overrides))
+                        BoxNames.name(KEY), 'gnomish/img', 'runc', LIMITS, false, '/gnomish/work', StampFixture.box(BoxNames.name(KEY), OWNERSHIP), overrides))
     }
 
     // Scenario: sandbox/execution-environment / One task, one box
@@ -78,14 +82,14 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
         // The image's one inspection comes before any object exists (design D3 of
         // add-sandbox-base-image): what it says is decided on before anything is left behind.
         docker.runs == [
-            INSPECT,
             IMAGE_INSPECT,
+            DISK_PROBE,
             GIT_PROBE,
-            DockerCommands.createNetwork(KEY, OWNERSHIP),
-            DockerCommands.createVolume(KEY, OWNERSHIP),
-            DockerCommands.seedClone(KEY, 'gnomish/img', '/factory/project-clone', 'gnomish/task-x', null, OWNERSHIP),
+            DockerCommands.createNetwork(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP)),
+            DockerCommands.createVolume(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP)),
+            DockerCommands.seedClone(BoxNames.name(KEY), 'gnomish/img', '/factory/project-clone', 'gnomish/task-x', null, StampFixture.seedHelper(BoxNames.name(KEY), OWNERSHIP)),
             runArgv(),
-            DockerCommands.exec(KEY, '/gnomish/work', [] as Set, StdinSource.NONE, [
+            DockerCommands.exec(BoxNames.name(KEY), '/gnomish/work', [] as Set, StdinSource.NONE, [
                 'mkdir',
                 '-p',
                 '/gnomish/scratch'
@@ -94,8 +98,8 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
     }
 
     // FR2 of harden-logging-observability: the remote end of a task's lifecycle gets its own INFO
-    // anchor at its own choke point. Creating and reattaching mean very different things about
-    // what the run started from, so the two are separate words, not one "materialized".
+    // anchor at its own choke point: "created", the one thing a materialize does (design D12 of
+    // harden-verification-integrity).
     // Scenario: sandbox/execution-environment / Image with no declared volumes
     // Scenario: observability/factory-logging / Container lifecycle is reconstructible
     def "FR2: a fresh materialize logs the creation anchor with the key, branch and image"() {
@@ -140,100 +144,39 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
         capture.detach()
     }
 
-    def "FR2: a reattach logs the reattachment anchor instead of the creation one"() {
-        given:
-        def capture = LogCaptureSupport.attach(ContainerMaterializer)
+    // FR9, D12 of harden-verification-integrity: a materialize only creates — it lists nothing,
+    // inspects no container and starts none, whatever box of the task the runtime holds
+    // Scenario: sandbox/execution-environment / A stopped box is never started
+    def "FR9: a materialize creates a box under a new name and starts no stopped one, whatever the runtime holds"() {
+        given: 'a daemon that answers every listing with a stopped box of the task, and every inspect as stopped'
         docker.onRun = { List<String> args ->
-            args[0] == 'inspect' ? DockerResult.of(0, 'true', '') : DockerResult.of(0, '', '')
+            declaredVolumes(args) ?: args[0] in ['ps', 'volume', 'network'] && args[1] in ['-a', 'ls']
+            ? DockerResult.of(0, 'gnomish-box-' + KEY + '-k0\n', '')
+            : args[0] == 'inspect' ? DockerResult.of(0, 'false 2026-08-07T10:00:00Z false\n', '') : DockerResult.of(0, '', '')
         }
+        def e = env()
 
         when:
-        env().materialize('gnomish/task-x', null)
+        e.materialize('gnomish/task-x', null)
+        e.harvest()
 
-        then:
-        capture.list.size() == 1
-        capture.list[0].level == Level.INFO
-        capture.list[0].formattedMessage ==
-                "container environment ${KEY} reattached for branch gnomish/task-x (image gnomish/img)"
-
-        cleanup:
-        capture.detach()
-    }
-
-    def "FR6: materialize reattaches to a stopped kept container — start it, never re-clone"() {
-        given: 'the task container survived, stopped (keep semantics)'
-        docker.onRun = { List<String> args ->
-            args[0] == 'inspect'
-            ? DockerResult.of(0, 'false 2026-08-07T10:00:00Z\n', '')
-            : DockerResult.of(0, '', '')
+        then: 'nothing is listed, no container state is read, nothing is started'
+        !docker.runs.any { it[0] in ['ps', 'start'] || it[1] == 'ls' }
+        !docker.runs.any {
+            it[0] == 'inspect' && it.last() == 'gnomish-box-' + KEY + '-k0'
         }
 
-        when:
-        env().materialize('gnomish/task-x', null)
-
-        then: 'only a start — the surviving volume may hold the sole copy of unrecorded work'
-        docker.runs == [
-            INSPECT,
-            DockerCommands.startContainer('gnomish-box-' + KEY),
+        and: 'the box created is the newly minted one, and its harvest names it'
+        docker.runs.contains(runArgv())
+        harvests == [
+            [
+                'gnomish-box-' + KEY + '-s1',
+                'gnomish/task-x'
+            ]
         ]
     }
 
-    def "FR6: materialize over a running container touches no docker object"() {
-        given:
-        docker.onRun = { List<String> args ->
-            args[0] == 'inspect' ? DockerResult.of(0, 'true 0001-01-01T00:00:00Z\n', '') : DockerResult.of(0, '', '')
-        }
-
-        when:
-        env().materialize('gnomish/task-x', null)
-
-        then:
-        docker.runs == [INSPECT]
-    }
-
-    // FR1 of polish-sandbox-forensics: the state inspect grew an OOMKilled field. It is appended,
-    // so the reattach branch's leading-field parse must be untouched by it — asserted against the
-    // real three-field output the extended command now returns.
-    def "FR1: the reattach branch still recognizes running and stopped from the extended state line"() {
-        given:
-        docker.onRun = { List<String> args ->
-            args[0] == 'inspect' ? DockerResult.of(0, stateLine, '') : DockerResult.of(0, '', '')
-        }
-
-        when:
-        env().materialize('gnomish/task-x', null)
-
-        then:
-        docker.runs == expected
-
-        where:
-        stateLine || expected
-        'true 0001-01-01T00:00:00Z false\n' || [INSPECT]
-        'true 0001-01-01T00:00:00Z true\n' || [INSPECT]
-        'false 2026-08-07T10:00:00Z true\n' || [
-            INSPECT,
-            DockerCommands.startContainer('gnomish-box-' + KEY)
-        ]
-    }
-
-    def "FR6: a commit pin on reattach runs the idempotent seed helper to reset the working copy"() {
-        given:
-        docker.onRun = { List<String> args ->
-            args[0] == 'inspect' ? DockerResult.of(0, 'true 0001-01-01T00:00:00Z\n', '') : DockerResult.of(0, '', '')
-        }
-
-        when:
-        env().materialize('gnomish/task-x', 'pin99')
-
-        then:
-        docker.runs == [
-            INSPECT,
-            GIT_PROBE,
-            DockerCommands.seedClone(KEY, 'gnomish/img', '/factory/project-clone', 'gnomish/task-x', 'pin99', OWNERSHIP),
-        ]
-    }
-
-    def "FR6: a leftover network from a half-removed environment is reused, not a failure"() {
+    def "FR6: a network the runtime reports as already existing is no failure (a retried create)"() {
         given: 'no container, but network create reports a duplicate'
         docker.onRun = { List<String> args ->
             if (args[0] == 'inspect') {
@@ -250,7 +193,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
 
         then:
         noExceptionThrown()
-        docker.runs.contains(DockerCommands.createVolume(KEY, OWNERSHIP))
+        docker.runs.contains(DockerCommands.createVolume(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP)))
     }
 
     def "FR3: the seed helper mounts the factory clone read-only and the task container never mounts it"() {
@@ -263,7 +206,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
         seed.contains('--rm')
         seed.contains('none')
         seed.contains('/factory/project-clone:/gnomish/src:ro')
-        seed.contains('gnomish-vol-' + KEY + ':/gnomish/work')
+        seed.contains('gnomish-vol-' + KEY + '-s1:/gnomish/work')
 
         and: 'the seed script clones through the owner\'s value with the branch as a positional parameter, never interpolated'
         def script = seed[seed.indexOf('-c') + 1]
@@ -287,7 +230,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
             it.toString().contains(':') && it.toString().contains('/gnomish')
         } ==
         [
-            'gnomish-vol-' + KEY + ':/gnomish/work'
+            'gnomish-vol-' + KEY + '-s1:/gnomish/work'
         ]
     }
 
@@ -297,7 +240,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
 
         then:
         def seed = docker.runs[5]
-        seed == DockerCommands.seedClone(KEY, 'gnomish/img', '/factory/project-clone', 'gnomish/task-x', 'abc123', OWNERSHIP)
+        seed == DockerCommands.seedClone(BoxNames.name(KEY), 'gnomish/img', '/factory/project-clone', 'gnomish/task-x', 'abc123', StampFixture.seedHelper(BoxNames.name(KEY), OWNERSHIP))
         seed.last() == 'abc123'
         seed[seed.size() - 2] == 'gnomish/task-x'
         seed[seed.indexOf('-c') + 1].contains('git reset --hard "$2"')
@@ -335,7 +278,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
 
         then:
         def ex = thrown(DockerCommandFailedException)
-        ex.message.contains('gnomish-box-' + KEY)
+        ex.message.contains('gnomish-box-' + KEY + '-s1')
         ex.message.contains('no space left on device')
 
         and: 'NFR-S1: nothing but object names and the runtime\'s own answer is in the message'
@@ -394,7 +337,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
 
         then: 'the failure names the task container, ready to paste (FR2 of polish-sandbox-forensics)'
         def ex = thrown(DockerCommandFailedException)
-        ex.message.contains('gnomish-box-' + KEY)
+        ex.message.contains('gnomish-box-' + KEY + '-s1')
         ex.message.contains('No such image: gnomish/img')
 
         and: 'no container was started — the leak window never opened'
@@ -405,7 +348,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
     }
 
     // Scenario: sandbox/execution-environment / Runtime unreachable at materialize returns the task
-    def "D19, NFR-R2: a runtime unreachable at the first inspect leaves as the operator's precondition, and nothing is created"() {
+    def "D19, NFR-R2: a runtime unreachable at the first call leaves as the operator's precondition, and nothing is created"() {
         given:
         docker.onRun = { args ->
             throw new DockerUnavailableException('Cannot connect to the Docker daemon', null as Throwable)
@@ -420,31 +363,8 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
         refused.message.contains(KEY)
         refused.message.contains('Cannot connect to the Docker daemon')
 
-        and: 'the inspect was the only call: create never ran'
-        docker.runs == [INSPECT]
-    }
-
-    def "D19, NFR-R2: a runtime lost while a reattach starts the kept container leaves as the same precondition"() {
-        given: 'the container exists, stopped; the runtime is gone when the reattach starts it'
-        docker.onRun = { List<String> args ->
-            if (args == INSPECT) {
-                return DockerResult.of(0, 'false 2026-08-07T10:00:00Z\n', '')
-            }
-            throw new DockerUnavailableException('Cannot connect to the Docker daemon', null as Throwable)
-        }
-
-        when:
-        env().materialize('task/x', null)
-
-        then:
-        def refused = thrown(ContainerRuntimeUnavailableException)
-        refused.cause instanceof DockerUnavailableException
-
-        and: 'the start was the call that met the outage; no fresh create was attempted'
-        docker.runs == [
-            INSPECT,
-            DockerCommands.startContainer('gnomish-box-' + KEY),
-        ]
+        and: 'the image inspection was the only call: nothing was created'
+        docker.runs == [IMAGE_INSPECT]
     }
 
     def "FR3: the container adapter cannot be constructed without an image"() {
@@ -459,36 +379,51 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
     }
 
     // Scenario: sandbox/execution-environment / One task, one box
-    def "NFR-R2: dispose removes container, guard, volume and network"() {
+    def "NFR-R2: dispose removes container, guard, volume and network of the box its materialize named"() {
+        given:
+        def e = env()
+        e.materialize('task/x', null)
+        docker.runs.clear()
+
         when:
-        env().dispose()
+        e.dispose()
 
         then:
         docker.runs == [
-            DockerCommands.removeContainer('gnomish-box-' + KEY),
-            GuardCommands.removeGuard(KEY),
-            DockerCommands.removeVolume('gnomish-vol-' + KEY),
-            DockerCommands.removeNetwork('gnomish-net-' + KEY),
+            DockerCommands.removeContainer('gnomish-box-' + KEY + '-s1'),
+            GuardCommands.removeGuard(BoxNames.name(KEY)),
+            DockerCommands.removeVolume('gnomish-vol-' + KEY + '-s1'),
+            DockerCommands.removeNetwork('gnomish-net-' + KEY + '-s1'),
         ]
+    }
+
+    def "FR9: an environment whose materialize named no box disposes nothing"() {
+        when:
+        env().dispose()
+
+        then: 'no name was minted, so no name a box of this task carries is computed for a removal'
+        docker.runs.isEmpty()
     }
 
     // Scenario: sandbox/execution-environment / Dispose is idempotent
     def "NFR-R2: dispose is best-effort — one failing step never stops the others or throws"() {
         given:
+        def e = env()
+        e.materialize('task/x', null)
         docker.onRun = { args ->
-            if (args == DockerCommands.removeContainer('gnomish-box-' + KEY)) {
+            if (args == DockerCommands.removeContainer('gnomish-box-' + KEY + '-s1')) {
                 throw new DockerUnavailableException('down', null as Throwable)
             }
             DockerResult.of(0, '', '')
         }
 
         when:
-        env().dispose()
+        e.dispose()
 
         then: 'the failing container removal does not stop the volume and network removals, and nothing propagates'
         noExceptionThrown()
-        docker.runs.contains(DockerCommands.removeVolume('gnomish-vol-' + KEY))
-        docker.runs.contains(DockerCommands.removeNetwork('gnomish-net-' + KEY))
+        docker.runs.contains(DockerCommands.removeVolume('gnomish-vol-' + KEY + '-s1'))
+        docker.runs.contains(DockerCommands.removeNetwork('gnomish-net-' + KEY + '-s1'))
     }
 
     def "NFR-S3: a putFile path escaping the roots is refused before any docker exec"() {
@@ -510,6 +445,40 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
 
         then:
         thrown(IllegalStateException)
+    }
+
+    // FR1 of harden-verification-integrity: no box, no seal — and no docker process is started for one
+    def "sealTree before materialize is refused and never starts a docker process"() {
+        when:
+        env().sealTree(SealedTree.of(['verify/run.sh': 'x'.bytes]))
+
+        then:
+        thrown(IllegalStateException)
+        docker.starts.isEmpty()
+    }
+
+    // FR1, NFR-S1 of harden-verification-integrity: a materialized box seals through its one root exec
+    def "sealTree once materialized runs one root exec and returns the scratch root's law directory"() {
+        given: 'a fake daemon whose execs exit 0 at once'
+        def answering = new RecordingDockerCli() {
+                    @Override
+                    Process start(DockerExecLaunch launch, StderrPolicy stderr, StdinSource stdin) {
+                        launches << launch
+                        new ScriptedFileChannelProcess(new FileChannelExecScript())
+                    }
+                }
+        answering.onRun = docker.onRun
+        docker = answering
+        def e = env()
+        e.materialize('task/x', null)
+
+        when:
+        def dir = e.sealTree(SealedTree.of(['verify/run.sh': 'x'.bytes]))
+
+        then:
+        dir == new LawDir('/gnomish-law')
+        answering.launches.size() == 1
+        answering.launches[0].argv().subList(0, 3) == ['exec', '--user', '0']
     }
 
     // FR3: exec must be refused while no environment is bound — before materialize and again
@@ -547,7 +516,7 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
         then: 'the fetch seam gets the container name from the factory naming scheme, never from the box'
         harvests == [
             [
-                'gnomish-box-' + KEY,
+                'gnomish-box-' + KEY + '-s1',
                 'gnomish/task-x'
             ]
         ]
@@ -704,8 +673,8 @@ class ContainerTaskExecutionEnvironmentUnitSpec extends Specification {
 
     private ContainerTaskExecutionEnvironment environmentWith(ChildEnvAllowlist allowlist) {
         new ContainerTaskExecutionEnvironment(
-                BoxEquipmentFixture.forBox(docker, 'gnomish/img', LIMITS, clock, OWNERSHIP.mode()),
-                KEY, new BoxGitLink(SOURCE_CLONE, harvester), allowlist, OWNERSHIP.projectId())
+                BoxEquipmentFixture.forBox(docker, 'gnomish/img', LIMITS, clock),
+                BoxNames.cell(KEY), new BoxGitLink(SOURCE_CLONE, harvester), allowlist, OWNERSHIP)
     }
 
     private static Set<String> envFlagValues(List<String> argv) {

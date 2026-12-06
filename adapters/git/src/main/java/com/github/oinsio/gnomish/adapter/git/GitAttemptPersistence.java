@@ -45,11 +45,12 @@ import java.time.InstantSource;
  * <p>Kept in sync with {@link EnvironmentAttemptPersistence}: both must close a round with the same durable sequence —
  * {@code state.json} and the round's trace written first, then one commit stamped with the claim epoch carrying both —
  * judge the gnome's range with the one {@link GnomeRangeInspection}, keep the factory-owned paths of the round commit
- * the factory's own (here restored from the register before staging; there the in-box commit stages exactly the two
- * files and the admission refuses any other owned path), land the round commit with its register in one ref
+ * the factory's own (here restored from the register before staging; there the tree is the registered commit's with
+ * the two blobs replaced, built from objects in the factory clone), land the round commit with its register in one ref
  * transaction carried to origin by one atomic push (design D13, D18 of tighten-spec-contract); and write the pending
  * commit alike: exactly {@code state.json}, its tree the registered commit's with that one blob replaced, its only
- * parent the registered commit (here from objects; there through a private index in the box), its register in the
+ * parent the registered commit (a check's entry from objects through the one {@link HostPendingCommit} on both media;
+ * here a round's own entry from objects too, there through a private index in the round's running box), its register in the
  * same transaction, its subject rule held by {@link PendingWrite} (design D21 of migrate-verify-to-executor-contract;
  * D7, D11 of extract-agent-round-runner): {@code gnomish: pending <stage>#<round> <token>} for either entry subject, a
  * check's entry above the round's {@code gnomish: snapshot}, the round's own (a pending round commit) above its {@code
@@ -99,7 +100,7 @@ public final class GitAttemptPersistence implements AttemptPersistence {
         this.branch = TaskIdSanitizer.branchName(taskId);
         this.boundary = new HostRoundBoundary(runner, worktreeRoot, taskId);
         this.closingCommit = new WorktreeClosingCommit(runner);
-        this.bestEffortPush = BestEffortPush.closing(runner);
+        this.bestEffortPush = new BestEffortPush(runner);
         this.rounds = rounds;
         this.pendingCommit = new HostPendingCommit(runner, worktreeRoot, epochs, clock);
         this.lag = new PendingStateLag(WorkingCopyGit.host(runner, worktreeRoot));
@@ -133,7 +134,7 @@ public final class GitAttemptPersistence implements AttemptPersistence {
         String message = ClaimEpochTrailer.stamp(
                 ServiceCommitMessages.round(AttemptPersistence.roundOf(state)),
                 epochs.epochFor(taskId).orElse(null));
-        if (closingCommit.commit(worktreeRoot, taskId, message)
+        if (closingCommit.commit(worktreeRoot, taskId, message, JudgedRange::hostUndefended)
                 instanceof WorktreeClosingCommit.Outcome.Failed failed) {
             throw new GitPersistFailedException(taskId, key.stage(), key.attempt(), failed.step(), failed.evidence());
         }

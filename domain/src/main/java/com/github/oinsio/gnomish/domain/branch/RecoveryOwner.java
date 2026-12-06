@@ -8,7 +8,7 @@ package com.github.oinsio.gnomish.domain.branch;
  * the mapping.
  *
  * <p>Implements FR1, FR2 of harden-task-branch-contract; FR1 of fix-claim-epoch-fence; FR10 of
- * fix-terminal-receipt-convergence.
+ * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity.
  */
 public enum RecoveryOwner {
 
@@ -31,6 +31,15 @@ public enum RecoveryOwner {
      * <p>Implements FR10 of fix-terminal-receipt-convergence.
      */
     TOUCHPOINT_FETCH,
+
+    /**
+     * The operator's admission: {@code gnomish admit <task>} closes a foreign range with a commit
+     * the factory writes, or the operator removes the range from origin's branch. No automatic
+     * recovery converges the shape (design D27, D28 of harden-verification-integrity).
+     *
+     * <p>Implements FR23 of harden-verification-integrity.
+     */
+    OPERATOR_ADMISSION,
 
     /** The recovery budget: quarantines to the needs-human status with a diagnosis. */
     RECOVERY_BUDGET,

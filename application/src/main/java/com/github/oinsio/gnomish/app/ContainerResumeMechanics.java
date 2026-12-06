@@ -7,15 +7,14 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import java.nio.file.Path;
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Container-mode {@link ResumeMechanics}: no worktree at all — the branch is read over bare git
- * objects, the environment is reattached (started, recreated over the surviving volume, or seeded
- * fresh) and leftovers are salvaged in-box, through the {@link
+ * objects, the boxes an earlier tenure left are salvaged through a helper over their volumes and
+ * disposed, never entered again, and the first box is created from the branch (design D20 of
+ * harden-verification-integrity), through the {@link
  * com.github.oinsio.gnomish.app.port.run.SandboxRunSupport} bundle {@link
  * TakeContainerResumeRunner} builds (design D8 of add-serve-sandbox-lifecycle).
  *
@@ -24,16 +23,14 @@ import org.jspecify.annotations.Nullable;
  * go through the bare-object lifecycle repository, before any environment is materialized).
  *
  * @param resumeRunner the sandbox-backed resume machinery; never null
- * @param segments this run's container-bound segment plan; never null
  * @param definition the pipeline this resume advances through; never null
  */
-record ContainerResumeMechanics(
-        TakeContainerResumeRunner resumeRunner, List<Segment> segments, PipelineDefinition definition)
+record ContainerResumeMechanics(TakeContainerResumeRunner resumeRunner, PipelineDefinition definition)
         implements ResumeMechanics<ContainerResumeBootstrap> {
 
     @Override
     public @Nullable ContainerResumeBootstrap loadBranch(Path cloneDir, String taskId) {
-        return resumeRunner.bootstrap(cloneDir, taskId, segments, definition);
+        return resumeRunner.bootstrap(cloneDir, taskId, definition);
     }
 
     @Override

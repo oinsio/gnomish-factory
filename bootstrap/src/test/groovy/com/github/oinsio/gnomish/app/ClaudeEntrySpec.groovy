@@ -20,11 +20,13 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.executorcontract.ExecutorName
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -57,7 +59,7 @@ class ClaudeEntrySpec extends Specification {
 
     private RegistryEntry entry(FreshBoxSource boxes = null) {
         ClaudeEntry.of(new FactoryProperties(null, null, null, null), ChildEnvAllowlist.none(),
-                PipelineLaw.ofContent([:]), equipment, boxes)
+                PipelineLaw.ofContent([:]), equipment, boxes, TestLaws.empty())
     }
 
     // Scenario: pipeline/pipeline-config / An agent block resolves to the reserved executor name
@@ -87,7 +89,7 @@ class ClaudeEntrySpec extends Specification {
     def "FR14, D2: in a run without boxes the check half binds on the host over the working copy, behind the guard probe"() {
         when:
         def bound = entry().bound(VerifyChecks.command('true'), CheckRef.of(0, VerifyChecks.command('true')),
-                new DirectoryWorkspace(workingCopy))
+                new DirectoryWorkspace(workingCopy), VerifyingStages.of([]))
         bound.release().run()
 
         then:
@@ -115,8 +117,9 @@ class ClaudeEntrySpec extends Specification {
         } as FreshBoxSource
 
         when:
-        def bound = entry(boxes).bound(VerifyChecks.command('true'), CheckRef.of(0, VerifyChecks.command('true')),
-                { -> 'abc123' } as AttemptCommitWorkspace)
+        def bound = entry(boxes).bound(VerifyChecks.command('true'), CheckRef.of(0, VerifyChecks.command('true')), {
+            -> 'abc123'
+        } as AttemptCommitWorkspace, VerifyingStages.of([]))
         bound.release().run()
 
         then:

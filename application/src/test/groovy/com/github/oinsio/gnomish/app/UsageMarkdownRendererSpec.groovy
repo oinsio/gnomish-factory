@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageProvenance
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -50,7 +51,7 @@ class UsageMarkdownRendererSpec extends Specification {
     }
 
     private static CheckResult check(long seconds) {
-        new CheckResult(new CheckRef(0, UntrustedText.manifest('tests')), new Verdict.Pass(null, []), Duration.ofSeconds(seconds))
+        new CheckResult(new CheckRef(0, UntrustedText.manifest('tests')), new Verdict.Pass(null, []), Duration.ofSeconds(seconds), Severity.BLOCKING)
     }
 
     /** implement: round 0 failed, round 1 passed under two judge votes (one unpriced); review: one round. */

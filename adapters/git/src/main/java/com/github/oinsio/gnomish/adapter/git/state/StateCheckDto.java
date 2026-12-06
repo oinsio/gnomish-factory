@@ -25,8 +25,13 @@ import org.jspecify.annotations.Nullable;
  *       {@code runUrl} {@code null}
  * </ul>
  *
+ * <p>{@code severity} is the check's {@code Severity} wire token ({@code "blocking"} / {@code
+ * "advisory"}), written on every check so a resumed run reads back whether the result gated the
+ * stage; it is absent from a document written before it existed, which reads as {@code blocking}
+ * (FR6 of harden-verification-integrity).
+ *
  * <p>Implements FR3, FR4 of add-git-workflow; NFR-O2 of add-sandbox-core; FR7 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR6 of harden-verification-integrity.
  *
  * @param ref the label of the check that ran
  * @param verdict the lowerCamel verdict discriminator
@@ -38,6 +43,8 @@ import org.jspecify.annotations.Nullable;
  *     otherwise
  * @param runUrl the passing external check's platform run URL, or {@code null}
  *     when the verdict carries none
+ * @param severity the check's severity token; {@code null} only in a document written before the
+ *     field existed
  */
 public record StateCheckDto(
         String ref,
@@ -46,4 +53,5 @@ public record StateCheckDto(
         long durationMillis,
         @Nullable String reason,
         @Nullable String details,
-        @Nullable String runUrl) {}
+        @Nullable String runUrl,
+        @Nullable String severity) {}

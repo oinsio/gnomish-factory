@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.pipeline;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -34,6 +35,9 @@ import org.jspecify.annotations.Nullable;
  *       maxTurns: 20
  *     credentials: [ACME_API_KEY]
  *     egress: [api.acme.example]
+ * protected:
+ *   - src/test/**
+ *   - gradlew
  * }</pre>
  *
  * <p>All four fields are nullable at the wire level so that a missing
@@ -49,7 +53,8 @@ import org.jspecify.annotations.Nullable;
  * <p>Implements FR1, FR9 (DTO shape), D2 of load-pipeline-config; FR17 of
  * add-tracker-port (the {@code tracker} field); FR1, D16 of
  * add-base-ref-resolution (the {@code task-branch} field); FR9, NFR-S3 of
- * define-executor-contract (the {@code executors} field: law content, read from the law commit only).
+ * define-executor-contract (the {@code executors} field: law content, read from the law commit only);
+ * FR2 of harden-verification-integrity (the {@code protected} field).
  *
  * @param schemaVersion the tree-wide schema version, or {@code null} when absent
  * @param autonomy the pipeline-wide autonomy defaults, or {@code null} when the
@@ -60,13 +65,26 @@ import org.jspecify.annotations.Nullable;
  *     whole section is absent (FR1 of add-base-ref-resolution)
  * @param executors the {@code executors:} declarations keyed by name in declaration order, or
  *     {@code null} when the section is absent (FR9 of define-executor-contract)
+ * @param protectedGlobs the top-level {@code protected:} globs in declaration order, or {@code
+ *     null} when the list is absent (FR2 of harden-verification-integrity)
  */
 public record ConfigDto(
         @Nullable String schemaVersion,
         @Nullable AutonomyDto autonomy,
         @Nullable TrackerDto tracker,
         @Nullable @JsonProperty("task-branch") TaskBranchDto taskBranch,
-        @Nullable Map<String, ExecutorDeclarationDto> executors) {
+        @Nullable Map<String, ExecutorDeclarationDto> executors,
+        @Nullable @JsonProperty("protected") List<String> protectedGlobs) {
+
+    /** Convenience for call sites predating harden-verification-integrity: no protected list. */
+    public ConfigDto(
+            @Nullable String schemaVersion,
+            @Nullable AutonomyDto autonomy,
+            @Nullable TrackerDto tracker,
+            @Nullable TaskBranchDto taskBranch,
+            @Nullable Map<String, ExecutorDeclarationDto> executors) {
+        this(schemaVersion, autonomy, tracker, taskBranch, executors, null);
+    }
 
     /** Convenience for call sites predating add-tracker-port: no tracker section. */
     public ConfigDto(@Nullable String schemaVersion, @Nullable AutonomyDto autonomy) {

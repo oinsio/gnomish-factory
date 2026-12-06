@@ -39,8 +39,47 @@ class RecordingDockerCli extends DockerCli {
      */
     String boxGitVersion = AT_FLOOR
 
+    /**
+     * What the runtime free-space probe's two {@code df} reports print (design D17 of
+     * harden-verification-integrity): plenty of room by default, so a scenario that is not about the
+     * free space never meets the condition; a scenario that is answers its own reports, one per probe
+     * run, or {@code null} to hand the probe to {@link #onRun}.
+     */
+    Closure<String> diskReport = { -> PLENTY }
+
+    /** A runtime with 100 GiB and a million inodes, half of each free. */
+    static final String PLENTY = dfReport(100L * 1024 * 1024, 50L * 1024 * 1024, 1_000_000, 500_000)
+
     RecordingDockerCli() {
         super('docker')
+    }
+
+    /**
+     * The two POSIX {@code df} reports the probe prints for its volume: sizes in KiB, then inodes.
+     *
+     * @return the probe's stdout, headers included
+     */
+    static String dfReport(long totalKib, long freeKib, long totalInodes, long freeInodes) {
+        String mount = DockerRuntimeDiskProbe.MOUNT
+        "Filesystem     1024-blocks Used Available Capacity Mounted on\n" +
+                "/dev/vda1 ${totalKib} ${totalKib - freeKib} ${freeKib} 50% ${mount}\n" +
+                "Filesystem      Inodes IUsed IFree IUse% Mounted on\n" +
+                "/dev/vda1 ${totalInodes} ${totalInodes - freeInodes} ${freeInodes} 50% ${mount}\n"
+    }
+
+    /** Whether {@code args} is the runtime free-space probe: a {@code run} ending in its script. */
+    static boolean isDiskProbe(List<String> args) {
+        args[0] == 'run' && args.last() == DockerRuntimeDiskProbe.SCRIPT
+    }
+
+    /**
+     * The one place a daemon-free fake answers the runtime free-space probe (design D17 of
+     * harden-verification-integrity) with {@code report}, plenty of room by default.
+     *
+     * @return the scripted result, or {@code null} when this argv is not the probe
+     */
+    static DockerResult answerDiskProbe(List<String> args, String report = PLENTY) {
+        isDiskProbe(args) ? DockerResult.of(0, report, '') : null
     }
 
     /**
@@ -80,6 +119,10 @@ class RecordingDockerCli extends DockerCli {
     DockerResult run(List<String> args) {
         runs << args
         def probe = boxGitVersion == null ? null : answerBoxGitVersion(args, boxGitVersion)
+        if (probe == null && isDiskProbe(args)) {
+            String report = diskReport.call()
+            probe = report == null ? null : answerDiskProbe(args, report)
+        }
         probe != null ? probe : onRun.call(args)
     }
 

@@ -23,7 +23,7 @@ class GitObjectsCommitSpec extends Specification implements GitObjectsFixture {
         def base = git.resolveRef('refs/heads/base').get()
 
         when: 'a task branch is created carrying task.json'
-        def created = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        def created = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('.gnomish-task/task.json', '{"version":1}'.bytes)
                 ], metadata()))
@@ -42,13 +42,13 @@ class GitObjectsCommitSpec extends Specification implements GitObjectsFixture {
         def bare = seedBareRepo(tempDir, ['src/App.java': 'class App {}'])
         def git = openGitObjects(bare, tempDir)
         def base = git.resolveRef('refs/heads/base').get()
-        def first = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        def first = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('.gnomish-task/task.json', 'v1'.bytes)
                 ], metadata()))
 
         when: 'a second commit names the current tip as its expected value'
-        def second = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.of(first), first,
+        def second = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.of(first), first,
                 [
                     new TreeEdit.PutFile('.gnomish-task/task.json', 'v2'.bytes)
                 ], metadata(1_700_000_100L)))
@@ -67,13 +67,13 @@ class GitObjectsCommitSpec extends Specification implements GitObjectsFixture {
         def bare = seedBareRepo(tempDir, ['src/App.java': 'class App {}'])
         def git = openGitObjects(bare, tempDir)
         def base = git.resolveRef('refs/heads/base').get()
-        def tip = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        def tip = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('.gnomish-task/task.json', 'v1'.bytes)
                 ], metadata()))
 
         when: 'a commit claims the wrong current tip'
-        git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.of(base), tip,
+        git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.of(base), tip,
                 [
                     new TreeEdit.PutFile('.gnomish-task/task.json', 'v2'.bytes)
                 ], metadata()))
@@ -88,13 +88,13 @@ class GitObjectsCommitSpec extends Specification implements GitObjectsFixture {
         def bare = seedBareRepo(tempDir, ['src/App.java': 'class App {}'])
         def git = openGitObjects(bare, tempDir)
         def base = git.resolveRef('refs/heads/base').get()
-        def tip = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        def tip = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('.gnomish-task/task.json', 'v1'.bytes)
                 ], metadata()))
 
         when: 'another creation (empty expectedTip) targets the same, now-existing ref'
-        git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('.gnomish-task/task.json', 'other'.bytes)
                 ], metadata()))
@@ -114,8 +114,8 @@ class GitObjectsCommitSpec extends Specification implements GitObjectsFixture {
         ]
 
         when:
-        def a = git.commit(new CommitRequest('refs/heads/gnomish/a', Optional.empty(), base, edits, metadata()))
-        def b = git.commit(new CommitRequest('refs/heads/gnomish/b', Optional.empty(), base, edits, metadata()))
+        def a = git.commit(FixtureCommits.request('refs/heads/gnomish/a', Optional.empty(), base, edits, metadata()))
+        def b = git.commit(FixtureCommits.request('refs/heads/gnomish/b', Optional.empty(), base, edits, metadata()))
 
         then: 'the commit object is byte-identical, so the ids match'
         a == b
@@ -128,7 +128,7 @@ class GitObjectsCommitSpec extends Specification implements GitObjectsFixture {
         def base = git.resolveRef('refs/heads/base').get()
 
         when: 'a commit is built from metadata pinned to epoch second 1700000000'
-        def created = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        def created = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('f.txt', 'x'.bytes)
                 ], metadata()))
@@ -149,7 +149,7 @@ class GitObjectsCommitSpec extends Specification implements GitObjectsFixture {
         def base = git.resolveRef('refs/heads/base').get()
 
         when:
-        def created = git.commit(new CommitRequest('refs/heads/gnomish/t0', Optional.empty(), base,
+        def created = git.commit(FixtureCommits.request('refs/heads/gnomish/t0', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('f.txt', 'x'.bytes)
                 ], metadata(0L)))

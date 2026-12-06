@@ -36,18 +36,18 @@ final class ContainerTerminalDrive {
             RunOrder order,
             TaskContext context,
             TaskState state,
-            LawBinding lawBinding,
+            OpenedLaw law,
             @Nullable PendingVerification pending) {
         // Runner start prunes objects a dead instance left labelled (FR11, NFR-R2), keeping this
         // task's own environments so a reattaching resume is never swept; no daemon = a no-op.
         support.sweepOrphans();
-        drive(assembly, support, order, context, state, lawBinding, pending);
+        drive(assembly, support, order, context, state, law, pending);
     }
 
     /**
      * The fresh run's drive (design D22 of add-sandbox-base-image): the runner-start sweep, then the
      * first stage's box made live through {@link FirstBoxStep}, then the engine. The box comes after
-     * the sweep, as the lazily made box did: with no liveness verdict the sweep judges this run's
+     * the sweep, as the lazily made box did: with no ownership verdict the sweep judges this run's
      * own {@code manual} objects by their age alone, so a box made before it would be judged too.
      */
     static void runFresh(
@@ -56,10 +56,10 @@ final class ContainerTerminalDrive {
             RunOrder order,
             TaskContext context,
             TaskState state,
-            LawBinding lawBinding) {
+            OpenedLaw law) {
         support.sweepOrphans();
-        FirstBoxStep.makeLive(support, order.definition().stages().getFirst().name());
-        drive(assembly, support, order, context, state, lawBinding, null);
+        FirstBoxStep.makeLive(support, order.definition().stages().getFirst().name(), law.environmentLaw());
+        drive(assembly, support, order, context, state, law, null);
     }
 
     private static void drive(
@@ -68,20 +68,20 @@ final class ContainerTerminalDrive {
             RunOrder order,
             TaskContext context,
             TaskState state,
-            LawBinding lawBinding,
+            OpenedLaw law,
             @Nullable PendingVerification pending) {
         PipelineDefinition definition = order.definition();
         DescribedLaw described;
         try {
-            described = ManualRunDescribe.described(
-                    assembly, order, DescribeMedium.box(support, state.position()), lawBinding);
+            described =
+                    ManualRunDescribe.described(assembly, order, DescribeMedium.box(support, state.position()), law);
         } catch (PipelineLoadFailedException undescribed) {
             // D5 of define-executor-contract: the run fails as an invalid law fails it, the box kept
             // stopped as every stop keeps it, so a return finds it.
             support.keepStopped();
             throw undescribed;
         }
-        var assembled = assembly.withSandbox(support.pieces(pending))
+        var assembled = assembly.withSandbox(support.pieces(pending, law.environmentLaw()))
                 .assemble(order, context, state, support.persistence(), List.of(), described);
 
         var returnPath = new TerminalOutcomeRender.ReturnPath(order.cloneDir(), context.taskId());

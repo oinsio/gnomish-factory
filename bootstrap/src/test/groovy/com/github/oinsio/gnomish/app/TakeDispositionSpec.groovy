@@ -203,6 +203,8 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
         gitOutput(cloneDir, 'branch', 'gnomish/PROJ-1', 'HEAD')
         def beat = Mock(ClaimBeat)
         tracker.claim(REF, INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
+        // FR13 of harden-verification-integrity (D16): the book a recording tracker fills at the claim.
+        taskGit.epochs().issued(REF.id(), new ClaimEpoch(1))
         def disposition = new TakeDisposition(
                 slotWiring(newAssembly(FakeAgentSupport.propertiesFor('plain-round'), TakeCommands.slotTime(NOW)), taskGit, [],
                 new ClaimTenure(beat, new ClaimLossFlag())), false, TakeoverConfirmation.UNAVAILABLE)
@@ -212,7 +214,7 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
 
         then: 'the claim is registered for beating the instant it is held'
         thrown(UsageException)
-        1 * beat.register(REF)
+        1 * beat.register(REF, new ClaimEpoch(1))
 
         then: 'and unregistered on the way out, despite the deliberate exception'
         1 * beat.unregister(REF)

@@ -6,9 +6,11 @@
 
 This guide is for the operator configuring where gnome processes actually run.
 Since add-sandbox-core, every gnome-product process — agent rounds, judge
-votes, command checks — executes through a task execution environment: either
-the **container adapter** (an ephemeral Docker box per task) or the **host
-adapter** (the pre-sandbox behavior, explicit opt-in). Sandbox setup is factory
+requests, command checks — executes through a task execution environment:
+either the **container adapter** (a disposable Docker box per attempt, and
+another for its checks; see
+[One box per attempt, and the verification box](#one-box-per-attempt-and-the-verification-box))
+or the **host adapter** (the pre-sandbox behavior, explicit opt-in). Sandbox setup is factory
 config only — no target-repo changes are needed to sandbox an existing
 pipeline (UX1).
 
@@ -269,22 +271,29 @@ the verifier only moves the failure into the box.
 
 ### What the root-owned home does not cover
 
-Two things a round writes still carry into later rounds of the same box:
+<!-- implements FR8, FR16 of harden-verification-integrity -->
 
-- **The agent CLI's own configuration under `~/.claude`** — its `CLAUDE.md`,
-  `rules/`, and the `env` and `permissions` of its `settings.json`. The CLI
-  must write there, so the directory stays gnome-writable. A factory-owned
-  configuration directory per round is planned (NG7 of
-  `add-sandbox-base-image`); until then, threat row #5 of
-  [`sandbox-threat-registry.md`](../sandbox-threat-registry.md) records it.
+Within its own round the gnome can still write two things outside the working
+copy, and neither reaches anything else:
+
+- **The agent CLI's own configuration.** The CLI must write a configuration
+  directory, so it stays writable — but every round gets a directory of its own
+  that the factory makes for that round and removes with it, and the CLI reads
+  no configuration from the working copy (see
+  [Agent authentication in the box](#agent-authentication-in-the-box)).
 - **The content of your declared toolchain directories** — a Gradle init
   script under `~/.gradle/init.d`, a `~/.gradle/gradle.properties`, an
   `.npmrc` under a declared directory — and processes a round leaves running.
-  A reset of the box at the round boundary is planned (NG8 of
-  `add-sandbox-base-image`); until then, threat row #39 records it.
+  A box serves one attempt and is never entered again, and the attempt's checks
+  run in a box of their own created from the attempt commit (see
+  [One box per attempt, and the verification box](#one-box-per-attempt-and-the-verification-box)),
+  so none of it reaches another round or a check.
 
-`verify-in: fresh-box` (below) is the answer for the final gate today: its
-check runs in a new box built from the attempt commit, where neither survives.
+Rows #5 and #39 of [`sandbox-threat-registry.md`](../sandbox-threat-registry.md)
+record both as closed. What stays open is the code a check itself executes —
+the repository's tests and build scripts, run as the check in its own box —
+which `protected:` and the `diff-scope` check bound (row #39, and
+[Move verification assets under `.gnomish/`](#move-verification-assets-under-gnomish)).
 
 ## Binding stages
 
@@ -480,12 +489,43 @@ denied without a prompt for the judge) and excludes every MCP server. No
 image-side script and no per-binding `factory.agent-cli-binary` is needed to
 make a round edit files.
 
-One threat note: auto-approved edits cover every file under the working copy,
-`.claude/settings.json` included, which the agent CLI reads as project
-settings. The base's agent policy stops the hooks of that file from running
-(see [Your own agent policy](#your-own-agent-policy)), but nothing else of it:
-isolating the CLI from settings files in the working copy is not done yet, so
-treat a change to that file in a gnome's diff as a finding.
+Repo-local agent policy is switched off, in container and host mode alike.
+Auto-approved edits cover every file under the working copy,
+`.claude/settings.json` included, so a gnome can write one there; the CLI does
+not read it. Every round runs with `--setting-sources=user`, which loads only
+the user settings of the CLI's configuration directory, and with
+`CLAUDE_CONFIG_DIR` pointing at a directory the factory makes for that round.
+That directory holds one file the factory wrote, an empty `settings.json`; the
+CLI adds its own state files there during the round. No later round is handed
+that directory, and it is removed with the round's scratch area (on the host
+at the round's end, in a box with the box), so nothing a round leaves there
+reaches the next one.
+`--strict-mcp-config` keeps the working copy's `.mcp.json` out the same way.
+The base's agent policy still stops hooks (see
+[Your own agent policy](#your-own-agent-policy)).
+
+### Agent authentication on the host
+
+<!-- implements FR5, NFR-S2 of harden-verification-integrity (design D4) -->
+
+Because `CLAUDE_CONFIG_DIR` points at the factory's directory, a host-mode
+round no longer sees the login stored under your home (`~/.claude`,
+`~/.claude.json`). If you ran the factory on the host on the strength of
+`claude login` alone, rounds now end without a result until you set one of
+the credential variables where the factory process starts — the same ones the
+box uses:
+
+| Variable | What it is |
+|----------|------------|
+| `CLAUDE_CODE_OAUTH_TOKEN` | a subscription token, printed once by `claude setup-token` |
+| `ANTHROPIC_API_KEY` | a pay-as-you-go API key |
+| `ANTHROPIC_AUTH_TOKEN` | the token of a gateway named by `ANTHROPIC_BASE_URL` |
+| `ANTHROPIC_BASE_URL` | the gateway or local model server to reach instead of `api.anthropic.com` |
+| `ANTHROPIC_MODEL` | the model a gateway or local server serves |
+
+The factory reads each from its own environment (or its secrets folder) and
+hands it to agent rounds and judge votes only, never to a `command` check. No
+credential file is copied from your home into the round's directory.
 
 ## Egress allowlist maintenance
 
@@ -630,13 +670,138 @@ neighbour project's:
 docker volume ls -qf dangling=true    # may include other projects' volumes
 ```
 
-## `verify-in: fresh-box` for the final gate
+## One box per attempt, and the verification box
 
-Recommend to repo authors: the final quality gate of a pipeline declares
-`verify-in: fresh-box` in the stage manifest (UX5). The check then runs in a
-new environment materialized from the attempt commit — exactly what a human
-will merge — and doubles as proof that the branch is self-sufficient: nothing
-uncommitted, no in-box residue, no PATH shims survive into the verdict.
+<!-- implements FR8, FR9, FR10, FR16 of harden-verification-integrity -->
+
+In container mode a box serves one attempt and is never entered again. The
+states a box goes through, who moves it between them and why no box is reused
+are decided in [ADR 0021](../adr/0021-one-box-per-attempt.md); what you see as
+an operator:
+
+- **The round box.** Each attempt's round runs in a box created for it from the
+  task branch's tip (a round restored after a crash: from the round's last
+  registered commit). Once the round's closing commit is taken into the
+  factory's clone the box is stopped, and nothing is written into it again.
+  When the verdict is read it is disposed — the attempt passed, or a further
+  attempt follows in a new box — or kept for you (see
+  [Keep, resume, cleanup](#keep-resume-cleanup)).
+- **The verification box.** The `shell` and `command` checks of the attempt run,
+  in declaration order, in one further box created from the attempt commit —
+  exactly what a human will merge — so a later check sees what an earlier one
+  installed and nothing the round left behind. It is disposed when the
+  attempt's checks end, whatever the outcome; a verification run again after a
+  crash gets a new one. Each `judge` or `program` request gets a box of its own,
+  created from the same commit and disposed when the request closes.
+- **Nothing but the commit crosses** from one box to the next. A passing check
+  therefore doubles as proof that the branch is self-sufficient: nothing
+  uncommitted, no in-box residue, no PATH shims survive into the verdict.
+- **Names are minted at creation.** Every object of a box takes a name with a
+  random suffix (`gnomish-box-<key>-<suffix>`, `gnomish-vol-…`, `gnomish-net-…`,
+  `gnomish-guard-…`; a verification box's key ends in `-v`), so no box can be
+  found again by the task's name. An existing box is reached only through its
+  stamp (below), and a kept one is never started again: its work is salvaged
+  through a helper container over its volume (`gnomish-salvage-…`).
+
+The cost is two box creations and two cold dependency installs per attempt.
+Put what every attempt installs into the image (see
+[Building your sandbox image](#building-your-sandbox-image)) rather than
+fetching it in each box. Host mode is unchanged: it has no box.
+
+**The removed manifest keys.** Nothing in the manifest selects a box's life
+any longer. `harden-verification-integrity` removed the stage key
+`requiresFresh` (in a stage's `sandbox` block) and the check key `verifyIn`,
+each in its kebab-case spelling too (`requires-fresh`, `verify-in`). A
+manifest that still declares one fails to load with a located error naming the
+key and its removal:
+
+```text
+stages/build/stage.yaml: verify[0].verify-in: key 'verify-in' was removed: every check runs in a box of its own, never in the round's box; delete it from the manifest
+```
+
+For `requiresFresh` / `requires-fresh` the reason reads `every attempt runs in
+a box of its own`. Delete the key; no replacement is needed, since every
+attempt and every check already gets the box the key used to ask for.
+
+## Move verification assets under `.gnomish/`
+
+<!-- implements FR1, U1 of harden-verification-integrity -->
+
+A fresh box makes a check independent of what the gnome left running; it does
+not make it independent of what the gnome *wrote*. A check that runs
+`./verify/run-tests.sh` from the repository runs the copy in the attempt
+commit — in container mode the verification box is created from that commit,
+on the host the check runs in the task worktree — and that copy is the gnome's
+to edit. A gnome that makes the script `exit 0`, or lowers the number in a
+coverage threshold file, passes the check. Nothing refuses such a check: it
+loads and runs as before, it just proves less than it appears to.
+
+Files under the law's `.gnomish/` tree are different. The factory reads them
+from the **law commit** — the commit of the task's base, read through the
+factory's own clone — never from the task branch, so the gnome's edits to its
+copy of `.gnomish/` change nothing. For every round and every check, the
+factory copies that tree into the environment as the **law directory**, at a
+path outside the working copy that the task user can read and execute but not
+write, and hands every process in the environment its location as
+`GNOMISH_LAW_DIR`. A file at `.gnomish/<path>` in the law commit is at
+`$GNOMISH_LAW_DIR/<path>`.
+
+**What to move.** Everything a check *reads to decide*: the test-runner and
+build scripts it calls, threshold and limit files, tests or fixtures a runner
+reads and the gnome should not adjust, and, where the repository's own build
+wrapper is not to be trusted, a wrapper of the law's own. A judge's criteria
+file and a stage's instructions need no move: `criteriaFile` and
+`instructions` already resolve against `.gnomish/` of the law commit.
+
+**How a check reaches them.** Point the command at the variable:
+
+```yaml
+# .gnomish/stages/implement/stage.yaml — before: the gnome can edit both files
+verify:
+  - type: command
+    command: ./verify/run-tests.sh --min-coverage "$(cat verify/coverage-threshold.txt)"
+```
+
+```yaml
+# after: both files moved to .gnomish/verify/ and read from the law directory
+verify:
+  - type: command
+    command: $GNOMISH_LAW_DIR/verify/run-tests.sh --min-coverage "$(cat "$GNOMISH_LAW_DIR/verify/coverage-threshold.txt")"
+```
+
+The command still runs with the working copy as its current directory, so a
+script under the law directory tests the gnome's work, not itself.
+
+**What the law directory holds, and what it does not.**
+
+- Exactly the regular files of the law's `.gnomish/` tree, each under the law
+  source's read cap (1 MiB per file). A symbolic link or a submodule is left
+  out. A file that is not UTF-8 text cannot be copied byte for byte and fails
+  the environment's preparation as an infrastructure failure — keep binary
+  assets out of `.gnomish/`.
+- Every entry is read-only and executable (mode 0555), so a script needs no
+  `chmod`, and a check that writes output must write it elsewhere (the working
+  copy, or a temporary directory).
+- It is not secret: the gnome's own rounds get the same directory and can
+  read it. It is protected from change, not from reading.
+- One run reads the law tree once and every environment of the run gets that
+  reading. A move takes effect for a task once it is in that task's law
+  commit — merged into the task's base branch. A `gnomish run`
+  whose law is the working tree (the in-place mode, or no `--base`) takes the
+  tree as it stood at the run's first environment; edits made there afterwards
+  reach no environment of that run.
+
+**Host mode.** On the host the directory lives in the environment's private
+scratch area, outside the worktree, at mode 0555. The gnome runs as your user
+there, so it could change the mode back: the move still keeps the copy the
+check runs out of the task branch, but the read-only mode is a permission, not
+a boundary (see *Host mode honestly* above).
+
+**What cannot move.** Files the build needs where they are — the repository's
+own tests, `build.gradle`, `gradlew` — stay in the repository. For those the
+law declares a `protected:` list of globs, which the built-in `diff-scope`
+check enforces against the commit the task branch was created from; see
+**Protected path** in the [glossary](../glossary.md).
 
 ## Docker inside the sandbox (the ladder)
 
@@ -666,35 +831,92 @@ this honestly open until the gateway lands.
 
 ## Keep, resume, cleanup
 
-Escalated/paused tasks keep their environment: the container is stopped,
-volume and network retained, so any instance can salvage and resume from the
-branch alone. Completed tasks dispose everything. Nothing in a box is
-precious: the branch is the durable state.
+<!-- implements FR11, FR12, FR16, NFR-R5 of harden-verification-integrity -->
 
-Every factory-created Docker object is labelled, atomically at creation, with
-the task's environment key, its **ownership mode** (`tracked` — claimed
-through the tracker, the `take`/`serve` path — or `manual` — `gnomish run`,
-which has no tracker), and the **project identity** (a stable digest of the
-clone's *normalized* `origin` remote URL, or your explicit override below). `run`, `take`,
-and `serve` all run one shared sweep-and-reap pass through this labelling
-(`sandbox-lifecycle`, `add-serve-sandbox-lifecycle`): `run` and `take` run it
-once at startup, `serve` runs it on a recurring tick for the daemon's whole
-lifetime.
+**What is kept.** A round box whose task parks — an escalation, a pause, an
+abort, a manual checkpoint — is kept: the container stopped, its volume and
+network retained, so you can inspect the agent's transcript and tool output
+after a failed check, and so the next resume can salvage any work it never
+handed over. A run that ends before its verdict is read (a shutdown, a lost
+claim, a full runtime disk) keeps its round box the same way, and the resume
+verifies the round again from its attempt commit. One INFO line,
+`kept container <name> of task <key> stopped; …`, names the box and the
+task it is kept for. Verification, judge and `program` boxes are never kept.
+A completed task disposes everything. Nothing in a box is precious: the
+branch is the durable state.
 
-- A `tracked` object is alive iff its task's tracker claim has a fresh
-  heartbeat. A crashed or hung instance's stale claim makes its objects
-  unowned: a running main box is **stopped** (never disposed outright — volume
-  and network stay, so a sibling instance's resume still salvages the
-  un-harvested work), while guard/judge/verification/seed-helper objects are
-  disposed immediately — they hold no durable work and are trivially
-  reconstructed on the next attempt.
+**The resume of a kept box.** A kept box is never started again. The next
+resume stops a round box of the task that still runs, salvages its
+un-handed-over work through a salvage helper over its volume (a clean
+container of the sandbox image, no network), lands it as one commit the
+factory writes on the branch tip, and disposes the box. A box whose changes
+collide with changes the branch made since is **superseded**: nothing of it is
+admitted, one `[GF192]` WARN names the task, the box's `HEAD` and the paths,
+the resume continues from the branch, and the box stays kept until its
+retention age. `--discard-work` on the resume disposes kept boxes without a
+salvage. Commits someone pushed onto the branch of a parked task are a
+different matter: they need an admission before the task is returned to work —
+see [Answering with edits: `gnomish admit`](operator-guide.md#answering-with-edits-gnomish-admit).
+
+**Retention.** A kept box is disposed once `factory.sandbox.kept-reap-age`
+(default 7 days) has passed since it stopped. While its task awaits a human
+the clock does not run: the sweep neither ages nor disposes the objects of
+such a task, whoever created them, and only stops a container of theirs still
+running, so an escalation answered after a month still finds its box. The cost
+is disk held for as long as a task waits; the runtime-disk precondition below
+reports it.
+
+**The stamp.** Every factory-created Docker object is labelled, atomically at
+creation, and its labels never change:
+
+| Label | Value |
+|---|---|
+| `com.github.oinsio.gnomish.factory` | `true` — the one filter that finds every factory object |
+| `com.github.oinsio.gnomish.task` | the box's environment key: the task's, with `-v` for a verification box |
+| `com.github.oinsio.gnomish.mode` | the **ownership mode**: `tracked` (claimed through the tracker, the `take`/`serve` path) or `manual` (`gnomish run`, which has no tracker) |
+| `com.github.oinsio.gnomish.project` | the **project identity**: a stable digest of the clone's *normalized* `origin` remote URL, or your explicit override below |
+| `com.github.oinsio.gnomish.role` | `main` (the round box), `verification`, `guard`, `seed-helper`, `salvage-helper` or `probe` |
+| `com.github.oinsio.gnomish.instance` | the identity of the factory process that created it (`<project>-<instance>-<suffix>`, see `factory.instance-name` in [`operator-guide.md`](operator-guide.md#quick-start)) |
+| `com.github.oinsio.gnomish.epoch` | the claim epoch of the tenure it was created under; absent on `manual` objects and on a probe asked for no task |
+| `com.github.oinsio.gnomish.serves` | the commit the box was created for: the commit its round opened on, or the attempt commit of a verification box; for you to read, decided on by nothing |
+
+The labels hold identifiers only, never a path, a host name or a credential.
+To see a task's kept box and what it served:
+
+```bash
+docker ps -a --filter label=com.github.oinsio.gnomish.task=<key> --format '{{.Names}}\t{{.Status}}\t{{.Labels}}'
+```
+
+**Ownership.** `run`, `take`, and `serve` all run one shared sweep-and-reap
+pass over these labels (`sandbox-lifecycle`, `add-serve-sandbox-lifecycle`):
+`run` and `take` run it once at startup, `serve` runs it on a recurring tick
+for the daemon's whole lifetime. Each pass decides whose a `tracked` object is
+afresh, from its own tenures first, then the stamp, then — only when some object
+carries no epoch of a live tenure of this process — one tracker listing taken
+after the object listing. The full table, read top down with the first match
+deciding, is "What the sweep may judge" in
+[ADR 0021](../adr/0021-one-box-per-attempt.md#what-the-sweep-may-judge). In short:
+
+- An object stamped by this process under a tenure it still holds is left
+  alone, and so is one another instance created under a claim the tracker still
+  lists, however old that claim — the claim reaper alone judges staleness.
+- An object created before the stamp existed carries no role, instance or
+  epoch, and is left to the retention age.
+- An unowned object follows the sweep's matrix: a running round box is
+  **stopped** (never disposed outright — volume and network stay, so a resume
+  still salvages the un-handed-over work), a stopped one is kept until its
+  retention age, and every other role is disposed at once — they hold no
+  durable work and are rebuilt on the next attempt. Each action names the
+  object, its role and the stamp it judged.
+
 - `manual`-mode objects (`gnomish run`) have no tracker to ask, so they are
   governed by age alone: a running manual box is stopped only after
   `factory.sandbox.manual-running-stop-age` (default 24h) since it started.
 - Any stopped or container-less object — kept deliberately or left behind by a
-  crash — is disposed once its age exceeds `factory.sandbox.kept-reap-age`
-  (default 7 days). Escalation is one-way: running → stopped → disposed, never
-  a shortcut.
+  crash — is disposed once `factory.sandbox.kept-reap-age` (default 7 days) has
+  passed since it stopped (a container-less remnant: since its creation),
+  unless its task awaits a human. Escalation is one-way: running → stopped →
+  disposed, never a shortcut.
 - An object younger than `factory.sandbox.minimum-age` (default 2 minutes) is
   never touched, however it classifies — the grace window for a slot that is
   still mid-launch.
@@ -718,6 +940,41 @@ factory:
     minimum-age: 2m                # default 2m
     kept-reap-age: 7d              # default 7d
     manual-running-stop-age: 24h   # default 24h
+```
+
+**Too little runtime free space.** Before every box is created — the round box,
+the verification box, a judge or `program` request's box — the factory reads the
+container runtime's free space with a one-shot probe: a `docker run --rm` of the
+sandbox image, no network, stamped role `probe`, that runs `df` on an anonymous
+volume mounted for it (the volume carries the probe's labels and goes with the
+container). Under the thresholds it first disposes its own unowned leftovers
+through the sweep above — `serve` and `take` judge them by the tracker as the
+sweep does, `run` by age alone — and reads again; still under, the run stops on
+the runtime-disk precondition before any object of the box exists. The line
+names the free and the required space and the command that shows what holds it
+(`docker system df`). Under `serve` it is the `RUNTIME_DISK` daemon condition
+(`[GF196]`, sustained `[GF197]`): the task goes back with no attempt charged and
+the feed claims nothing until the condition's own probe reads enough room again;
+`take` and `run` exit 8. Met before the verification box of a round already
+registered, the round box stays kept and the next pickup re-verifies the round
+from its attempt commit.
+
+A round that ends with a failed result — its executor's, in any class, or a
+check's — reads the free space once more, before it is recorded. Under the
+thresholds the failure is no verdict: nothing is recorded, no attempt is
+charged, nothing is escalated, and the run stops on the same runtime-disk
+precondition. The next pickup verifies the same attempt commit again after a
+check failure, and runs the round again under the same attempt number after an
+executor failure. This reading only reads; the leftovers go at the next box
+creation or by the sweep. When the probe cannot be read, the failure keeps its
+class and one `[GF198]` warning names the round.
+
+```yaml
+# the host file ~/.gnomish/factory.yaml — the free-space thresholds are host-wide
+factory:
+  sandbox:
+    runtime-free-bytes-percent: 10   # default 10 — share of the runtime's bytes kept free
+    runtime-free-inodes-percent: 5   # default 5 — share of its inodes kept free
 ```
 
 ```yaml
@@ -825,7 +1082,7 @@ and recent sweep actions on `gnomish dashboard`; a `tracked` stopped-orphan
 event there reads as an incident (an instance died or hung), never as routine
 cleanup — routine manual age-stops are counted separately.
 
-This ownership-labelled, claim-heartbeat-derived cleanup covers the Docker
+This stamp-derived cleanup covers the Docker
 container/volume/network/guard namespace only (`sandbox-lifecycle` of
 add-serve-sandbox-lifecycle). Non-Docker execution surfaces — Colima VMs, GHA
 runs, provisioning snapshot images — are not covered here; their own changes

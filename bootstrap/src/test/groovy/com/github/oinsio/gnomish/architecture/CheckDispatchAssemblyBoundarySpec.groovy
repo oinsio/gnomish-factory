@@ -42,6 +42,7 @@ class CheckDispatchAssemblyBoundarySpec extends Specification {
         // Unit specs whose subject is the constructed class itself.
         (APP + 'CheckRoundRouteSpec.groovy'): 'subject: the route',
         (APP + 'CheckDispatchPinSpec.groovy'): 'subject: the dispatch behind a pin-check over a law commit',
+        (APP + 'CheckRoundProtectedChangesSpec.groovy'): 'subject: the dispatch\'s read of a request\'s protected changes over a scripted attempt-changes source (task 7.4 of harden-verification-integrity)',
         (APP + 'JudgeDispatchSpecBase.groovy'): 'subject: a judge check through the dispatch to the claude entry\'s check half (task 4.1 of extract-agent-round-runner)',
         (APP + 'ExecutorDispatchSpec.groovy'): 'subject: the stage dispatch over a registry',
         (APP + 'ExecutorRegistryCommandSpec.groovy'): 'subject: the registry\'s command entry',

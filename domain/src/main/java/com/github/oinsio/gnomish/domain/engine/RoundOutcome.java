@@ -18,6 +18,13 @@ package com.github.oinsio.gnomish.domain.engine;
 sealed interface RoundOutcome permits RoundOutcome.Judged, RoundOutcome.Stopped, RoundOutcome.Unrecorded {
 
     /**
+     * The correlation key of the round this outcome shapes.
+     *
+     * @return the round's key; never null
+     */
+    AttemptKey key();
+
+    /**
      * A round that reached a verdict: the {@link AttemptKey} it ran under, its recorded {@link
      * AttemptRecord}, the overall {@link Verdict} — derived from the verify chain, or the {@link
      * Verdict.Fail} of an executor-reported {@code failed/quality} round whose findings the record

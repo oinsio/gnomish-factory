@@ -14,11 +14,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
-import com.github.oinsio.gnomish.sandbox.AdapterBinding
-import com.github.oinsio.gnomish.sandbox.BindingNames
-import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -29,8 +25,8 @@ import spock.lang.TempDir
  * FR10 of extract-agent-round-runner (design D11, D14 as amended 2026-11-25): the box round source
  * holds its open round. Going pending registers the pending-round snapshot and keeps the round, which
  * a poll is handed with its box, token, answer path and listener; on a resuming instance a poll
- * continues the pending round the run's cell was restored with, in the stage's leased box over the
- * cell's token, with no mint — and nothing else is continued.
+ * continues the pending round the run's cell was restored with, in a box created for that round at
+ * its last registered commit, keyed by the cell's token, with no mint — and nothing else is continued.
  */
 class SandboxRoundContinuationSpec extends Specification implements BareGitRepoFixture {
 
@@ -43,7 +39,7 @@ class SandboxRoundContinuationSpec extends Specification implements BareGitRepoF
 
     Path cloneDir
     CurrentRound rounds = new CurrentRound()
-    EnvironmentLease lease
+    RoundBox box
 
     def setup() {
         cloneDir = initWorkingRepo(tempDir, 'factory-clone')
@@ -53,14 +49,9 @@ class SandboxRoundContinuationSpec extends Specification implements BareGitRepoF
         // The branch starts at a registered closing commit, as STARTED leaves it (design D13).
         gitOutput(cloneDir, 'update-ref', 'refs/gnomish-factory/' + BRANCH.substring('gnomish/'.length()), 'refs/heads/' + BRANCH)
         def boxes = 0
-        lease = new EnvironmentLease({
-            ->
+        box = new RoundBox({ RoundToken served ->
             new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('box' + (boxes++))))
-        },
-        BRANCH,
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ])
+        }, new GitProcessRunner(), cloneDir, TASK, rounds)
     }
 
     private static StageDefinition stage() {
@@ -78,7 +69,7 @@ class SandboxRoundContinuationSpec extends Specification implements BareGitRepoF
     }
 
     private SandboxRoundEnvironmentSource source() {
-        new SandboxRoundEnvironmentSource(lease, new GitProcessRunner(), cloneDir, TASK, rounds, new VirtualClock())
+        new SandboxRoundEnvironmentSource(box, TestLaws.empty(), new GitProcessRunner(), cloneDir, TASK, rounds, new VirtualClock())
     }
 
     private String branchTip() {
@@ -133,7 +124,7 @@ class SandboxRoundContinuationSpec extends Specification implements BareGitRepoF
         def polled = source.continueRound(request())
 
         then:
-        polled.environment().is(lease.environmentFor(STAGE))
+        polled.environment().is(box.forRound(token, TestLaws.empty()))
         polled.answerFilePath().toString() == answerPath(token)
         polled.roundListener() instanceof MidRoundHarvestListener
         rounds.opened() == token
@@ -147,6 +138,29 @@ class SandboxRoundContinuationSpec extends Specification implements BareGitRepoF
 
         then:
         thrown(NoOpenRoundException)
+    }
+
+    // Scenario: sandbox/execution-environment / A resumed round gets a new box
+    def "FR8, D11: a restored pending round continues in a box created at its last registered commit"() {
+        given: 'the cell restored a pending round: its snapshot and a pending commit above it, then the tip moved'
+        def token = RoundToken.of(branchTip())
+        rounds.open(token)
+        moveTip()
+        rounds.snapshotted(branchTip(), RoundClose.PENDING)
+        moveTip()
+        def lastRegistered = branchTip()
+        rounds.pendingRegistered(lastRegistered)
+        moveTip()
+
+        when:
+        def polled = source().continueRound(request())
+
+        then: "the box's HEAD is the round's last registered commit, neither the token's tip nor the branch tip"
+        def head = gitOutput(((LocalBoxEnvironment) polled.environment()).workingCopy, 'rev-parse', 'HEAD')
+        head == lastRegistered
+        head != token.commit()
+        head != branchTip()
+        rounds.opened() == token
     }
 
     // FR10: only a pending round is continued; a restored interrupted verification is no round to poll

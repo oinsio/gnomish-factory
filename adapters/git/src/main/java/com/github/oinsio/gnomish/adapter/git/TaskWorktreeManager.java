@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Optional;
 
 /**
  * Creates, or reuses, the task worktree at the deterministic path {@link TaskWorktreePath} names —
@@ -83,6 +84,18 @@ public final class TaskWorktreeManager {
      */
     Path storeWorktree(String taskId) {
         return reuseOrAdd(taskId);
+    }
+
+    /**
+     * The task's worktree when the clone registers one at its deterministic path; nothing is
+     * created (the operator's admission, design D27 of harden-verification-integrity).
+     *
+     * @param taskId the tracker's original taskId
+     * @return the worktree's path, or empty when none is registered there
+     */
+    Optional<Path> existing(String taskId) {
+        Path worktreePath = TaskWorktreePath.resolve(clone, taskId);
+        return isRegisteredWorktree(clone.clonePath(), worktreePath) ? Optional.of(worktreePath) : Optional.empty();
     }
 
     private Path reuseOrAdd(String taskId) {

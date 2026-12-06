@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.executorcontract.FailureClass
 import com.github.oinsio.gnomish.executorcontract.SarifLevel
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gitobjects.GitObjectsFixture
 import com.github.oinsio.gnomish.gitobjects.ObjectId
@@ -38,7 +39,7 @@ class FilesExistExecutorSandboxedSpec extends Specification implements GitObject
         def bare = seedBareRepo(tempDir, ['src/App.java': 'class App {}'])
         gitObjects = openGitObjects(bare, tempDir)
         def base = gitObjects.resolveRef('refs/heads/base').orElseThrow()
-        attempt = gitObjects.commit(new CommitRequest('refs/heads/gnomish/task-1', Optional.empty(), base,
+        attempt = gitObjects.commit(FixtureCommits.request('refs/heads/gnomish/task-1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('docs/report.md', 'report'.getBytes(StandardCharsets.UTF_8))
                 ], metadata()))

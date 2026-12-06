@@ -30,7 +30,7 @@ class ContainerTaskExecutionEnvironmentExecSpec extends Specification {
     private ContainerTaskExecutionEnvironment env(DockerCli docker) {
         new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, 'gnomish/img', LIMITS, clock),
-                'k1', new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell('k1'), new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked())
     }
 
     def "FR24: exec passes -i and hands the stdin bytes to the launch as the client's input"() {

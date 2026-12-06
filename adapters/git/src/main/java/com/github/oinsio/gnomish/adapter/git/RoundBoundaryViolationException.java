@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.app.port.git.BoundaryViolationException;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.io.Serial;
 
@@ -16,11 +17,15 @@ import java.io.Serial;
  *
  * <p>Violation breaks durability: the caller never reaches the step that would make the refused
  * content branch state, so {@code persist} throws and the engine turns it into an {@code Aborted}
- * outcome.
+ * outcome. Raised outside a round — by a resume's lifecycle commit ({@link LifecycleRange}) or its
+ * salvage ({@link SalvageImport}, {@link SalvageCommit}) — it reaches the claimed run's failure
+ * dispatch as its port type, {@link BoundaryViolationException}, which parks the task for a human
+ * on that first refusal (design D28 rule 4 of harden-verification-integrity).
  *
- * <p>Implements FR12 of add-git-workflow; FR13 of tighten-spec-contract.
+ * <p>Implements FR12 of add-git-workflow; FR13 of tighten-spec-contract; FR18, FR23 of
+ * harden-verification-integrity.
  */
-public final class RoundBoundaryViolationException extends RuntimeException {
+public final class RoundBoundaryViolationException extends BoundaryViolationException {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -34,6 +39,6 @@ public final class RoundBoundaryViolationException extends RuntimeException {
      *     type-untrusted-text closes: the carrier composes the message through its log exit.
      */
     public RoundBoundaryViolationException(String taskId, UntrustedText reason) {
-        super("round-boundary protocol violated for taskId \"" + taskId + "\": " + reason.forLog());
+        super("round-boundary protocol violated for taskId \"" + taskId + "\": " + reason.forLog(), reason);
     }
 }

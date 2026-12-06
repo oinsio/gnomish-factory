@@ -17,6 +17,8 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
@@ -76,14 +78,14 @@ class OversizedPendingKeySpec extends Specification {
                     }
                 }
         def ci = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'oversized', 'ci', [:], Duration.ofSeconds(30),
-        Duration.ofMinutes(2), VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, [])
+        Duration.ofMinutes(2), VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT)
         def persistence = new InMemoryAttemptPersistence()
         def listener = new RecordingEventListener()
         def rounds = new CheckRound(bound, null, ci)
         def time = VirtualTimeEquipment.on(clock, sleeper)
         def checkRounds = new CheckRounds(new EnginePorts(rounds, listener, persistence, time, RoundIdentity.inPlace()),
                 new PendingPoll(rounds, persistence, time, listener))
-        def chain = new VerifyOrchestrator(checkRounds, DescribedExecutors.none(), clock, listener)
+        def chain = new VerifyOrchestrator(checkRounds, DescribedExecutors.none(), clock, listener, VerifyChainEnd.unscoped())
 
         when:
         def result = chain.verify(VerifyingStages.of([ci]), new TaskContext('TASK-1', UntrustedText.tracker('t'),

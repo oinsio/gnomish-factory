@@ -32,9 +32,6 @@ class GitTransferInvocationPolicySpec extends Specification {
         'the closing push': {
             GitPush.closing('gnomish/T-1', RegisterRef.forTask('T-1'))
         },
-        'the mid-round push': {
-            GitPush.branchOnly('gnomish/T-1')
-        },
     ]
 
     // FR4: the policy's pairs open the argv and so precede the subcommand; a key both sets name

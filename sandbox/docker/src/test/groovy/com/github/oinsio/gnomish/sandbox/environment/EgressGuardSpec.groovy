@@ -27,10 +27,10 @@ class EgressGuardSpec extends Specification {
     Path tempDir
 
     def docker = new RecordingDockerCli()
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1')
+    static final RunOwnership OWNERSHIP = StampFixture.tracked('proj-1')
 
     private EgressGuard guard(List<String> allowlist = ['registry.example.com']) {
-        new EgressGuard(docker, 'k1', 'mitmproxy/mitmproxy:12', allowlist, tempDir.resolve('guard-cfg'), OWNERSHIP)
+        new EgressGuard(docker, BoxNames.minted('k1'), 'mitmproxy/mitmproxy:12', allowlist, tempDir.resolve('guard-cfg'), OWNERSHIP)
     }
 
     private static DockerResult ok(String stdout = '') {
@@ -56,10 +56,10 @@ class EgressGuardSpec extends Specification {
     /** The run argv this spec's guard really issues, overrides included. */
     private List<String> runGuardArgv(DeclaredVolumeOverrides overrides = new DeclaredVolumeOverrides([])) {
         GuardCommands.runGuard(
-                'k1',
+                BoxNames.name('k1'),
                 'mitmproxy/mitmproxy:12',
                 tempDir.resolve('guard-cfg').toAbsolutePath().toString(),
-                OWNERSHIP,
+                StampFixture.guard(BoxNames.name('k1'), OWNERSHIP),
                 overrides,
                 ImageContract.current())
     }
@@ -70,7 +70,7 @@ class EgressGuardSpec extends Specification {
     def "FR7: a missing guard is created on the task network and connected to the bridge"() {
         given: 'no guard container exists, and every create step succeeds'
         docker.onRun = daemon { List<String> args ->
-            args == GuardCommands.inspectGuardRunning('k1') && !docker.runs.contains(runGuardArgv())
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) && !docker.runs.contains(runGuardArgv())
             ? failed('No such object')
             : ok('true\n')
         }
@@ -80,10 +80,10 @@ class EgressGuardSpec extends Specification {
 
         then: 'the guard is run with the rendered config and given its bridge leg'
         docker.runs.contains(runGuardArgv())
-        docker.runs.contains(GuardCommands.connectBridge('k1'))
+        docker.runs.contains(GuardCommands.connectBridge(BoxNames.name('k1')))
 
         and: 'the first create sufficed — the recreate repair path never ran'
-        !docker.runs.contains(GuardCommands.removeGuard('k1'))
+        !docker.runs.contains(GuardCommands.removeGuard(BoxNames.name('k1')))
 
         and: 'the config was rendered before the container started'
         Files.exists(tempDir.resolve('guard-cfg').resolve('guard.py'))
@@ -99,7 +99,7 @@ class EgressGuardSpec extends Specification {
             if (args == GUARD_IMAGE_INSPECT) {
                 return ok('{"Volumes":{"/home/mitmproxy/.mitmproxy":{},"/gnomish-guard":{}}}')
             }
-            args == GuardCommands.inspectGuardRunning('k1') && !docker.runs.any {
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) && !docker.runs.any {
                 it[0] == 'run'
             }
             ? failed('No such object')
@@ -127,7 +127,7 @@ class EgressGuardSpec extends Specification {
             if (args == GUARD_IMAGE_INSPECT) {
                 return ok('{"Volumes":' + answer + '}')
             }
-            args == GuardCommands.inspectGuardRunning('k1') && !docker.runs.any {
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) && !docker.runs.any {
                 it[0] == 'run'
             }
             ? failed('No such object')
@@ -164,7 +164,7 @@ class EgressGuardSpec extends Specification {
 
         then: 'the failure names the guard container, ready to paste'
         def failure = thrown(GuardUnavailableException)
-        failure.message.contains('gnomish-guard-k1')
+        failure.message.contains('gnomish-guard-k1-s1')
         failure.message.contains('No such image: mitmproxy/mitmproxy:12')
 
         and: 'no guard container was ever started'
@@ -180,7 +180,7 @@ class EgressGuardSpec extends Specification {
 
         then: 'only the state probe ran — no run, start, or remove'
         docker.runs == [
-            GuardCommands.inspectGuardRunning('k1')
+            GuardCommands.inspectGuardRunning(BoxNames.name('k1'))
         ]
     }
 
@@ -188,18 +188,18 @@ class EgressGuardSpec extends Specification {
         given: 'the guard container exists but is stopped, and start brings it up'
         def started = false
         docker.onRun = daemon { List<String> args ->
-            if (args == GuardCommands.startGuard('k1')) {
+            if (args == GuardCommands.startGuard(BoxNames.name('k1'))) {
                 started = true
                 return ok()
             }
-            args == GuardCommands.inspectGuardRunning('k1') ? ok(started ? 'true\n' : 'false\n') : ok()
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) ? ok(started ? 'true\n' : 'false\n') : ok()
         }
 
         when:
         guard().ensureRunning()
 
         then:
-        docker.runs.contains(GuardCommands.startGuard('k1'))
+        docker.runs.contains(GuardCommands.startGuard(BoxNames.name('k1')))
 
         and: 'no recreate was needed'
         !docker.runs.any { it[0] == 'run' }
@@ -213,7 +213,7 @@ class EgressGuardSpec extends Specification {
                 recreated = true
                 return ok()
             }
-            args == GuardCommands.inspectGuardRunning('k1') ? ok(recreated ? 'true\n' : 'false\n') : ok()
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) ? ok(recreated ? 'true\n' : 'false\n') : ok()
         }
 
         and:
@@ -223,8 +223,8 @@ class EgressGuardSpec extends Specification {
         guard().ensureRunning()
 
         then: 'the broken guard was removed and a fresh one created with its bridge leg'
-        docker.runs.contains(GuardCommands.removeGuard('k1'))
-        docker.runs.contains(GuardCommands.connectBridge('k1'))
+        docker.runs.contains(GuardCommands.removeGuard(BoxNames.name('k1')))
+        docker.runs.contains(GuardCommands.connectBridge(BoxNames.name('k1')))
 
         and: 'FR15 of harden-logging-observability: a silently recreated guard hides a repeating fault'
         def recreatedWarning = logs.list.find {
@@ -249,17 +249,17 @@ class EgressGuardSpec extends Specification {
                 recreated = true
                 return ok()
             }
-            if (args == GuardCommands.startGuard('k1')) {
+            if (args == GuardCommands.startGuard(BoxNames.name('k1'))) {
                 return failed('Error response from daemon: no such container')
             }
-            args == GuardCommands.inspectGuardRunning('k1') ? ok(recreated ? 'true\n' : 'false\n') : ok()
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) ? ok(recreated ? 'true\n' : 'false\n') : ok()
         }
 
         when:
         def logged = captureDebug(EgressGuard) { guard().ensureRunning() }
 
         then: 'the pass still converges by recreating'
-        docker.runs.contains(GuardCommands.removeGuard('k1'))
+        docker.runs.contains(GuardCommands.removeGuard(BoxNames.name('k1')))
 
         and: 'and names the step that did not take'
         def traces = logged.findAll {
@@ -279,10 +279,10 @@ class EgressGuardSpec extends Specification {
                 recreated = true
                 return ok()
             }
-            if (args == GuardCommands.removeGuard('k1')) {
+            if (args == GuardCommands.removeGuard(BoxNames.name('k1'))) {
                 return failed('Error response from daemon: removal already in progress')
             }
-            args == GuardCommands.inspectGuardRunning('k1') ? ok(recreated ? 'true\n' : 'false\n') : ok()
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) ? ok(recreated ? 'true\n' : 'false\n') : ok()
         }
 
         when:
@@ -303,7 +303,7 @@ class EgressGuardSpec extends Specification {
     def "NFR-R1: a guard nothing can bring up is an infrastructure failure"() {
         given: 'the guard is never running, whatever is tried'
         docker.onRun = daemon { List<String> args ->
-            args == GuardCommands.inspectGuardRunning('k1') ? ok('false\n') : ok()
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) ? ok('false\n') : ok()
         }
 
         when:
@@ -340,7 +340,7 @@ class EgressGuardSpec extends Specification {
 
         then:
         def failure = thrown(GuardUnavailableException)
-        failure.message.contains('gnomish-guard-k1')
+        failure.message.contains('gnomish-guard-k1-s1')
 
         and: 'NFR-S1: only object names and the runtime answer — no config path, no allowlist entry'
         !failure.message.contains(tempDir.toString())
@@ -349,27 +349,27 @@ class EgressGuardSpec extends Specification {
         where: 'each of the three throw sites'
         site | refuse
         'never comes up' | { List<String> args ->
-            args == GuardCommands.inspectGuardRunning('k1') ? DockerResult.of(0, 'false\n', '') : DockerResult.of(0, '', '')
+            args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) ? DockerResult.of(0, 'false\n', '') : DockerResult.of(0, '', '')
         }
         'run refused' | { List<String> args ->
             args[0] == 'run' ? DockerResult.of(1, '', 'image not found') : DockerResult.of(1, '', 'No such object')
         }
         'bridge refused' | { List<String> args ->
-            args == GuardCommands.connectBridge('k1')
+            args == GuardCommands.connectBridge(BoxNames.name('k1'))
             ? DockerResult.of(1, '', 'network not found')
-            : (args == GuardCommands.inspectGuardRunning('k1') ? DockerResult.of(1, '', 'No such object') : DockerResult.of(0, '', ''))
+            : (args == GuardCommands.inspectGuardRunning(BoxNames.name('k1')) ? DockerResult.of(1, '', 'No such object') : DockerResult.of(0, '', ''))
         }
     }
 
     def "FR7: an already-connected bridge leg is not an error"() {
         given: 'run succeeds and the bridge connect reports the endpoint already exists'
         docker.onRun = daemon { List<String> args ->
-            if (args == GuardCommands.connectBridge('k1')) {
+            if (args == GuardCommands.connectBridge(BoxNames.name('k1'))) {
                 return failed('endpoint with name gnomish-guard-k1 already exists in network bridge')
             }
-            if (args == GuardCommands.inspectGuardRunning('k1')) {
+            if (args == GuardCommands.inspectGuardRunning(BoxNames.name('k1'))) {
                 def probes = docker.runs.count {
-                    it == GuardCommands.inspectGuardRunning('k1')
+                    it == GuardCommands.inspectGuardRunning(BoxNames.name('k1'))
                 }
                 return probes> 1 ? ok('true\n') : failed('No such object')
             }
@@ -387,7 +387,7 @@ class EgressGuardSpec extends Specification {
     def "NFR-O1: denial findings are parsed from a bounded guard log tail"() {
         given:
         docker.onRun = daemon { List<String> args ->
-            args == GuardCommands.guardLogs('k1', 1000, null)
+            args == GuardCommands.guardLogs(BoxNames.name('k1'), 1000, null)
             ? ok(denialLine('2026-08-19T10:00:00.000000000Z', 'evil.example.com'))
             : ok()
         }
@@ -438,7 +438,7 @@ class EgressGuardSpec extends Specification {
         ]
 
         and: 'the second read asked the daemon for everything past the first read\'s last line'
-        lastLogRead() == GuardCommands.guardLogs('k1', 1000, '2026-08-19T10:00:00.000000001Z')
+        lastLogRead() == GuardCommands.guardLogs(BoxNames.name('k1'), 1000, '2026-08-19T10:00:00.000000001Z')
     }
 
     def "D3: a read with no new denials is empty"() {
@@ -475,7 +475,7 @@ class EgressGuardSpec extends Specification {
         def third = g.readDenials().denials()*.finding()
 
         then: 'the quiet round left the cursor untouched — the third read still asks past line one'
-        lastLogRead() == GuardCommands.guardLogs('k1', 1000, '2026-08-19T10:00:00.000000001Z')
+        lastLogRead() == GuardCommands.guardLogs(BoxNames.name('k1'), 1000, '2026-08-19T10:00:00.000000001Z')
 
         and: 'so the already-reported denial is not handed out a second time'
         third == []
@@ -596,7 +596,9 @@ class EgressGuardSpec extends Specification {
         findings*.message() == [
             'egress denied: first.example.com:443'
         ]
-        docker.runs.any { it == GuardCommands.guardLogs('k1', 1000, null) }
+        docker.runs.any {
+            it == GuardCommands.guardLogs(BoxNames.name('k1'), 1000, null)
+        }
     }
 
     def "FR5: the cursor to commit names the container its position was read from"() {
@@ -625,7 +627,7 @@ class EgressGuardSpec extends Specification {
             denialLine('2026-08-19T10:00:00.000000000Z', 'first.example.com')
         ]
         docker.onRun = daemon { List<String> args ->
-            args == GuardCommands.inspectGuardId('k1') ? failed('No such object') : ok(logsSince(args, log))
+            args == GuardCommands.inspectGuardId(BoxNames.name('k1')) ? failed('No such object') : ok(logsSince(args, log))
         }
         def g = guard()
 
@@ -653,7 +655,7 @@ class EgressGuardSpec extends Specification {
             denialLine('2026-08-19T10:00:00.000000000Z', 'first.example.com')
         ]
         docker.onRun = daemon { List<String> args ->
-            args == GuardCommands.inspectGuardId('k1')
+            args == GuardCommands.inspectGuardId(BoxNames.name('k1'))
             ? ok("sha256:c1\u001B[2J 2026-01-01 ERROR forged\n")
             : ok(logsSince(args, log))
         }
@@ -690,7 +692,9 @@ class EgressGuardSpec extends Specification {
         g.denialCursor()
 
         then: 'the identity probe ran once — the id of a live container does not change'
-        docker.runs.count { it == GuardCommands.inspectGuardId('k1') } == 1
+        docker.runs.count {
+            it == GuardCommands.inspectGuardId(BoxNames.name('k1'))
+        } == 1
     }
 
     // FR5: a recreated container is a DIFFERENT denial source — its log starts empty and its id
@@ -706,10 +710,10 @@ class EgressGuardSpec extends Specification {
                 recreated = true
                 return ok()
             }
-            if (args == GuardCommands.inspectGuardRunning('k1')) {
+            if (args == GuardCommands.inspectGuardRunning(BoxNames.name('k1'))) {
                 return ok(recreated ? 'true\n' : 'false\n')
             }
-            if (args == GuardCommands.inspectGuardId('k1')) {
+            if (args == GuardCommands.inspectGuardId(BoxNames.name('k1'))) {
                 return ok((recreated ? 'sha256:container-new' : 'sha256:container-old') + '\n')
             }
             ok(logsSince(args, log))
@@ -734,7 +738,7 @@ class EgressGuardSpec extends Specification {
             denialLine('2026-08-19T10:00:00.000000000Z', 'first.example.com')
         ]
         docker.onRun = daemon { List<String> args ->
-            args == GuardCommands.inspectGuardId('k1') ? failed('No such object') : ok(logsSince(args, log))
+            args == GuardCommands.inspectGuardId(BoxNames.name('k1')) ? failed('No such object') : ok(logsSince(args, log))
         }
 
         when:
@@ -743,7 +747,9 @@ class EgressGuardSpec extends Specification {
         def logged = captureRestore { g.readDenials().denials()*.finding() }
 
         then: 'the unmatched position is not applied — the log is read from its start'
-        docker.runs.any { it == GuardCommands.guardLogs('k1', 1000, null) }
+        docker.runs.any {
+            it == GuardCommands.guardLogs(BoxNames.name('k1'), 1000, null)
+        }
 
         and: 'and the drop says so rather than passing an unreadable identity off as a mismatch'
         logged.any { it.formattedMessage.contains('(unreadable)') }
@@ -755,7 +761,7 @@ class EgressGuardSpec extends Specification {
             denialLine('2026-08-19T10:00:00.000000000Z', 'first.example.com')
         ]
         docker.onRun = daemon { List<String> args ->
-            if (args == GuardCommands.inspectGuardId('k1')) {
+            if (args == GuardCommands.inspectGuardId(BoxNames.name('k1'))) {
                 throw new DockerUnavailableException('docker daemon is unreachable', null as Throwable)
             }
             ok(logsSince(args, log))
@@ -792,10 +798,10 @@ class EgressGuardSpec extends Specification {
 
     /** A daemon that answers the running probe, the identity probe, and --since-filtered logs. */
     private static DockerResult guardDaemon(List<String> args, List<String> log, String containerId) {
-        if (args == GuardCommands.inspectGuardRunning('k1')) {
+        if (args == GuardCommands.inspectGuardRunning(BoxNames.name('k1'))) {
             return ok('true\n')
         }
-        if (args == GuardCommands.inspectGuardId('k1')) {
+        if (args == GuardCommands.inspectGuardId(BoxNames.name('k1'))) {
             return ok(containerId + '\n')
         }
         ok(logsSince(args, log))
@@ -1018,7 +1024,9 @@ class EgressGuardSpec extends Specification {
         afterResume.denials() == []
 
         and: 'the read really did go back to the start; nothing was filtered by a position'
-        docker.runs.any { it == GuardCommands.guardLogs('k1', 1000, null) }
+        docker.runs.any {
+            it == GuardCommands.guardLogs(BoxNames.name('k1'), 1000, null)
+        }
     }
 
     // FR7: the merge is reported, so a reviewer can tell a recovered tail from a quiet one
@@ -1179,7 +1187,9 @@ class EgressGuardSpec extends Specification {
         read.denials()*.finding()*.message() == [
             'egress denied: first.example.com:443'
         ]
-        docker.runs.any { it == GuardCommands.guardLogs('k1', 1000, null) }
+        docker.runs.any {
+            it == GuardCommands.guardLogs(BoxNames.name('k1'), 1000, null)
+        }
 
         and: 'and the fallback is explainable rather than mysterious'
         logged.any {

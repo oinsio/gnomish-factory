@@ -211,14 +211,14 @@ trait RunChainFakes implements TaskRecordFakes, FactoryPropertiesFixture {
             bindTaskTier: { binding ->
                 new BoundTaskTier(new LoadOutcome.Loaded(completingPipeline()), LAW_COMMIT)
             },
-            // FR15 of add-base-ref-resolution: the manual tier peels its binding through the
-            // assembly before creating a branch, so a chain that reaches a manual fresh run needs
-            // this answered with the same fixed commit its law reads report.
-            lawCommitOf: { binding -> LAW_COMMIT },
+            // FR15 of add-base-ref-resolution; D8 as amended 2026-12-04 of harden-verification-integrity:
+            // every path opens its run's law through the assembly, once, so a chain answers with the
+            // same fixed commit its law reads report.
+            openLaw: { binding -> OpenedLaws.of(binding, LAW_COMMIT) },
             // FR13 of define-executor-contract: the chains' pipelines declare no program executor,
             // so the describe preflight describes their law with no environment.
-            describe: { order, medium, credentials, binding ->
-                new DescribedLaw(binding, [:])
+            describe: { order, medium, credentials, OpenedLaw law ->
+                new DescribedLaw(law, [:])
             },
             // F119 of tighten-spec-contract: the host run paths open their worktree through the
             // assembly; this fake answers as the root's realization does.
@@ -258,11 +258,11 @@ trait RunChainFakes implements TaskRecordFakes, FactoryPropertiesFixture {
             bindTaskTier: { binding ->
                 new BoundTaskTier(new LoadOutcome.Loaded(completingPipeline()), LAW_COMMIT)
             },
-            lawCommitOf: { binding -> LAW_COMMIT },
+            openLaw: { binding -> OpenedLaws.of(binding, LAW_COMMIT) },
             // FR13 of define-executor-contract: the chains' pipelines declare no program executor,
             // so the describe preflight describes their law with no environment.
-            describe: { order, medium, credentials, binding ->
-                new DescribedLaw(binding, [:])
+            describe: { order, medium, credentials, OpenedLaw law ->
+                new DescribedLaw(law, [:])
             },
             workspaceAt: { Path root -> new DirectoryWorkspace(root) },
         ] as RunAssembly

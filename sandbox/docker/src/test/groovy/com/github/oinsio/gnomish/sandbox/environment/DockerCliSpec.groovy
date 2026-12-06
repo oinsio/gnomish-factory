@@ -229,7 +229,7 @@ class DockerCliSpec extends Specification {
     // Scenario: sandbox/execution-environment / Declared credential is subtracted from the client
     def "FR2, FR4, NFR-S2 of fix-docker-exec-env-argv: the exec client sees the launch's passthrough value, not the credential, and keeps the daemon address"() {
         given: 'a launch delivering JAVA_HOME and withholding the tracker credential'
-        def launch = new ContainerExecLaunches('box', '/gnomish/work', [CREDENTIAL] as Set)
+        def launch = new ContainerExecLaunches(BoxNames.minted('box'), '/gnomish/work', [CREDENTIAL] as Set)
         .launch([JAVA_HOME: LAUNCH_JAVA_HOME], StdinSource.NONE, ['cmd'])
 
         when:
@@ -256,7 +256,7 @@ class DockerCliSpec extends Specification {
         assert inherited != null
 
         and:
-        def launch = new ContainerExecLaunches('box', '/gnomish/work', ['DOCKER_CONFIG'] as Set)
+        def launch = new ContainerExecLaunches(BoxNames.minted('box'), '/gnomish/work', ['DOCKER_CONFIG'] as Set)
         .launch([JAVA_HOME: LAUNCH_JAVA_HOME], StdinSource.NONE, ['cmd'])
 
         when:
@@ -270,6 +270,6 @@ class DockerCliSpec extends Specification {
     // FR3 of fix-docker-exec-env-argv: the seam takes a launch, never a bare argv; these features
     //     forward no variable, so every launch is built from an empty map
     private static DockerExecLaunch execLaunch(StdinSource stdin, List<String> command) {
-        new ContainerExecLaunches('box', '/gnomish/work', [] as Set).launch([:], stdin, command)
+        new ContainerExecLaunches(BoxNames.minted('box'), '/gnomish/work', [] as Set).launch([:], stdin, command)
     }
 }

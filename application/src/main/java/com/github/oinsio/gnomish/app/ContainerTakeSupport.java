@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
+
 /**
  * The container-dispatch collaborators every {@code take} entry point needs to route a fresh
  * claim through the container assembly instead of the host one (FR1 of
@@ -28,4 +30,16 @@ package com.github.oinsio.gnomish.app;
  * @param containerSupportFactory builds a run's container support, stamping {@code tracked};
  *     never null
  */
-public record ContainerTakeSupport(SandboxModeSelector modeSelector, ContainerSupportFactory containerSupportFactory) {}
+public record ContainerTakeSupport(SandboxModeSelector modeSelector, ContainerSupportFactory containerSupportFactory) {
+
+    /**
+     * This bundle with its support factory reclaiming leftovers through {@code ownership} (design D17
+     * of harden-verification-integrity; {@link ContainerSupportFactory#reclaimingThrough}).
+     *
+     * @param ownership the command's sweep ownership; never null
+     * @return the bundle; never null
+     */
+    public ContainerTakeSupport reclaimingThrough(SweepOwnership ownership) {
+        return new ContainerTakeSupport(modeSelector, containerSupportFactory.reclaimingThrough(ownership));
+    }
+}

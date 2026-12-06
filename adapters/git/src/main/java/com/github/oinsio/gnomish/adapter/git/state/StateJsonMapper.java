@@ -4,19 +4,14 @@ import com.github.oinsio.gnomish.app.port.git.UnsupportedStateFileVersionExcepti
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
-import com.github.oinsio.gnomish.domain.engine.CheckResult;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
-import com.github.oinsio.gnomish.domain.engine.Verdict;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import com.github.oinsio.gnomish.usage.wire.ParticipantUsageWire;
 import com.github.oinsio.gnomish.usage.wire.UsageSnapshotWire;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -33,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  * {@link #fromDto} reconstructs each {@code CheckRef} with index {@code 0} as a placeholder (as
  * {@code task.json}'s {@code EscalationReportDto.CannotVerify}); the root {@code pendingPolls}
  * array alone carries the index in full ({@link StatePendingPollMapper}, D21 of
- * migrate-verify-to-executor-contract).
+ * migrate-verify-to-executor-contract). A check result maps through {@link StateCheckMapper}.
  *
  * <p>Implements FR3, FR4 of add-git-workflow; FR13 of define-executor-contract (the version pin,
  * through {@link StateExecutorVersionsMapper}).
@@ -156,7 +151,7 @@ public final class StateJsonMapper {
                 record.round(),
                 toResult(record.result()),
                 record.startedAt().toString(),
-                record.checkResults().stream().map(StateJsonMapper::toCheck).toList(),
+                record.checkResults().stream().map(StateCheckMapper::toDto).toList(),
                 StateDenialMapper.toDtos(record.denials()),
                 ParticipantUsageWire.toDtos(record.usage()),
                 StateStopMapper.toDto(record.stop()));
@@ -190,7 +185,7 @@ public final class StateJsonMapper {
                 dto.round(),
                 fromResult(dto.result()),
                 Instant.parse(dto.startedAt()),
-                dto.checks().stream().map(StateJsonMapper::fromCheck).toList(),
+                dto.checks().stream().map(StateCheckMapper::fromDto).toList(),
                 ParticipantUsageWire.fromDtos(dto.usage()),
                 StateDenialMapper.fromDtos(dto.denials()),
                 StateStopMapper.fromDto(dto.stop()));
@@ -215,58 +210,5 @@ public final class StateJsonMapper {
             case "budgetExhausted" -> AttemptRecord.Result.BUDGET_EXHAUSTED;
             default -> throw new IllegalArgumentException("Unknown AttemptRecord.Result: " + result);
         };
-    }
-
-    private static StateCheckDto toCheck(CheckResult check) {
-        long durationMillis = check.duration().toMillis();
-        return switch (check.verdict()) {
-            case Verdict.Pass pass ->
-                new StateCheckDto(
-                        check.checkRef().label().raw(),
-                        "pass",
-                        StateFindingMapper.toDtos(pass.findings()),
-                        durationMillis,
-                        null,
-                        null,
-                        pass.runUrl());
-            case Verdict.Fail fail ->
-                new StateCheckDto(
-                        check.checkRef().label().raw(),
-                        "fail",
-                        StateFindingMapper.toDtos(fail.findings()),
-                        durationMillis,
-                        null,
-                        null,
-                        null);
-            case Verdict.CannotVerify cannotVerify ->
-                new StateCheckDto(
-                        check.checkRef().label().raw(),
-                        "cannotVerify",
-                        List.of(),
-                        durationMillis,
-                        cannotVerify.reason().raw(),
-                        cannotVerify.details().raw(),
-                        null);
-        };
-    }
-
-    private static CheckResult fromCheck(StateCheckDto dto) {
-        // The wire format carries only the check's label, never its zero-based
-        // list index; index 0 is a placeholder (see class-level note).
-        CheckRef ref = new CheckRef(0, UntrustedText.branchDocument(dto.ref()));
-        Verdict verdict =
-                switch (dto.verdict()) {
-                    case "pass" -> new Verdict.Pass(dto.runUrl(), StateFindingMapper.fromDtos(dto.findings()));
-                    case "fail" -> new Verdict.Fail(StateFindingMapper.fromDtos(dto.findings()));
-                    case "cannotVerify" ->
-                        // The branch-document re-mint (design D3): what this reader lifts out of
-                        // the state file was written by some instance, so it comes back as the
-                        // branch's text rather than as whatever medium originally produced it.
-                        new Verdict.CannotVerify(
-                                UntrustedText.branchDocument(Objects.requireNonNull(dto.reason(), "reason")),
-                                UntrustedText.branchDocument(Objects.requireNonNull(dto.details(), "details")));
-                    default -> throw new IllegalArgumentException("Unknown Verdict: " + dto.verdict());
-                };
-        return new CheckResult(ref, verdict, Duration.ofMillis(dto.durationMillis()));
     }
 }

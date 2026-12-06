@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.lease;
 
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 
 /**
  * The seam through which the heartbeat surfaces a lost claim — a {@code heartbeat} that
@@ -29,18 +30,20 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 public interface ClaimLostSink {
 
     /** A sink that discards the signal — for wiring and tests off the claim-loss path. */
-    ClaimLostSink IGNORE = _ -> {};
+    ClaimLostSink IGNORE = (_, _) -> {};
 
     /**
      * Notifies that {@code ref}'s claim marker is gone, so the run can react at its next
-     * round boundary. The heartbeat has already stopped beating this claim by the time
-     * this is called; the reaction itself belongs to the take run (see {@link ClaimLossFlag}).
+     * round boundary. The heartbeat drops this claim right after the call, while it is still held
+     * under {@code epoch}; the reaction itself belongs to the take run (see {@link ClaimLossFlag}).
      *
-     * <p>Implements FR1, FR8 of add-claim-heartbeat.
+     * <p>Implements FR1, FR8 of add-claim-heartbeat; FR13 of harden-verification-integrity.
      *
      * @param ref the task whose claim was lost; never null
+     * @param epoch the epoch of the tenure the beat was made for, captured at registration; never
+     *     null
      */
-    void claimLost(TaskRef ref);
+    void claimLost(TaskRef ref, ClaimEpoch epoch);
 
     /**
      * Notifies that {@code ref}'s claim can no longer be confirmed: beats have been failing long

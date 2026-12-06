@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -39,7 +40,7 @@ class StageExecutorRequestSpec extends Specification {
     }
 
     private static CheckResult sampleFeedback(String label) {
-        new CheckResult(new CheckRef(0, UntrustedText.manifest(label)), new Verdict.Fail([]), Duration.ZERO)
+        new CheckResult(new CheckRef(0, UntrustedText.manifest(label)), new Verdict.Fail([]), Duration.ZERO, Severity.BLOCKING)
     }
 
     // FR1: construction exposes every component exactly as supplied

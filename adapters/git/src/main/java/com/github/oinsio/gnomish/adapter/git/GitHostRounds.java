@@ -1,10 +1,12 @@
 package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource;
+import com.github.oinsio.gnomish.app.port.git.AttemptClone;
 import com.github.oinsio.gnomish.app.port.git.CurrentRound;
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
+import java.nio.file.Path;
 import java.time.InstantSource;
 
 /**
@@ -14,7 +16,8 @@ import java.time.InstantSource;
  * composition root builds one, and every per-run piece is built per call over the cell the run
  * preparation constructed.
  *
- * <p>Implements FR1, FR3 of wire-host-mid-round-push; FR19 of migrate-verify-to-executor-contract.
+ * <p>Implements FR1, FR3 of wire-host-mid-round-push; FR19 of migrate-verify-to-executor-contract; FR3,
+ * FR4 of harden-verification-integrity.
  */
 public final class GitHostRounds implements HostGitRounds {
 
@@ -44,5 +47,10 @@ public final class GitHostRounds implements HostGitRounds {
     @Override
     public StageExecutor snapshotting(StageExecutor chain, CurrentRound rounds) {
         return new SnapshottingStageExecutor(chain, runner, epochs, rounds);
+    }
+
+    @Override
+    public AttemptClone attemptClone(Path clone) {
+        return GitAttemptChanges.in(runner, clone);
     }
 }

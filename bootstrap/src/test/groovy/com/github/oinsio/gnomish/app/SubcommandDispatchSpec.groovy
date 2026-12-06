@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.ServeProperties
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
+import com.github.oinsio.gnomish.adapter.git.GitOperatorAdmission
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.GitTaskRepository
 import com.github.oinsio.gnomish.adapter.git.TaskStart
@@ -95,9 +96,14 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
         registeredClone()
     }, LiveConsoleIO.onStdout(), new VirtualClock())
 
+    def admitCommand = new AdmitCommand(TaskGitFixture.realClaimless(),
+    new GitOperatorAdmission(new GitProcessRunner(), new VirtualClock()), RegisteredCloneFixture.lazyScope {
+        registeredClone()
+    }, LiveConsoleIO.onStdout())
+
     def dispatch = new SubcommandDispatch(
     new ReportCommands(statusCommand, usageCommand, newBoardCommand(), newDashboardCommand()),
-    newTakeCommand(), newServeCommand())
+    admitCommand, newTakeCommand(), newServeCommand())
 
     // FR13: 'status' actually reaches StatusCommand#run (PIT: VoidMethodCallMutator survivor) —
     // proven by its list-mode output, and reports the invocation as handled.
@@ -121,6 +127,40 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
 
         cleanup:
         System.out = originalOut
+    }
+
+    // FR22 of harden-verification-integrity: 'admit' reaches AdmitCommand#run — proven by its
+    // own refusal of a task no branch exists for — and the configuration target needs its --dir.
+    def "dispatchNonRun() routes to AdmitCommand for the 'admit' subcommand"() {
+        given: 'a clone with no task branches in it'
+        assert gitExitCode(projectDir, 'init') == 0
+        def args = new DefaultApplicationArguments('admit', "--dir=${projectDir}".toString(), 'task-1')
+        def originalOut = System.out
+        def captured = new ByteArrayOutputStream()
+        System.out = new PrintStream(captured, true, 'UTF-8')
+
+        when:
+        dispatch.dispatchNonRun(args)
+
+        then:
+        thrown(TaskNotFoundException)
+        captured.toString('UTF-8').contains('task not found: task-1')
+
+        cleanup:
+        System.out = originalOut
+    }
+
+    def "the configuration target of an admit command line requires --dir"() {
+        given:
+        List<String> refusals = []
+
+        when:
+        ConfigurationTarget.of(new DefaultApplicationArguments('admit', 'task-1'), refusals)
+
+        then:
+        refusals == [
+            '--dir is required (e.g. gnomish admit --dir=/path/to/clone <task>)'
+        ]
     }
 
     // FR14: 'usage' actually reaches UsageCommand#run — proven by its distinct failure mode
@@ -160,7 +200,7 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
                 new ReportCommands(statusCommand,
                 new UsageCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(clone), LiveConsoleIO.onStdout(), new VirtualClock()),
                 newBoardCommand(), newDashboardCommand()),
-                dispatch.takeCommand(), dispatch.serveCommand())
+                dispatch.admitCommand(), dispatch.takeCommand(), dispatch.serveCommand())
         def args = new DefaultApplicationArguments('usage', "--dir=${cloneDir}".toString(), 'PROJ-1')
         def originalOut = System.out
         System.out = new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8')
@@ -248,7 +288,7 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
         def starterInvoked = new AtomicBoolean(false)
         def trackerStub = Stub(Tracker)
         def serveDispatch = new SubcommandDispatch(
-                dispatch.reportCommands(), dispatch.takeCommand(),
+                dispatch.reportCommands(), dispatch.admitCommand(), dispatch.takeCommand(),
                 ServeCommands.of(
                         newAssembly(new ByteArrayInputStream(new byte[0]), System.out, testProperties(), time), TaskGitFixture.real(),
                         registeredClone(), 'taskId',
@@ -301,7 +341,7 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
                     })], MapSecretsProvider.NONE, TrackerValidatorStub.acceptingGithubSource(), VirtualTimeEquipment.create()),
                 LiveConsoleIO.onStdout()),
                 newDashboardCommand()),
-                dispatch.takeCommand(), dispatch.serveCommand())
+                dispatch.admitCommand(), dispatch.takeCommand(), dispatch.serveCommand())
         def args = new DefaultApplicationArguments('board', "--dir=${projectDir}".toString())
         def originalOut = System.out
         System.out = new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8')
@@ -347,7 +387,7 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
                 new TrackerWiring([github: new FixedTrackerAdapterFactory({
                         dashboardTrackerStub
                     })], MapSecretsProvider.NONE, TrackerValidatorStub.acceptingGithubSource(), VirtualTimeEquipment.create()))),
-                dispatch.takeCommand(), dispatch.serveCommand())
+                dispatch.admitCommand(), dispatch.takeCommand(), dispatch.serveCommand())
         def args = new DefaultApplicationArguments('dashboard', "--dir=${projectDir}".toString())
 
         when:

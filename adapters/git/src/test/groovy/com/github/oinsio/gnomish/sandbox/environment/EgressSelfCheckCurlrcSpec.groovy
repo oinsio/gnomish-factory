@@ -70,10 +70,10 @@ class EgressSelfCheckCurlrcSpec extends Specification implements BareGitRepoFixt
         gitOutput(source, 'branch', 'task/curlrc')
         env = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, IMAGE, LIMITS, new VirtualClock()),
-                key, new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(source, new ContainerHarvestFetch(new GitProcessRunner(), source)), ChildEnvAllowlist.none(), StampFixture.tracked())
         env.materialize('task/curlrc', null)
-        def guard = new EgressGuard(docker, key, GuardImageAvailability.IMAGE, [], tempDir.resolve('guard-cfg'),
-        new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
+        def guard = new EgressGuard(docker, BoxNames.minted(key), GuardImageAvailability.IMAGE, [], tempDir.resolve('guard-cfg'),
+        StampFixture.tracked('proj-1'))
         guard.ensureRunning()
 
         expect: 'the curlrc is in force: a plain curl ignores the guard named by -x and resolves the host itself'
@@ -82,7 +82,7 @@ class EgressSelfCheckCurlrcSpec extends Specification implements BareGitRepoFixt
         !plain.endsWith('403')
 
         when: 'the production self-check runs its probes in the same box'
-        new EnvironmentSelfCheck(env, guard, docker, key, 'runc', [], REAL_PAUSE).verify()
+        new EnvironmentSelfCheck(env, guard, docker, BoxNames.minted(key), 'runc', [], REAL_PAUSE).verify()
 
         then: 'the verdict is the one without the curlrc'
         noExceptionThrown()

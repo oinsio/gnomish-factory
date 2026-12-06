@@ -6,7 +6,6 @@ import com.github.oinsio.gnomish.app.port.git.BasePin;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -55,12 +54,11 @@ record ContainerGitModeRunner(
      * @param order the run order: the {@code --dir} project clone (harvest and lifecycle commits
      *     land here), the {@code --base} override ({@code null} for the clone's current HEAD), the
      *     loaded pipeline and the console mode; its {@code discardWork} is meaningless on a fresh run
-     * @param segments the run's container-bound segment plan; never empty
      * @param context the synthesized task's identity; never null
      * @param initialState the synthesized task's initial state; never null
      * @throws UsageException if the task branch already exists or {@code base} does not resolve
      */
-    void run(RunOrder order, List<Segment> segments, TaskContext context, TaskState initialState) {
+    void run(RunOrder order, TaskContext context, TaskState initialState) {
         String taskId = context.taskId();
         Path cloneDir = order.cloneDir();
 
@@ -70,7 +68,7 @@ record ContainerGitModeRunner(
         console.print("container mode: branch " + TaskIdSanitizer.branchName(taskId) + ConsoleIO.LINE_END);
         console.print("container mode: environment " + TaskIdSanitizer.sanitize(taskId) + ConsoleIO.LINE_END);
 
-        var support = supportFactory.create(cloneDir, taskId, segments, order.definition(), List.of());
+        var support = supportFactory.create(cloneDir, taskId, order.definition(), List.of());
         // FR15, D12 of add-base-ref-resolution (revised 2026-09-10): the law is bound and peeled
         // first, and the branch starts at that very commit — the manual tier's own way of keeping a
         // base name out of the repository port.
@@ -85,6 +83,6 @@ record ContainerGitModeRunner(
                 initialState);
         // D22 of add-sandbox-base-image: the first box is live before the engine, after the
         // runner-start sweep, so an operator precondition refusal exits 8 rather than parking.
-        ContainerTerminalDrive.runFresh(assembly, support, order, context, initialState, law.binding());
+        ContainerTerminalDrive.runFresh(assembly, support, order, context, initialState, law.law());
     }
 }

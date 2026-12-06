@@ -21,10 +21,12 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.executorcontract.ExecutorName
 import com.github.oinsio.gnomish.httpegress.OperatorEgress
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
@@ -55,7 +57,7 @@ class ExecutorRegistryEntrySpec extends Specification {
     [url: 'http://127.0.0.1/'], Duration.ofSeconds(1), Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [])
     private static final VerifyCheck.Executor STATUS = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR,
     'scm-status', 'ci', [:], Duration.ofSeconds(1), Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [],
-    VerifyCheck.VerifyIn.FRESH_BOX, Threshold.ERROR, ['build'])
+    Threshold.ERROR, ['build'], Severity.DEFAULT)
 
     private static PipelineDefinition law(List<VerifyCheck> checks) {
         new PipelineDefinition('1', new AutonomyLimits(3), [
@@ -92,8 +94,8 @@ class ExecutorRegistryEntrySpec extends Specification {
         def workspace = new DirectoryWorkspace(workingCopy)
 
         when:
-        def first = entry.executor(check, CheckRef.of(0, check), workspace)
-        def second = entry.executor(check, CheckRef.of(0, check), workspace)
+        def first = entry.executor(check, CheckRef.of(0, check), workspace, VerifyingStages.of([]))
+        def second = entry.executor(check, CheckRef.of(0, check), workspace, VerifyingStages.of([]))
 
         then:
         entry.name() == new ExecutorName(name)
@@ -121,7 +123,7 @@ class ExecutorRegistryEntrySpec extends Specification {
         expect:
         HTTP.token() == VerifyCheck.Token.EXTERNAL
         entry.name() == new ExecutorName('http')
-        entry.executor(HTTP, CheckRef.of(0, HTTP), new DirectoryWorkspace(workingCopy)) instanceof HttpExecutor
+        entry.executor(HTTP, CheckRef.of(0, HTTP), new DirectoryWorkspace(workingCopy), VerifyingStages.of([])) instanceof HttpExecutor
     }
 
     def "FR13: an scm-status check gets its entry only over the connection run assembly admitted"() {
@@ -137,7 +139,7 @@ class ExecutorRegistryEntrySpec extends Specification {
 
         then:
         entry.describe().egress() == ['127.0.0.1']
-        entry.executor(STATUS, CheckRef.of(0, STATUS), AttemptCommitWorkspaces.at('abc')) instanceof ScmStatusExecutor
+        entry.executor(STATUS, CheckRef.of(0, STATUS), AttemptCommitWorkspaces.at('abc'), VerifyingStages.of([])) instanceof ScmStatusExecutor
 
         and: 'a run that admitted no connection — one that runs no stage — registers none'
         registered(registry([STATUS])).endsWith('registered: [claude, command]')
@@ -155,7 +157,7 @@ class ExecutorRegistryEntrySpec extends Specification {
         stage.message == "executor 'files-exist' runs check rounds only, not a stage's"
 
         when:
-        registry.resolve(new ExecutorName('command')).executor(FILES, CheckRef.of(0, FILES), new DirectoryWorkspace(workingCopy))
+        registry.resolve(new ExecutorName('command')).executor(FILES, CheckRef.of(0, FILES), new DirectoryWorkspace(workingCopy), VerifyingStages.of([]))
 
         then:
         def check = thrown(IllegalStateException)

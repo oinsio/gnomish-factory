@@ -60,7 +60,7 @@ class ContainerTaskExecutionEnvironmentContractSpec extends TaskExecutionEnviron
         def harvester = new ContainerHarvestFetch(new GitProcessRunner(), source)
         def env = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(new DockerCli(), GitSandboxImage.IMAGE, LIMITS, clock),
-                key, new BoxGitLink(source, harvester), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(source, harvester), ChildEnvAllowlist.none(), StampFixture.tracked())
         env.materialize(BRANCH, null)
         Optional.of(env)
     }
@@ -114,8 +114,8 @@ class ContainerTaskExecutionEnvironmentContractSpec extends TaskExecutionEnviron
         assert which.success().strip() == '/opt/git/bin/git'
 
         when: 'the floor check probes the image\'s git through the real daemon'
-        new BoxGitFloor(new DockerCli(), 'sbx-floor-' + System.nanoTime(), new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1'))
-                .require(GitSandboxImage.IMAGE)
+        new BoxGitFloor(new DockerCli())
+                .require(GitSandboxImage.IMAGE, StampFixture.probe(BoxNames.name('sbx-floor-' + System.nanoTime())))
 
         then: 'it passes, and a box materializes on the image (its seed clone ran behind the same check)'
         noExceptionThrown()

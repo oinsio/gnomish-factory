@@ -70,6 +70,7 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
         repository.createTask(context('T-DISC'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         commitStateAtPipelineEnd('T-DISC')
         def key = TaskIdSanitizer.sanitize('T-DISC')
+        docker.objects.plant(key, 'gnomish-box-' + key + '-k0', 'gnomish-vol-' + key + '-k0', 'gnomish-net-' + key + '-k0')
 
         when:
         resume('T-DISC', null, sink(), true)
@@ -78,17 +79,17 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
         docker.runs.contains([
             'rm',
             '-f',
-            'gnomish-box-' + key
+            'gnomish-box-' + key + '-k0'
         ])
         docker.runs.contains([
             'volume',
             'rm',
-            'gnomish-vol-' + key
+            'gnomish-vol-' + key + '-k0'
         ])
         docker.runs.contains([
             'network',
             'rm',
-            'gnomish-net-' + key
+            'gnomish-net-' + key + '-k0'
         ])
 
         and: 'the drive still reached the completed outcome'
@@ -96,16 +97,21 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
     }
 
     // FR6: resumeFromRecordedPosition's AtStage branch — no --discard-work, no pending
-    // interrupted verification — leases the environment for the recorded stage AND runs ordinary
-    // salvage in-box before the drive continues. Both docker.runs (the leased box's materialize
-    // calls) and docker.starts (salvage's in-box "git status --porcelain" probe) are asserted, so
-    // a negated-conditional mutant that skips either call is caught. Both calls happen before the
-    // drive's own round — which (per ContainerTerminalDriveSpec/ContainerGitModeRunnerSpec) always
-    // aborts here, since a round over the scripted docker never closes with a snapshot commit — so
-    // the abort is expected and does not affect what is being asserted.
-    def "resuming an interrupted task at a recorded stage leases the environment and salvages leftovers"() {
+    // interrupted verification — salvages the kept box's leftovers before the drive continues, in a
+    // salvage helper over its volume and never in a box (design D20 of
+    // harden-verification-integrity), and only then makes the first box live for the recorded
+    // stage. Both docker.runs (the helper's and the box's creation) and docker.starts (salvage's
+    // "git status --porcelain" probe, in the helper) are asserted, so a mutant that skips either
+    // call is caught. The drive's own round — which (per ContainerTerminalDriveSpec/
+    // ContainerGitModeRunnerSpec) always aborts here, since a round over the scripted docker never
+    // closes with a snapshot commit — follows, so the abort is expected.
+    def "resuming an interrupted task at a recorded stage salvages the kept box in a helper, then makes its first box"() {
         given: 'a freshly created task: no state.json yet, so the recorded position defaults to AtStage(build)'
         repository.createTask(context('T-SALV'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+
+        and: 'the volume of a box an earlier run left'
+        def key = TaskIdSanitizer.sanitize('T-SALV')
+        docker.objects.plant(key, 'gnomish-vol-' + key + '-k0')
 
         when:
         resume('T-SALV', null, sink())
@@ -113,21 +119,44 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
         then:
         thrown(AbortedException)
 
-        and: 'the round environment for "build" was materialized (a docker run for the round box)'
-        docker.runs.any { it.size() > 1 && it[0] == 'run' }
+        and: 'salvage ran its leftover probe in the helper, before the first box was created'
+        def helperRun = docker.runs.findIndexOf {
+            it.take(2) == ['run', '-d'] && it.any { a ->
+                a.startsWith('gnomish-salvage-' + key + '-')
+            }
+        }
+        def boxRun = docker.runs.findIndexOf {
+            it.take(2) == ['run', '-d'] && it.any { a ->
+                a.startsWith('gnomish-box-' + key + '-')
+            }
+        }
+        helperRun >= 0
+        boxRun> helperRun
+        docker.starts.any {
+            it.contains('git status --porcelain') && it.any { a ->
+                a.startsWith('gnomish-salvage-' + key + '-')
+            }
+        }
 
-        and: 'salvage ran its leftover probe in-box'
-        docker.starts.any { it.contains('git status --porcelain') }
+        and: 'the kept volume was disposed after its salvage'
+        docker.runs.contains([
+            'volume',
+            'rm',
+            'gnomish-vol-' + key + '-k0'
+        ])
     }
 
-    // FR21, D15: when the branch tip is an interrupted-verification snapshot, the environment is
-    // still leased (same-box re-verification needs it) but ordinary salvage does NOT run — the
+    // FR21, D15: when the branch tip is an interrupted-verification snapshot, a box is still
+    // materialized for the stage but ordinary salvage does NOT run, not even
+    // through a helper over a kept box's volume (design D20 of harden-verification-integrity) — the
     // pending verification, not a plain interruption, owns what happens to the round. (The round
     // itself still aborts here for the same reason as the sibling test above.)
-    def "resuming a task with a pending interrupted verification leases the environment but skips salvage"() {
+    def "resuming a task with a pending interrupted verification materializes a box but skips salvage"() {
         given: 'a task whose branch tip is a snapshot commit, not a plain state commit'
         repository.createTask(context('T-PEND'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         commitSnapshotStateAtStage('T-PEND', 'build', 1)
+        def key = TaskIdSanitizer.sanitize('T-PEND')
+        docker.objects.plant(key, 'gnomish-vol-' + key + '-k0')
 
         when:
         resume('T-PEND', null, sink())
@@ -135,11 +164,12 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
         then:
         thrown(AbortedException)
 
-        and: 'the round environment for "build" was still materialized'
+        and: 'a box for "build" was still materialized'
         docker.runs.any { it.size() > 1 && it[0] == 'run' }
 
         and: 'salvage never ran its leftover probe — the pending snapshot owns the round instead'
         !docker.starts.any { it.contains('git status --porcelain') }
+        !docker.runs.any { it.any { a -> a.startsWith('gnomish-salvage-') } }
     }
 
     // FR6: resumeFromRecordedPosition's other branch — a recorded position at PipelineEnd (not

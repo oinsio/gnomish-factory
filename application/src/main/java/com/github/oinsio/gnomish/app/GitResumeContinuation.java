@@ -148,14 +148,14 @@ final class GitResumeContinuation {
             RunOrder order, TaskContext context, TaskState state, @Nullable PendingVerification pending) {
         PipelineDefinition definition = order.definition();
         Path worktree = bootstrap.worktreePath();
-        var run = RunRound.of(pending);
+        var run = RunRound.of(cloneDir, pending);
         var persistence = git.store().attemptPersistence(worktree, bootstrap.taskId(), run.rounds());
         var workspace = assembly.workspaceAt(worktree);
         var described = ManualRunDescribe.described(
                 assembly,
                 order,
                 new DescribeMedium.Host(worktree),
-                ManualResumeLawBinding.of(cloneDir, bootstrap.pin(), bootstrap.baseCommit()));
+                assembly.openLaw(ManualResumeLawBinding.of(cloneDir, bootstrap.pin(), bootstrap.baseCommit())));
         var assembled =
                 // Git-mode host resume attaches the same mid-round push decoration the fresh
                 // run does (FR1, FR3, design D3 of wire-host-mid-round-push).

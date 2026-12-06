@@ -1,6 +1,6 @@
 package com.github.oinsio.gnomish.app.serve
 
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
 import java.nio.file.Path
 import spock.lang.Specification
@@ -18,8 +18,8 @@ class SandboxLifecyclePassSpec extends Specification {
 
     def "NONE evaluates nothing and reports nothing"() {
         expect:
-        SandboxLifecyclePass.NONE.run(CLONE_DIR, new LivenessVerdict.NoVerdict()) == ''
-        SandboxLifecyclePass.NONE.run(CLONE_DIR, new LivenessVerdict.NoVerdict(), SweepVerdictListener.IGNORE) == ''
+        SandboxLifecyclePass.NONE.run(CLONE_DIR, SweepOwnership.NONE) == ''
+        SandboxLifecyclePass.NONE.run(CLONE_DIR, SweepOwnership.NONE, SweepVerdictListener.IGNORE) == ''
     }
 
     // NFR-O4: the default overload delegates to the two-argument form and returns ITS summary,
@@ -27,13 +27,13 @@ class SandboxLifecyclePassSpec extends Specification {
     def "the default sink-taking overload returns the two-argument form's own summary"() {
         given:
         def seen = []
-        SandboxLifecyclePass pass = { Path dir, LivenessVerdict liveness ->
+        SandboxLifecyclePass pass = { Path dir, SweepOwnership liveness ->
             seen << dir
             'sweep: 2 checked-alive'
         }
 
         when:
-        def summary = pass.run(CLONE_DIR, new LivenessVerdict.NoVerdict(), SweepVerdictListener.IGNORE)
+        def summary = pass.run(CLONE_DIR, SweepOwnership.NONE, SweepVerdictListener.IGNORE)
 
         then:
         summary == 'sweep: 2 checked-alive'

@@ -22,7 +22,7 @@ class GitObjectsReadSpec extends Specification implements GitObjectsFixture, Bou
         byte[] payload = [0, 10, 13, 65, 66, 67, -1] as byte[]
 
         when: 'a commit writes arbitrary bytes and they are read back'
-        def tip = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        def tip = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('blob.bin', payload)
                 ], metadata()))
@@ -84,7 +84,7 @@ class GitObjectsReadSpec extends Specification implements GitObjectsFixture, Bou
         def bare = seedBareRepo(tempDir, ['src/App.java': 'class App {}'])
         def git = openGitObjects(bare, tempDir)
         def base = git.resolveRef('refs/heads/base').get()
-        def tip = git.commit(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        def tip = git.commit(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('big.txt', ('x' * 5000).bytes)
                 ], metadata()))

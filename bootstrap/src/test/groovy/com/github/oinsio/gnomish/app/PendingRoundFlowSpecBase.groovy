@@ -1,28 +1,36 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.check.http.HttpRunContext
 import com.github.oinsio.gnomish.adapter.git.*
+import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
+import com.github.oinsio.gnomish.adapter.law.PipelineLaw
+import com.github.oinsio.gnomish.app.port.check.FreshBoxSource
 import com.github.oinsio.gnomish.app.port.git.RunRound
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe
+import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.domain.pipeline.*
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.sandbox.*
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Optional
 
 /**
  * The fixture of the pending-round flow specs (FR10, FR12, NFR-R4 of extract-agent-round-runner; design
@@ -67,10 +75,10 @@ abstract class PendingRoundFlowSpecBase extends RoundFlowSpecBase {
     protected TaskOutcome runHost() {
         def worktree = worktree()
         def clock = new VirtualClock()
-        def hostRun = RunRound.of(null)
+        def hostRun = RunRound.of(clone, null)
         // One bundle, as GitModeRunner takes it: the decoration and the run's persistence come from it.
         def git = TaskGitFixture.real(runner)
-        def assembly = newAssembly(FakeAgentSupport.propertiesFor('plain-round'), VirtualTimeEquipment.on(clock))
+        def assembly = newAssembly(agentProperties(), VirtualTimeEquipment.on(clock))
                 .withHostGitPush(git.midRoundPush(), hostRun)
         def persistence = git.store().attemptPersistence(worktree, TASK, hostRun.rounds())
         flow(assembly, worktree, persistence, new DirectoryWorkspace(worktree))
@@ -80,17 +88,20 @@ abstract class PendingRoundFlowSpecBase extends RoundFlowSpecBase {
     protected TaskOutcome runBox() {
         // Ahead of the fixed instant the local box stamps process starts with, so wall time is positive.
         def clock = new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600))
-        def box = new LocalBoxEnvironment(clone, Files.createDirectories(tempDir.resolve('box')))
+        def box = box(Files.createDirectories(tempDir.resolve('box')))
         // The tenure as ContainerSupports reads it: the bundle's own book, which a run never fills.
         def git = TaskGitFixture.real(runner)
-        def lease = new EnvironmentLease({ -> box }, BRANCH, [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), pipeline().stages())
-        ])
-        def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(lease, runner, clone, TASK, rounds, clock),
-                null, null, objects(), new RemoteAttemptDelivery(runner, clone, TASK), rounds, null)
-        def assembly = newAssembly(FakeAgentSupport.propertiesFor('plain-round'), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
+        def roundBox = new RoundBox({ RoundToken served ->
+            box
+        }, runner, clone, TASK, rounds)
+        def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, clone, TASK, rounds, clock),
+                null, freshBoxes(), objects(), new RemoteAttemptDelivery(runner, clone, TASK), rounds, null,
+                RuntimeDiskProbe.noRuntime(), GitAttemptChanges.in(runner, clone))
+        def assembly = newAssembly(agentProperties(), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
         def persistence = new PushBestEffortAttemptPersistence(
-                new EnvironmentAttemptPersistence(box, runner, clone, objects(), rounds, git.epochs()),
+                new EnvironmentAttemptPersistence({
+                    -> Optional.of(box)
+                }, runner, clone, objects(), rounds, git.epochs(), new VirtualClock()),
                 new BestEffortClosingPush(runner), clone)
         flow(assembly, clone, persistence, new RecordedAttemptCommitWorkspace(rounds))
     }
@@ -98,16 +109,43 @@ abstract class PendingRoundFlowSpecBase extends RoundFlowSpecBase {
     protected TaskOutcome flow(ManualRunAssembly assembly, Path lawRoot, AttemptPersistence persistence, Workspace workspace) {
         def definition = pipeline()
         def binding = LawBinding.workingTree(clone)
-        def described = assembly.describe(new RunOrder(lawRoot, null, definition, false), new DescribeMedium.Host(lawRoot),
-                [], binding) as DescribedLaw
+        def described = assembly.describe(new RunOrder(lawRoot, null, definition, false), describeMedium(assembly, lawRoot),
+                [], RunLaw.open(binding)) as DescribedLaw
         def childEnv = assembly.checks.childEnv(assembly.sandboxProperties.envPassthrough(), definition, [])
-        def stageRounds = ExecutorAdapterSelector.stageRounds(assembly, childEnv, LAW, described, definition,
+        def stageRounds = ExecutorAdapterSelector.stageRounds(assembly, childEnv, law(), described, definition,
                 HttpRunContext.none(), RunLaw.open(binding).pinCheck())
         // As RunAssembler builds the ports: the run's time, its delivery, and what the describe preflight obtained.
-        def ports = new EnginePorts(stageRounds.port(), new RecordingEventListener(), observed(persistence), assembly.time,
+        def ports = new EnginePorts(enginePort(stageRounds), new RecordingEventListener(), observed(persistence), assembly.time,
                 assembly.sandbox == null ? AttemptDelivery.assumedDelivered() : assembly.sandbox.attemptDelivery(),
                 described.executors(), stageRounds.identity())
         new Engine().run(definition, FakeAgentSupport.defaultTaskContext(), TaskState.atStageStart('build'), workspace, ports)
+    }
+
+    // Hooks of a spec whose checks need more: the law (criteria), the agent binary (a judge), the box (a
+    // gnome editing in it), the fresh boxes and the describe medium (a program check in a box run).
+    protected PipelineLaw law() {
+        LAW
+    }
+
+    protected FactoryProperties agentProperties() {
+        FakeAgentSupport.propertiesFor('plain-round')
+    }
+
+    protected LocalBoxEnvironment box(Path root) {
+        new LocalBoxEnvironment(clone, root)
+    }
+
+    protected FreshBoxSource freshBoxes() {
+        null
+    }
+
+    protected DescribeMedium describeMedium(ManualRunAssembly assembly, Path lawRoot) {
+        new DescribeMedium.Host(lawRoot)
+    }
+
+    /** The engine's one port over the run's stage rounds; a spec that watches the rounds wraps it. */
+    protected StageExecutor enginePort(ExecutorAdapterSelector.StageRounds stageRounds) {
+        stageRounds.port()
     }
 
     /** One stage {@code build}, run by the law's {@code transform} program and verified by one {@code files-exist} check. */

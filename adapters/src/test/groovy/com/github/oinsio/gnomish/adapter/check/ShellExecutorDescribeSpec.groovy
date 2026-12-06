@@ -18,6 +18,8 @@ import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.UsageProvenance
 import com.github.oinsio.gnomish.executorcontract.Workspace
 import com.github.oinsio.gnomish.pendingkey.PendingKey
+import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Files
 import java.nio.file.Path
 import spock.lang.Specification
@@ -36,7 +38,7 @@ class ShellExecutorDescribeSpec extends Specification {
 
     /** An executor whose check would leave a marker in the workspace if it ever ran. */
     private ShellExecutor executor() {
-        new ShellExecutor(new ShellCommandCheckRunner(new VirtualClock()), VerifyChecks.command('touch ran'),
+        new ShellExecutor(new ShellCommandCheckRunner(new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty()), VerifyChecks.command('touch ran'),
                 new DirectoryWorkspace(tempDir))
     }
 

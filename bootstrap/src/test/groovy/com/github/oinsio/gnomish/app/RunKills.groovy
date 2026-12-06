@@ -10,7 +10,6 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
-import com.github.oinsio.gnomish.sandbox.Segment
 import java.nio.file.Path
 
 /**
@@ -59,8 +58,8 @@ final class RunKills {
 
     /** Container: supports from {@code inner} that die at {@code point} of a park. */
     static ContainerSupportFactory killedAt(RunKillPoint point, ContainerSupportFactory inner) {
-        { Path cloneDir, String taskId, List<Segment> segments, PipelineDefinition definition, List<String> scrub ->
-            new KilledAtParkSupport(inner.create(cloneDir, taskId, segments, definition, scrub), cloneDir, point)
+        { Path cloneDir, String taskId, PipelineDefinition definition, List<String> scrub ->
+            new KilledAtParkSupport(inner.create(cloneDir, taskId, definition, scrub), cloneDir, point)
         } as ContainerSupportFactory
     }
 
@@ -71,8 +70,8 @@ final class RunKills {
      * finally} still stops the box, as for {@link RunKillPoint#BEFORE_PARK_COMMIT}.
      */
     static ContainerSupportFactory killedAfterFirstRoundRecord(ContainerSupportFactory inner) {
-        { Path cloneDir, String taskId, List<Segment> segments, PipelineDefinition definition, List<String> scrub ->
-            new KilledAfterRoundSupport(inner.create(cloneDir, taskId, segments, definition, scrub))
+        { Path cloneDir, String taskId, PipelineDefinition definition, List<String> scrub ->
+            new KilledAfterRoundSupport(inner.create(cloneDir, taskId, definition, scrub))
         } as ContainerSupportFactory
     }
 

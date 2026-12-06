@@ -102,7 +102,7 @@ class StageSanityRuleSpec extends Specification {
 
     private static VerifyCheck judgeBlock(ExecutorType type, String model, String name = null, String command = null) {
         new VerifyCheck.Judge('criteria.md', new StageDefinition.Executor(type, model, [:], Sandbox.none(), name,
-        command == null ? null : new CommandLine(command)))
+        command == null ? null : new CommandLine(command)), Severity.DEFAULT)
     }
 
     private static ConfigError missingModel(String stage) {

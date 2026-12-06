@@ -3,10 +3,9 @@ package com.github.oinsio.gnomish.app.serve
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.daemon.SupervisedLoop
 import com.github.oinsio.gnomish.app.lease.BlockingSleeper
-import com.github.oinsio.gnomish.app.lease.CachedOpenTaskListing
-import com.github.oinsio.gnomish.app.lease.LivenessOracle
 import com.github.oinsio.gnomish.app.lease.StalenessMemory
 import com.github.oinsio.gnomish.app.lease.SystemMonotonicTime
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -41,7 +40,7 @@ class SandboxLifecycleTickLifecycleSpec extends Specification {
 
     def cloneDir = Path.of('/tmp/project')
     def clock = new VirtualClock(Instant.parse('2026-08-07T12:00:00Z'))
-    def livenessOracle = new LivenessOracle(new CachedOpenTaskListing(), new StalenessMemory(new SystemMonotonicTime(), Duration.ofMinutes(1)))
+    def ownership = OwnershipFixture.holding()
     def sleeper = new BlockingSleeper()
     def runs = new AtomicInteger()
 
@@ -57,7 +56,7 @@ class SandboxLifecycleTickLifecycleSpec extends Specification {
     }
 
     private SandboxLifecycleTick sweepOver(SandboxLifecyclePass pass, Sleeper waits) {
-        sweep = new SandboxLifecycleTick(pass, livenessOracle, cloneDir, INTERVAL, VirtualTimeEquipment.on(clock, waits))
+        sweep = new SandboxLifecycleTick(pass, ownership, cloneDir, INTERVAL, VirtualTimeEquipment.on(clock, waits))
     }
 
     // The sweep's joining stop on a helper thread; false if it did not return in time.

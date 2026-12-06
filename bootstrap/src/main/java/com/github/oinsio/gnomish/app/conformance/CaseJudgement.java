@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.oinsio.gnomish.app.describe.ProgramBounds;
 import com.github.oinsio.gnomish.executorcontract.Answer;
 import com.github.oinsio.gnomish.executorcontract.AnswerReading;
+import com.github.oinsio.gnomish.executorcontract.ChangeKind;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.Policy;
+import com.github.oinsio.gnomish.executorcontract.ProtectedChange;
 import com.github.oinsio.gnomish.executorcontract.Role;
 import com.github.oinsio.gnomish.executorcontract.RoleInputs;
 import com.github.oinsio.gnomish.executorcontract.Status;
@@ -27,13 +29,22 @@ import org.jspecify.annotations.Nullable;
  * or a question offering two or more. Each answer is read through the contract's own typed reading
  * ({@link Answer#read}).
  *
- * <p>Implements FR3, FR12, FR24 of define-executor-contract.
+ * <p>The {@code verdict} request carries one protected change (design D3 of
+ * harden-verification-integrity), as every factory {@code verdict} request may, so the kit's wire
+ * check judges that field against the request schema and a candidate is seen to read a request that
+ * carries it.
+ *
+ * <p>Implements FR3, FR12, FR24 of define-executor-contract; FR4 of harden-verification-integrity.
  */
 @NullMarked
 final class CaseJudgement {
 
     /** The options a {@code decision} request offers. */
     static final List<String> OPTIONS = List.of("first option", "second option");
+
+    /** The protected change a {@code verdict} request carries. */
+    static final ProtectedChange PROTECTED_CHANGE =
+            new ProtectedChange("config/thresholds.yaml", "config/**", ChangeKind.MODIFIED);
 
     private static final int REASON_CAP_CHARS = 300;
 
@@ -51,7 +62,8 @@ final class CaseJudgement {
         RoleInputs inputs =
                 switch (role) {
                     case TRANSFORM -> RoleInputs.transform("Make the change the conformance case asks for.");
-                    case VERDICT -> RoleInputs.verdict("The working copy is left as the case found it.");
+                    case VERDICT ->
+                        RoleInputs.verdict("The working copy is left as the case found it.", List.of(PROTECTED_CHANGE));
                     case DECISION -> RoleInputs.decision("Which option does the conformance case choose?", OPTIONS);
                     case EFFECT -> RoleInputs.none();
                 };

@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.executorcontract.RoleInputs
 import com.github.oinsio.gnomish.executorcontract.Workspace
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.ChildEnvValues
+import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.FakeProcess
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch
@@ -93,16 +94,20 @@ final class RunnerFixture {
     ExecutorResult run(ExecutorRequest request, ProcessLaunch launch) {
         def environment = new HostTaskExecutionEnvironment(workspace, time.clock(), ChildEnvAllowlist.none(), launch)
         environment.materialize('gnomish/TASK-7', null)
-        def equipment = new ProgramRoundEquipment(bounds, time, ChildEnvAllowlist.of([], withheld, SECRETS).programGrant(),
-        stderrParent, LastRegisteredCommit.NONE)
         try {
-            runner(environment, equipment).start(request)
+            runner(environment, equipment()).start(request)
         } finally {
             environment.dispose()
         }
     }
 
-    AgentRoundRunner<?> runner(HostTaskExecutionEnvironment environment, ProgramRoundEquipment equipment) {
+    /** The run's bounds, time, credential grant and stderr parent, as the fixture's fields set them. */
+    ProgramRoundEquipment equipment() {
+        new ProgramRoundEquipment(bounds, time, ChildEnvAllowlist.of([], withheld, SECRETS).programGrant(),
+        stderrParent, LastRegisteredCommit.NONE)
+    }
+
+    AgentRoundRunner<?> runner(TaskExecutionEnvironment environment, ProgramRoundEquipment equipment) {
         new AgentRoundRunner(NAME, otherDialect ?: dialect, environment, equipment,
                 listener ?: ({ AgentProgressEvent event ->
                     progress << event

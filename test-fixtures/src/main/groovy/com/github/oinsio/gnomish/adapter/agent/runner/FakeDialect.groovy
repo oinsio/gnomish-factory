@@ -47,6 +47,16 @@ final class FakeDialect implements AgentDialect<FakeEvent> {
      */
     List<Capability> capabilities = [Capability.STREAMS_PROGRESS]
 
+    /**
+     * The configuration-directory variable its describe declares, or null for none: a variable of its
+     * own by default, so the runner makes it a directory per round as it does for the vendor's (FR5 of
+     * harden-verification-integrity); a spec of a dialect declaring no isolation sets null.
+     */
+    String configDirVariable = 'FAKE_CONFIG_DIR'
+
+    /** The repo-policy-disabling flags its describe declares: none by default, so its argv stays its own. */
+    List<String> policyFlags = []
+
     /** Its file form's instruction, the one the runner package words. */
     static final String FILE_INSTRUCTION = new AnswerForm.AgentFile().instruction()
 
@@ -76,7 +86,8 @@ final class FakeDialect implements AgentDialect<FakeEvent> {
             Role.VERDICT,
             Role.DECISION
         ], capabilities,
-        JsonNodeFactory.instance.objectNode(), credentials, [], null, [], EnforcementLevel.PROMPT_ONLY, true, false)
+        JsonNodeFactory.instance.objectNode(), credentials, [], configDirVariable, policyFlags, EnforcementLevel.PROMPT_ONLY,
+        true, false)
     }
 
     @Override

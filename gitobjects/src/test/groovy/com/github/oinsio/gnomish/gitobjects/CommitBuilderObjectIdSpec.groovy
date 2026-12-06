@@ -40,7 +40,7 @@ class CommitBuilderObjectIdSpec extends Specification implements GitObjectsFixtu
         def base = ObjectId.of(gitOutput(bare, 'rev-parse', 'refs/heads/base'))
 
         when:
-        new CommitBuilder(exec, indexDir(tempDir)).build(new CommitRequest('refs/heads/gnomish/t1', Optional.empty(), base,
+        new CommitBuilder(exec, indexDir(tempDir)).build(FixtureCommits.request('refs/heads/gnomish/t1', Optional.empty(), base,
                 [
                     new TreeEdit.PutFile('f.txt', 'x'.bytes)
                 ], metadata()), null)

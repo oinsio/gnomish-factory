@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -20,7 +21,7 @@ class AttemptRecordSpec extends Specification {
     private static final Instant STARTED = Instant.parse('2026-07-16T14:35:10Z')
 
     private static CheckResult passResult() {
-        new CheckResult(new CheckRef(0, UntrustedText.manifest('command:./gradlew test')), new Verdict.Pass(null, []), Duration.ofMillis(200))
+        new CheckResult(new CheckRef(0, UntrustedText.manifest('command:./gradlew test')), new Verdict.Pass(null, []), Duration.ofMillis(200), Severity.BLOCKING)
     }
 
     private static Finding denial() {

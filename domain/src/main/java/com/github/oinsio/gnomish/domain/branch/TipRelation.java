@@ -12,8 +12,12 @@ package com.github.oinsio.gnomish.domain.branch;
  * <ul>
  *   <li>{@link AtRegister} — the tip is the registered commit: the shape is the one its envelope
  *       describes, exactly as a tip read described it before the register existed;
- *   <li>{@link AboveRegister} — the tip descends from it: the commits above are the open round's
- *       gnome range, admitted or salvaged by the round-close owner and never classified;
+ *   <li>{@link AboveRegister} — the tip descends from it. Above a registered commit whose round is
+ *       open, the commits above are that round's gnome range, admitted or salvaged by the
+ *       round-close owner and never classified; above one that awaits a human ({@code Parked},
+ *       {@code AwaitingApproval}) no factory writer put them there, and the branch is a {@code
+ *       ForeignRange} (design D28 of harden-verification-integrity) — the case carries both ids
+ *       for that shape, as {@link Diverged} does;
  *   <li>{@link Diverged} — the registered commit is not an ancestor of the tip: the branch is
  *       quarantined, never guessed;
  *   <li>{@link NoRegister} — the clone holds no register for the task: a branch that never had a
@@ -23,15 +27,20 @@ package com.github.oinsio.gnomish.domain.branch;
  *       register (design D13 of fix-terminal-receipt-convergence).
  * </ul>
  *
- * <p>Implements FR13, NFR-S2 of tighten-spec-contract.
+ * <p>Implements FR13, NFR-S2 of tighten-spec-contract; FR23 of harden-verification-integrity.
  */
 public sealed interface TipRelation {
 
     /** The branch tip is the registered commit. */
     record AtRegister() implements TipRelation {}
 
-    /** The branch tip descends from the registered commit and is not equal to it. */
-    record AboveRegister() implements TipRelation {}
+    /**
+     * The branch tip descends from the registered commit and is not equal to it.
+     *
+     * @param register the registered commit's id
+     * @param tip the branch tip's id
+     */
+    record AboveRegister(String register, String tip) implements TipRelation {}
 
     /**
      * The registered commit is neither the tip nor one of its ancestors.

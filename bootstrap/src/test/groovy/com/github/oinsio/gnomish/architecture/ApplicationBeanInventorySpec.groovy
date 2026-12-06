@@ -31,7 +31,10 @@ import spock.lang.TempDir
  * {@code doctorProjectReadings}, {@code processLaunchAssessment} and {@code hooksPathLeftover} join,
  * and {@code servePreconditions} (with its {@code operatorPreconditionsConfiguration}) becomes a bean
  * serve's gates and doctor share. FR3 of add-doctor-command (design D7): {@code trackerReadProbe}, the
- * online check, joins.
+ * online check, joins. FR11 of harden-verification-integrity (design D14 as amended, D18): {@code
+ * processInstanceConfiguration} and its lazy {@code processInstanceId} join (the process's one
+ * instance id). FR14 of harden-verification-integrity (design D17): {@code runtimeDiskProbe} joins
+ * (the runtime-disk condition's recovery probe).
  */
 class ApplicationBeanInventorySpec extends Specification {
 
@@ -49,6 +52,9 @@ class ApplicationBeanInventorySpec extends Specification {
 
     private static final List<String> EXPECTED = [
         'adHocTaskSynthesizer',
+        // FR22 of harden-verification-integrity: `gnomish admit`, its configuration and its write half
+        'admitCommand',
+        'admitConfiguration',
         'adapterBindingRegistry',
         // FR1, FR4 of add-doctor-command (design D3): one bean per doctor check, the survey, the
         // readings facade and the launch assessment; servePreconditions becomes its own bean
@@ -96,10 +102,14 @@ class ApplicationBeanInventorySpec extends Specification {
         'manualRunDrive',
         'manualRunRunner',
         'manualRunners',
+        'operatorAdmissionGit',
         'operatorPreconditionsConfiguration',
         'pipelineDoctorCheck',
         'pipelineSource',
         'pipelineStartup',
+        // FR11 of harden-verification-integrity (D14 as amended, D18): the process's one instance id
+        'processInstanceConfiguration',
+        'processInstanceId',
         'processLaunchAssessment',
         'projectCommand',
         'projectScope',
@@ -107,6 +117,7 @@ class ApplicationBeanInventorySpec extends Specification {
         'registrationDoctorCheck',
         'reportCommands',
         'runExitCodeMapper',
+        'runtimeDiskProbe',
         'sandboxImageDoctorCheck',
         'sandboxImageReadiness',
         'sandboxLifecyclePass',

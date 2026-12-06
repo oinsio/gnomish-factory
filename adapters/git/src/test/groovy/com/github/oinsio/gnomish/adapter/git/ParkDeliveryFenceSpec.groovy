@@ -77,7 +77,7 @@ class ParkDeliveryFenceSpec extends Specification implements BareGitRepoFixture 
     def "an already delivered tip is confirmed without a push"() {
         given:
         def parked = commitPark()
-        assert new RefspecPush(runner).push(clone, BRANCH).exitCode() == 0
+        assert new ClosingPush(runner).push(clone, TASK_ID).exitCode() == 0
         installPreReceiveHook('hook-refuse-push')
 
         when:

@@ -4,17 +4,14 @@ import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import java.nio.file.Path;
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The container-mode counterpart of {@link TakeResumeRunner} (FR1, NFR-R4 of add-serve-sandbox-
- * lifecycle): resumes a sandboxed {@code take} from the branch alone, reattaching the environment
- * (start a stopped box, recreate over a surviving volume, or seed a fresh clone — {@link
- * com.github.oinsio.gnomish.app.port.run.SandboxRunSupport#reattachFor}) in place of {@link
- * TakeResumeRunner}'s worktree materialize, then driving {@link TakeContainerEngineExecution}
+ * lifecycle): resumes a sandboxed {@code take} from the branch alone — the boxes an earlier tenure
+ * left salvaged through a helper and disposed, the resumed round then given a box created for it
+ * from the branch (design D11, D20 of harden-verification-integrity) — in place of {@link TakeResumeRunner}'s worktree materialize, then driving {@link TakeContainerEngineExecution}
  * instead of {@link RunnerOutcomeLoop} ({@code take} never opens a console dialog, design D12).
  *
  * <p>Two resume entry points mirror {@link TakeResumeRunner}'s own two shapes (design D3): {@link
@@ -58,9 +55,8 @@ final class TakeContainerResumeRunner {
      *     TakeContainerResumeBootstrap#bootstrap})
      */
     @Nullable
-    ContainerResumeBootstrap bootstrap(
-            Path cloneDir, String taskId, List<Segment> segments, PipelineDefinition definition) {
-        return resumeBootstrap.bootstrap(cloneDir, taskId, segments, definition);
+    ContainerResumeBootstrap bootstrap(Path cloneDir, String taskId, PipelineDefinition definition) {
+        return resumeBootstrap.bootstrap(cloneDir, taskId, definition);
     }
 
     /**
@@ -71,9 +67,10 @@ final class TakeContainerResumeRunner {
      * commit, never a snapshot, so the write that consumed it hid none (design D4, 6a). A snapshot
      * commit found unrecorded at the branch tip is an interrupted verification (FR21 of
      * add-sandbox-core) — re-verified against exactly that attempt commit, no salvage, no agent
-     * re-run; otherwise the environment is reattached and uncommitted leftovers salvaged in-box
-     * (or, on {@code --discard-work}, disposed so the next reattach seeds a fresh clone at the
-     * recorded tip). That preparation has one owner, {@link ContainerResumePreparation#prepare},
+     * re-run; otherwise the uncommitted leftovers of the boxes an earlier tenure left are salvaged
+     * through a helper over their volumes and the boxes disposed (design D20 of
+     * harden-verification-integrity), or, on {@code --discard-work}, disposed unsalvaged, and the
+     * first box is created at the recorded tip. That preparation has one owner, {@link ContainerResumePreparation#prepare},
      * shared with {@code run --resume} (FR18 of make-checkpoint-gate-durable); this runner adds
      * only its own drive, through {@link TakeContainerEngineExecution} instead of {@link
      * ContainerTerminalDrive} (NFR-R4).
@@ -139,6 +136,8 @@ final class TakeContainerResumeRunner {
         return DeliveredCleanup.container(wiring.git().branches(), bootstrap.support());
     }
 
+    // The resume's binding is first known in the resolution's callback, so the run's law opens here
+    // (design D8 as amended 2026-12-04 of harden-verification-integrity).
     private TakeContainerEngineExecution newExecution(LawBinding lawBinding) {
         return new TakeContainerEngineExecution(
                 wiring.assembly(),
@@ -146,6 +145,7 @@ final class TakeContainerResumeRunner {
                 wiring.outcomeDispatch(),
                 wiring.credentialEnvVarsToScrub(),
                 wiring.tenure().lossFlag(),
-                lawBinding);
+                wiring.git().epochs(),
+                wiring.assembly().openLaw(lawBinding));
     }
 }

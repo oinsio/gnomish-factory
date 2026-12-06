@@ -5,7 +5,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The JSON contract's {@code sweepAction} ledger line (NFR-O2 of add-serve-sandbox-lifecycle):
  * one stop or dispose the sandbox-lifecycle sweep performed, with the object, its role and
- * ownership mode, the task it belonged to, the verdict category, a short reason, and its age.
+ * ownership mode, the task it belonged to, the verdict category, a short reason, its age, and the
+ * instance and claim epoch it was stamped with (UX4 of harden-verification-integrity).
  *
  * @param version the contract version; always {@code 1}
  * @param type the line-type discriminator; always {@code "sweepAction"}
@@ -18,6 +19,9 @@ import org.jspecify.annotations.Nullable;
  * @param category the verdict category that licensed the action
  * @param reason a short explanation of the verdict
  * @param ageSeconds the object's age when measured; null when the verdict measured none
+ * @param stampInstance the instance the object was stamped with — the label's value verbatim, not
+ *     the writing process's {@code instance}; null when the object carries none
+ * @param stampEpoch the claim epoch the object was stamped with; null when it carries none
  */
 public record SweepActionLineDto(
         int version,
@@ -30,4 +34,6 @@ public record SweepActionLineDto(
         String taskKey,
         String category,
         String reason,
-        @Nullable Long ageSeconds) {}
+        @Nullable Long ageSeconds,
+        @Nullable String stampInstance,
+        @Nullable Long stampEpoch) {}

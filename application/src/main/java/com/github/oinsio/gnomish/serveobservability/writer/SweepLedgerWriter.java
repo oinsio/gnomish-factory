@@ -65,7 +65,8 @@ public final class SweepLedgerWriter implements SweepVerdictListener, SweepTickL
                 verdict.taskKey(),
                 verdict.category(),
                 verdict.reason(),
-                verdict.age()));
+                verdict.age(),
+                verdict.stamp()));
     }
 
     @Override

@@ -19,7 +19,8 @@ import org.slf4j.LoggerFactory;
  * repeat. Callers pass the counter they read; the shared accounting itself lands with the recovery
  * budget.
  *
- * <p>Implements NFR-O1 of harden-task-branch-contract; FR10 of fix-terminal-receipt-convergence.
+ * <p>Implements NFR-O1 of harden-task-branch-contract; FR10 of fix-terminal-receipt-convergence; FR23
+ * of harden-verification-integrity.
  */
 public final class BranchRepairLog {
 
@@ -76,6 +77,8 @@ public final class BranchRepairLog {
             case BranchShape.Unknown(String reason) -> name + "(" + reason + ")";
             case BranchShape.Unregistered(String register, String tip) ->
                 name + "(no " + register + " in this clone, tip " + tip + ")";
+            case BranchShape.ForeignRange(String register, String tip) ->
+                name + "(" + register + ".." + tip + " above a register that awaits a human)";
             case BranchShape.UnsupportedVersion(String file, int observed, int supported) ->
                 name + "(" + file + ": " + observed + ", supported " + supported + ")";
             // The five clean shapes are listed first on purpose: only a non-clean shape is logged

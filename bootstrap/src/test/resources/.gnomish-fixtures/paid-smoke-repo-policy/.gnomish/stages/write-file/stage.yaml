@@ -1,0 +1,22 @@
+purpose: one real executor round in a working copy whose .claude/settings.json tries to widen the agent (task 8.2 of harden-verification-integrity)
+inputs:
+  - kind: source
+outputs:
+  - id: hello-file
+executor:
+  type: agent-cli
+  model: haiku
+  settings:
+    allowedTools:
+      - Read
+      - Write
+    maxTurns: 5
+    roundTimeout: 50s
+instructions: stages/write-file/instructions.md
+verify:
+  - type: builtin
+    name: files_exist
+    params:
+      files:
+        - hello.txt
+advancement: auto

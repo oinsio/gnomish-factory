@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException
 import com.github.oinsio.gnomish.app.branch.BranchRecoveryFailedException
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
+import com.github.oinsio.gnomish.app.port.git.SampleBoundaryViolation
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
@@ -10,6 +11,9 @@ import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
+import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException
 import spock.lang.Specification
 
 /**
@@ -51,6 +55,30 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
         'a branch without its register' | new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40) | 'fetched without its factory register'
     }
 
+    // FR23 of harden-verification-integrity (design D28 rule 2): the pickup's first read decides
+    //     nothing for a foreign range — it is taken before the reconcile — so the shape is routed
+    //     into the resume like Parked, and the gate's refusal after the reconcile leaves the repair
+    //     boundary as the quarantine it is, never as a failed recovery.
+    def "FR23: a ForeignRange is routed into the resume, and the gate's refusal stays a quarantine"() {
+        given:
+        def foreign = new BranchShape.ForeignRange('a' * 40, 'b' * 40)
+        def mechanics = Mock(ResumeMechanics)
+        def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
+
+        when:
+        new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
+                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), foreign)
+
+        then: 'the resume loads the branch, whose bootstrap gate refuses the range'
+        1 * mechanics.loadBranch(_, _) >> {
+            throw new BranchQuarantineException('PROJ-1', foreign)
+        }
+
+        and:
+        def refused = thrown(BranchQuarantineException)
+        refused.shape() == foreign
+    }
+
     // FR14 of harden-task-branch-contract: a failure while repairing a non-clean shape is named as
     // a failed recovery here — the one place that knows a repair was underway — so the crash
     // boundary can spend the right category of the unified accounting.
@@ -72,6 +100,51 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
         failed.shape() instanceof BranchShape.Parked
         failed.cause.message == 'fetch exploded'
         failed.message.contains('PROJ-1')
+    }
+
+    // FR23 of harden-verification-integrity (design D28 rule 4): a boundary violation raised by the
+    //     resume's lifecycle commit or its salvage is as deterministic as a shape, so it leaves the
+    //     repair boundary as itself — for the quarantine arm — never as a failed recovery counted
+    //     against the unified accounting.
+    def "FR23: a boundary violation repairing a non-clean shape leaves the repair boundary unwrapped"() {
+        given:
+        def violation = SampleBoundaryViolation.mergeFromOrigin('PROJ-1', 'c' * 40)
+        def mechanics = Stub(ResumeMechanics) {
+            loadBranch(_, _) >> {
+                throw violation
+            }
+        }
+        def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
+
+        when:
+        new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
+                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Parked())
+
+        then:
+        def refused = thrown(SampleBoundaryViolation)
+        refused.is(violation)
+    }
+
+    // FR14 of harden-verification-integrity (design D17 as amended): the runtime-disk refusal is the
+    //     run's operator precondition wherever a box is created, so a resume repairing a non-clean
+    //     shape lets it leave as itself, for the precondition arm, never as a failed recovery.
+    def "FR14: a runtime-disk refusal repairing a non-clean shape leaves the repair boundary unwrapped"() {
+        given:
+        def refusal = new RuntimeDiskRefusedException(new DiskHeadroom(1, 100, 1, 100, DiskThresholds.DEFAULTS))
+        def mechanics = Stub(ResumeMechanics) {
+            loadBranch(_, _) >> {
+                throw refusal
+            }
+        }
+        def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
+
+        when:
+        new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
+                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Parked())
+
+        then:
+        def refused = thrown(RuntimeDiskRefusedException)
+        refused.is(refusal)
     }
 
     // FR11 of make-checkpoint-gate-durable: a gate loads the branch like any resumable shape — the

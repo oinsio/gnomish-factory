@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Files
 import java.nio.file.Path
 import spock.lang.Specification
@@ -34,7 +35,7 @@ abstract class AbstractDenialRoundSpec extends Specification {
     }
 
     protected HostRoundEnvironmentSource hostSource() {
-        new HostRoundEnvironmentSource(clock, TestChildEnvironment.hostAllowlist())
+        new HostRoundEnvironmentSource(clock, TestChildEnvironment.hostAllowlist(), TestLaws.empty())
     }
 
     protected StageExecutor executorFor(String scenario, RoundEnvironmentSource source) {

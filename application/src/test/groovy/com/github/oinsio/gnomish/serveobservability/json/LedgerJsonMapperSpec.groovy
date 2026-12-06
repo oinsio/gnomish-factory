@@ -1,8 +1,10 @@
 package com.github.oinsio.gnomish.serveobservability.json
 
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepStamp
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.serveobservability.InstanceInfo
 import com.github.oinsio.gnomish.serveobservability.LedgerLifecycleEvent
 import com.github.oinsio.gnomish.serveobservability.LedgerTokenUsage
@@ -70,7 +72,7 @@ class LedgerJsonMapperSpec extends Specification {
     // NFR-O2 of add-serve-sandbox-lifecycle.
     def "sweepAction carries version 1, the type discriminator, and every verdict field"() {
         given:
-        def dto = mapper.toDto(sweepActionLine())
+        def dto = SweepActionLineMapper.toDto(sweepActionLine())
 
         expect:
         dto.version() == 1
@@ -84,13 +86,15 @@ class LedgerJsonMapperSpec extends Specification {
         dto.category() == "stoppedOrphan"
         dto.reason() == "unowned running main-box"
         dto.ageSeconds() == 900L
+        dto.stampInstance() == "gnomish-factory-ab12cd"
+        dto.stampEpoch() == 3L
     }
 
     // NFR-O2: the verdict category vocabulary is the SAME wire vocabulary the snapshot's
     //     vitals.sweep.counts keys use, so no reader has to reconcile near-synonyms (FR9).
     def "sweepAction category serializes each acting variant to its lowerCamel wire value"() {
         expect:
-        mapper.toDto(sweepActionWith(category)).category() == wireValue
+        SweepActionLineMapper.toDto(sweepActionWith(category)).category() == wireValue
 
         where:
         category | wireValue
@@ -102,7 +106,7 @@ class LedgerJsonMapperSpec extends Specification {
     // NFR-O2: a verdict that measured no age renders ageSeconds as explicit null, never omitted.
     def "sweepAction ageSeconds is null when the verdict measured no age"() {
         expect:
-        mapper.toDto(sweepActionLineWithoutAge()).ageSeconds() == null
+        SweepActionLineMapper.toDto(sweepActionLineWithoutAge()).ageSeconds() == null
         mapper.serialize(sweepActionLineWithoutAge()).contains('"ageSeconds":null')
     }
 
@@ -248,13 +252,14 @@ class LedgerJsonMapperSpec extends Specification {
     static SweepActionLine sweepActionWith(SweepVerdictCategory category) {
         new SweepActionLine(
                 instance(), Instant.parse("2026-08-02T21:00:00Z"), "gnomish-task-99-box", "main-box", "tracked",
-                "task-99", category, "unowned running main-box", Duration.ofMinutes(15))
+                "task-99", category, "unowned running main-box", Duration.ofMinutes(15),
+                new SweepStamp(UntrustedText.subprocess("gnomish-factory-ab12cd"), new ClaimEpoch(3)))
     }
 
     static SweepActionLine sweepActionLineWithoutAge() {
         new SweepActionLine(
                 instance(), Instant.parse("2026-08-02T21:00:00Z"), "gnomish-task-99-box", "main-box", "tracked",
-                "task-99", SweepVerdictCategory.STOPPED_ORPHAN, "unowned running main-box", null)
+                "task-99", SweepVerdictCategory.STOPPED_ORPHAN, "unowned running main-box", null, SweepStamp.NONE)
     }
 
     static SweepTickLine sweepTickLine() {

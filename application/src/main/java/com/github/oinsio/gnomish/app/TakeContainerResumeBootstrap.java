@@ -1,12 +1,12 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.branch.ForeignRangeGate;
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption;
 import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.gitobjects.MissingObjectException;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import java.nio.file.Path;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -24,12 +24,14 @@ import org.slf4j.MDC;
  * container-mode resume step reads and writes through.
  *
  * <p>Kept in sync with {@link TakeResumeBootstrap}: both must require the clone's ref backend
- * ({@code requireRefFormat}), reconcile the remote on resume-start, and build the same resume
+ * ({@code requireRefFormat}), refuse a foreign range through {@link
+ * com.github.oinsio.gnomish.app.branch.ForeignRangeGate} after the reconcile, reconcile the remote
+ * on resume-start, and build the same resume
  * bundle shape (context, outcome, last escalation, base commit and the durable base pin) from the
  * loaded task record.
  *
  * <p>Implements FR1 of add-serve-sandbox-lifecycle; FR9 of add-tracker-port; FR8 of
- * fix-terminal-receipt-convergence.
+ * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity.
  *
  * @param git the task-git capability set: the clone's ref-backend check and branch
  *     reconciliation; never null
@@ -43,16 +45,16 @@ record TakeContainerResumeBootstrap(TaskGit git, ContainerTakeSupport containerT
     /**
      * @param cloneDir the project clone; never mutated
      * @param taskId the tracker's original taskId
-     * @param segments the run's container-bound segment plan; never empty
      * @param definition the loaded pipeline the run advances through; never null
      * @return the loaded bundle, or {@code null} when the reconciled branch tip carries no {@code
      *     .gnomish-task/} at all — the delivered-and-cleaned shape {@link
      *     ResumeMechanics#loadBranch} reports for reconcile (design D8 of add-serve-sandbox-lifecycle)
      * @throws UsageException if no branch for {@code taskId} is found
+     * @throws com.github.oinsio.gnomish.app.branch.BranchQuarantineException if the reconciled
+     *     branch is a foreign range (design D28 of harden-verification-integrity)
      */
     @Nullable
-    ContainerResumeBootstrap bootstrap(
-            Path cloneDir, String taskId, List<Segment> segments, PipelineDefinition definition) {
+    ContainerResumeBootstrap bootstrap(Path cloneDir, String taskId, PipelineDefinition definition) {
         // The ref-backend check first, ahead of the first write: a refused clone gets no branch,
         // ref or worktree-registry write (design D4 of own-git-invocation-policy).
         git.branches().requireRefFormat(cloneDir);
@@ -61,14 +63,15 @@ record TakeContainerResumeBootstrap(TaskGit git, ContainerTakeSupport containerT
                     case LocalTaskBranch local -> local;
                     case BranchAdoption.Nowhere() -> throw UsageException.branchNotFound(taskId);
                 };
+        // The pair as the reconcile left it decides a foreign range, before any push or write
+        // (design D28 rule 2 of harden-verification-integrity).
+        ForeignRangeGate.afterReconcile(git.branches(), cloneDir, taskId);
         // Resume-start touchpoint (FR3 of fix-lifecycle-push): ensureLocalTaskBranch above brings
         // local up to what origin holds; this pushes origin up to what local holds, delivering a
         // commit an earlier instance recorded but never got pushed. Best-effort, never blocking.
         git.branches().reconcileRemote(cloneDir, taskId, "resume-start");
 
-        var support = containerTakeSupport
-                .containerSupportFactory()
-                .create(cloneDir, taskId, segments, definition, List.of());
+        var support = containerTakeSupport.containerSupportFactory().create(cloneDir, taskId, definition, List.of());
         TaskRecord content;
         try {
             content = support.readTaskJson();

@@ -92,7 +92,7 @@ public final class MidRoundPushListener implements AgentProgressListener {
             int round,
             RoundToken openedOn,
             MidRoundPollContext context) {
-        this.push = BestEffortPush.midRound(runner);
+        this.push = new BestEffortPush(runner);
         this.probe = new HostBranchProbe(runner, worktreeRoot, context.branch());
         this.worktreeRoot = worktreeRoot;
         this.taskId = context.taskId();

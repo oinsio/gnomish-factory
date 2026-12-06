@@ -1,10 +1,12 @@
 package com.github.oinsio.gnomish.app.take;
 
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag;
+import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState;
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -38,6 +40,15 @@ import org.slf4j.LoggerFactory;
  *       one {@code fetchTask}.
  * </ul>
  *
+ * <p><b>The tenure the run holds</b> (design D16 of harden-verification-integrity). The claim-loss
+ * record is consulted under the epoch the run's tenure book recorded for the task, read once when
+ * the run's check is built — inside the claim, after the claim choke point registered the beat
+ * from the same book. It is read then and not at the boundary because a beat's {@code ClaimGone}
+ * ends the book's entry before the loss is recorded ({@code EpochRecordingTracker.heartbeat}), so a
+ * boundary read would find no tenure exactly when the run's own tenure was lost. A book with no
+ * entry at that point (a tenure already ended, or a claimless fixture) consults no record; the
+ * tracker read that follows every write still judges the claim.
+ *
  * <p>A revocation throws {@link RevocationDetectedException} and is recorded in {@link
  * #revocation()}: the engine turns the throw into {@code Aborted}, and the take runner learns of the
  * revocation by asking after {@code engine.run(...)} returns. One instance per run, so the recorded
@@ -45,7 +56,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Implements FR15, D2 of add-tracker-port; FR2, NFR-R1, NFR-O1 of fix-abort-progress-reset; FR8,
  * D7 of add-claim-heartbeat; FR11, D9 of add-factory-serve; FR13 of harden-task-branch-contract;
- * FR20 of migrate-verify-to-executor-contract.
+ * FR20 of migrate-verify-to-executor-contract; FR13 of harden-verification-integrity.
  */
 final class ClaimBoundaryCheck {
 
@@ -55,14 +66,17 @@ final class ClaimBoundaryCheck {
     private final TaskRef ref;
     private final InstanceId instanceId;
     private final ClaimLossFlag claimLossFlag;
+    private final Optional<ClaimEpoch> tenure;
     private volatile @Nullable RevocationDetectedException detected;
     private volatile boolean progressRecorded;
 
-    ClaimBoundaryCheck(Tracker tracker, TaskRef ref, InstanceId instanceId, ClaimLossFlag claimLossFlag) {
+    ClaimBoundaryCheck(
+            Tracker tracker, TaskRef ref, InstanceId instanceId, ClaimLossFlag claimLossFlag, ClaimEpochSource epochs) {
         this.tracker = tracker;
         this.ref = ref;
         this.instanceId = instanceId;
         this.claimLossFlag = claimLossFlag;
+        this.tenure = epochs.epochFor(ref.id());
     }
 
     /**
@@ -94,8 +108,8 @@ final class ClaimBoundaryCheck {
      * @throws RevocationDetectedException if the claim was lost or the task is no longer ours
      */
     void afterWrite(String taskId) {
-        if (claimLossFlag.isLost(ref)) {
-            throw revoked(taskId, claimLossFlag.reason(ref));
+        if (tenure.isPresent() && claimLossFlag.isLost(ref, tenure.get())) {
+            throw revoked(taskId, claimLossFlag.reason(ref, tenure.get()));
         }
         recordProgressOnce();
         TrackerTaskState current = tracker.fetchTask(ref).state();

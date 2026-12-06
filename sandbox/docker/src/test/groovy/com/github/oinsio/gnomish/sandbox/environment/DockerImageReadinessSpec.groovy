@@ -20,7 +20,7 @@ import spock.lang.Specification
 class DockerImageReadinessSpec extends Specification {
 
     static final String IMAGE = 'gnomish/img:1'
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, 'proj-1')
+    static final BoxStamp OWNERSHIP = BoxStamp.readinessProbe('proj-1', StampFixture.INSTANCE)
 
     def docker = new RecordingDockerCli()
     def readiness = new DockerImageReadiness(docker, OWNERSHIP, ImageContractCheck.current())
@@ -38,9 +38,17 @@ class DockerImageReadinessSpec extends Specification {
         then:
         docker.runs == [
             DockerCommands.inspectImageConfig(IMAGE),
-            new BoxGitFloor(docker, DockerImageReadiness.HELPER_KEY, OWNERSHIP).versionProbe(IMAGE)
+            BoxGitFloor.versionProbe(IMAGE, OWNERSHIP)
         ]
-        docker.runs[1].containsAll(FactoryDockerLabels.ownershipLabelArgs(DockerImageReadiness.HELPER_KEY, OWNERSHIP))
+        docker.runs[1].containsAll(FactoryDockerLabels.ownershipLabelArgs(OWNERSHIP))
+
+        and: 'the probe asked for no task carries the probe role and the instance only (design D14 as amended)'
+        docker.runs[1].containsAll([
+            FactoryDockerLabels.TASK_LABEL + '=' + DockerImageReadiness.HELPER_KEY,
+            FactoryDockerLabels.ROLE_LABEL + '=probe',
+            FactoryDockerLabels.INSTANCE_LABEL + '=' + StampFixture.INSTANCE.value()
+        ])
+        !docker.runs[1].any { it.startsWith(FactoryDockerLabels.EPOCH_LABEL) }
         docker.starts.isEmpty()
     }
 

@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.logtext.LogText;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Duration;
@@ -19,8 +20,8 @@ import org.slf4j.LoggerFactory;
  * The real command check runner (design D6): runs {@code check} through a {@link
  * CommandProcessRunner} — the check's use of the shared command-run core {@link CommandRun}
  * (design D2 of add-command-executor) — over the environment acquired from the run's {@link
- * CheckEnvironmentSource} (host workspace environment by default; the round's leased box or a fresh
- * box in sandboxed mode) — the task environment port is the sole process-launch seam (FR4 of
+ * CheckEnvironmentSource} (host workspace environment by default; the attempt's verification box in
+ * sandboxed mode, design D11 of harden-verification-integrity) — the task environment port is the sole process-launch seam (FR4 of
  * add-sandbox-core). {@link #probe} judges the run once, as a {@link ShellOutcome} — the exit code
  * is status, never a verdict (FR5, design D5 as amended of migrate-verify-to-executor-contract) —
  * and the {@link ShellExecutor}, its one consumer, renders it as the executor contract's result,
@@ -33,8 +34,11 @@ import org.slf4j.LoggerFactory;
  * size-capped {@code readFile} by the executor contract's one result reader (FR6 of
  * define-executor-contract); {@code dispose()} removes the scratch area whatever the outcome. The
  * child environment is the layered allowlist carried by {@link #childEnv} (D6, FR9); {@link
- * #withChildEnv} threads the run's allowlist — passthrough plus the active tracker adapter's
- * declared credential names — per run.
+ * #forRun} threads the run's allowlist — passthrough plus the active tracker adapter's declared
+ * credential names — and the run's opened law per run. The installation's runner, built before any
+ * run, serves no check: its source refuses every acquisition ({@link RunlessCheckEnvironments}),
+ * since a check environment is sealed with a run's law (design D8 as amended 2026-12-04 of
+ * harden-verification-integrity).
  *
  * <p>Both infrastructure exits that happen before any exit code exists — the environment the
  * check needs cannot be served, and the process refuses to start — carry a WARN naming the check
@@ -62,7 +66,8 @@ public record ShellCommandCheckRunner(
     private static final int IDENTITY_CAP_CHARS = 200;
 
     /**
-     * The {@code sh}-backed runner with an empty child-environment allowlist.
+     * The installation's {@code sh}-backed runner, before any run: an empty child-environment
+     * allowlist and no check environment until {@link #forRun} binds a run's.
      *
      * <p>Implements FR18 of supervise-daemon-loops-and-embed-dashboard.
      *
@@ -70,12 +75,11 @@ public record ShellCommandCheckRunner(
      *     composition root's one; never null
      */
     public ShellCommandCheckRunner(InstantSource clock) {
-        this(new CommandProcessRunner(CommandRun.POSIX_SHELL, clock), clock, ChildEnvAllowlist.none());
+        this(new CommandProcessRunner(CommandRun.POSIX_SHELL, clock), clock);
     }
 
-    private ShellCommandCheckRunner(
-            CommandProcessRunner processRunner, InstantSource clock, ChildEnvAllowlist childEnv) {
-        this(processRunner, clock, childEnv, new HostCheckEnvironmentSource(clock, childEnv));
+    private ShellCommandCheckRunner(CommandProcessRunner processRunner, InstantSource clock) {
+        this(processRunner, clock, ChildEnvAllowlist.none(), new RunlessCheckEnvironments());
     }
 
     /**
@@ -86,23 +90,25 @@ public record ShellCommandCheckRunner(
      * @param clock the time source the measured wall time is read from; never null
      */
     ShellCommandCheckRunner(String shell, InstantSource clock) {
-        this(new CommandProcessRunner(shell, clock), clock, ChildEnvAllowlist.none());
+        this(new CommandProcessRunner(shell, clock), clock);
     }
 
     /**
-     * Returns a copy of this runner whose check processes compose their child environment from
-     * {@code childEnv} — the run's layered allowlist (D6, FR9 of add-sandbox-core), carrying the
-     * operator passthrough and the active tracker adapter's declared credential names, so a
-     * tracker credential can never reach a command check by construction (FR11, NFR-S1, D11 of
-     * add-claim-heartbeat). {@code RunAssembly} threads the same allowlist the agent
-     * adapters use through this seam per run. The host environment source is rebuilt around the
-     * new allowlist; a sandboxed source applied later ({@link #withEnvironments}) wins.
+     * Returns a copy of this runner for one run: its check processes compose their child environment
+     * from {@code childEnv} — the run's layered allowlist (D6, FR9 of add-sandbox-core), carrying the
+     * operator passthrough and the active tracker adapter's declared credential names, so a tracker
+     * credential can never reach a command check by construction (FR11, NFR-S1, D11 of
+     * add-claim-heartbeat) — and each runs in a host environment sealed with {@code law}, the run's
+     * opened law (design D8 as amended 2026-12-04 of harden-verification-integrity). A sandboxed
+     * source applied later ({@link #withEnvironments}) wins.
      *
      * @param childEnv the layered child-environment allowlist; never null
-     * @return a runner identical but for the allowlist; never null
+     * @param law the run's opened law; never null
+     * @return a runner identical but for the allowlist and the host environment source; never null
      */
-    public ShellCommandCheckRunner withChildEnv(ChildEnvAllowlist childEnv) {
-        return new ShellCommandCheckRunner(processRunner, clock, childEnv);
+    public ShellCommandCheckRunner forRun(ChildEnvAllowlist childEnv, EnvironmentLaw law) {
+        return new ShellCommandCheckRunner(
+                processRunner, clock, childEnv, new HostCheckEnvironmentSource(clock, childEnv, law));
     }
 
     /**
@@ -121,9 +127,9 @@ public record ShellCommandCheckRunner(
 
     /**
      * Returns a copy of this runner acquiring check environments from {@code environments} — the
-     * sandboxed source serving same-box checks from the round lease and fresh-box checks from the
-     * attempt commit (FR13, the integration pass of add-sandbox-core). Apply after {@link
-     * #withChildEnv}: that rebind resets the source to the host default.
+     * sandboxed source serving every check of an attempt from its verification box (FR13 of
+     * add-sandbox-core; design D11 of harden-verification-integrity). Apply after {@link
+     * #forRun}: that rebind resets the source to the run's host source.
      *
      * @param environments the check environment source; never null
      * @return a runner identical but for the environment source; never null

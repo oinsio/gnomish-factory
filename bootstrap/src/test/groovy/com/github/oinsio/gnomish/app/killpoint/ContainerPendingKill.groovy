@@ -12,6 +12,8 @@ import com.github.oinsio.gnomish.adapter.git.EnvironmentRoundSnapshot
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.LocalBoxEnvironment
 import com.github.oinsio.gnomish.adapter.git.PushBestEffortAttemptPersistence
+import com.github.oinsio.gnomish.adapter.git.RoundBox
+import com.github.oinsio.gnomish.adapter.git.RoundBoxView
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource
 import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
@@ -27,16 +29,19 @@ import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.fake.*
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Optional
 
 /**
  * The container medium of the pending-poll kill windows on the clone that wrote them, without a
@@ -71,6 +76,9 @@ final class ContainerPendingKill {
     /** The stage-executor rounds every pickup of this world ran. */
     int agentRounds
 
+    /** The round boxes every pickup of this world created (design D11 of harden-verification-integrity). */
+    int roundBoxes
+
     /** When set, the law's program checks, bound through a fresh box per request (task 5.3). */
     ContainerProgramChecks programs
 
@@ -101,14 +109,18 @@ final class ContainerPendingKill {
      */
     List<PendingPollRecord> landEntries(CurrentRound cell, int round, List<List<Object>> entries) {
         def records = PendingVerificationKill.records(world, cell, round, entries)
-        persistence(dyingBox, cell).persistPending(world.taskId,
-                stateAt(world.repoDir, cell.closed().registered()).withPendingPolls(records))
+        persistence({
+            -> Optional.of(dyingBox as TaskExecutionEnvironment)
+        } as RoundBoxView, cell).persistPending(world.taskId,
+        stateAt(world.repoDir, cell.closed().registered()).withPendingPolls(records))
         records
     }
 
-    /** The dying instance closes its round: {@code state} committed in its box over the round's last registered commit. */
+    /** The dying instance closes its round: {@code state} committed from objects in the clone over the round's last registered commit. */
     void close(CurrentRound cell, TaskState state, int round, String stage) {
-        persistence(dyingBox, cell).persist(world.taskId, state, new ToolTrace(new AttemptKey(world.taskId, stage, round), []))
+        persistence({
+            -> Optional.of(dyingBox as TaskExecutionEnvironment)
+        } as RoundBoxView, cell).persist(world.taskId, state, new ToolTrace(new AttemptKey(world.taskId, stage, round), []))
     }
 
     /** One pickup of the task on this clone, after the kill; its outcome is the engine's. */
@@ -120,16 +132,13 @@ final class ContainerPendingKill {
         def found = new SnapshotTipCheck(runner, world.repoDir).inspect(world.taskId)
         def recorded = stateAt(world.repoDir, commitOf(world.repoDir, registerRef(world.taskId)))
         def cell = new CurrentRound()
-        def box = new LocalBoxEnvironment(world.repoDir, Files.createTempDirectory(root, 'box'))
-        def lease = new EnvironmentLease({
-            -> box
-        }, branch(), KillPointTakeRoutes.segments(world.definition))
-        // The box made live for the recorded stage before the engine, as ContainerResumePreparation
-        // reattaches it, so the same-box close of a resumed round has somewhere to commit.
-        if (recorded.position() instanceof Position.AtStage) {
-            lease.environmentFor((recorded.position() as Position.AtStage).name())
-        }
-        def source = new SandboxRoundEnvironmentSource(lease, runner, world.repoDir, world.taskId, cell, new VirtualClock())
+        // A box per round, keyed by its token (design D11 of harden-verification-integrity); the resume
+        //     asks for none before the engine, as ContainerResumePreparation asks for none.
+        def roundBox = new RoundBox({ RoundToken served ->
+            roundBoxes++
+            new LocalBoxEnvironment(world.repoDir, Files.createTempDirectory(root, 'box'))
+        }, runner, world.repoDir, world.taskId, cell)
+        def source = new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, world.repoDir, world.taskId, cell, new VirtualClock())
         def agent = ClaudeStageFixture.executor(FakeAgentSupport.propertiesFor('plain-round'), new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)), ChildEnvAllowlist.none(), LAW, source)
         def counted = { StageExecutor.Request request ->
             agentRounds++
@@ -145,16 +154,16 @@ final class ContainerPendingKill {
         // A program's fresh box reads the attempt commit off the run's cell, as the container run's workspace does.
         def workspace = programs != null ? new RecordedAttemptCommitWorkspace(cell)
                 : new DirectoryWorkspace(Files.createTempDirectory(root, 'workspace'))
-        def ports = new EnginePorts(port, new RecordingEventListener(), persistence(box, cell), VirtualTimeEquipment.on(clock),
+        def ports = new EnginePorts(port, new RecordingEventListener(), persistence(roundBox, cell), VirtualTimeEquipment.on(clock),
                 source.identity())
         new Engine().run(world.definition, new TaskContext(world.taskId, UntrustedText.tracker('title'),
                 UntrustedText.tracker('body'), []), recorded, workspace, ports)
     }
 
     /** The persistence a round in {@code box} writes through, behind the closing push. */
-    private AttemptPersistence persistence(TaskExecutionEnvironment box, CurrentRound cell) {
+    private AttemptPersistence persistence(RoundBoxView box, CurrentRound cell) {
         def objects = GitObjects.open(world.repoDir.resolve('.git'), Files.createTempDirectory(root, 'index'))
-        new PushBestEffortAttemptPersistence(new EnvironmentAttemptPersistence(box, runner, world.repoDir, objects, cell, world.epochs),
+        new PushBestEffortAttemptPersistence(new EnvironmentAttemptPersistence(box, runner, world.repoDir, objects, cell, world.epochs, new VirtualClock()),
                 new BestEffortClosingPush(runner), world.repoDir)
     }
 

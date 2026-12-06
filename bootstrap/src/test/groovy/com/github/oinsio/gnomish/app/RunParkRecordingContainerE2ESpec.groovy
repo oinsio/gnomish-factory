@@ -25,8 +25,13 @@ value = {
 reason = 'Docker daemon or guard image unavailable — Docker is a dev/CI prerequisite for the container E2E layer')
 class RunParkRecordingContainerE2ESpec extends ContainerParkSpecBase {
 
-    /** What every recorded container park leaves behind, whichever boundary recorded it. */
-    private void assertParked(RunParkedException stop, Class<? extends TaskOutcomeDto> outcome, int exitCode) {
+    /**
+     * What every recorded container park leaves behind, whichever boundary recorded it: the round box
+     * of the last round kept stopped — or, for a park that ran no round, no box at all, since a box is
+     * created for a round (design D11 of harden-verification-integrity).
+     */
+    private void assertParked(RunParkedException stop, Class<? extends TaskOutcomeDto> outcome, int exitCode,
+            boolean roundRan = true) {
         def task = tipTask()
         assert outcome.isInstance(task.outcome())
         assert (task.lastEscalation() != null) == (outcome == TaskOutcomeDto.Escalated)
@@ -41,8 +46,14 @@ class RunParkRecordingContainerE2ESpec extends ContainerParkSpecBase {
         }.size() == 1
         assert !subjects.contains('gnomish: task write-confirmed')
 
-        assert ContainerE2eDocker.containerExists(boxName())
-        assert !ContainerE2eDocker.containerRunning(boxName())
+        if (roundRan) {
+            assert ContainerE2eDocker.containerExists(boxName())
+            assert !ContainerE2eDocker.containerRunning(boxName())
+        } else {
+            assert ContainerE2eDocker.taskObjects(taskId).findAll {
+                it.startsWith('gnomish-box-')
+            }.isEmpty()
+        }
         assert originTip() == localTip()
         assert new RunExitCodeMapper().getExitCode(stop) == exitCode
     }
@@ -73,7 +84,9 @@ class RunParkRecordingContainerE2ESpec extends ContainerParkSpecBase {
         assertParked(stop, TaskOutcomeDto.Paused, 11)
     }
 
-    def "FR1, FR10: a container resume that escalates records the park, keeps the box stopped, exits 10"() {
+    // FR8, D11 of harden-verification-integrity: the resume settles the killed run's box (salvage,
+    //     dispose) and asks for none; with the attempt limit spent no round opens, so no box is kept.
+    def "FR1, FR10: a container resume that escalates without a round records the park, keeps no box, exits 10"() {
         given: 'a run killed at its escalation before the park was recorded'
         taskId = "PARK-RE-${System.nanoTime() % 100000}"
         when:
@@ -86,7 +99,7 @@ class RunParkRecordingContainerE2ESpec extends ContainerParkSpecBase {
 
         then:
         def stop = thrown(RunParkedException)
-        assertParked(stop, TaskOutcomeDto.Escalated, 10)
+        assertParked(stop, TaskOutcomeDto.Escalated, 10, false)
     }
 
     def "FR4, FR10: a container resume over a gate whose park was lost approves it in one commit, runs the next stage, keeps the box stopped, exits 11"() {

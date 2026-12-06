@@ -65,17 +65,28 @@ class ReplicaPairReconcilerSpec extends Specification implements BareGitRepoFixt
         runner.run(repo, 'rev-parse', ref).stdout().forParsing().trim()
     }
 
-    def "no remote-tracking ref (no origin configured) reports NO_REMOTE_TRACKING_REF and mutates nothing"() {
+    // FR20 of harden-verification-integrity (D24): with no origin the reconcile's own fetch fails,
+    //     so origin is unobserved — nothing moves and the pair is answered as an equal one.
+    def "no origin configured is an unobserved origin: nothing moves, and the pair is answered as equal"() {
         given:
         def clone = initWorkingRepo(tempDir, 'lone-clone')
         commit(clone, 'a.txt', 'first')
         runner.run(clone, 'checkout', '-b', branchName)
+        def before = tip(clone)
+        def logs = LogCaptureSupport.attach(ReplicaPairReconciler)
 
         when:
         def outcome = ReplicaPairReconciler.forWorktree(runner, clone, underTenure).reconcile('PROJ-1', branchName)
 
         then:
-        outcome == DivergenceOutcome.NO_REMOTE_TRACKING_REF
+        outcome == DivergenceOutcome.EQUAL
+        tip(clone) == before
+        logs.list.count {
+            it.formattedMessage.startsWith(OperatorEvent.ORIGIN_NOT_OBSERVED.head())
+        } == 1
+
+        cleanup:
+        logs?.detach()
     }
 
     def "local tip equal to origin tip reports EQUAL"() {

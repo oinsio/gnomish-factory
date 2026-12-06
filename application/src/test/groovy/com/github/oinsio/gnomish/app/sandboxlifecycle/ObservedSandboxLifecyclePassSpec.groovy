@@ -1,6 +1,6 @@
 package com.github.oinsio.gnomish.app.sandboxlifecycle
 
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import java.nio.file.Path
 import java.time.Clock
@@ -29,7 +29,7 @@ class ObservedSandboxLifecyclePassSpec extends Specification {
 
     private static SweepVerdict verdict(SweepVerdictCategory category) {
         new SweepVerdict(category, 'obj', 'main-box', 'tracked', 'task-1', 'reason', null,
-                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null)
+                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE)
     }
 
     /**
@@ -40,12 +40,12 @@ class ObservedSandboxLifecyclePassSpec extends Specification {
     private static SandboxLifecyclePass passEmitting(Closure body) {
         new SandboxLifecyclePass() {
                     @Override
-                    String run(Path cloneDir, LivenessVerdict liveness) {
+                    String run(Path cloneDir, SweepOwnership liveness) {
                         throw new UnsupportedOperationException('the observed pass must use the sink overload')
                     }
 
                     @Override
-                    String run(Path cloneDir, LivenessVerdict liveness, SweepVerdictListener extraSink) {
+                    String run(Path cloneDir, SweepOwnership liveness, SweepVerdictListener extraSink) {
                         body.call(cloneDir, liveness, extraSink)
                     }
                 }
@@ -72,7 +72,7 @@ class ObservedSandboxLifecyclePassSpec extends Specification {
         }
 
         when:
-        def summary = observing(delegate).run(CLONE_DIR, new LivenessVerdict.NoVerdict())
+        def summary = observing(delegate).run(CLONE_DIR, SweepOwnership.NONE)
 
         then:
         summary == 'sweep: 1 stopped-orphan'
@@ -96,8 +96,8 @@ class ObservedSandboxLifecyclePassSpec extends Specification {
         def pass = observing(delegate)
 
         when:
-        pass.run(CLONE_DIR, new LivenessVerdict.NoVerdict())
-        pass.run(CLONE_DIR, new LivenessVerdict.NoVerdict())
+        pass.run(CLONE_DIR, SweepOwnership.NONE)
+        pass.run(CLONE_DIR, SweepOwnership.NONE)
 
         then:
         completedTicks*.counts() == [
@@ -119,7 +119,7 @@ class ObservedSandboxLifecyclePassSpec extends Specification {
         }
 
         when:
-        def summary = observing(delegate).run(CLONE_DIR, new LivenessVerdict.NoVerdict(), { SweepVerdict v ->
+        def summary = observing(delegate).run(CLONE_DIR, SweepOwnership.NONE, { SweepVerdict v ->
             callerVerdicts << v
         } as SweepVerdictListener)
 
@@ -143,7 +143,7 @@ class ObservedSandboxLifecyclePassSpec extends Specification {
         }
 
         when:
-        observing(delegate).run(CLONE_DIR, new LivenessVerdict.NoVerdict())
+        observing(delegate).run(CLONE_DIR, SweepOwnership.NONE)
 
         then:
         thrown(IllegalStateException)
@@ -160,7 +160,7 @@ class ObservedSandboxLifecyclePassSpec extends Specification {
             seen << [dir, liveness]
             ''
         }
-        def liveness = new LivenessVerdict.Live(Set.of('task-1'))
+        def liveness = OwnershipFixture.holding()
 
         when:
         observing(delegate).run(CLONE_DIR, liveness)

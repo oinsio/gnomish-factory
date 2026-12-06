@@ -27,7 +27,7 @@ class InstanceHeartbeatNoReapingSpec extends Specification {
     private final Tracker tracker = Mock()
     private final InstanceHeartbeat heartbeat = new InstanceHeartbeat(
     tracker, new HeartbeatProgress(), VirtualTimeEquipment.on(new VirtualClock(), new BlockingSleeper()),
-    Duration.ofMinutes(5), { TaskRef ref -> } as ClaimLostSink)
+    Duration.ofMinutes(5), { TaskRef ref, ClaimEpoch epoch -> } as ClaimLostSink)
 
     def cleanup() {
         heartbeat.unregister(OWN)
@@ -37,7 +37,7 @@ class InstanceHeartbeatNoReapingSpec extends Specification {
     // Scenario: lifecycle/claim-heartbeat / The heartbeat thread runs no reaping
     def "FR4: a beat writes its own held claim and makes no listing, sweep or repair call"() {
         given:
-        heartbeat.register(OWN)
+        heartbeat.register(OWN, new ClaimEpoch(1))
 
         when:
         heartbeat.tick()

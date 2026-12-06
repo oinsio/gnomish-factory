@@ -93,6 +93,10 @@ class UntrustedTextGateSpec extends Specification {
         'com.github.oinsio.gnomish.adapter.agent.program.ProgramResultMapping',
         // Joined at task 4.4 of define-executor-contract: the executor version pin's describe
         //     versions are written verbatim into state.json — split out of StateJsonMapper.
+        // Joined at task 9.1 of harden-verification-integrity: a check's label and a cannot-verify's
+        //     reason and details are written verbatim into state.json — split out of StateJsonMapper
+        //     when the check result gained its severity, the same branch-document writer.
+        'com.github.oinsio.gnomish.adapter.git.state.StateCheckMapper',
         'com.github.oinsio.gnomish.adapter.git.state.StateExecutorVersionsMapper',
         'com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper',
         // Joined at task 4.1 of migrate-verify-to-executor-contract (moved to the root
@@ -131,6 +135,10 @@ class UntrustedTextGateSpec extends Specification {
         //     executor's describe version verbatim into the JSONL ledger — split out of
         //     LedgerJsonMapper, whose every other field the factory minted.
         'com.github.oinsio.gnomish.serveobservability.json.RoundOutcomeLineMapper',
+        // Joined at task 3.4 of harden-verification-integrity: the ledger's sweepAction line writes the
+        //     stamped instance — an object label's value, captured from the runtime's listing —
+        //     verbatim into the JSONL ledger; split out of LedgerJsonMapper as RoundOutcomeLineMapper was.
+        'com.github.oinsio.gnomish.serveobservability.json.SweepActionLineMapper',
         'com.github.oinsio.gnomish.status.json.AttemptMapper',
         'com.github.oinsio.gnomish.status.json.EscalationMapper',
         'com.github.oinsio.gnomish.status.json.StatusReportJsonMapper',
@@ -165,6 +173,8 @@ class UntrustedTextGateSpec extends Specification {
         'a transfer\'s stderr into the fsck message id and object git refused, or empty',
         'com.github.oinsio.gnomish.sandbox.environment.BoxGitFloor':
         'the image\'s git --version output into the transfer leaf\'s typed GitVersion, judged against the floor',
+        'com.github.oinsio.gnomish.sandbox.environment.DockerRuntimeDiskProbe':
+        'the probe volume\'s two df reports into the typed DiskHeadroom of free and total bytes and inodes',
         'com.github.oinsio.gnomish.adapter.git.FactoryCloneRefFormat':
         'rev-parse --show-ref-format output into the verdict that the clone is on the required ref backend',
         'com.github.oinsio.gnomish.adapter.git.GitProcessRunner':
@@ -200,6 +210,14 @@ class UntrustedTextGateSpec extends Specification {
         'an ls-remote line into origin\'s tip commit id for the branch',
         'com.github.oinsio.gnomish.adapter.git.RemoteDefaultBranch':
         'an ls-remote --symref answer into the default branch name, gated by DefaultBranch\'s rules',
+        // FR17 of harden-verification-integrity (design D21): the factory writes a box's salvage commit
+        // from its content, and recognises it by its trailer.
+        'com.github.oinsio.gnomish.adapter.git.SalvageCommit':
+        'log subjects of the commits whose trailer names the box HEAD into whether one is the salvage' +
+        ' commit (a boolean), compared whole with the factory\'s own subject, never shown',
+        'com.github.oinsio.gnomish.adapter.git.SalvageMerge':
+        'hash-object and merge-tree output into the empty tree\'s and the merged tree\'s object ids,' +
+        ' handed back to git, and the conflicted paths, which go back into a carrier through the log exit',
         'com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck':
         'a registered commit\'s subject into the snapshot\'s or pending commit\'s stage, round and round token; the answer' +
         ' file it reads at the token path is the document itself, handed raw to the one answer read that mints it',
@@ -214,8 +232,6 @@ class UntrustedTextGateSpec extends Specification {
         ' passed back to git as arguments, never shown to a reader',
         'com.github.oinsio.gnomish.adapter.git.VerifiedTip':
         'rev-parse output into the commit id a resolution established, or empty',
-        'com.github.oinsio.gnomish.sandbox.environment.ContainerMaterializer':
-        'a container inspect answer into whether the surviving container is running (a boolean)',
         'com.github.oinsio.gnomish.sandbox.environment.EgressGuard':
         'a guard inspect answer into whether the guard container is running (a boolean)',
         'com.github.oinsio.gnomish.sandbox.environment.EgressSelfCheckProbes':
@@ -226,6 +242,13 @@ class UntrustedTextGateSpec extends Specification {
         'the guard log into denial findings, a saturation boolean and an RFC-3339 read position',
         'com.github.oinsio.gnomish.sandbox.environment.GuardSourceIdentity':
         'a guard inspect answer into the denial source id, held to ContainerIdSyntax',
+        // FR9 of harden-verification-integrity (task 2.3): the stamped listing an existing box is
+        //     found by, and the kept guard's log, read from the host.
+        'com.github.oinsio.gnomish.sandbox.environment.KeptBox':
+        'a kept guard\'s log into denial findings; none is shown to a reader',
+        'com.github.oinsio.gnomish.sandbox.environment.KeptBoxes':
+        'a stamped listing into box names, each held to a factory prefix and the minted-suffix' +
+        ' grammar; none is shown to a reader',
         'com.github.oinsio.gnomish.sandbox.environment.ImageContractCheck':
         'the sandbox image\'s contract label into whether it names the required version (a boolean)',
         'com.github.oinsio.gnomish.sandbox.environment.ImageFacts':

@@ -60,28 +60,17 @@
  * StdinSource}, which gives the child a file or nothing (design D20 of
  * fix-terminal-receipt-convergence).
  *
- * <p>Segment lease and self-checked construction (sandbox integration pass,
- * task 9.2, FR8, FR12, FR13, NFR-P1, D5): {@link
- * com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease} and {@link
- * com.github.oinsio.gnomish.sandbox.environment.LeasedEnvironment} reuse one
- * materialized environment across a segment's stages, lazily materializing on
- * first use and crossing segment boundaries via harvest &rarr; dispose &rarr;
- * materialize; {@link
+ * <p>Round box and self-checked construction (sandbox integration pass,
+ * task 9.2, FR8; design D11 of harden-verification-integrity): {@link
+ * com.github.oinsio.gnomish.sandbox.environment.LeasedEnvironment} forwards to
+ * the run's round box, created for each round and keyed by its token by the
+ * live-box mechanism of {@code sandbox/core}; {@link
  * com.github.oinsio.gnomish.sandbox.environment.SelfCheckedEnvironment}
  * decorates any adapter so materialize always runs the mandatory self-check
  * before returning; {@link
  * com.github.oinsio.gnomish.sandbox.environment.ContainerEnvironments} is the
  * per-task construction seam assembling a container environment with its guard
  * and self-check into one.
- *
- * <p>Segment planning (task group 3, FR12–FR14) lives one layer down with the
- * binding and need vocabulary it plans over — {@code AdapterBinding},
- * {@code BindingResolver}, {@code SandboxNeed}, {@code SandboxReconciler},
- * {@link com.github.oinsio.gnomish.sandbox.Segment} and {@link
- * com.github.oinsio.gnomish.sandbox.SegmentPlanner} — grouping contiguous
- * same-binding stages into one environment's lifespan, split by a binding
- * change or {@code requires-fresh}; {@code EnvironmentLease} here consumes the
- * plan.
  *
  * <p>Egress guard and self-check (task group 6, FR7, FR8): {@link
  * com.github.oinsio.gnomish.sandbox.environment.EgressGuard} — the per-task

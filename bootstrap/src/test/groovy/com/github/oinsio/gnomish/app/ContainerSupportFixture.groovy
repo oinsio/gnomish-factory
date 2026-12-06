@@ -7,7 +7,6 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import java.nio.file.Path
@@ -39,29 +38,44 @@ final class ContainerSupportFixture {
      * every run it builds (design D12 of make-checkpoint-gate-durable) — the runners no longer
      * carry them.
      */
-    static ContainerSupportFactory real(ClaimEpochSource epochs, SandboxProperties sandbox, FactoryProperties factory) {
-        forOwnership(OwnershipMode.MANUAL, epochs, sandbox, factory)
+    static ContainerSupportFactory real(ClaimEpochSource epochs, SandboxProperties sandbox, FactoryProperties factory,
+            ProjectScope scope = standaloneScope()) {
+        forOwnership(OwnershipMode.MANUAL, epochs, sandbox, factory, scope)
     }
 
     /**
      * As {@link #real}, but {@code tracked}-owned — the ownership label a {@code take}/{@code
      * serve} dispatch of an already-claimed tracker task carries, as opposed to {@code run}'s
-     * {@code manual} label.
+     * {@code manual} label. Every box it creates reads its stamp's epoch from {@code epochs} (design
+     * D14 as amended of harden-verification-integrity), so the book must hold the task's claim:
+     * the claim of the run fills it, and a spec that drives the support without a claim passes
+     * {@code StampFixture.HELD}.
      */
     static ContainerSupportFactory tracked(
-            ClaimEpochSource epochs, SandboxProperties sandbox, FactoryProperties factory) {
-        forOwnership(OwnershipMode.TRACKED, epochs, sandbox, factory)
+            ClaimEpochSource epochs, SandboxProperties sandbox, FactoryProperties factory,
+            ProjectScope scope = standaloneScope()) {
+        forOwnership(OwnershipMode.TRACKED, epochs, sandbox, factory, scope)
     }
 
-    private static ContainerSupportFactory forOwnership(
-            OwnershipMode ownershipMode, ClaimEpochSource epochs, SandboxProperties sandbox, FactoryProperties factory) {
+    /**
+     * A project scope of its own, for a spec that compares no instance id: the production {@link
+     * ProjectScope} over a clone value nothing reads but its project name, so the scope's one
+     * instance id is minted by the production bean method. A spec that asserts the id its boxes
+     * are stamped with passes the scope its command runs under instead.
+     */
+    static ProjectScope standaloneScope() {
+        RegisteredCloneFixture.scope(RegisteredCloneFixture.unregistered(Path.of('/fixture-home'), Path.of('/fixture-clone')))
+    }
+
+    private static ContainerSupportFactory forOwnership(OwnershipMode ownershipMode, ClaimEpochSource epochs,
+            SandboxProperties sandbox, FactoryProperties factory, ProjectScope scope) {
         // The built-ins' credential names are resolved by the composition root and handed down
         // (FR17, D11 of add-plugin-architecture); these specs configure no factory.check section,
         // so the installation allowlist declares none and the subsections are empty. The allowlist's values are the
         // test JVM's environment, the stand-in for the root's secrets port (NFR-S3 of
         // tighten-spec-contract).
         new ContainerRunSupportFactory(TestChildEnvironment.hostAllowlist(sandbox.envPassthrough(), []), NO_SUBSECTIONS,
-        ownershipMode, epochs, sandbox, factory, realTime())
+        ownershipMode, epochs, scope, sandbox, factory, realTime())
     }
 
     /**
@@ -82,13 +96,13 @@ final class ContainerSupportFixture {
      * contributes none either. {@code epochs} is the caller's to choose, as for {@link #real}: a
      * spec that never claims says so by passing {@code ClaimEpochSource.NONE} itself.
      */
-    static ContainerRunSupport direct(Path cloneDir, String taskId, List<Segment> segments, SandboxProperties sandbox,
+    static ContainerRunSupport direct(Path cloneDir, String taskId, SandboxProperties sandbox,
             FactoryProperties factory, OwnershipMode ownershipMode, ClaimEpochSource epochs,
             List<String> builtInCredentialNames = []) {
         (ContainerRunSupport) new ContainerRunSupportFactory(
                 TestChildEnvironment.hostAllowlist(sandbox.envPassthrough(), builtInCredentialNames), NO_SUBSECTIONS,
-                ownershipMode, epochs, sandbox, factory, realTime())
-                .create(cloneDir, taskId, segments, new PipelineDefinition('1', new AutonomyLimits(3), []), [])
+                ownershipMode, epochs, standaloneScope(), sandbox, factory, realTime())
+                .create(cloneDir, taskId, new PipelineDefinition('1', new AutonomyLimits(3), []), [])
     }
 
     /**
@@ -98,11 +112,11 @@ final class ContainerSupportFixture {
      * {@code epochs} is the caller's to choose, as for {@link #direct}; {@code factory} carries the
      * operator's egress block, whose {@code sandbox} scope every box guard admits.
      */
-    static ContainerRunSupport directFor(Path cloneDir, String taskId, List<Segment> segments, SandboxProperties sandbox,
+    static ContainerRunSupport directFor(Path cloneDir, String taskId, SandboxProperties sandbox,
             FactoryProperties factory, ClaimEpochSource epochs, ChildEnvAllowlist installation,
             PipelineDefinition definition) {
         (ContainerRunSupport) new ContainerRunSupportFactory(installation, NO_SUBSECTIONS, OwnershipMode.MANUAL,
-                epochs, sandbox, factory, realTime())
-                .create(cloneDir, taskId, segments, definition, [])
+                epochs, standaloneScope(), sandbox, factory, realTime())
+                .create(cloneDir, taskId, definition, [])
     }
 }

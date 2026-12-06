@@ -25,8 +25,11 @@ import org.jspecify.annotations.Nullable;
  *       {@code runUrl} {@code null}
  * </ul>
  *
+ * <p>{@code severity} is the check's severity token on every check, so an advisory result reads as
+ * a note, distinct from a failure (FR6, UX2 of harden-verification-integrity).
+ *
  * <p>Implements FR11, M3 of add-manual-run; NFR-O2 of add-sandbox-core; FR7 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR6, UX2 of harden-verification-integrity.
  *
  * @param ref the label of the check that ran
  * @param verdict the lowerCamel verdict discriminator
@@ -38,6 +41,8 @@ import org.jspecify.annotations.Nullable;
  *     otherwise
  * @param runUrl the passing external check's platform run URL, or {@code null}
  *     when the verdict carries none
+ * @param severity the check's severity token, {@code "blocking"} or {@code "advisory"} (FR6 of
+ *     harden-verification-integrity)
  */
 public record CheckDto(
         String ref,
@@ -46,4 +51,5 @@ public record CheckDto(
         long durationMillis,
         @Nullable String reason,
         @Nullable String details,
-        @Nullable String runUrl) {}
+        @Nullable String runUrl,
+        String severity) {}

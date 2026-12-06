@@ -19,7 +19,9 @@ import org.jspecify.annotations.Nullable;
  * unbuildable" logic). Also runs {@link TrackerSeamValidator} (FR17 of
  * add-tracker-port) right after mapping, since it needs the parsed {@code
  * tracker} DTO that mapping already has in hand; its errors append to the same
- * shared list as every other tier here. The check seam
+ * shared list as every other tier here. The law's protected-path declarations are judged right
+ * after the domain rules ({@link ProtectedDeclarations}, FR2 of harden-verification-integrity),
+ * here rather than in the domain because the law-tree refusal names the law root. The check seam
  * ({@link ExternalCheckSeamValidator}, FR6/FR13 of add-plugin-architecture) runs
  * last, over the mapped stages, since it grades each check's settings by the
  * executor the mapper has just recorded; the http targets are then judged against the operator's
@@ -83,6 +85,7 @@ final class PipelineModelBuilder {
             return null;
         }
         errors.addAll(PipelineValidator.validate(model));
+        errors.addAll(ProtectedDeclarations.check(model));
         errors.addAll(ReferencedFiles.check(law, model.stages()));
         errors.addAll(AgentSettingsValidator.validate(model, agentSettings));
         errors.addAll(CommandSettingsValidator.validate(model));

@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.domain.verification.ProtectedChanges
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -32,7 +33,7 @@ class JudgePromptDecisionQuestionSpec extends Specification {
                 ])
 
         when:
-        def prompt = new JudgePromptBuilder(PipelineLaw.ofContent(['criteria.md': 'criteria'])).verdictInput(JudgeChecks.agent('criteria.md', 'claude-opus').criteriaFile(), context)
+        def prompt = new JudgePromptBuilder(PipelineLaw.ofContent(['criteria.md': 'criteria'])).verdictInput(JudgeChecks.agent('criteria.md', 'claude-opus').criteriaFile(), context, new ProtectedChanges([]))
 
         then:
         prompt.contains('''\

@@ -9,7 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
-import com.github.oinsio.gnomish.sandbox.Segment
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw
 import java.nio.file.Path
 import org.jspecify.annotations.Nullable
 
@@ -44,8 +44,8 @@ final class PendingKills {
 
     /** Container: supports from {@code inner} whose round persistence dies at {@code point}. */
     static ContainerSupportFactory killedAt(Point point, ContainerSupportFactory inner) {
-        { Path cloneDir, String taskId, List<Segment> segments, PipelineDefinition definition, List<String> scrub ->
-            new KilledSupport(inner.create(cloneDir, taskId, segments, definition, scrub), cloneDir, point)
+        { Path cloneDir, String taskId, PipelineDefinition definition, List<String> scrub ->
+            new KilledSupport(inner.create(cloneDir, taskId, definition, scrub), cloneDir, point)
         } as ContainerSupportFactory
     }
 
@@ -82,8 +82,8 @@ final class PendingKills {
         }
 
         @Override
-        SandboxRunPieces pieces(@Nullable PendingVerification pendingVerification) {
-            def pieces = inner.pieces(pendingVerification)
+        SandboxRunPieces pieces(@Nullable PendingVerification pendingVerification, EnvironmentLaw law) {
+            def pieces = inner.pieces(pendingVerification, law)
             if (point != Point.BEFORE_DELIVERY) {
                 return pieces
             }
@@ -91,7 +91,8 @@ final class PendingKills {
                 throw die('after the snapshot, before its attempt delivery')
             } as AttemptDelivery
             new SandboxRunPieces(pieces.executorRounds(), pieces.checkEnvironments(), pieces.freshBoxes(),
-                    pieces.attemptReader(), dying, pieces.rounds(), pieces.pendingVerification())
+                    pieces.attemptReader(), dying, pieces.rounds(), pieces.pendingVerification(),
+                    pieces.diskProbe(), pieces.attemptClone())
         }
     }
 

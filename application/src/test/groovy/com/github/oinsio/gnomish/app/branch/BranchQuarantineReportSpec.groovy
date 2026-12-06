@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app.branch
 
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
 
@@ -96,5 +97,46 @@ class BranchQuarantineReportSpec extends Specification {
         report.contains('still Unregistered after it has no factory register at origin')
         report.toLowerCase().contains('ready')
         !report.contains('fix or remove the offending file')
+    }
+
+    // FR23 of harden-verification-integrity (design D27, D28): a foreign range names no file
+    //     either — the operator admits the range or removes it at origin, and the admission comes
+    //     before the task is returned to ready.
+    def "FR23: a ForeignRange branch is told to admit the range or remove it at origin"() {
+        when:
+        def report = BranchQuarantineReport.of('PROJ-1', new BranchShape.ForeignRange('a' * 40, 'b' * 40), FACTS)
+
+        then: 'the diagnosis names the register and the tip'
+        report.contains('a foreign range')
+        report.contains('a' * 40)
+        report.contains('b' * 40)
+
+        and: 'the next step is the admission of this task, or the removal at origin'
+        report.contains('run `gnomish admit PROJ-1` before returning the task to the ready state')
+        report.contains("remove them from origin's branch")
+        !report.contains('fix or remove the offending file')
+    }
+
+    // FR23 of harden-verification-integrity (design D28 rule 4): a boundary violation raised outside
+    //     a round is its own diagnosis — the commit or the path it names, quoted through the
+    //     tracker's inline exit since one arm quotes what git printed — with the accounting quoted
+    //     and untouched, and the two ways out: the commit removed at origin, or the kept box dropped.
+    def "FR23: a boundary violation is quoted as the diagnosis, through the tracker's inline exit"() {
+        given:
+        def reason = UntrustedText.subprocess('commit cccc touched .gnomish-task/state.json @maintainer')
+        assert reason.forCommentInline() != 'commit cccc touched .gnomish-task/state.json @maintainer'
+
+        when:
+        def report = BranchQuarantineReport.ofViolation('PROJ-1', reason, FACTS)
+
+        then:
+        report.startsWith('Boundary violation: the resume of PROJ-1 was refused')
+        report.contains(reason.forCommentInline())
+        !report.contains('@maintainer')
+        report.contains('Neither the task branch nor its factory register moved')
+        report.contains('Recovery attempts consumed so far: 4 (3 crashed runs, 1 failed branch repairs);'
+                + ' this quarantine spent none of them.')
+        report.contains("remove the commit the refusal names from origin's task branch")
+        report.contains('`gnomish take PROJ-1 --discard-work`')
     }
 }

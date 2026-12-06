@@ -1,8 +1,11 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers
+import com.github.oinsio.gnomish.app.port.git.SampleBoundaryViolation
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
@@ -76,8 +79,8 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
         new TakeContainerEngineExecution(
                 assembly,
                 branches,
-                new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3)),
-                [], new ClaimLossFlag(), LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
+                new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3), RecordedHistoryFixtures.none()),
+                [], new ClaimLossFlag(), new ClaimEpochBook(), OpenedLaws.of(LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD)))
     }
 
     // FR18, D19: a fresh Completed outcome disposes the environment and finishes the tracker for
@@ -90,7 +93,7 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
         def support = Mock(SandboxRunSupport) {
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
             taskRepository() >> store
         }
         def branches = Stub(TaskBranchGit) {
@@ -131,7 +134,7 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
         def support = Mock(SandboxRunSupport) {
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         }
 
         when:
@@ -187,7 +190,7 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
         1 * tracker.park(REF, ParkReason.INFRA, {
             it.contains("executor 'acme' cannot be described (configuration error)")
         })
-        0 * support.pieces(_)
+        0 * support.pieces(_, _)
         0 * support.recordPark(*_)
         0 * tracker.recordAbort(*_)
         result instanceof TakeResult.AwaitingHuman
@@ -205,7 +208,7 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
         def support = Mock(SandboxRunSupport) {
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         }
 
         when:
@@ -239,7 +242,7 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
         def support = Mock(SandboxRunSupport) {
             persistence() >> new InMemoryAttemptPersistence(failOnCall: 1)
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         }
 
         when:
@@ -269,7 +272,7 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
         def support = Mock(SandboxRunSupport) {
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         }
 
         when:
@@ -277,13 +280,60 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
         takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), support, BRANCH, trackerContext(), trackerState(), null)
 
         then:
-        1 * support.revocationSalvageAndPush('PROJ-1')
+        1 * support.revocationSalvageAndPush('PROJ-1') >> new RevocationLeftovers.Salvaged()
         0 * support.completeAndDispose(_)
         0 * support.keepStopped()
         0 * support.recordAborted(_)
         1 * tracker.postNote(REF, _)
         1 * tracker.release(REF)
         result instanceof TakeResult.Revoked
+    }
+
+    // FR23 of harden-verification-integrity (design D28 rule 4, the revocation-stop exception): the
+    //     salvage of a stop whose claim is already lost meets content that breaks the gnome range rule.
+    //     The support answers the refusal; the stop posts its one note naming the violation and
+    //     releases, writes no park and no abort record, and leaves the box for the next holder's resume.
+    // Scenario: git/git-task-persistence / A violation at a revocation stop writes no park
+    def "FR23: a revocation stop whose salvage the gnome range rule refused posts one note and releases, nothing else"() {
+        given:
+        def tracker = Mock(Tracker)
+        def support = Mock(SandboxRunSupport) {
+            persistence() >> new InMemoryAttemptPersistence()
+            workspace() >> new FakeWorkspace()
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
+        }
+        def violation = SampleBoundaryViolation.mergeFromOrigin('PROJ-1', 'c0ffee')
+
+        when:
+        def result = execution(assemblyRunning(new ScriptedExecutor([completedRound()])), tracker).run(
+        takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), support, BRANCH, trackerContext(), trackerState(), null)
+
+        then: "the round's own boundary check: its progress write, then the read that finds the claim gone"
+        _ * tracker.recordProgress(_)
+        _ * tracker.fetchTask(_) >> trackerTask(new TrackerTaskState.Gone())
+
+        then: 'the salvage answers the refusal'
+        1 * support.revocationSalvageAndPush('PROJ-1') >> new RevocationLeftovers.Refused(violation.reason())
+
+        then: 'the stop writes one note naming the violation, then one release, and nothing else'
+        1 * tracker.postNote(REF, { String note ->
+            note.contains('has a second parent') && note.contains('Nothing landed')
+        })
+
+        then:
+        1 * tracker.release(REF)
+        0 * tracker._
+
+        and: 'the box is neither stopped nor disposed by the stop, and no abort is recorded'
+        0 * support.keepStopped()
+        0 * support.completeAndDispose(_)
+        0 * support.disposeExistingEnvironment()
+        0 * support.recordAborted(_)
+        0 * support.recordPark(*_)
+
+        and:
+        result instanceof TakeResult.Revoked
+        (result as TakeResult.Revoked).note().contains('has a second parent')
     }
 
     private static TaskContext trackerContext(String taskId = 'PROJ-1') {

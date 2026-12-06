@@ -10,7 +10,6 @@ verify:
     command: test -z "${SONAR_TOKEN:-}"
   - executor: sonarqube
     checkId: quality-gate
-    verifyIn: fresh-box
     interval: 1s
     timeout: 3m
 advancement: auto

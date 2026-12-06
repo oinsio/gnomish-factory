@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.serveobservability;
 
 import com.github.oinsio.gnomish.DoNotMutate;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepStamp;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory;
 import java.time.Duration;
 import java.time.Instant;
@@ -21,7 +22,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Inert value data compared by content.
  *
- * <p>Implements NFR-O2 of add-serve-sandbox-lifecycle.
+ * <p>Implements NFR-O2 of add-serve-sandbox-lifecycle; UX4 of harden-verification-integrity.
  *
  * @param instance the writing process's identity; never null
  * @param at when the action was performed; never null
@@ -32,6 +33,8 @@ import org.jspecify.annotations.Nullable;
  * @param category the verdict category that licensed the action; never null
  * @param reason a short explanation of the verdict; never blank
  * @param age the object's age at evaluation time, when one was measured; null otherwise
+ * @param stamp the instance and claim epoch the object was stamped with (UX4 of
+ *     harden-verification-integrity); {@link SweepStamp#NONE} when it carries neither; never null
  */
 public record SweepActionLine(
         InstanceInfo instance,
@@ -42,7 +45,8 @@ public record SweepActionLine(
         String taskKey,
         SweepVerdictCategory category,
         String reason,
-        @Nullable Duration age)
+        @Nullable Duration age,
+        SweepStamp stamp)
         implements LedgerLine {
 
     public SweepActionLine {

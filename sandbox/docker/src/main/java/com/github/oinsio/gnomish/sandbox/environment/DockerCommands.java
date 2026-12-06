@@ -35,36 +35,26 @@ final class DockerCommands {
 
     private DockerCommands() {}
 
-    /** {@code network create --internal} (no route out but the guard) with the ownership labels. */
-    static List<String> createNetwork(String key, ObjectOwnership ownership) {
+    /** {@code network create --internal} (no route out but the guard) with the network's stamp. */
+    static List<String> createNetwork(BoxName name, BoxStamp stamp) {
         List<String> argv = new ArrayList<>(List.of("network", "create", "--internal"));
-        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(key, ownership));
-        argv.add(FactoryDockerLabels.networkName(key));
+        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(stamp));
+        argv.add(FactoryDockerLabels.networkName(name));
         return List.copyOf(argv);
     }
 
-    /** {@code volume create} for the working copy, with the ownership labels. */
-    static List<String> createVolume(String key, ObjectOwnership ownership) {
+    /** {@code volume create} for the working copy, with the volume's stamp. */
+    static List<String> createVolume(BoxName name, BoxStamp stamp) {
         List<String> argv = new ArrayList<>(List.of("volume", "create"));
-        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(key, ownership));
-        argv.add(FactoryDockerLabels.volumeName(key));
+        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(stamp));
+        argv.add(FactoryDockerLabels.volumeName(name));
         return List.copyOf(argv);
     }
 
     /** The one-shot seed clone (design D3, FR3). Delegated to {@link DockerSeedCloneCommand} for file size. */
     static List<String> seedClone(
-            String key,
-            String image,
-            String sourceClone,
-            String branch,
-            @Nullable String pin,
-            ObjectOwnership ownership) {
-        return DockerSeedCloneCommand.seedClone(key, image, sourceClone, branch, pin, ownership);
-    }
-
-    /** {@code start} a stopped task container by name — the reattach half of keep semantics (FR6). */
-    static List<String> startContainer(String name) {
-        return List.of("start", name);
+            BoxName name, String image, String sourceClone, String branch, @Nullable String pin, BoxStamp stamp) {
+        return DockerSeedCloneCommand.seedClone(name, image, sourceClone, branch, pin, stamp);
     }
 
     /**
@@ -81,11 +71,11 @@ final class DockerCommands {
      */
     static List<String> runContainer(ContainerRunSpec spec) {
         List<String> argv =
-                new ArrayList<>(List.of("run", "-d", "--name", FactoryDockerLabels.containerName(spec.key())));
-        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(spec.key(), spec.ownership()));
+                new ArrayList<>(List.of("run", "-d", "--name", FactoryDockerLabels.containerName(spec.name())));
+        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(spec.stamp()));
         argv.addAll(List.of(
                 "--network",
-                FactoryDockerLabels.networkName(spec.key()),
+                FactoryDockerLabels.networkName(spec.name()),
                 "--runtime",
                 spec.runtime(),
                 "--cpus",
@@ -103,7 +93,7 @@ final class DockerCommands {
             argv.add("size=" + spec.limits().disk());
         }
         argv.add("-v");
-        argv.add(FactoryDockerLabels.volumeName(spec.key()) + ":" + spec.workingCopy());
+        argv.add(FactoryDockerLabels.volumeName(spec.name()) + ":" + spec.workingCopy());
         argv.add("-w");
         argv.add(spec.workingCopy());
         argv.addAll(spec.overrides().argv());
@@ -124,7 +114,7 @@ final class DockerCommands {
      *
      * <p>Implements FR1 of fix-docker-exec-env-argv.
      */
-    static List<String> exec(String key, String workdir, Set<String> envNames, StdinSource stdin, List<String> argv) {
+    static List<String> exec(BoxName box, String workdir, Set<String> envNames, StdinSource stdin, List<String> argv) {
         List<String> command = new ArrayList<>();
         command.add("exec");
         command.add("-w");
@@ -136,7 +126,7 @@ final class DockerCommands {
             command.add("-e");
             command.add(name);
         }
-        command.add(FactoryDockerLabels.containerName(key));
+        command.add(FactoryDockerLabels.containerName(box));
         command.addAll(argv);
         return List.copyOf(command);
     }
@@ -153,9 +143,8 @@ final class DockerCommands {
      * one line: {@code <running> <finishedAt> <oomKilled>}, e.g. {@code false 2026-08-07T10:00:00Z
      * true}.
      *
-     * <p>{@code OOMKilled} is appended rather than inserted on purpose: the reattach branch reads
-     * the leading field with a {@code startsWith("true")} prefix check, so a field added at the end
-     * cannot change how a running container is recognized (FR1, design D1 of
+     * <p>{@code OOMKilled} is appended rather than inserted on purpose: a reader of the leading
+     * field cannot be changed by a field added at the end (FR1, design D1 of
      * polish-sandbox-forensics).
      */
     static List<String> inspectContainerState(String name) {

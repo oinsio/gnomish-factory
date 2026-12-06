@@ -10,7 +10,7 @@ import spock.lang.Specification
  */
 class BuiltInExecutorsSpec extends Specification {
 
-    def "the set is the seven built-ins, in reading order, and the check tokens' constants are its own"() {
+    def "the set is the eight built-ins, in reading order, and the check tokens' constants are its own"() {
         expect:
         BuiltInExecutors.NAMES == [
             'files-exist',
@@ -18,6 +18,7 @@ class BuiltInExecutorsSpec extends Specification {
             'github-actions',
             'scm-status',
             'http',
+            'diff-scope',
             'command',
             'claude'
         ]
@@ -33,7 +34,7 @@ class BuiltInExecutorsSpec extends Specification {
 
         where:
         name << BuiltInExecutors.NAMES + ['acme', 'github', '']
-        builtIn << [true] * 7 + [false] * 3
+        builtIn << [true] * 8 + [false] * 3
     }
 
     // FR14, D12 of extract-agent-round-runner: the agent entry is reserved, but no check names it

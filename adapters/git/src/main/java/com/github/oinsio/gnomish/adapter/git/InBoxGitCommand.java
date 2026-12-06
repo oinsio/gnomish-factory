@@ -57,7 +57,7 @@ final class InBoxGitCommand {
     /**
      * Runs {@code script} through {@code sh -c} in the task environment and captures it whole.
      *
-     * @param what the operation named in failure messages, e.g. {@code "in-box state commit"}
+     * @param what the operation named in failure messages, e.g. {@code "in-box snapshot commit"}
      * @param script the shell script to run inside the box; never blank
      * @param arguments the positional arguments {@code script} reads, if any
      * @return the invocation's outcome; never null

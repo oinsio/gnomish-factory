@@ -5,14 +5,13 @@ import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.git.BranchLocationRefusedException
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException
-import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Specification
 
 /**
- * FR7 of fix-terminal-receipt-convergence (design D9): {@link TaskBranchAdoption} makes a
+ * FR7 of fix-terminal-receipt-convergence (design D9), FR20 of harden-verification-integrity (D24): {@link TaskBranchAdoption} makes a
  * remote-tracking-only task branch local by one ref transaction — {@code create} on absence at the
  * tracking tip, the register untouched — and answers a {@code create} lost to another adopter as
  * already local. Nothing undoes an adoption (design D12); the cross-clone consequence is pinned
@@ -27,6 +26,9 @@ class TaskBranchAdoptionSpec extends Specification {
     static final String TIP = 'a' * 40
     static final String ABSENT = '0' * 40
     static final Path CLONE = Path.of('/clone')
+    static final BranchLocation UNOBSERVED = new BranchLocation.RemoteTracking(
+    TRACKING, new BranchLocation.OriginRead.Unobserved(UntrustedText.factory('the touchpoint fetch exited 128')))
+    static final BranchLocation OBSERVED = new BranchLocation.RemoteTracking(TRACKING, new BranchLocation.OriginRead.Observed(TIP))
 
     def git = ScriptedGit.reftableClone()
 
@@ -51,7 +53,7 @@ class TaskBranchAdoptionSpec extends Specification {
         def logs = LogCaptureSupport.attach(TaskBranchAdoption)
 
         when:
-        def answer = adoption().adopt(CLONE, TASK, new BranchLocation.RemoteTracking(TRACKING))
+        def answer = adoption().adopt(CLONE, TASK, OBSERVED)
 
         then: 'one transaction, the head alone, created only if absent — no git branch, no checkout'
         answer == new BranchAdoption.Adopted(TASK)
@@ -98,7 +100,7 @@ class TaskBranchAdoptionSpec extends Specification {
         def logs = LogCaptureSupport.attach(TaskBranchAdoption, Level.DEBUG)
 
         when:
-        def answer = adoption().adopt(CLONE, TASK, new BranchLocation.RemoteTracking(TRACKING))
+        def answer = adoption().adopt(CLONE, TASK, OBSERVED)
 
         then:
         answer == new BranchAdoption.AlreadyLocal(TASK)
@@ -133,9 +135,10 @@ class TaskBranchAdoptionSpec extends Specification {
         ], 0, TIP + '\n')
         git.answer(['update-ref', '--stdin'], 128, '', 'fatal: cannot lock ref')
         git.answer(['fetch'], 0)
+        git.answer(['rev-parse'], 1)
 
         when:
-        adoption().adopt(CLONE, TASK, new BranchLocation.RemoteTracking(TRACKING))
+        adoption().adopt(CLONE, TASK, OBSERVED)
 
         then:
         def failure = thrown(IllegalStateException)
@@ -144,21 +147,28 @@ class TaskBranchAdoptionSpec extends Specification {
         failure.message.contains('cannot lock ref')
     }
 
-    def "FR7: an unreadable tracking tip refuses before any ref is written"() {
-        given:
+    def "FR7, FR20: the head is created at the tip the touchpoint fetch observed, never at a re-read of the ref"() {
+        given: 'the clone\'s tracking ref names another commit by now — a plain fetch moved it'
         git.answer([
             'rev-parse',
             '--verify',
             '--quiet',
             TRACKING
-        ], 1)
+        ], 0, 'b' * 40 + '\n')
+        git.answer(['update-ref', '--stdin'], 0)
 
         when:
-        adoption().adopt(CLONE, TASK, new BranchLocation.RemoteTracking(TRACKING))
+        adoption().adopt(CLONE, TASK, OBSERVED)
 
         then:
-        thrown(BranchTipUnavailableException)
-        transactions().isEmpty()
+        transactions().size() == 1
+        transactions()[0].contains("update $HEAD $TIP $ABSENT")
+        git.calls([
+            'rev-parse',
+            '--verify',
+            '--quiet',
+            TRACKING
+        ]).isEmpty()
     }
 
     // Scenario: git/git-task-persistence / A branch that exists nowhere is not adopted
@@ -189,5 +199,7 @@ class TaskBranchAdoptionSpec extends Specification {
         location | expected
         new BranchLocation.Unavailable(UntrustedText.factory('no answer')) | BranchLocationUnavailableException
         new BranchLocation.Refused(UntrustedText.factory('bad object')) | BranchLocationRefusedException
+        // FR20 of harden-verification-integrity (D24): a tracking ref the fetch could not refresh
+        UNOBSERVED | BranchLocationUnavailableException
     }
 }

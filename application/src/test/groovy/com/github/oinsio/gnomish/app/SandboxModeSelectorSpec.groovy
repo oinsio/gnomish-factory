@@ -45,7 +45,7 @@ class SandboxModeSelectorSpec extends Specification implements SandboxBindingFix
     }
 
     private static SandboxProperties sandbox(String image) {
-        new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
     }
 
     /**
@@ -83,15 +83,14 @@ class SandboxModeSelectorSpec extends Specification implements SandboxBindingFix
         AdapterBindingRegistry.ratified([new HostBindingProvider()], BindingTrustTable.firstParty())
     }
 
-    def "an explicit host default plans a host run with one segment"() {
+    def "an explicit host default plans a host run"() {
         when:
         def result = plan(
                 pipeline(stage('a'), stage('b')), new BindingProperties('host', [:]), sandbox(null),
                 registry(), false)
 
         then:
-        result.mode() == SandboxModeSelector.Plan.Mode.HOST
-        result.segments().size() == 1
+        result == new SandboxModeSelector.Plan(SandboxModeSelector.Plan.Mode.HOST)
     }
 
     def "D13: the container default without an image refuses naming both ways out, never silent host"() {
@@ -109,7 +108,7 @@ class SandboxModeSelectorSpec extends Specification implements SandboxBindingFix
     // Scenario: plugin/adapter-binding-registry / Unmet need is refused fail-closed
     def "FR14/UX2: an unmet stage need refuses fail-closed naming the stage and the need"() {
         given: 'a host-bound stage declaring a need only the container passport satisfies'
-        def needy = stage('a', new Sandbox(['egress-control'], false))
+        def needy = stage('a', new Sandbox(['egress-control']))
 
         when:
         plan(pipeline(needy), new BindingProperties('host', [:]), sandbox(null),
@@ -148,7 +147,8 @@ class SandboxModeSelectorSpec extends Specification implements SandboxBindingFix
     }
 
     // G2, D13: with both prerequisites met (image + reachable runtime, scripted probe) the default
-    // bindings plan a CONTAINER run over the planned segments — a real plan, never null.
+    // bindings plan a CONTAINER run — a real plan carrying the mode alone (design D11 of
+    // harden-verification-integrity), never null.
     def "the container default with an image and a reachable runtime plans a container run"() {
         when:
         def result = plan(
@@ -158,8 +158,7 @@ class SandboxModeSelectorSpec extends Specification implements SandboxBindingFix
                 registry(), true)
 
         then:
-        result.mode() == SandboxModeSelector.Plan.Mode.CONTAINER
-        result.segments().size() == 1
+        result == new SandboxModeSelector.Plan(SandboxModeSelector.Plan.Mode.CONTAINER)
     }
 
     // D13: a blank (whitespace-only) image is as absent as a null one — same fail-closed refusal.
@@ -197,7 +196,7 @@ class SandboxModeSelectorSpec extends Specification implements SandboxBindingFix
     // Scenario: plugin/adapter-binding-registry / Unmet need is refused fail-closed
     def "FR6: an unmet need is refused fail-closed against the registry-resolved passport"() {
         given: 'a container-bound stage declaring the one need the container passport does not satisfy'
-        def needy = stage('a', new Sandbox(['docker-inside'], false))
+        def needy = stage('a', new Sandbox(['docker-inside']))
 
         when: 'the default (container) bindings are planned'
         plan(

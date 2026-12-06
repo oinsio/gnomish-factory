@@ -40,8 +40,8 @@ final class ContainerResumeOutcomes {
      * Outcome {@code null}: an interrupted visit. The box is prepared by {@link
      * ContainerResumePreparation#prepare} — the one preparation {@code take} shares (FR18 of
      * make-checkpoint-gate-durable): a pending snapshot is re-verified rather than salvaged over,
-     * {@code --discard-work} disposes whatever survives, otherwise the box is reattached and its
-     * leftovers salvaged — then the run is driven through {@link ContainerTerminalDrive}.
+     * {@code --discard-work} disposes whatever survives, otherwise the kept boxes' leftovers are
+     * salvaged through a helper and a first box created from the branch — then the run is driven through {@link ContainerTerminalDrive}.
      */
     static void resumeFromRecordedPosition(
             ContainerResumeRunner runner,
@@ -60,7 +60,8 @@ final class ContainerResumeOutcomes {
                 order,
                 taskJson.context(),
                 state,
-                ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit()),
+                runner.assembly.openLaw(
+                        ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit())),
                 pending);
     }
 
@@ -105,7 +106,8 @@ final class ContainerResumeOutcomes {
                 order,
                 resumption.context(),
                 resumption.state(),
-                ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit()),
+                runner.assembly.openLaw(
+                        ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit())),
                 null);
     }
 
@@ -136,7 +138,8 @@ final class ContainerResumeOutcomes {
                 order,
                 taskJson.context(),
                 approved,
-                ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit()),
+                runner.assembly.openLaw(
+                        ManualResumeLawBinding.of(order.cloneDir(), taskJson.pin(), taskJson.baseCommit())),
                 null);
     }
 

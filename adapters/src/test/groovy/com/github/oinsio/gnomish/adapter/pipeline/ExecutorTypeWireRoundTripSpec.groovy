@@ -47,7 +47,7 @@ class ExecutorTypeWireRoundTripSpec extends Specification implements PipelineLoa
         new StageDto('purpose', [new ArtifactInputDto.Source()] as List<ArtifactInputDto>,
         [new ArtifactOutputDto('out')], new ExecutorDto(type, 'm', null),
         'stages/gen/instructions.md', [
-            new VerifyCheckDto.Command('true')
+            new VerifyCheckDto.Command('true', null)
         ], null, 'auto')
     }
 

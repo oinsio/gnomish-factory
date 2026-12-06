@@ -74,7 +74,7 @@ final class ConfigurationTarget {
                 case PROJECT -> project(args);
                 // FR12 of define-executor-contract: the conformance kit works in no project.
                 case EXECUTOR -> NONE;
-                case STATUS, USAGE ->
+                case STATUS, USAGE, ADMIT ->
                     dir(ArgumentsParsingSupport.requiredProjectDir(
                             args, subcommand.name().toLowerCase(Locale.ROOT)));
                 case RUN, TAKE, SERVE, BOARD, DASHBOARD -> dir(ArgumentsParsingSupport.projectDir(args));

@@ -6,8 +6,8 @@ import com.github.oinsio.gnomish.adapter.git.GitProcessRunner;
 import com.github.oinsio.gnomish.adapter.git.OriginRemote;
 import com.github.oinsio.gnomish.app.git.ProjectIdentity;
 import com.github.oinsio.gnomish.app.git.ProjectScope;
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.Slf4jSweepVerdictListener;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepSummaryListener;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictFanout;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener;
@@ -84,8 +84,8 @@ final class SandboxLifecyclePassFactory {
             implements SandboxLifecyclePass {
 
         @Override
-        public String run(Path cloneDir, LivenessVerdict liveness) {
-            return run(cloneDir, liveness, SweepVerdictListener.IGNORE);
+        public String run(Path cloneDir, SweepOwnership ownership) {
+            return run(cloneDir, ownership, SweepVerdictListener.IGNORE);
         }
 
         /**
@@ -99,12 +99,12 @@ final class SandboxLifecyclePassFactory {
          * no Docker object, on a reachable daemon (the listing fails closed on an unreachable one).
          */
         @Override
-        public String run(Path cloneDir, LivenessVerdict liveness, SweepVerdictListener extraSink) {
+        public String run(Path cloneDir, SweepOwnership ownership, SweepVerdictListener extraSink) {
             ProjectScope scope = ProjectIdentity.resolveScope(
                     sandboxProperties.projectId(), new OriginRemote(runner).url(cloneDir), cloneDir);
             var summary = new SweepSummaryListener(
                     new SweepVerdictFanout(List.of(new Slf4jSweepVerdictListener(), extraSink)));
-            return sweepAndSummarize(scope, liveness, clock.instant(), summary);
+            return sweepAndSummarize(scope, ownership, clock.instant(), summary);
         }
 
         /**
@@ -119,7 +119,7 @@ final class SandboxLifecyclePassFactory {
          * alternative — the listing fails closed, NFR-R1 of add-serve-sandbox-lifecycle). Killing a "call removed" mutant here would require
          * either mocking the (deliberately package-private, unmockable) {@code DockerCli} or
          * depending on a live daemon's actual state. It exists as its own method so that exactly
-         * this hand-off leaves the mutation gate: {@link #run(Path, LivenessVerdict,
+         * this hand-off leaves the mutation gate: {@link #run(Path, SweepOwnership,
          * SweepVerdictListener)} returns its result rather than calling it for effect, which keeps
          * both overloads' return values inside the gate.
          *
@@ -133,8 +133,8 @@ final class SandboxLifecyclePassFactory {
          */
         @DoNotMutate
         private String sweepAndSummarize(
-                ProjectScope scope, LivenessVerdict liveness, Instant now, SweepSummaryListener summary) {
-            SandboxLifecycleSweep.create(summary, dockerCommandTimeout).evaluate(scope, liveness, now, thresholds);
+                ProjectScope scope, SweepOwnership ownership, Instant now, SweepSummaryListener summary) {
+            SandboxLifecycleSweep.create(summary, dockerCommandTimeout).evaluate(scope, ownership, now, thresholds);
             return summary.summaryLine();
         }
     }

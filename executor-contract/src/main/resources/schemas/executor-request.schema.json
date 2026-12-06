@@ -17,13 +17,14 @@
     },
     "policy": { "$ref": "#/$defs/policy" },
     "roleInputs": {
-      "description": "The inputs that differ by role: instructions for transform, criteria for verdict, a question and options for decision. Effect is reserved and takes none in this version.",
+      "description": "The inputs that differ by role: instructions for transform, criteria for verdict, a question and options for decision. Effect is reserved and takes none in this version. A verdict request may carry protectedChanges, the protected paths the attempt changed; absent reads as an empty list (FR4 of harden-verification-integrity).",
       "type": "object",
       "properties": {
         "instructions": { "type": "string", "minLength": 1 },
         "criteria": { "type": "string", "minLength": 1 },
         "question": { "type": "string", "minLength": 1 },
-        "options": { "type": "array", "minItems": 2, "items": { "type": "string", "minLength": 1 } }
+        "options": { "type": "array", "minItems": 2, "items": { "type": "string", "minLength": 1 } },
+        "protectedChanges": { "type": "array", "items": { "$ref": "#/$defs/protectedChange" } }
       }
     },
     "settings": {
@@ -82,6 +83,16 @@
         "overallMillis": { "type": "integer", "minimum": 1 }
       }
     },
+    "protectedChange": {
+      "description": "One protected path the attempt changed: the path, the law's first protected glob that matches it, and the change kind. Renames are not detected, so a moved file is a deletion and an addition. Unknown-token arm: an unknown kind refuses the entry.",
+      "type": "object",
+      "required": ["path", "glob", "kind"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "glob": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["added", "modified", "deleted"] }
+      }
+    },
     "finding": {
       "type": "object",
       "required": ["message"],
@@ -106,7 +117,10 @@
       "role": "verdict",
       "workspace": { "path": "/workspace" },
       "policy": { "kind": "readOnly" },
-      "roleInputs": { "criteria": "Every public method carries a javadoc." },
+      "roleInputs": {
+        "criteria": "Every public method carries a javadoc.",
+        "protectedChanges": [ { "path": "config/thresholds.yaml", "glob": "config/**", "kind": "modified" } ]
+      },
       "settings": {},
       "bounds": {},
       "feedback": []

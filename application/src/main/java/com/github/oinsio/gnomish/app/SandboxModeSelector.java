@@ -5,21 +5,22 @@ import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableExcepti
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
+import com.github.oinsio.gnomish.sandbox.AdapterBinding;
 import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry;
 import com.github.oinsio.gnomish.sandbox.BindingNames;
 import com.github.oinsio.gnomish.sandbox.BindingProperties;
 import com.github.oinsio.gnomish.sandbox.BindingResolver;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
 import com.github.oinsio.gnomish.sandbox.SandboxReconciler;
-import com.github.oinsio.gnomish.sandbox.Segment;
-import com.github.oinsio.gnomish.sandbox.SegmentPlanner;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Decides how a git-mode run executes (the integration pass of
  * add-sandbox-core): resolves the operator's per-stage bindings ({@code
- * BindingResolver}, container by default — D13), plans the segments, reconciles
+ * BindingResolver}, container by default — D13), stage by stage, reconciles
  * every stage's repo-declared needs against its binding's passport fail-closed
  * (FR14, UX2), and gates the container path on its two prerequisites — a
  * configured image and a reachable Docker runtime — refusing with one error
@@ -28,8 +29,9 @@ import java.util.List;
  * <p>Mixed host/container bindings within one pipeline are refused for now:
  * the run-level round protocol (single round commit vs snapshot-first) is
  * mode-wide, and no supported scenario needs a mid-pipeline adapter switch —
- * an honest refusal beats a half-working hybrid. Segments still split within
- * container mode on {@code requires-fresh} (FR13).
+ * an honest refusal beats a half-working hybrid. Which box a stage's round runs
+ * in is not the plan's: every attempt gets a box of its own (design D11 of
+ * harden-verification-integrity), so the plan carries the mode alone.
  *
  * <p>Every refusal names the one place its fix goes: the bindings and the sandbox image are
  * sandbox-boundary keys, read only from the resolved project's own {@code project.yaml} (FR6,
@@ -51,8 +53,8 @@ import java.util.List;
  */
 public final class SandboxModeSelector {
 
-    /** The run's execution shape: the resolved mode and the planned segments. */
-    record Plan(Mode mode, List<Segment> segments) {
+    /** The run's execution shape: the resolved mode (design D11 of harden-verification-integrity). */
+    record Plan(Mode mode) {
 
         enum Mode {
             HOST,
@@ -93,7 +95,7 @@ public final class SandboxModeSelector {
      * @param definition the pipeline the run advances through; never null
      * @param clone the registered clone the run works in; its project file is the one every
      *     refusal names as the place for the fix
-     * @return the resolved mode and the planned segments; never null
+     * @return the resolved mode; never null
      * @throws UsageException on an unmet stage need, a mixed-binding pipeline, or a container
      *     run without a configured image
      * @throws ContainerRuntimeUnavailableException on a container run whose Docker runtime is
@@ -102,11 +104,14 @@ public final class SandboxModeSelector {
     Plan plan(PipelineDefinition definition, RegisteredClone clone) {
         Path projectFile = clone.layout().config();
         BindingResolver resolver = resolver(bindings, registry, projectFile);
-        List<Segment> segments = new SegmentPlanner(resolver).plan(definition);
-        reconcile(segments, projectFile);
+        Map<StageDefinition, AdapterBinding> bound = new LinkedHashMap<>();
+        for (StageDefinition stage : definition.stages()) {
+            bound.put(stage, resolver.resolve(stage.name()));
+        }
+        reconcile(bound, projectFile);
 
-        boolean container = boundTo(segments, BindingNames.CONTAINER);
-        boolean host = boundTo(segments, BindingNames.HOST);
+        boolean container = boundTo(bound, BindingNames.CONTAINER);
+        boolean host = boundTo(bound, BindingNames.HOST);
         if (container && host) {
             throw new UsageException(
                     "mixed host/container stage bindings within one pipeline are not supported: bind every stage"
@@ -115,9 +120,9 @@ public final class SandboxModeSelector {
         }
         if (container) {
             requireContainerPrerequisites(projectFile);
-            return new Plan(Plan.Mode.CONTAINER, segments);
+            return new Plan(Plan.Mode.CONTAINER);
         }
-        return new Plan(Plan.Mode.HOST, segments);
+        return new Plan(Plan.Mode.HOST);
     }
 
     /**
@@ -139,8 +144,8 @@ public final class SandboxModeSelector {
      * {@code container} binding rather than to "any isolated binding": a future VM backend is
      * isolated but is not Docker, and keying on isolation would misapply the prerequisite to it.
      */
-    private static boolean boundTo(List<Segment> segments, String configName) {
-        return segments.stream().anyMatch(s -> s.binding().configName().equals(configName));
+    private static boolean boundTo(Map<StageDefinition, AdapterBinding> bound, String configName) {
+        return bound.values().stream().anyMatch(binding -> binding.configName().equals(configName));
     }
 
     private static BindingResolver resolver(
@@ -154,21 +159,18 @@ public final class SandboxModeSelector {
     }
 
     /** Fail-closed needs-vs-passport reconciliation, one clear error naming the unmet need (FR14, UX2). */
-    private static void reconcile(List<Segment> segments, Path projectFile) {
+    private static void reconcile(Map<StageDefinition, AdapterBinding> bound, Path projectFile) {
         var reconciler = new SandboxReconciler();
-        for (Segment segment : segments) {
-            for (StageDefinition stage : segment.stages()) {
-                List<String> unmet = reconciler.unmetNeeds(
-                        stage.executor().sandbox(), segment.binding().passport());
-                if (!unmet.isEmpty()) {
-                    throw new UsageException("stage \"" + stage.name() + "\" declares sandbox needs the bound \""
-                            + segment.binding().configName() + "\" adapter does not satisfy: "
-                            + String.join(", ", unmet)
-                            + " — bind an adapter whose passport satisfies them (factory.bindings.* in "
-                            + projectFile + ")");
-                }
+        bound.forEach((stage, binding) -> {
+            List<String> unmet = reconciler.unmetNeeds(stage.executor().sandbox(), binding.passport());
+            if (!unmet.isEmpty()) {
+                throw new UsageException("stage \"" + stage.name() + "\" declares sandbox needs the bound \""
+                        + binding.configName() + "\" adapter does not satisfy: "
+                        + String.join(", ", unmet)
+                        + " — bind an adapter whose passport satisfies them (factory.bindings.* in "
+                        + projectFile + ")");
             }
-        }
+        });
     }
 
     /**

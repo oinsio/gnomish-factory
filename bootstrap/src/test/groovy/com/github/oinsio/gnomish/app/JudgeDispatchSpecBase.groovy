@@ -93,7 +93,7 @@ abstract class JudgeDispatchSpecBase extends Specification {
         def definition = new PipelineDefinition('1', new AutonomyLimits(1), [], null, [])
         def registry = ExecutorRegistry.of(DescribedLaws.none(), definition, law, equipment(),
                 BuiltInEntriesFixture.of(clock), null, RegistryEntry.agent(runners, law, checks))
-        new CheckDispatch(registry, RunLaw.open(LawBinding.workingTree(root.resolve('law'))).pinCheck(), VerdictInput.of(law))
+        new CheckDispatch(registry, RunLaw.open(LawBinding.workingTree(root.resolve('law'))).pinCheck(), VerdictInput.of(law, BuiltInEntriesFixture.NO_CHANGES))
     }
 
     static StageExecutor.Request request(VerifyCheck.Judge judge, Workspace workspace, int index = 0) {
@@ -104,7 +104,7 @@ abstract class JudgeDispatchSpecBase extends Specification {
 
     static ExecutionResult run(CheckDispatch dispatch, VerifyCheck.Judge judge, Workspace workspace, int index = 0) {
         def round = request(judge, workspace, index)
-        dispatch.bind(round.check(), round.checkRef(), workspace).execute(round)
+        dispatch.bind(round.check(), round.checkRef(), workspace, round.stage()).execute(round)
     }
 
     static Verdict derived(ExecutionResult result) {

@@ -16,8 +16,9 @@ import spock.lang.TempDir
 /**
  * FR9, FR10, NFR-S1 of supervise-daemon-loops-and-embed-dashboard (design D11, D12): {@link
  * ServeDashboard} builds the page inside {@code serve} only when the effective switch is on, over a
- * board reader {@link BoardReaders} builds from what {@code serve} bound — under a freshly minted
- * reader id, never the daemon's — and with the bound configuration, through the one {@link
+ * board reader {@link BoardReaders} builds from what {@code serve} bound — under the process's one
+ * instance id, the one the daemon claims under (FR11, D14 as amended, D18 of
+ * harden-verification-integrity) — and with the bound configuration, through the one {@link
  * DashboardWatch} that owns the page's path.
  */
 class ServeDashboardSpec extends Specification implements RunChainFakes {
@@ -28,6 +29,7 @@ class ServeDashboardSpec extends Specification implements RunChainFakes {
     Path tempDir
 
     RegisteredClone clone
+    ProjectScope scope
     BoardReaders boardReaders = Mock()
     def reader = new RecordingReadOnlyTracker([], [])
     def boundConfig = new TrackerConfig('github', 3, TrackerConfig.DEFAULT_HEARTBEAT_INTERVAL,
@@ -38,10 +40,11 @@ class ServeDashboardSpec extends Specification implements RunChainFakes {
     def setup() {
         def clonePath = Files.createDirectories(tempDir.resolve('widgets'))
         clone = RegisteredCloneFixture.unregistered(tempDir.resolve('home'), clonePath)
+        scope = RegisteredCloneFixture.scope(clone, INSTANCE_NAME)
     }
 
     private ServeDashboard serveDashboard() {
-        new ServeDashboard(boardReaders, RegisteredCloneFixture.scope(clone, INSTANCE_NAME),
+        new ServeDashboard(boardReaders, scope,
                 testProperties(instanceName: INSTANCE_NAME),
                 VirtualTimeEquipment.on(new VirtualClock(Instant.parse('2026-10-09T00:00:00Z')), Stub(Sleeper)))
     }
@@ -60,9 +63,10 @@ class ServeDashboardSpec extends Specification implements RunChainFakes {
         0 * boardReaders._
     }
 
-    // FR9, FR10, D11: one reader from the bound tracker, under its own minted id that names the
-    //     project and instance — never the daemon's claiming identity.
-    def "FR10: with the dashboard on the reader is built from the bound tracker under a fresh reader id"() {
+    // FR9, FR10, D11: one reader from the bound tracker; FR11, D14 as amended, D18 of
+    //     harden-verification-integrity: under the process's one id, which names the project and
+    //     instance — the id the scope answers to the claim as well.
+    def "FR10: with the dashboard on the reader is built from the bound tracker under the process's instance id"() {
         given:
         InstanceId readerId = null
 
@@ -77,7 +81,7 @@ class ServeDashboardSpec extends Specification implements RunChainFakes {
             reader
         }
         watch.isPresent()
-        readerId != INSTANCE
+        readerId.is(scope.instanceId())
         readerId.value().startsWith("${RegisteredCloneFixture.PROJECT}-$INSTANCE_NAME-")
     }
 

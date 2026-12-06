@@ -64,7 +64,7 @@ class SalvagePolicyParitySpec extends Specification implements BareGitRepoFixtur
         def box = new LocalBoxEnvironment(clone, Files.createDirectories(tempDir.resolve('box-' + System.nanoTime())))
         box.materialize(BRANCH, null)
         dirty(box.workingCopy, path)
-        new EnvironmentSalvage(box, ClaimEpochSource.NONE, new GitProcessRunner(), clone).salvage(TASK)
+        new EnvironmentSalvage(box, ClaimEpochSource.NONE, SalvageImports.over(clone)).salvage(TASK)
         assert carried(box.workingCopy, 'gnome-work.txt', 'work'): 'the in-box salvage commit landed'
         carried(box.workingCopy, path)
     }

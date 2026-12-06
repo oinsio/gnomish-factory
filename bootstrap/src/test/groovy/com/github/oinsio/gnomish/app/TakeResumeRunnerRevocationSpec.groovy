@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import java.nio.file.Files
 
@@ -74,7 +75,10 @@ class TakeResumeRunnerRevocationSpec extends TakeResumeSpecBase {
         def state = TaskState.atStageStart('build')
         persistOneRound(taskId, state)
         def flag = new ClaimLossFlag()
-        flag.claimLost(REF)
+        // FR13 of harden-verification-integrity (D16): the loss is recorded for the tenure the
+        // run's book holds, the epoch the run's boundary consults the flag under.
+        taskGit.epochs().issued(REF.id(), new ClaimEpoch(1))
+        flag.claimLost(REF, new ClaimEpoch(1))
         def runner = newTakeResumeRunner(
                 new ByteArrayInputStream(new byte[0]), FakeAgentSupport.propertiesFor('plain-round'), [], flag)
         def bootstrap = runner.bootstrap(cloneDir, taskId)

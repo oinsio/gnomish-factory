@@ -7,11 +7,13 @@ import com.github.oinsio.gnomish.adapter.check.http.HttpCheckProbe;
 import com.github.oinsio.gnomish.adapter.check.http.HttpRunContext;
 import com.github.oinsio.gnomish.adapter.scm.ScmConnectionReader;
 import com.github.oinsio.gnomish.app.describe.ProgramBounds;
+import com.github.oinsio.gnomish.app.port.git.ProtectedAttemptChanges;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces;
 import com.github.oinsio.gnomish.app.port.secrets.SecretsProvider;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.httpegress.OperatorEgress;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
@@ -77,10 +79,13 @@ public final class CheckEquipment {
 
     /**
      * The command-check runner for one run: composing child environments from {@code childEnv},
-     * and running each check in the sandbox pieces' check environments in container mode.
+     * running each check in a host environment sealed with {@code law}, or in the sandbox pieces'
+     * check environments in container mode, which the run built over the same law (design D8 as
+     * amended 2026-12-04 of harden-verification-integrity).
      */
-    ShellCommandCheckRunner commandRunner(ChildEnvAllowlist childEnv, @Nullable SandboxRunPieces sandbox) {
-        var runner = shellCommandCheckRunner.withChildEnv(childEnv);
+    ShellCommandCheckRunner commandRunner(
+            ChildEnvAllowlist childEnv, @Nullable SandboxRunPieces sandbox, EnvironmentLaw law) {
+        var runner = shellCommandCheckRunner.forRun(childEnv, law);
         return sandbox == null ? runner : runner.withEnvironments(sandbox.checkEnvironments());
     }
 
@@ -124,17 +129,27 @@ public final class CheckEquipment {
      * migrate-verify-to-executor-contract): the run's two in-process runners, the {@code http}
      * judgement guarded by the operator's {@code in-process} scope over the run's variables, and the
      * secrets port the SCM tokens resolve through, never readable back out; and the run's program
-     * bounds, the {@code command} built-in's factory overall bound (FR7 of extract-agent-round-runner).
+     * bounds, the {@code command} built-in's factory overall bound (FR7 of extract-agent-round-runner);
+     * and the run's one attempt-changes source with the law's matcher, which {@code diff-scope} judges
+     * (design D2 as amended 2026-12-04 of harden-verification-integrity).
      */
     BuiltInEntries builtIns(
             ChildEnvAllowlist childEnv,
             @Nullable SandboxRunPieces sandbox,
             HttpRunContext runContext,
             InstantSource clock,
-            ProgramBounds bounds) {
+            ProgramBounds bounds,
+            EnvironmentLaw law,
+            ProtectedAttemptChanges changes) {
         var http = HttpCheckProbe.guarded(operatorEgress(), secretsProvider, runContext);
         return new BuiltInEntries(
-                builtinRunner(sandbox), commandRunner(childEnv, sandbox), http, secretsProvider, clock, bounds);
+                builtinRunner(sandbox),
+                commandRunner(childEnv, sandbox, law),
+                http,
+                secretsProvider,
+                clock,
+                bounds,
+                changes);
     }
 
     /** The run-assembly admission of the SCM built-ins' operator connections (design D18). */

@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace;
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment;
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch;
@@ -59,7 +60,7 @@ import java.util.Map;
  * snapshot commit and its harvest).
  *
  * <p>Implements FR2, FR4 of add-sandbox-core; FR21 of define-executor-contract; FR9, FR10 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR1 of harden-verification-integrity.
  */
 public final class HostRoundEnvironmentSource implements RoundEnvironmentSource {
 
@@ -68,15 +69,19 @@ public final class HostRoundEnvironmentSource implements RoundEnvironmentSource 
 
     private final InstantSource clock;
     private final ChildEnvAllowlist childEnv;
+    private final EnvironmentLaw law;
     private final RoundHold<HostRound> hold = new RoundHold<>();
 
     /**
      * @param clock the exec start-instant source; never null
      * @param childEnv the run's layered child-env allowlist (D6, FR9); never null
+     * @param law the run's opened law, sealed into each round's environment right after its
+     *     materialize (design D8 as amended 2026-12-04 of harden-verification-integrity); never null
      */
-    public HostRoundEnvironmentSource(InstantSource clock, ChildEnvAllowlist childEnv) {
+    public HostRoundEnvironmentSource(InstantSource clock, ChildEnvAllowlist childEnv, EnvironmentLaw law) {
         this.clock = clock;
         this.childEnv = childEnv;
+        this.law = law;
     }
 
     @Override
@@ -88,6 +93,12 @@ public final class HostRoundEnvironmentSource implements RoundEnvironmentSource 
         // its result files under it (FR5 of define-executor-contract). The host one leaves with the
         // round, at its close or its discard.
         environment.materialize("round:" + request.context().taskId(), null);
+        try {
+            law.seal(environment);
+        } catch (RuntimeException e) {
+            environment.dispose(); // no round was opened, so no close or discard will remove the scratch
+            throw e;
+        }
         return hold.hold(new HostRound(environment, ProgramChannel.freshPath(environment, ANSWER_NAME, "answer")));
     }
 

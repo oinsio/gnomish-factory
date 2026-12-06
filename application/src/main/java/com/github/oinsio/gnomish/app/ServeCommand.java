@@ -110,7 +110,7 @@ final class ServeCommand {
         // claim, assessed before the tracker is touched — a refusal is startup failure, exit 1.
         PreconditionRecheck rechecks = startupGates.assessPreconditions(scope.registeredClone(), definition);
         int effectiveSlots = serveArguments.slots() != null ? serveArguments.slots() : serveProperties.slots();
-        InstanceId instanceId = scope.mintInstanceId();
+        InstanceId instanceId = scope.instanceId();
         TrackerAdapterFactory factory = trackerWiring.resolveFactory(trackerConfig);
 
         // FR12, D7: the startup smoke test stays here (the command owns the exit-code failure);

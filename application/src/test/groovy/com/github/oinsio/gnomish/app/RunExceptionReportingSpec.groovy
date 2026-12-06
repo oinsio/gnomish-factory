@@ -1,12 +1,14 @@
 package com.github.oinsio.gnomish.app
 
 import ch.qos.logback.classic.Level
+import com.github.oinsio.gnomish.app.branch.BranchQuarantineException
 import com.github.oinsio.gnomish.app.port.git.BoxGitVersionRefusedException
 import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException
 import com.github.oinsio.gnomish.app.port.git.GitVersionRefusedException
 import com.github.oinsio.gnomish.app.port.git.UnsupportedStateFileVersionException
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableException
 import com.github.oinsio.gnomish.app.port.run.ImageContractRefusedException
+import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -108,7 +110,9 @@ class RunExceptionReportingSpec extends Specification implements StdoutCaptureFi
             ]),
             // FR18 of define-executor-contract: the two figures are the operator's line
             new UsageTotalsMismatchException('PROJ-1', UsageSnapshot.EMPTY,
-            new UsageSnapshot([:], UsageCost.NONE, 1, null))
+            new UsageSnapshot([:], UsageCost.NONE, 1, null)),
+            // FR23 of harden-verification-integrity: a foreign range ends run --resume with its diagnosis
+            new BranchQuarantineException('PROJ-1', new BranchShape.ForeignRange('a' * 40, 'b' * 40))
         ]
     }
 
@@ -194,7 +198,10 @@ class RunExceptionReportingSpec extends Specification implements StdoutCaptureFi
             // FR6 of add-doctor-command: the doctor report is already on stdout
             new DoctorFailedException(1),
             // FR12, UX2 of define-executor-contract: the kit's report is already on stdout
-            new ExecutorVerifyFailedException(3)
+            new ExecutorVerifyFailedException(3),
+            // FR22 of harden-verification-integrity: the admission's one line is already on stdout
+            AdmissionStoppedException.refused('PROJ-1'),
+            AdmissionStoppedException.undelivered('PROJ-1')
         ]
     }
 

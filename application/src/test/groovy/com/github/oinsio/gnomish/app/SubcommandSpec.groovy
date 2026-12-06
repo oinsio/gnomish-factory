@@ -49,6 +49,15 @@ class SubcommandSpec extends Specification {
         Subcommand.parse(args) == Subcommand.USAGE
     }
 
+    // FR22 of harden-verification-integrity: an 'admit' token dispatches to ADMIT
+    def "parse() recognizes an 'admit' token"() {
+        given:
+        def args = new DefaultApplicationArguments('admit', '--dir=/tmp/x', 'task-1')
+
+        expect:
+        Subcommand.parse(args) == Subcommand.ADMIT
+    }
+
     // FR2 of add-factory-serve (task 5.1): a 'serve' token dispatches to SERVE
     def "parse() recognizes a 'serve' token"() {
         given:
@@ -128,6 +137,7 @@ class SubcommandSpec extends Specification {
         ex.message.contains('run')
         ex.message.contains('status')
         ex.message.contains('usage')
+        ex.message.contains("'gnomish admit'")
         ex.message.contains("'gnomish project'")
         ex.message.contains("'gnomish doctor'")
         ex.message.contains("'gnomish executor'")

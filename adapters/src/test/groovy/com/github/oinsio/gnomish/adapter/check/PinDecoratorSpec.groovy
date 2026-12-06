@@ -23,6 +23,7 @@ import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Usage
 import com.github.oinsio.gnomish.executorcontract.Workspace
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.ObjectId
 import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
@@ -89,7 +90,7 @@ class PinDecoratorSpec extends Specification implements PinCheckFixture {
     }
 
     private ObjectId attemptWith(Map<String, String> files) {
-        gitObjects.commit(new CommitRequest('refs/heads/gnomish/task-1', Optional.empty(), baseTip,
+        gitObjects.commit(FixtureCommits.request('refs/heads/gnomish/task-1', Optional.empty(), baseTip,
                 files.collect { path, text ->
                     text == null ? new TreeEdit.DeletePath(path) : new TreeEdit.PutFile(path, bytes(text))
                 }, metadata()))
@@ -237,7 +238,7 @@ class PinDecoratorSpec extends Specification implements PinCheckFixture {
     def "FR16: a substitution two stages back is caught at the point of use, on start and on a poll alike"() {
         given: 'the workflow weakened at stage 1, then honest work on top of it'
         def stage1 = attemptWith([(WORKFLOW): 'name: weakened'])
-        def stage3 = gitObjects.commit(new CommitRequest('refs/heads/gnomish/task-1', Optional.of(stage1), stage1,
+        def stage3 = gitObjects.commit(FixtureCommits.request('refs/heads/gnomish/task-1', Optional.of(stage1), stage1,
                 [
                     new TreeEdit.PutFile('src/Main.java', bytes('honest work'))
                 ], metadata(1_700_000_100L)))
@@ -294,7 +295,7 @@ class PinDecoratorSpec extends Specification implements PinCheckFixture {
         def pinned = guarded([], true, workspaceAt(attempt))
 
         and: 'the base branch moves on with a different workflow file after the binding'
-        gitObjects.commit(new CommitRequest('refs/heads/base', Optional.of(baseTip), baseTip,
+        gitObjects.commit(FixtureCommits.request('refs/heads/base', Optional.of(baseTip), baseTip,
                 [
                     new TreeEdit.PutFile(WORKFLOW, bytes('name: changed'))
                 ], metadata()))

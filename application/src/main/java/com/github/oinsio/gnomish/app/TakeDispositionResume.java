@@ -2,10 +2,12 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException;
 import com.github.oinsio.gnomish.app.branch.BranchRecoveryFailedException;
+import com.github.oinsio.gnomish.app.port.git.BoundaryViolationException;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
 
 /**
  * The "branch already exists" half of {@link TakeDisposition}'s {@code Ready} case (FR9, D3): the
@@ -27,7 +29,7 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape;
  * add-serve-sandbox-lifecycle; FR2, FR15 of harden-task-branch-contract; FR11 of
  * make-checkpoint-gate-durable (a gate loads the branch like any resumable shape; the loaded
  * routes decide approve-and-continue versus re-delivering a lost park); FR10 of
- * fix-terminal-receipt-convergence.
+ * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity.
  *
  * @param <B> the loaded-branch bundle {@code mechanics} produces
  * @param retry the bounded terminal-write retry every reconciled tracker write runs under — the
@@ -53,10 +55,18 @@ record TakeDispositionResume<B extends ResumedBranch>(
         // below is a failed recovery, so it is named as one before it reaches the take's crash
         // boundary, where the two categories of the unified accounting are otherwise
         // indistinguishable (FR14). Deliberate control flow keeps its own meaning — a usage refusal
-        // still exits 2, and the two branch verdicts already carry their own classification.
+        // still exits 2, and the two branch verdicts already carry their own classification. So does a
+        // boundary violation of the resume's lifecycle commit or salvage: the next pickup reads the
+        // same range, so it parks rather than counts (design D28 rule 4 of
+        // harden-verification-integrity); and so does the runtime-disk refusal, the run's operator
+        // precondition wherever a box is created (design D17 as amended).
         try {
             return routeByShape(order, shape);
-        } catch (UsageException | BranchQuarantineException | BranchRecoveryFailedException classified) {
+        } catch (UsageException
+                | BranchQuarantineException
+                | BoundaryViolationException
+                | RuntimeDiskRefusedException
+                | BranchRecoveryFailedException classified) {
             throw classified;
         } catch (RuntimeException failure) {
             throw new BranchRecoveryFailedException(order.taskId(), shape, failure);
@@ -67,13 +77,18 @@ record TakeDispositionResume<B extends ResumedBranch>(
         String taskId = order.taskId();
         return switch (shape) {
             // Delivery is terminal: the branch is done and only the tracker write may be owed.
-            case BranchShape.Delivered() -> TakeReconcileFinish.deliverCompleted(git, order, retry);
+            case BranchShape.Delivered() -> new TakeReconcileFinish(git).deliverCompleted(order, retry);
             case BranchShape.Created(),
                     BranchShape.InProgress(),
                     BranchShape.AwaitingApproval(),
                     BranchShape.Answered(),
                     BranchShape.Parked(),
                     BranchShape.CompletedUncleaned() -> routes().route(order);
+            // The first read decides nothing for a foreign range (design D28 rule 2 of
+            // harden-verification-integrity): it is taken before the reconcile with origin, so a
+            // push not yet fetched is missing and a range removed at origin is still here. The
+            // resume bootstrap's gate classifies again after its reconcile and parks the task.
+            case BranchShape.ForeignRange ignoredForeign -> routes().route(order);
             // Bare is routed to the fresh-claim path before resume is ever reached (TakeWorkRouter),
             // so arriving here with it is a routing defect, not a branch state — and the four
             // non-recoverable shapes stop the run with their own diagnosis (FR15). Unregistered is

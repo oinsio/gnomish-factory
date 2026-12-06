@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 /**
  * {@code gnomish dashboard [--dir] [--out] [--watch]} (FR1, FR7 of add-dashboard-page; design D8):
  * renders the self-contained HTML dashboard page. Resolves the pipeline and {@code tracker:}
- * section from {@code --dir} exactly as {@link BoardCommand} does, mints a throwaway {@link
+ * section from {@code --dir} exactly as {@link BoardCommand} does, under the process's one {@link
  * InstanceId} for the same reason {@link BoardCommand} does (design D8 — never written anywhere),
  * and hands the resulting {@link BoardSource} to one {@link DashboardWatch} per invocation — the one
  * dashboard assembly, which owns the output path ({@code --out}, or the page's file in the
@@ -55,7 +55,7 @@ final class DashboardCommand {
         RegisteredClone clone = scope.registeredClone();
         DashboardArguments dashboardArguments = argumentsParser.parse(args, clone);
         ReadOnlyTrackerResolution resolution =
-                trackerWiring.resolveReadOnly(dashboardArguments.dir(), scope.mintInstanceId());
+                trackerWiring.resolveReadOnly(dashboardArguments.dir(), scope.instanceId());
         DashboardWatch watch = new DashboardWatch(
                 clone.layout(),
                 factoryProperties.instanceName(),

@@ -6,6 +6,9 @@ import com.github.oinsio.gnomish.app.port.check.PendingAdoption
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.port.AttemptCommitWorkspace
+import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.executorcontract.Capability
@@ -178,5 +181,24 @@ class ProgramCheckBindingSpec extends ProgramPollSpecBase {
         started.failureClass() == FailureClass.INFRASTRUCTURE
         started.reason().contains('runs in a fresh box at the attempt commit, and the working copy names none (DirectoryWorkspace)')
         boxes.isEmpty()
+    }
+
+    // FR14, design D17 as amended of harden-verification-integrity: the runtime-disk refusal is the
+    // run's operator precondition, so it is never this request's failed answer
+    def "FR14: a box refused for too little runtime free space leaves the binding as the refusal itself"() {
+        given:
+        def refusal = new RuntimeDiskRefusedException(new DiskHeadroom(1, 100, 1, 100, DiskThresholds.DEFAULTS))
+        def refusing = { String attemptCommit, List<String> egress ->
+            throw refusal
+        } as FreshBoxSource
+        int before = launches.get()
+
+        when:
+        binding(runs, refusing).bind(REF, attempt())
+
+        then:
+        def thrown = thrown(RuntimeDiskRefusedException)
+        thrown.is(refusal)
+        launches.get() == before
     }
 }

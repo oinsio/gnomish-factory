@@ -76,7 +76,7 @@ import java.util.Set;
  * <p><b>Aggregation order (deterministic, NFR-R1).</b> Errors are concatenated
  * coarsest-file-first, in tier order: parse (config, pipeline, then stages in
  * discovery order), structural (same order), consistency, mapping, tracker-seam,
- * domain, referenced-files, settings, then check-seam. The same tree always yields
+ * domain, protected declarations, referenced-files, settings, then check-seam. The same tree always yields
  * an equal outcome.
  *
  * <p><b>No execution (NFR-S1) / no writes (NFR-R1).</b> The loader only reads text,

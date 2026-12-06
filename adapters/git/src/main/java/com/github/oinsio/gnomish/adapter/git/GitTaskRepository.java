@@ -247,12 +247,15 @@ public final class GitTaskRepository implements TaskLifecycleStore {
      */
     @Override
     public void finishCleanup(String taskId) {
+        // Host mode judges no range at the register's move (NG3, NG10; design D26 of
+        // harden-verification-integrity): the pair is read once and its range left undefended by name.
+        var reading = LifecycleRange.read(runner, cloneDir, taskId, TaskLifecycleEvent.COMPLETED);
         GitObjectsTerminalCommits.cleanUp(
                 gitObjects,
                 new TaskLifecycleCommitWriter(
                         gitObjects, TaskLifecycleCommitWriter.FACTORY_IDENTITY, clock.instant(), epochs),
                 taskId,
-                TaskBranchRefs.head(taskId));
+                new LifecycleRange.Closing(reading, JudgedRange.hostUndefended(reading)));
     }
 
     /**
@@ -387,7 +390,8 @@ public final class GitTaskRepository implements TaskLifecycleStore {
                                 worktree,
                                 taskId,
                                 ClaimEpochTrailer.stamp(
-                                        message, epochs.epochFor(taskId).orElse(null)))
+                                        message, epochs.epochFor(taskId).orElse(null)),
+                                JudgedRange::hostUndefended)
                 instanceof WorktreeClosingCommit.Outcome.Failed failed) {
             throw new GitTaskRepositoryException(taskId, event, failed.step(), failed.evidence());
         }

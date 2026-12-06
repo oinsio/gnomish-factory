@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.check.http.HttpRunContext
 import com.github.oinsio.gnomish.adapter.git.*
+import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.app.PendingRoundKills.Kill
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
@@ -12,14 +13,17 @@ import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.sandbox.*
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import java.nio.file.Files
 import java.nio.file.Path
@@ -57,7 +61,7 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
             worktree()
         }
         def taskGit = kill.git == null ? git : TaskGitFixture.real(kill.git)
-        def run = RunRound.of(pending)
+        def run = RunRound.of(clone, pending)
         def assembly = newAssembly(FakeAgentSupport.propertiesFor('plain-round'), VirtualTimeEquipment.on(new VirtualClock()))
                 .withHostGitPush(taskGit.midRoundPush(), run)
         def persistence = taskGit.store().attemptPersistence(workingCopy, TASK, run.rounds())
@@ -70,19 +74,16 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
         def clock = new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600))
         def box = new LocalBoxEnvironment(clone, Files.createDirectories(tempDir.resolve(boxName)))
         def cell = new CurrentRound()
-        def lease = new EnvironmentLease({ -> box }, BRANCH, [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), pipeline().stages())
-        ])
-        if (pending != null) {
-            // As ContainerRunSupport.reattachFor makes the box live before a resume over an interrupted
-            // verification: the round source opens no round on the way to re-verify it.
-            lease.environmentFor('build')
-        }
-        def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(lease, git, clone, TASK, cell, clock),
-                null, null, objects(), new RemoteAttemptDelivery(git, clone, TASK), cell, pending)
+        // A box per round, keyed by its token (design D11 of harden-verification-integrity); a resume
+        //     over an interrupted verification asks for none, as ContainerResumePreparation asks for none.
+        def roundBox = new RoundBox({ RoundToken served ->
+            box
+        }, git, clone, TASK, cell)
+        def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), git, clone, TASK, cell, clock),
+                null, null, objects(), new RemoteAttemptDelivery(git, clone, TASK), cell, pending, kill.disk, GitAttemptChanges.in(git, clone))
         def assembly = newAssembly(FakeAgentSupport.propertiesFor('plain-round'), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
         def persistence = new PushBestEffortAttemptPersistence(
-                new EnvironmentAttemptPersistence(box, git, clone, objects(), cell, this.git.epochs()),
+                new EnvironmentAttemptPersistence(roundBox, git, clone, objects(), cell, this.git.epochs(), new VirtualClock()),
                 new BestEffortClosingPush(git), clone)
         resumed(assembly, clone, kill.persistence(persistence), new RecordedAttemptCommitWorkspace(cell), listener, kill)
     }
@@ -93,13 +94,15 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
         def definition = pipeline()
         def binding = LawBinding.workingTree(clone)
         def described = assembly.describe(new RunOrder(lawRoot, null, definition, false), new DescribeMedium.Host(lawRoot),
-                [], binding) as DescribedLaw
+                [], RunLaw.open(binding)) as DescribedLaw
         def childEnv = assembly.checks.childEnv(assembly.sandboxProperties.envPassthrough(), definition, [])
         def stageRounds = ExecutorAdapterSelector.stageRounds(assembly, childEnv, LAW, described, definition,
                 HttpRunContext.none(), RunLaw.open(binding).pinCheck())
+        // As RunAssembler builds the ports: the free-space probe the run's pieces carry, none on the host.
         def ports = new EnginePorts(kill.port(stageRounds.port()), listener, persistence, assembly.time,
                 assembly.sandbox == null ? AttemptDelivery.assumedDelivered() : assembly.sandbox.attemptDelivery(),
-                described.executors(), stageRounds.identity())
+                described.executors(), stageRounds.identity(), PendingBounds.DEFAULTS, VerifyChainEnd.unscoped(),
+                assembly.sandbox == null ? RuntimeDiskProbe.noRuntime() : assembly.sandbox.diskProbe())
         new Engine().run(definition, FakeAgentSupport.defaultTaskContext(), stateAt(REGISTER), workspace, ports)
     }
 

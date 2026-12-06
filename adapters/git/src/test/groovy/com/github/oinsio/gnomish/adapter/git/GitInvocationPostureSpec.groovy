@@ -126,11 +126,12 @@ class GitInvocationPostureSpec extends Specification implements BareGitRepoFixtu
 
         and: 'the task branch, and no trace yet of the helper'
         gitOutput(clone, 'branch', BRANCH)
+        gitOutput(clone, 'update-ref', FactoryRegisterRefs.of(InvocationTaskFlow.TASK).name(), "refs/heads/${BRANCH}")
         Path marker = clone.resolve(AdversarialGitConfig.CREDENTIAL_GET_MARKER)
         assert !Files.exists(marker)
 
         when:
-        def pushed = new RefspecPush(runner).push(clone, BRANCH)
+        def pushed = new ClosingPush(runner).push(clone, InvocationTaskFlow.TASK)
 
         then: "the helper the operator's global configuration names was asked for credentials"
         Files.exists(marker)

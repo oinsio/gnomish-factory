@@ -34,7 +34,20 @@ public final class RefTipSource implements BranchTipSource {
      * @return the source
      */
     public static RefTipSource at(GitRunner runner, Path cloneDir, String taskId, String tipRef) {
-        FactoryRegisterRead.RegisterReading reading = new FactoryRegisterRead(runner).at(cloneDir, taskId, tipRef);
+        return of(runner, cloneDir, new FactoryRegisterRead(runner).at(cloneDir, taskId, tipRef));
+    }
+
+    /**
+     * The source of a pair a caller already read, so a decision and the write it leads to stand on
+     * one reading ({@code crash-consistency.md} item 14): the replica reconciler's foreign-range arm
+     * classifies the reading its compare-and-swap then names ({@link ForeignRangeRetreat}).
+     *
+     * @param runner the git subprocess runner this read shares with the rest of the run
+     * @param cloneDir the clone to read in
+     * @param reading the pair, one reading ({@link FactoryRegisterRead#at})
+     * @return the source
+     */
+    static RefTipSource of(GitRunner runner, Path cloneDir, FactoryRegisterRead.RegisterReading reading) {
         return new RefTipSource(
                 reading.registered().map(commit -> new GitShowTip(runner, cloneDir, commit)), reading.relation());
     }

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState;
+import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.take.FinishTransition;
@@ -31,13 +32,28 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
  * landed is never posted twice. Zero engine rounds either way: a {@code Completed} task has no
  * legitimate resume, and re-running its last stage would pay for delivered work (NFR-C1).
  *
+ * <p>Both read the rounds their report lists through the same {@link TakeFinishReport}, built over
+ * the task-git bundle this reconcile holds, from the branch's history up to its register: the same
+ * rows a fresh finish read before its outcome commit (FR24 of harden-verification-integrity).
+ *
  * <p>The park half lives in {@link TakeReconcile}; this class was split from it for file size.
  *
- * <p>Implements FR9, FR10 of harden-task-branch-contract; FR10, D10, NFR-C1 of add-claim-heartbeat.
+ * <p>Implements FR9, FR10 of harden-task-branch-contract; FR10, D10, NFR-C1 of add-claim-heartbeat;
+ * FR24 of harden-verification-integrity.
  */
 final class TakeReconcileFinish {
 
-    private TakeReconcileFinish() {}
+    private final TaskGit git;
+    private final TakeFinishReport finishReport;
+
+    /**
+     * @param git the task-git capability set the delivered branch state and the recorded rounds
+     *     are read through; never null
+     */
+    TakeReconcileFinish(TaskGit git) {
+        this.git = git;
+        this.finishReport = new TakeFinishReport(new RecordedRoundsRead(git.store()));
+    }
 
     /**
      * Posts the deferred finish for a delivered-but-unfinished branch and returns {@link
@@ -45,7 +61,6 @@ final class TakeReconcileFinish {
      *
      * <p>Implements FR10, D10, NFR-C1 of add-claim-heartbeat.
      *
-     * @param git the task-git capability set the delivered branch state is read through; never null
      * @param order the take order of the just-claimed task whose branch recorded {@code Completed}:
      *     the clone, the task's identity, the tracker the deferred finish is made through, and this
      *     instance's identity for the pre-write claim check; never null
@@ -53,13 +68,13 @@ final class TakeReconcileFinish {
      *     wiring's (FR18 of supervise-daemon-loops-and-embed-dashboard); never null
      * @return the {@link TakeResult.Delivered} the deferred finish produced; never null
      */
-    static TakeResult deliverCompleted(TaskGit git, TakeOrder order, TerminalWriteRetry retry) {
+    TakeResult deliverCompleted(TakeOrder order, TerminalWriteRetry retry) {
         DeliveredBranchState delivered =
                 git.branches().readDelivered(order.run().cloneDir(), order.taskId());
         var completed = new TaskOutcome.Completed(delivered.finalState());
         // A recovered completion, so the tracker is probed before the write is re-driven (FR10): a
         // task already finished there needs no second finish, only the cleanup this tip already has.
-        return TakeFinishReport.finish(
+        return finishReport.finish(
                 completed,
                 delivered.context(),
                 TaskIdSanitizer.branchName(order.taskId()),
@@ -87,10 +102,10 @@ final class TakeReconcileFinish {
      * @param retry the bounded terminal-write retry the deferred finish runs under; never null
      * @return the {@link TakeResult.Delivered} the deferred finish produced; never null
      */
-    static TakeResult finishUncleaned(
+    TakeResult finishUncleaned(
             ResumedBranch branch, TaskState finalState, Runnable cleanup, TakeOrder order, TerminalWriteRetry retry) {
         var completed = new TaskOutcome.Completed(finalState);
-        return TakeFinishReport.finish(
+        return finishReport.finish(
                 completed,
                 branch.context(),
                 branch.branchName(),

@@ -168,7 +168,7 @@ public final class Engine {
         var poll = new PendingPoll(ports.executor(), ports.persistence(), ports.time(), ports.listener());
         var checkRounds = new CheckRounds(ports, poll);
         var verifyOrchestrator = new VerifyOrchestrator(
-                checkRounds, ports.describedExecutors(), ports.time().clock(), ports.listener());
+                checkRounds, ports.describedExecutors(), ports.time().clock(), ports.listener(), ports.chainEnd());
         var loop = new StageAttemptLoop(ports, verifyOrchestrator, poll, definition);
         var currentState = state;
         var currentStage = stage;

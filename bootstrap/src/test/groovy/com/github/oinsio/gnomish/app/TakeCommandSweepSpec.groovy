@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
@@ -10,6 +9,8 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.project.RegisteredClone
+import com.github.oinsio.gnomish.app.sandboxlifecycle.BoxOwnership
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -78,10 +79,10 @@ tracker:
     }
 
     // Scenario: tracker/tracker-take / A tracker error during the sweep skips the verdict
-    def "the startup sweep pass runs once, for this invocation's own directory and liveness verdict"() {
+    def "the startup sweep pass runs once, for this invocation's own directory and ownership verdict"() {
         given:
         def calls = []
-        SandboxLifecyclePass pass = { Path dir, LivenessVerdict liveness ->
+        SandboxLifecyclePass pass = { Path dir, SweepOwnership liveness ->
             calls << [dir, liveness]
             'sweep: 1 checked-alive'
         }
@@ -93,9 +94,10 @@ tracker:
         thrown(TakeExitCodeException)
         calls.size() == 1
         calls[0][0] == projectDir
-        // The standing reaper has published no listing yet at startup, so the oracle fails closed:
-        // no live-key set, and every tracked object is skipped rather than judged unowned (NFR-R1).
-        calls[0][1] instanceof LivenessVerdict.NoVerdict
+        // FR12, D15 of harden-verification-integrity: the pass gets the one ownership owner, which
+        // reads the tenure book and lists the tracker itself after the object listing; a failed
+        // listing leaves each object that needs it skipped (BoxOwnershipRowsSpec, row 5).
+        calls[0][1] instanceof BoxOwnership
     }
 
     // NFR-R1: a Docker outage aborts the pass; the take has not even claimed a task yet and must
@@ -104,7 +106,7 @@ tracker:
     // Scenario: sandbox/sandbox-lifecycle / A skipped sweep blocks nothing and is retried on the next pass
     def "a failing sweep pass never fails the take"() {
         given:
-        SandboxLifecyclePass pass = { Path dir, LivenessVerdict liveness ->
+        SandboxLifecyclePass pass = { Path dir, SweepOwnership liveness ->
             throw new IllegalStateException('docker daemon is unreachable')
         }
 

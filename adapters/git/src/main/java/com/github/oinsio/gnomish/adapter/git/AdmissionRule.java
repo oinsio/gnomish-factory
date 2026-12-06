@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
-import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import java.util.Optional;
 
@@ -40,6 +39,16 @@ record AdmissionRule(PathPermit gnome, Optional<FactoryTop> top) {
         return new AdmissionRule(PathPermit.none(), Optional.empty());
     }
 
+    /**
+     * The range above the register at a closing commit on the tip ({@link JudgedRange}; design D22
+     * rule 2, D26 of harden-verification-integrity): gnome commits only, any path under the
+     * gnome-writable {@code decisions/} subtree permitted, no factory top — every range this clone
+     * admitted mid-round passes it.
+     */
+    static AdmissionRule gnomeRange() {
+        return new AdmissionRule(PathPermit.decisionsSubtree(), Optional.empty());
+    }
+
     /** A mid-round harvest of round {@code key}: gnome commits only, its request the one permitted path. */
     static AdmissionRule midRound(AttemptKey key, RoundToken token) {
         return new AdmissionRule(
@@ -59,18 +68,6 @@ record AdmissionRule(PathPermit gnome, Optional<FactoryTop> top) {
     }
 
     /**
-     * The state commit of round {@code key} ({@link EnvironmentAttemptPersistence}): the factory's
-     * {@code state.json} and the round's trace, above the admitted snapshot, under the subject
-     * rendered from the {@code recorded} round (FR14 of define-executor-contract).
-     */
-    static AdmissionRule state(AttemptKey key, AttemptRecord recorded, RoundToken token, String tracePath) {
-        return closing(
-                PathPermit.only(EnvelopePaths.answerFile(key, token).relative()),
-                ServiceCommitMessages.round(recorded),
-                PathPermit.only(EnvelopePaths.STATE_JSON_PATH, tracePath));
-    }
-
-    /**
      * A pending commit of an open round ({@link InBoxPendingCommit}; design D21 of
      * migrate-verify-to-executor-contract): no gnome commit may sit in its range — its parent is the
      * round's last registered commit, which the writer's parent check asserts — and the factory's
@@ -80,15 +77,6 @@ record AdmissionRule(PathPermit gnome, Optional<FactoryTop> top) {
      */
     static AdmissionRule pending(String subject) {
         return closing(PathPermit.none(), subject, PathPermit.only(EnvelopePaths.STATE_JSON_PATH));
-    }
-
-    /**
-     * An in-box salvage ({@link EnvironmentSalvage}): no round owns it, so the gnome-writable
-     * subtree is what its commits may change — the salvage restored every factory-owned path from
-     * the box's {@code HEAD} before it staged ({@link FactoryOwnedPaths}).
-     */
-    static AdmissionRule salvage() {
-        return closing(PathPermit.decisionsSubtree(), ServiceCommitMessages.salvage(), PathPermit.decisionsSubtree());
     }
 
     private static AdmissionRule closing(PathPermit gnome, String subject, PathPermit permit) {

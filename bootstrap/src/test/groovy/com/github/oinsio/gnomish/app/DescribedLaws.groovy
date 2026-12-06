@@ -16,10 +16,10 @@ final class DescribedLaws {
 
     /** The law's programs described by {@code answers}, by name; no connection admitted. */
     static DescribedLaw described(Map<String, com.github.oinsio.gnomish.executorcontract.Describe> answers) {
-        new DescribedLaw(LawBinding.workingTree(Path.of('/tmp/law')), answers, [:])
+        new DescribedLaw(RunLaw.open(LawBinding.workingTree(Path.of('/tmp/law'))), answers, [:])
     }
 
     static DescribedLaw connected(Map<String, AdmittedConnection> connections) {
-        new DescribedLaw(LawBinding.workingTree(Path.of('/tmp/law')), [:], connections)
+        new DescribedLaw(RunLaw.open(LawBinding.workingTree(Path.of('/tmp/law'))), [:], connections)
     }
 }

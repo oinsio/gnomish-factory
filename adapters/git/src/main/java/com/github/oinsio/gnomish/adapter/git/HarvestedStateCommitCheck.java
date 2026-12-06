@@ -7,40 +7,29 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.Arrays;
 
 /**
- * The harvest-boundary integrity check for a sandboxed round's <b>state commit</b> (FR22,
- * design D16). The admission ({@link HarvestAdmission}, FR23) is factory-side too, and judges the
- * range above the register by its subjects, parents and state-directory paths; this one judges
- * the content of the commit the factory itself asked the environment for: once {@link
- * EnvironmentAttemptPersistence} has harvested the in-box state commit into the quarantine, two
- * properties must hold before the admission may move the branch to it.
+ * The harvest-boundary integrity check for a sandboxed round's own <b>pending commit</b> (design D21
+ * of migrate-verify-to-executor-contract), the one factory commit still made inside a box: a pending
+ * round's box keeps running, so its {@code HEAD} must follow the commit ({@link InBoxPendingCommit}).
+ * The admission ({@link HarvestAdmission}, FR23) is factory-side too, and judges the range above the
+ * register by its subjects, parents and state-directory paths; this one judges the content of the
+ * commit the factory itself asked the box for, before the admission may move the branch to it.
  *
  * <ul>
- *   <li><b>parent-check</b> — the round's last registered commit (its snapshot, or the last
- *       pending commit landed on it; design D21 of migrate-verify-to-executor-contract) must be the
- *       harvested commit's <em>only</em> parent; a commit inserted inside the environment (a daemon, a gnome that
- *       kept running) aborts the round, and so does a second parent, which an in-box {@code
- *       MERGE_HEAD} could otherwise attach to the factory's own commit to carry unreviewed
- *       history onto the branch while both read-backs still pass;
- *   <li><b>read-back</b> — the harvested {@code state.json} and trace blob must be
- *       byte-identical to what the factory wrote through the environment channel, so in-box
- *       tampering between {@code putFile} and the commit aborts it too.
+ *   <li><b>parent-check</b> — the round's last registered commit must be the harvested commit's
+ *       <em>only</em> parent; a commit inserted inside the box (a daemon, a gnome that kept running)
+ *       aborts the round, and so does a second parent, which an in-box {@code MERGE_HEAD} could
+ *       otherwise attach to carry unreviewed history onto the branch;
+ *   <li><b>read-back</b> — the harvested {@code state.json} must be byte-identical to what the
+ *       factory wrote into the box.
  * </ul>
  *
- * <p>Both reads are bare-object reads against the factory clone ({@link GitObjects}): no
- * checkout and no hooks, so nothing authored inside the environment is executed in order to
- * judge the environment. Every mismatch throws {@link RoundBoundaryViolationException}, which
- * the engine turns into {@code Aborted} while the branch keeps the evidence.
+ * <p>The round's state commit and a check's pending commit are no longer judged here: they are built
+ * from objects in the factory clone, never in a box (design D19 of harden-verification-integrity).
  *
- * <p>What this check does <b>not</b> establish: the state commit's tree beyond those two blobs.
- * {@code git commit} publishes whatever the in-box index holds, so a path a daemon staged
- * alongside the two factory files rides the commit unjudged outside the state directory — the
- * admission refuses only a state-directory path beyond the two (design D18 of
- * tighten-spec-contract). FR22 scopes the
- * read-back to exactly the channel-delivered files (design D16); a wider guarantee would need a
- * snapshot-to-state tree diff this check deliberately does not run.
- *
- * <p>The same two properties judge a harvested <b>pending commit</b> ({@link #verifyPending}), whose
- * one channel-delivered file is {@code state.json}.
+ * <p>Both reads are bare-object reads against the factory clone ({@link GitObjects}): no checkout
+ * and no hooks, so nothing authored inside the environment is executed in order to judge it. Every
+ * mismatch throws {@link RoundBoundaryViolationException}, which the engine turns into {@code
+ * Aborted} while the branch keeps the evidence.
  *
  * <p>Implements FR22 of add-sandbox-core; FR20 of migrate-verify-to-executor-contract.
  */
@@ -57,35 +46,14 @@ final class HarvestedStateCommitCheck {
     }
 
     /**
-     * Runs the parent-check and both read-backs against the harvested tip, cheapest first.
-     *
-     * @param taskId the task being checked, for the violation message
-     * @param tip the harvested state commit
-     * @param expectedParent the round's last registered commit, the only permitted parent of {@code tip}
-     * @param tracePath the branch-relative path the round's trace was written to
-     * @param stateBytes the {@code state.json} bytes the factory wrote through the channel
-     * @param traceBytes the trace bytes the factory wrote through the channel
-     * @throws RoundBoundaryViolationException if the parent is wrong, unreadable or not the only
-     *     one, or if either harvested blob differs from what the factory wrote
-     */
-    void verify(
-            String taskId, String tip, String expectedParent, String tracePath, byte[] stateBytes, byte[] traceBytes) {
-        verifyParent(taskId, tip, expectedParent);
-        // Resolved once for both read-backs rather than per blob. It cannot be empty here:
-        // verifyParent has already resolved tip^, which no unresolvable tip has.
-        ObjectId tipCommit = gitObjects.resolveRef(tip).orElseThrow();
-        readBack(taskId, tipCommit, EnvelopePaths.STATE_JSON_PATH, stateBytes);
-        readBack(taskId, tipCommit, tracePath, traceBytes);
-    }
-
-    /**
      * The parent-check and the {@code state.json} read-back of a harvested pending commit.
      *
      * @param taskId the task being checked, for the violation message
      * @param tip the harvested pending commit
      * @param expectedParent the round's last registered commit, the only permitted parent
      * @param stateBytes the {@code state.json} bytes the factory wrote into the box
-     * @throws RoundBoundaryViolationException as {@link #verify}
+     * @throws RoundBoundaryViolationException if the parent is wrong, unreadable or not the only
+     *     one, or if the harvested {@code state.json} differs from what the factory wrote
      */
     void verifyPending(String taskId, String tip, String expectedParent, byte[] stateBytes) {
         verifyParent(taskId, tip, expectedParent);

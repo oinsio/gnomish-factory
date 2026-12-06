@@ -84,3 +84,15 @@ start run steps/scripted-verdict.sh
 start exit 0
 poll run steps/scripted-verdict.sh
 poll exit 0
+
+[verdict-request-kept]
+# A verdict program under the reference describe that keeps the request it read on stdin beside its
+# per-run link, as `<link>.request` (steps/request-keep.sh), and answers an empty verdict: a spec reads
+# back the whole request a check round sent through the box's own channel (task 7.4 of
+# harden-verification-integrity, ProtectedChangesIdentitySpec).
+* export REQUEST_FILE @request
+describe result data/executor-describe#reference
+describe exit 0
+start run steps/request-keep.sh
+start result data/executor-result#verdict
+start exit 0

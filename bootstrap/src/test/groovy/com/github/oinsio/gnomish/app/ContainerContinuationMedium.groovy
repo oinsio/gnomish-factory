@@ -7,10 +7,12 @@ import com.github.oinsio.gnomish.adapter.git.BestEffortClosingPush
 import com.github.oinsio.gnomish.adapter.git.DenialCursorSource
 import com.github.oinsio.gnomish.adapter.git.EnvironmentAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository
+import com.github.oinsio.gnomish.adapter.git.GitOperatorAdmission
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.LocalBoxEnvironment
 import com.github.oinsio.gnomish.adapter.git.PushBestEffortAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.PushBestEffortTaskLifecycleStore
+import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.adapter.git.VirtualTimeGitRetries
@@ -18,12 +20,14 @@ import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
+import com.github.oinsio.gnomish.app.port.git.OperatorAdmission
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Engine
 import com.github.oinsio.gnomish.domain.engine.EnginePorts
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -36,6 +40,7 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.CommitMetadata
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
@@ -43,12 +48,12 @@ import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
+import java.util.Optional
 
 /**
  * The container medium of the identity specs (task 5.3 of make-checkpoint-gate-durable): a factory
@@ -81,7 +86,7 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
     private final Path origin
     private final GitProcessRunner runner = new GitProcessRunner()
     private final ScriptedSandboxDocker docker = new ScriptedSandboxDocker()
-    private final SandboxProperties sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null)
+    private final SandboxProperties sandbox = new SandboxProperties('gnomish/img', null, null, null, [], false, null, null, null, null, null, null)
 
     ContainerContinuationMedium(Path root) {
         this.root = Files.createDirectories(root)
@@ -107,12 +112,12 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
         def objects = objects()
         def first = TaskState.atStageStart(definition.stages().first().name())
         new PushBestEffortTaskLifecycleStore(
-                new GitObjectsTaskRepository(objects, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
+                new GitObjectsTaskRepository(objects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
                 runner, cloneDir, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock()).createTask(context(taskId),
                 TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), first)
         def outcome = drive(taskId, definition, FakeAgentSupport.propertiesFor(scenario), context(taskId), first)
         assert outcome instanceof TaskOutcome.Paused || outcome instanceof TaskOutcome.Escalated: "the run of ${taskId} did not park: ${outcome}"
-        support(cloneDir, taskId, segments(definition)).recordPark(outcome, TrackerWrite.NONE)
+        support(cloneDir, taskId).recordPark(outcome, TrackerWrite.NONE)
     }
 
     /**
@@ -124,15 +129,17 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
         def objects = objects()
         def rounds = new CurrentRound()
         def box = new LocalBoxEnvironment(cloneDir, Files.createTempDirectory(root, 'box'))
-        def lease = new EnvironmentLease({
-            -> box
-        }, TaskIdSanitizer.branchName(taskId), segments(definition))
-        def source = new SandboxRoundEnvironmentSource(lease, runner, cloneDir, taskId, rounds, new VirtualClock())
+        def roundBox = new RoundBox({ RoundToken served ->
+            box
+        }, runner, cloneDir, taskId, rounds)
+        def source = new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, cloneDir, taskId, rounds, new VirtualClock())
         // Ahead of the fixed instant the local box stamps process starts with, so wall time is positive.
         def executor = ClaudeStageFixture.executor(agent, new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)), ChildEnvAllowlist.none(), LAW, source)
         // Behind the closing push, as ContainerRunSupport#persistence assembles it (design D13).
         def persistence = new PushBestEffortAttemptPersistence(
-                new EnvironmentAttemptPersistence(box, runner, cloneDir, objects, rounds, ClaimEpochSource.NONE),
+                new EnvironmentAttemptPersistence({
+                    -> Optional.of(box)
+                }, runner, cloneDir, objects, rounds, ClaimEpochSource.NONE, new VirtualClock()),
                 new BestEffortClosingPush(runner), cloneDir)
         def clock = new VirtualClock()
         // The engine's check rounds through the run's check dispatch, as the run assembly routes them
@@ -149,42 +156,40 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
         def tip = objects.resolveRef(ref).get()
         def identity = new CommitIdentity('gnome', 'gnome@sandbox.local')
         def now = Instant.parse('2026-01-01T00:00:00Z')
-        objects.commit(new CommitRequest(ref, Optional.of(tip), tip,
+        objects.commit(FixtureCommits.request(ref, Optional.of(tip), tip,
                 [
                     new TreeEdit.PutFile(BranchHistory.STALE_REQUEST, '{"question":"left over?","options":[]}'.getBytes('UTF-8'))
                 ],
                 new CommitMetadata(identity, now, identity, now, 'a request left on the tip')))
         gitOutput(cloneDir, 'push', 'origin', "${ref}:${ref}")
+        // A commit above a parked register is a foreign range (D28 of harden-verification-
+        // integrity): the operator's admission (D27) closes it and pushes the pair.
+        assert new GitOperatorAdmission(new GitProcessRunner(), new VirtualClock()).admit(cloneDir, taskId)
+        instanceof OperatorAdmission.Admitted
     }
 
     @Override
     void resume(String taskId, PipelineDefinition definition, String scenario, String decision) {
-        def factory = { Path c, String t, List<Segment> s, d, List<String> creds ->
-            support(c, t, s)
+        def factory = { Path c, String t, d, List<String> creds ->
+            support(c, t)
         } as ContainerSupportFactory
         def assembly = newAssembly(new ByteArrayInputStream(new byte[0]),
                 new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8'), FakeAgentSupport.propertiesFor(scenario))
         try {
             new ContainerResumeRunner(assembly, TaskGitFixture.real(), 'taskId', factory)
-                    .run(new RunOrder(cloneDir, null, definition, false), taskId, decision, segments(definition))
+                    .run(new RunOrder(cloneDir, null, definition, false), taskId, decision)
         } catch (AbortedException | RunParkedException ignored) {
             // The drive after the continuation ended (a scripted box never closes a round); the
             // continuation commit is already on origin.
         }
     }
 
-    private ContainerRunSupport support(Path clone, String taskId, List<Segment> segments) {
+    private ContainerRunSupport support(Path clone, String taskId) {
         def environments = docker.environments(TaskIdSanitizer.sanitize(taskId), clone, sandbox, root.resolve('guard'))
-        new ContainerRunSupport(runner, clone, taskId, environments, segments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
+        new ContainerRunSupport(runner, clone, taskId, environments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
     }
 
     private GitObjects objects() {
         GitObjects.open(cloneDir.resolve('.git'), Files.createTempDirectory(root, 'index'))
-    }
-
-    private static List<Segment> segments(PipelineDefinition definition) {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), definition.stages())
-        ]
     }
 }

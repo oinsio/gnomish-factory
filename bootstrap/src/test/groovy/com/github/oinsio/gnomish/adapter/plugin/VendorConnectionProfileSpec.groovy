@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.app.workspace.fake.AttemptCommitWorkspaces
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
 import com.github.oinsio.gnomish.domain.pipeline.LoadOutcome
+import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.executorcontract.ExecutorName
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import java.nio.file.Files
@@ -138,7 +139,7 @@ tracker:
         tracker.type() == 'github'
 
         and: 'the check answers with the core built-in, bound to its own remote, not GitHub\'s'
-        entry.executor(check, CheckRef.of(0, check), AttemptCommitWorkspaces.at('abc')) instanceof ScmStatusExecutor
+        entry.executor(check, CheckRef.of(0, check), AttemptCommitWorkspaces.at('abc'), VerifyingStages.of([])) instanceof ScmStatusExecutor
         entry.describe().egress() == ['127.0.0.1']
 
         and: 'neither registry knows the other port\'s name'

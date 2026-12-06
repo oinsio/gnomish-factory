@@ -40,6 +40,7 @@ class ServiceCommitMessagesSpec extends Specification {
         TaskLifecycleEvent.PAUSED | 'gnomish: task paused'
         TaskLifecycleEvent.ESCALATED | 'gnomish: task escalated'
         TaskLifecycleEvent.ABORTED | 'gnomish: task aborted'
+        TaskLifecycleEvent.ADMITTED | 'gnomish: task admitted'
     }
 
     def "FR2: taskEvent is total over every TaskLifecycleEvent constant, with no gaps"() {

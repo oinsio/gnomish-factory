@@ -46,7 +46,7 @@ class RegisterReadSpec extends Specification implements RegisteredRoundFixture {
         }
 
         then:
-        RefTipSource.at(runner, cloneDir, TASK, TIP_REF).tipRelation() == new TipRelation.AboveRegister()
+        RefTipSource.at(runner, cloneDir, TASK, TIP_REF).tipRelation() instanceof TipRelation.AboveRegister
         shape() == new BranchShape.InProgress()
         store.readTaskRecord(worktree(), TASK).get().outcome() == null
         store.readRecordedState(worktree(), TASK).get().position() == new Position.AtStage('implement')

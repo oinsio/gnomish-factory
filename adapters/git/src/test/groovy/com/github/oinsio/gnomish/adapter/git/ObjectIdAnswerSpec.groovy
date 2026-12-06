@@ -122,14 +122,16 @@ class ObjectIdAnswerSpec extends Specification {
         new FactoryRegisterRead(new ScriptedGit().answer(['rev-parse'], 1)).registered(CLONE, 'T-1').isEmpty()
     }
 
-    def "FR17: adopting origin's line refuses an origin register answer that is not one full object id"() {
+    // FR20 of harden-verification-integrity (D24): origin's register is read once, by the touchpoint
+    //     fetch that observed it, so that read is where a cut answer is refused.
+    def "FR17: the touchpoint fetch refuses an origin register answer that is not one full object id"() {
         given:
-        def git = new ScriptedGit().answer(['rev-parse'], 0, CUT + '\n').answer(['update-ref'], 0)
+        def git = ScriptedGit.reftableClone().answer(['fetch'], 0).answer(['rev-parse'], 0, CUT + '\n').answer(['update-ref'], 0)
 
         when:
-        new FactoryRegister(git).adopt(CLONE, 'T-1', 'refs/heads/gnomish/T-1', 'b' * 40, ID, null)
+        new TouchpointFetch(git).fetch(CLONE, 'T-1', 'gnomish/T-1', TouchpointFetch.Landing.TRACKING)
 
-        then: 'no transaction was written with the register left out or set to a prefix'
+        then: 'no observation was made of a prefix, and nothing was written'
         thrown(BranchTipUnavailableException)
         git.calls(['update-ref']).isEmpty()
     }

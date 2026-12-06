@@ -1,5 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
+import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
@@ -34,13 +37,13 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
                 return declared
             }
             def guardKey = [KEY, KEY + '-j', KEY + '-v'].find {
-                args == GuardCommands.inspectGuardRunning(it)
+                args == GuardCommands.inspectGuardRunning(BoxNames.name(it))
             }
             if (guardKey != null) {
                 return guardsRun.contains(guardKey) ? DockerResult.of(0, 'true\n', '') : DockerResult.of(1, '', 'No such object')
             }
             def ran = [KEY, KEY + '-j', KEY + '-v'].find {
-                args[0] == 'run' && args.contains(FactoryDockerLabels.guardName(it))
+                args[0] == 'run' && args.contains(FactoryDockerLabels.guardName(BoxNames.name(it)))
             }
             if (ran != null) {
                 guardsRun << ran
@@ -51,8 +54,8 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
 
     private ContainerEnvironments environmentsFor(String key) {
         new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, OwnershipMode.TRACKED, ImageContractCheck.current()),
-                key, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), 'proj-1',
+                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
+                key, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked(),
                 { -> DenialRestoration.none() }, [])
     }
 
@@ -77,22 +80,22 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
         where:
         role | suffix | pick
         'round' | '' | { ContainerEnvironments e ->
-            e.roundEnvironment()
+            e.roundEnvironment(RoundToken.of('c0ffee'))
         }
-        'judge' | '-j' | { ContainerEnvironments e ->
-            e.judgeEnvironment()
+        'request' | '-v' | { ContainerEnvironments e ->
+            e.verificationEnvironment('c0ffee', [])
         }
         'verification' | '-v' | { ContainerEnvironments e ->
-            e.verificationEnvironment()
+            e.verificationEnvironment('c0ffee')
         }
     }
 
     def "FR5: a guard that does not come up is recreated from the facts its first creation read"() {
         given: 'a guard that never reports running'
-        def environment = environmentsFor(KEY).roundEnvironment()
+        def environment = environmentsFor(KEY).roundEnvironment(RoundToken.of('c0ffee'))
         def script = docker.onRun
         docker.onRun = { List<String> args ->
-            args == GuardCommands.inspectGuardRunning(KEY) ? DockerResult.of(1, '', 'No such object') : script.call(args)
+            args == GuardCommands.inspectGuardRunning(BoxNames.name(KEY)) ? DockerResult.of(1, '', 'No such object') : script.call(args)
         }
 
         when:
@@ -100,7 +103,7 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
 
         then: 'the guard was run twice, from one inspection of its image'
         docker.runs.count {
-            it[0] == 'run' && it.contains(FactoryDockerLabels.guardName(KEY))
+            it[0] == 'run' && it.contains(FactoryDockerLabels.guardName(BoxNames.name(KEY)))
         } == 2
         inspections(sandbox.guardImage()) == 1
     }

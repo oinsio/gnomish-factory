@@ -1,7 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.app.git.ProjectScope
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 
 /**
@@ -16,7 +17,8 @@ class SandboxLifecycleSuffixedKeySpec extends SandboxLifecycleSweepSpecBase {
     static final def SCOPE = new ProjectScope(PROJECT, Optional.empty())
 
     private static String labels(String key) {
-        "com.github.oinsio.gnomish.task=${key},com.github.oinsio.gnomish.mode=tracked"
+        def role = key.endsWith('-j') ? 'judge' : key.endsWith('-v') ? 'verification' : 'main'
+        "com.github.oinsio.gnomish.task=${key},com.github.oinsio.gnomish.role=${role},com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7"
     }
 
     // Scenario: sandbox/execution-environment / Judge and verification objects of a live task classify alive
@@ -41,7 +43,7 @@ class SandboxLifecycleSuffixedKeySpec extends SandboxLifecycleSweepSpecBase {
         }
 
         when:
-        sweep.evaluate(SCOPE, new LivenessVerdict.Live(['t1'] as Set), NOW, THRESHOLDS)
+        sweep.evaluate(SCOPE, OwnershipFixture.holding([t1: 7L]), NOW, THRESHOLDS)
 
         then: 'both suffixed objects of t1 are alive, each under its own role'
         def byName = verdicts.collectEntries { [(it.objectName()): it] }

@@ -5,9 +5,7 @@ import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TrackerTaskSynthesizer;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
-import com.github.oinsio.gnomish.sandbox.Segment;
 import java.nio.file.Path;
-import java.util.List;
 
 /**
  * The container-mode counterpart of {@link TakeFreshClaim} (FR1 of add-serve-sandbox-lifecycle):
@@ -23,8 +21,8 @@ import java.util.List;
  * binding ({@link TaskTierLaw}, FR13), never from the startup definition the caller holds.
  *
  * <p>An instance owns the container fresh-claim recipe over the slot's {@link SlotWiring}, which
- * it holds as a field for the slot's lifetime: each claim receives only its {@link TakeOrder} and
- * the run's segment plan, never the equipment (D2, D4 of introduce-slot-wiring).
+ * it holds as a field for the slot's lifetime: each claim receives only its {@link TakeOrder},
+ * never the equipment (D2 of introduce-slot-wiring).
  *
  * <p>Kept in sync with {@link TakeFreshClaim}: both run the SAME fresh-claim recipe — require
  * the clone's ref backend ({@code requireRefFormat}), resolve+refresh the base, bind the task
@@ -48,11 +46,8 @@ final class TakeContainerFreshClaim {
     /**
      * Creates the task branch in the sandbox task repository for a first claim and runs the engine
      * once (see class javadoc).
-     *
-     * @param segments the container segment plan the run's mode selection produced (D4 of
-     *     introduce-slot-wiring: a per-run value, not slot equipment)
      */
-    TakeResult claim(TakeOrder order, List<Segment> segments) {
+    TakeResult claim(TakeOrder order) {
         TaskGit git = wiring.git();
         Path cloneDir = order.run().cloneDir();
 
@@ -70,14 +65,14 @@ final class TakeContainerFreshClaim {
                 baseRequest,
                 notYetStarted,
                 order.tracker(),
-                baseBound -> claimAt(order, segments, baseBound));
+                baseBound -> claimAt(order, baseBound));
     }
 
     /**
      * The remainder of a fresh claim once its base is resolved and refreshed: bind the task tier
      * at that base, create the branch from the resolved ref, and run the engine once.
      */
-    private TakeResult claimAt(TakeOrder order, List<Segment> segments, FreshClaimBaseBinding.Bound baseBound) {
+    private TakeResult claimAt(TakeOrder order, FreshClaimBaseBinding.Bound baseBound) {
         ContainerTakeSupport containerTakeSupport = wiring.containerTakeSupport();
         // FR13, D14 of add-base-ref-resolution: the task runs under the definition read from ITS
         // resolved base's law binding, never under the startup one.
@@ -96,7 +91,7 @@ final class TakeContainerFreshClaim {
                 TrackerTaskSynthesizer.synthesize(lawBound.trackerTask().snapshot(), taskDefinition);
         var support = containerTakeSupport
                 .containerSupportFactory()
-                .create(lawBound.run().cloneDir(), taskId, segments, taskDefinition, wiring.credentialEnvVarsToScrub());
+                .create(lawBound.run().cloneDir(), taskId, taskDefinition, wiring.credentialEnvVarsToScrub());
         // FR15, D12 of add-base-ref-resolution: the branch starts at the very commit the task's law
         // was peeled at — the refreshed base — and the resolved ref travels beside it as the pin.
         GitFreshTaskSupport.createTask(
@@ -106,9 +101,12 @@ final class TakeContainerFreshClaim {
                 bound.lawCommit(),
                 baseBound.pin(),
                 synthesized.initialState());
-        // D22 of add-sandbox-base-image: the first box is live before the engine, so an operator
-        // precondition refusal ends this claim with its typed result rather than a park.
-        FirstBoxStep.makeLive(support, taskDefinition.stages().getFirst().name());
+        // The run's law opens once, here, before the first box it is sealed into (design D8 as amended
+        // 2026-12-04 of harden-verification-integrity). D22 of add-sandbox-base-image: the first box is
+        // live before the engine, so an operator precondition refusal ends this claim with its typed
+        // result rather than a park.
+        var opened = wiring.assembly().openLaw(bound.lawBinding());
+        FirstBoxStep.makeLive(support, taskDefinition.stages().getFirst().name(), opened.environmentLaw());
 
         var execution = new TakeContainerEngineExecution(
                 wiring.assembly(),
@@ -116,7 +114,8 @@ final class TakeContainerFreshClaim {
                 wiring.outcomeDispatch(),
                 wiring.credentialEnvVarsToScrub(),
                 wiring.tenure().lossFlag(),
-                bound.lawBinding());
+                wiring.git().epochs(),
+                opened);
         var branch = GitFreshTaskSupport.createdBranch(
                 wiring.git().branches(), lawBound.run().cloneDir(), taskId);
         return execution.run(lawBound, support, branch, synthesized.context(), synthesized.initialState(), null);

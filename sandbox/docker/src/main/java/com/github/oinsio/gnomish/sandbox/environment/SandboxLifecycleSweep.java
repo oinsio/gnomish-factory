@@ -1,7 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
 import com.github.oinsio.gnomish.app.git.ProjectScope;
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipPass;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener;
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal;
 import java.time.Duration;
@@ -23,8 +24,9 @@ import java.util.stream.Collectors;
  * here, so an aborted pass completes NO tick — a daemon outage must not publish an empty tally as
  * a healthy zero-work tick, which would reset the skipped-tick run length and hide a permanent
  * outage from both the tick-overdue and consecutive-skipped alerts (NFR-O3). Every caller treats
- * it as an infrastructure failure that never blocks the run. A {@code
- * liveness}=={@link LivenessVerdict.NoVerdict} affects only {@code tracked} objects — {@code
+ * it as an infrastructure failure that never blocks the run. Ownership is asked only of {@code
+ * tracked} objects, after every listing (design D15 of harden-verification-integrity), so the
+ * tenure book and the tracker listing are read after the objects they protect were listed — {@code
  * manual} objects are governed by age alone and need no tracker at all (FR7).
  *
  * <p>Implements FR4, FR5, FR7, FR8, FR9, NFR-C1, NFR-R1, NFR-R2, NFR-S2 of
@@ -66,12 +68,13 @@ public final class SandboxLifecycleSweep {
      *     excluded at listing (FR8); the stamped identity, plus the legacy alias while objects
      *     created before URL normalization may still carry it (FR3 of
      *     normalize-project-identity-url); never null
-     * @param liveness the current tracked-object liveness verdict; never null
+     * @param ownership where the tracked objects' ownership comes from, asked once, after the
+     *     objects are listed (design D15 of harden-verification-integrity); never null
      * @param now the instant every object's age is measured against; never null
      * @param thresholds the minimum/reap/manual-running-stop durations; never null
      */
     public void evaluate(
-            ProjectScope scope, LivenessVerdict liveness, Instant now, SandboxLifecycleThresholds thresholds) {
+            ProjectScope scope, SweepOwnership ownership, Instant now, SandboxLifecycleThresholds thresholds) {
         var listing = new ScopedObjectListing(reader, scope);
         List<ListedDockerObject> containers =
                 listing.list(ObjectKind.CONTAINER, DockerLifecycleCommands::listFactoryContainersWithLabels);
@@ -81,10 +84,13 @@ public final class SandboxLifecycleSweep {
                 listing.list(ObjectKind.NETWORK, DockerLifecycleCommands::listFactoryNetworksWithLabels);
         listing.reportLegacyObjects();
         Set<String> mainBoxKeysWithContainer = mainBoxKeys(containers);
+        // After every listing, never before: an object created while the pass listed carries an
+        // epoch the book still holds when it is read here (ADR 0021, decisions 5 and 7).
+        OwnershipPass ownershipPass = ownership.afterListing(thresholds.minimumAge());
 
-        containers.forEach(o -> evaluateContainer(o, liveness, now, thresholds));
-        volumes.forEach(o -> evaluateRemnant(o, liveness, now, thresholds, mainBoxKeysWithContainer));
-        networks.forEach(o -> evaluateRemnant(o, liveness, now, thresholds, mainBoxKeysWithContainer));
+        containers.forEach(o -> evaluateContainer(o, ownershipPass, now, thresholds));
+        volumes.forEach(o -> evaluateRemnant(o, ownershipPass, now, thresholds, mainBoxKeysWithContainer));
+        networks.forEach(o -> evaluateRemnant(o, ownershipPass, now, thresholds, mainBoxKeysWithContainer));
     }
 
     private Set<String> mainBoxKeys(List<ListedDockerObject> containers) {
@@ -96,7 +102,10 @@ public final class SandboxLifecycleSweep {
     }
 
     private void evaluateContainer(
-            ListedDockerObject object, LivenessVerdict liveness, Instant now, SandboxLifecycleThresholds thresholds) {
+            ListedDockerObject object,
+            OwnershipPass ownershipPass,
+            Instant now,
+            SandboxLifecycleThresholds thresholds) {
         SandboxLifecycleClassification c = SandboxLifecycleClassification.of(object);
         if (c == null) {
             return;
@@ -106,13 +115,13 @@ public final class SandboxLifecycleSweep {
         // verdict", FR12 of harden-logging-observability).
         reader.containerTiming(object.name())
                 .ifPresentOrElse(
-                        timing -> decision.decideContainer(object, c, timing, liveness, now, thresholds),
+                        timing -> decision.decideContainer(object, c, timing, ownershipPass, now, thresholds),
                         () -> decision.skipUnreadable(object, c, "container timing could not be read"));
     }
 
     private void evaluateRemnant(
             ListedDockerObject object,
-            LivenessVerdict liveness,
+            OwnershipPass ownershipPass,
             Instant now,
             SandboxLifecycleThresholds thresholds,
             Set<String> mainBoxKeysWithContainer) {
@@ -128,7 +137,7 @@ public final class SandboxLifecycleSweep {
                 : DockerLifecycleCommands.inspectNetworkCreatedAt(object.name());
         reader.createdAt(object.name(), inspectArgv)
                 .ifPresentOrElse(
-                        createdAt -> decision.decideRemnant(object, c, createdAt, liveness, now, thresholds),
+                        createdAt -> decision.decideRemnant(object, c, createdAt, ownershipPass, now, thresholds),
                         () -> decision.skipUnreadable(object, c, "creation time could not be read"));
     }
 }

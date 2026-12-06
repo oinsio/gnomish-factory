@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -19,10 +18,11 @@ import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
+import com.github.oinsio.gnomish.sandbox.environment.StampFixture
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -80,12 +80,6 @@ class ContainerLifecycleCoverageGapsE2ESpec extends Specification implements Bar
         }
     }
 
-    private static List<Segment> segments(def stage) {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage])
-        ]
-    }
-
     // ManualRunRunner's real container-support lambda: a fresh gnomish run under container
     // bindings, driven to completion (task, box, round, harvest, dispose) through the actual
     // composition root — the one path that materializes an environment via that lambda.
@@ -117,7 +111,7 @@ advancement: auto
         def runner = newManualRunRunner(
                 projectRoot,
                 tempDir.resolve('home'),
-                new SandboxProperties(image, null, null, null, [], false, null, null, null, null),
+                new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null),
                 new BindingProperties(null, [:]),
                 TaskGitFixture.real(),
                 factoryProps)
@@ -150,16 +144,16 @@ advancement: auto
 
         taskId = "CTN-REVOKE-${System.nanoTime() % 100000}"
         def image = FakeAgentSandboxImage.ensureBuilt('plain-round')
-        def sandboxProps = new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        def sandboxProps = new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
         def stage = new StageDefinition(
                 'work', 'purpose', [], [],
                 new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]),
                 'instructions.md', [], new AutonomyLimits(3),
                 AdvancementMode.AUTO)
-        def support = ContainerSupportFixture.direct(cloneDir, taskId, segments(stage), sandboxProps,
-                new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, ClaimEpochSource.NONE)
+        def support = ContainerSupportFixture.direct(cloneDir, taskId, sandboxProps,
+                new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, StampFixture.HELD)
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def environment = support.lease().environmentFor('work')
+        def environment = support.roundBox().first(TestLaws.empty())
         def handle = environment.exec(new ExecCommand(
                         [
                             'sh',

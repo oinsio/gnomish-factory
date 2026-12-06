@@ -29,6 +29,7 @@ final class SandboxRound implements RoundEnvironmentSource.Round {
     private final AttemptKey key;
     private final EnvironmentRoundSnapshot snapshot;
     private final RoundHold<SandboxRound> hold;
+    private final RoundBoxStop stop;
 
     /**
      * @param environment the stage's leased box; never null
@@ -37,6 +38,7 @@ final class SandboxRound implements RoundEnvironmentSource.Round {
      * @param key the round's attempt key; never null
      * @param snapshot the in-box snapshot step over the run's cell; never null
      * @param hold the source's hold of its open round, which this round is in; never null
+     * @param stop the stop of the round box once the round's closing snapshot returned; never null
      */
     SandboxRound(
             TaskExecutionEnvironment environment,
@@ -44,13 +46,15 @@ final class SandboxRound implements RoundEnvironmentSource.Round {
             MidRoundHarvestListener midRound,
             AttemptKey key,
             EnvironmentRoundSnapshot snapshot,
-            RoundHold<SandboxRound> hold) {
+            RoundHold<SandboxRound> hold,
+            RoundBoxStop stop) {
         this.environment = environment;
         this.decision = decision;
         this.midRound = midRound;
         this.key = key;
         this.snapshot = snapshot;
         this.hold = hold;
+        this.stop = stop;
     }
 
     @Override
@@ -77,20 +81,28 @@ final class SandboxRound implements RoundEnvironmentSource.Round {
 
     @Override
     public void goPending() {
-        // The pending-round snapshot and its harvest into the cell; the round stays held (D11).
+        // The pending-round snapshot and its harvest into the cell; the round stays held (D11), and
+        // its box runs on: a poll continues it, so no stop here (D13 as amended).
         snapshot(RoundClose.PENDING);
     }
 
+    /**
+     * Registers the round's closing snapshot, then stops its box (design D13 as amended 2026-12-02 of
+     * harden-verification-integrity): the stop follows the harvest, so a snapshot that throws leaves
+     * the box running for the run's own keep, and nothing is written into it after the stop.
+     */
     @Override
     public void closeRound(TerminalClose close) {
         hold.release(this);
         snapshot(close.snapshot());
+        stop.stop();
     }
 
     @Override
     public void discard() {
         // The in-branch answer file holds no round-scoped host state to clean up: a
-        // pending file either rides a later snapshot/salvage commit or dies with the box.
+        // pending file either rides a later snapshot/salvage commit or dies with the box. No stop:
+        // a discarded round's box is replaced at the next key (D13 as amended).
         hold.release(this);
     }
 

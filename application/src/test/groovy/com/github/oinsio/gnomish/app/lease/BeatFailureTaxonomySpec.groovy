@@ -62,7 +62,7 @@ class BeatFailureTaxonomySpec extends Specification {
     def "a transient outage does not stop work and beats resume on recovery"() {
         given:
         progressAt(A, 'plan', 0)
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
         def logs = LogCaptureSupport.attach(HeartbeatBeater, Level.DEBUG)
 
         when: 'three consecutive beats fail with a 5xx-style exception'
@@ -73,7 +73,7 @@ class BeatFailureTaxonomySpec extends Specification {
         then: 'each failure is swallowed — the tick never propagates it and the claim is not lost'
         3 * tracker.heartbeat(A, _) >> { throw new RuntimeException('5xx') }
         noExceptionThrown()
-        !flag.isLost(A)
+        !flag.isLost(A, new ClaimEpoch(1))
 
         and: 'FR15: the outage arriving is one coded WARN naming the task'
         def beatFailures = logs.list.findAll {
@@ -93,7 +93,7 @@ class BeatFailureTaxonomySpec extends Specification {
 
         then: 'the same claim beats again — it was never dropped'
         1 * tracker.heartbeat(A, _) >> BEATEN
-        !flag.isLost(A)
+        !flag.isLost(A, new ClaimEpoch(1))
 
         and: 'FR4: the outage closes with one INFO, so its last word is the recovery'
         def recovery = logs.list.find {
@@ -111,21 +111,21 @@ class BeatFailureTaxonomySpec extends Specification {
     def "a lost claim sets the claim-loss flag and drops the claim"() {
         given:
         progressAt(A, 'plan', 0)
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
 
         when:
         hb.tick()
 
         then: 'the marker-gone answer flags the loss for the next round boundary'
         1 * tracker.heartbeat(A, _) >> new HeartbeatResult.ClaimGone()
-        flag.isLost(A)
+        flag.isLost(A, new ClaimEpoch(1))
 
         when: 'the next tick — the lost claim is no longer beaten'
         hb.tick()
 
         then:
         0 * tracker.heartbeat(A, _)
-        flag.isLost(A)
+        flag.isLost(A, new ClaimEpoch(1))
     }
 
     // FR4: unregistering ends the claim's streak, so a later tenure's outage is announced again
@@ -133,13 +133,13 @@ class BeatFailureTaxonomySpec extends Specification {
     def "a claim released mid-outage starts fresh when it is claimed again"() {
         given:
         progressAt(A, 'plan', 0)
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
         def logs = LogCaptureSupport.attach(HeartbeatBeater, Level.DEBUG)
 
         when: 'the beat fails, the claim is released, and a new tenure hits the same fault'
         hb.tick()
         hb.unregister(A)
-        hb.register(A)
+        hb.register(A, new ClaimEpoch(1))
         hb.tick()
 
         then:

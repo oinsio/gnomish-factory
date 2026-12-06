@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.pipeline.ArtifactInput
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import spock.lang.Specification
@@ -79,7 +80,7 @@ class BriefingSectionsSpec extends Specification {
             new Verdict.Fail([
                 new Finding('tests are red', 'BuildSpec.groovy', null)
             ]),
-            Duration.ofSeconds(1))
+            Duration.ofSeconds(1), Severity.BLOCKING)
         ]
 
         when:
@@ -95,7 +96,7 @@ class BriefingSectionsSpec extends Specification {
         def out = new StringBuilder()
         def feedback = [
             new CheckResult(new CheckRef(1, UntrustedText.manifest('external:ci')),
-            new Verdict.CannotVerify(UntrustedText.subprocess('ci unreachable'), UntrustedText.subprocess('')), Duration.ofSeconds(2))
+            new Verdict.CannotVerify(UntrustedText.subprocess('ci unreachable'), UntrustedText.subprocess('')), Duration.ofSeconds(2), Severity.BLOCKING)
         ]
 
         when:
@@ -192,7 +193,7 @@ class BriefingSectionsSpec extends Specification {
             new Verdict.Fail([
                 new Finding('tests are red', 'BuildSpec.groovy', null)
             ]),
-            Duration.ofSeconds(1))
+            Duration.ofSeconds(1), Severity.BLOCKING)
         ]
 
         when:

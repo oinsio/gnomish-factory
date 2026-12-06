@@ -22,11 +22,13 @@ class ManualRunLawBindingSpec extends Specification {
     def "FR8: a manual run without --base keeps the clone's working tree as its law"() {
         given:
         def assembly = Stub(RunAssembly) {
-            lawCommitOf(_) >> LAW_COMMIT
+            openLaw(_) >> { LawBinding binding ->
+                OpenedLaws.of(binding, LAW_COMMIT)
+            }
         }
 
         expect:
-        ManualRunLawBinding.bind(assembly, CLONE, null).binding() == new LawBinding.WorkingTree(CLONE)
+        ManualRunLawBinding.bind(assembly, CLONE, null).law().binding() == new LawBinding.WorkingTree(CLONE)
     }
 
     // FR11: with --base a ref was resolved, so the law comes from that ref's own commit — by fact,
@@ -36,25 +38,31 @@ class ManualRunLawBindingSpec extends Specification {
     def "FR11: a manual run with --base binds law at that ref"() {
         given:
         def assembly = Stub(RunAssembly) {
-            lawCommitOf(_) >> LAW_COMMIT
+            openLaw(_) >> { LawBinding binding ->
+                OpenedLaws.of(binding, LAW_COMMIT)
+            }
         }
 
         expect:
-        ManualRunLawBinding.bind(assembly, CLONE, 'v1.2.3').binding() == new LawBinding.AtRevision(CLONE, 'v1.2.3')
+        ManualRunLawBinding.bind(assembly, CLONE, 'v1.2.3').law().binding() == new LawBinding.AtRevision(CLONE, 'v1.2.3')
     }
 
     // FR15, D12 (revised 2026-09-10): the branch's start point is the very commit the law was
-    //     peeled at, so the manual tier hands the repository port a commit and never a name.
-    def "FR15: the bound law commit is what the task branch starts from"() {
+    //     peeled at, so the manual tier hands the repository port a commit and never a name; the law
+    //     it opened is the one the run describes and assembles with (D8 as amended 2026-12-04 of
+    //     harden-verification-integrity).
+    def "FR15: the bound law commit is what the task branch starts from, of the one opening the run holds"() {
         given:
         def assembly = Mock(RunAssembly)
+        def opened = OpenedLaws.of(new LawBinding.AtRevision(CLONE, 'v1.2.3'), LAW_COMMIT)
 
         when:
         def bound = ManualRunLawBinding.bind(assembly, CLONE, 'v1.2.3')
 
         then:
-        1 * assembly.lawCommitOf(new LawBinding.AtRevision(CLONE, 'v1.2.3')) >> LAW_COMMIT
+        1 * assembly.openLaw(new LawBinding.AtRevision(CLONE, 'v1.2.3')) >> opened
         bound.lawCommit() == LAW_COMMIT
+        bound.law().is(opened)
     }
 
     // FR15, UX3: a --dir that is no repository resolves no checkout, so there is no commit to
@@ -63,7 +71,7 @@ class ManualRunLawBindingSpec extends Specification {
     def "FR15: a workspace that is no repository refuses instead of falling back to a name"() {
         given:
         def assembly = Stub(RunAssembly) {
-            lawCommitOf(_) >> null
+            openLaw(_) >> { LawBinding binding -> OpenedLaws.of(binding) }
         }
 
         when:

@@ -113,7 +113,14 @@ public final class GitTaskBranches implements TaskBranchGit {
         // only its relation to it (design D13 of tighten-spec-contract).
         return switch (location) {
             case BranchLocation.Local(String ref) -> shapeAt(cloneDir, taskId, ref);
-            case BranchLocation.RemoteTracking(String ref) -> shapeAt(cloneDir, taskId, ref);
+            case BranchLocation.RemoteTracking(String ref, BranchLocation.OriginRead.Observed _) ->
+                shapeAt(cloneDir, taskId, ref);
+            // A tracking ref the touchpoint fetch could not refresh decides nothing (design D24 of
+            // harden-verification-integrity): every caller of this read routes, quarantines or
+            // cleans on the shape, so a stale copy is refused as an unestablished location — a take
+            // returns its claim, and no Bare copy is routed fresh nor an Unregistered one parked.
+            case BranchLocation.RemoteTracking(String _, BranchLocation.OriginRead.Unobserved(UntrustedText why)) ->
+                throw new BranchLocationUnavailableException(taskId, why);
             case BranchLocation.NotFound() -> new BranchShape.Bare();
             case BranchLocation.Unavailable(UntrustedText reason) ->
                 throw new BranchLocationUnavailableException(taskId, reason);

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.run.SandboxImageReadiness;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe;
 import com.github.oinsio.gnomish.httpegress.EgressAllowlist;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
 import org.springframework.context.annotation.Bean;
@@ -26,6 +27,8 @@ public class OperatorPreconditionsConfiguration {
      * @param sandboxModeSelector the process's one execution-mode selector
      * @param sandboxImageReadiness the image contract and box git floor checks' port
      * @param sandboxProperties the operator sandbox config, read for the configured image
+     * @param runtimeDiskProbe the runtime-disk condition's recovery probe (design D17 of
+     *     harden-verification-integrity)
      * @return the preconditions owner
      */
     @Bean
@@ -33,8 +36,14 @@ public class OperatorPreconditionsConfiguration {
             TaskGit git,
             SandboxModeSelector sandboxModeSelector,
             SandboxImageReadiness sandboxImageReadiness,
-            SandboxProperties sandboxProperties) {
+            SandboxProperties sandboxProperties,
+            RuntimeDiskProbe runtimeDiskProbe) {
         return new ServePreconditions(
-                git.branches(), sandboxModeSelector, sandboxImageReadiness, sandboxProperties, EgressAllowlist::judge);
+                git.branches(),
+                sandboxModeSelector,
+                sandboxImageReadiness,
+                sandboxProperties,
+                EgressAllowlist::judge,
+                runtimeDiskProbe);
     }
 }

@@ -4,12 +4,13 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
 import com.github.oinsio.gnomish.sandbox.ExecCommand;
 import com.github.oinsio.gnomish.sandbox.ExecHandle;
+import com.github.oinsio.gnomish.sandbox.LawDir;
 import com.github.oinsio.gnomish.sandbox.ProcessStartException;
+import com.github.oinsio.gnomish.sandbox.SealedTree;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch;
 import com.github.oinsio.gnomish.subprocess.StdinSource;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -53,7 +54,8 @@ import org.slf4j.LoggerFactory;
  * the child could hold.
  *
  * <p>Implements FR1, FR2, FR4, FR9, NFR-S3 of add-sandbox-core; FR18, FR23 of
- * fix-terminal-receipt-convergence.
+ * fix-terminal-receipt-convergence; FR1 of harden-verification-integrity ({@link #sealTree} over
+ * {@link HostSealedTree}, and {@link LawDir#VARIABLE} for every child once sealed).
  */
 public final class HostTaskExecutionEnvironment implements TaskExecutionEnvironment {
 
@@ -84,8 +86,7 @@ public final class HostTaskExecutionEnvironment implements TaskExecutionEnvironm
     private final ChildEnvAllowlist allowlist;
     private final ProcessLaunch launch;
 
-    private @Nullable Path scratch;
-    private @Nullable ChannelPathResolver channels;
+    private @Nullable HostScratchArea scratch;
 
     /**
      * @param workingCopy the pre-materialized working copy the processes run in;
@@ -114,12 +115,7 @@ public final class HostTaskExecutionEnvironment implements TaskExecutionEnvironm
             throw new IllegalStateException("host working copy is not a directory: " + workingCopy);
         }
         log.debug("host environment materialized on branch {} (pin {})", branch, commitPin);
-        try {
-            scratch = Files.createTempDirectory("gnomish-scratch-");
-        } catch (IOException e) {
-            throw new UncheckedIOException("could not allocate host scratch area", e);
-        }
-        channels = ChannelPathResolver.of(workingCopy, scratch);
+        scratch = HostScratchArea.allocate(workingCopy);
     }
 
     @Override
@@ -127,10 +123,13 @@ public final class HostTaskExecutionEnvironment implements TaskExecutionEnvironm
         ProcessBuilder builder = new ProcessBuilder(command.command());
         builder.directory(workingCopy.toFile());
         command.stderr().applyTo(builder);
-        // Positive allowlist, nothing inherited (D6, FR9): clear the inherited factory
-        // environment, then put exactly the composed base ∪ passthrough ∪ factory-set map.
+        // Positive allowlist, nothing inherited (D6, FR9): clear the inherited factory environment,
+        // put exactly base ∪ passthrough ∪ factory-set, then the sealed law directory (D8 as amended).
+        HostScratchArea area = scratch;
         builder.environment().clear();
-        builder.environment().putAll(allowlist.compose(BASE_ENV_NAMES, command.env()));
+        builder.environment()
+                .putAll(LawDir.carried(
+                        allowlist.compose(BASE_ENV_NAMES, command.env()), area == null ? null : area.sealed()));
         String input = command.stdin();
         StdinSource stdin = input == null ? StdinSource.NONE : StdinSource.of(input.getBytes(StandardCharsets.UTF_8));
         Process process = start(builder, stdin, command.command());
@@ -148,12 +147,17 @@ public final class HostTaskExecutionEnvironment implements TaskExecutionEnvironm
 
     @Override
     public void putFile(String path, byte[] content) {
-        HostChannelFiles.putFile(channels(), path, content);
+        HostChannelFiles.putFile(requireScratch().channels(), path, content);
     }
 
     @Override
     public Optional<byte[]> readFile(String path, long sizeCap) {
-        return HostChannelFiles.readFile(channels(), path, sizeCap, log);
+        return HostChannelFiles.readFile(requireScratch().channels(), path, sizeCap, log);
+    }
+
+    @Override
+    public LawDir sealTree(SealedTree tree) {
+        return requireScratch().seal(tree);
     }
 
     @Override
@@ -161,20 +165,23 @@ public final class HostTaskExecutionEnvironment implements TaskExecutionEnvironm
         // Host mode: the task branch is already in the factory clone — harvest is a no-op (FR5).
     }
 
+    /** Host mode: a host round leaves no process behind its exec, so there is nothing to stop (D13). */
+    @Override
+    public void stop() {}
+
     @Override
     public void dispose() {
-        Path toRemove = scratch;
+        HostScratchArea toRemove = scratch;
         if (toRemove == null) {
             return;
         }
         scratch = null;
-        channels = null;
-        HostChannelFiles.deleteRecursively(toRemove, log);
+        toRemove.remove(log);
     }
 
     @Override
     public String scratchRoot() {
-        return requireScratch().toString();
+        return requireScratch().root().toString();
     }
 
     @Override
@@ -182,16 +189,8 @@ public final class HostTaskExecutionEnvironment implements TaskExecutionEnvironm
         return CapabilityPassport.hostNoIsolation();
     }
 
-    private ChannelPathResolver channels() {
-        ChannelPathResolver c = channels;
-        if (c == null) {
-            throw new IllegalStateException("environment not materialized: file channel unavailable");
-        }
-        return c;
-    }
-
-    private Path requireScratch() {
-        Path s = scratch;
+    private HostScratchArea requireScratch() {
+        HostScratchArea s = scratch;
         if (s == null) {
             throw new IllegalStateException("environment not materialized: scratch area unavailable");
         }

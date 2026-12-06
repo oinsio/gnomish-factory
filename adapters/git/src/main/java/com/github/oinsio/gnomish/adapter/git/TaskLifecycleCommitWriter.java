@@ -13,7 +13,6 @@ import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity;
 import com.github.oinsio.gnomish.gitobjects.CommitMetadata;
-import com.github.oinsio.gnomish.gitobjects.CommitRequest;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.gitobjects.GitObjectsInterruptedException;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
@@ -24,14 +23,13 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * The bare-object commit-building plumbing behind {@link GitObjectsTaskRepository} (design D19):
- * reading the current {@code task.json} off a branch tip, serializing an updated one into a tree
+ * reading the current {@code task.json} at the registered commit, serializing an updated one into a tree
  * edit, and building the lifecycle commit with git's atomic compare-and-swap. {@link
  * GitObjectsTaskRepository} decides which transition to record and hands the commit-building to
  * this class, so the repository above holds no path spelling and no commit metadata of its own.
@@ -61,46 +59,21 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
     /** {@code task.json} is a small factory-authored document; a 1&nbsp;MiB read cap is generous. */
     private static final long TASK_JSON_SIZE_CAP = 1L << 20;
 
-    ObjectId requireTip(String taskId, String ref, TaskLifecycleEvent event) {
-        return gitObjects
-                .resolveRef(ref)
-                .orElseThrow(() -> new GitTaskRepositoryException(
-                        taskId,
-                        event,
-                        "locating task branch",
-                        UntrustedText.factory("no branch \"" + ref + "\" exists")));
-    }
-
     /**
-     * The task's registered commit (design D13 of tighten-spec-contract): the base a violation's
-     * {@code Aborted} outcome is built from (design D18), never the tip — the host twin reads every
-     * base there ({@link RegisterBase}). The other rewrites of this medium read at the tip, which
-     * here carries the register's envelope: the branch moves above the register only through the
-     * admission ({@link HarvestAdmission}), which refuses a range that changes a factory-owned path.
-     */
-    ObjectId requireRegistered(String taskId, TaskLifecycleEvent event) {
-        String register = FactoryRegisterRefs.of(taskId).name();
-        return gitObjects
-                .resolveRef(register)
-                .orElseThrow(() -> new GitTaskRepositoryException(
-                        taskId,
-                        event,
-                        "locating the factory register",
-                        UntrustedText.factory("no register \"" + register + "\" exists")));
-    }
-
-    /**
-     * The tip's {@code task.json}: the committed text and its raw wire DTO. The rewrites read it
+     * The {@code task.json} at {@code at} — the registered commit the write stands over ({@link
+     * LifecycleRange.Closing#registered}; design D26 of harden-verification-integrity), never the tip,
+     * so what the write rewrites is the register's envelope whatever stands above it: the committed
+     * text and its raw wire DTO. The rewrites read it
      * this way rather than through the domain record: the recorded outcome, decisions, and
      * escalation are preserved verbatim, which rebuilding from a domain outcome could not do (the
      * host twin, {@link RequiredTaskJson}, reads it the same way and for the same reason), and the
      * outcome rewrite asks the committed text whether its document is already there ({@link
      * CommittedTaskJson#carries}).
      */
-    CommittedTaskJson readCommitted(String taskId, ObjectId tip, TaskLifecycleEvent event) {
+    CommittedTaskJson readCommitted(String taskId, ObjectId at, TaskLifecycleEvent event) {
         byte[] bytes;
         try {
-            bytes = gitObjects.readBlob(tip, EnvelopePaths.TASK_JSON_PATH, TASK_JSON_SIZE_CAP);
+            bytes = gitObjects.readBlob(at, EnvelopePaths.TASK_JSON_PATH, TASK_JSON_SIZE_CAP);
         } catch (RuntimeException e) {
             throw new GitTaskRepositoryException(taskId, event, "reading task.json", e);
         }
@@ -108,19 +81,37 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
     }
 
     /**
-     * The tip's {@code state.json} as its raw wire DTO, for a write whose refusal rule rests on the
+     * The {@code state.json} at {@code at} — the registered commit, as {@link #readCommitted} — as its raw wire DTO, for a write whose refusal rule rests on the
      * recorded position (the approval, FR3 of make-checkpoint-gate-durable). Required, as {@link
      * #readCommitted} is: a failed read refuses the write instead of deciding on nothing — unlike
      * {@link #tipStateCursor}, whose degraded answer only costs a re-read.
      */
-    StateJsonDto readCommittedState(String taskId, ObjectId tip, TaskLifecycleEvent event) {
+    StateJsonDto readCommittedState(String taskId, ObjectId at, TaskLifecycleEvent event) {
         byte[] bytes;
         try {
-            bytes = gitObjects.readBlob(tip, EnvelopePaths.STATE_JSON_PATH, TASK_JSON_SIZE_CAP);
+            bytes = gitObjects.readBlob(at, EnvelopePaths.STATE_JSON_PATH, TASK_JSON_SIZE_CAP);
         } catch (RuntimeException e) {
             throw new GitTaskRepositoryException(taskId, event, "reading state.json", e);
         }
         return StateJsonMapper.readDto(UntrustedText.branchDocument(new String(bytes, StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * The registered commit's {@code state.json}, carried unchanged into an {@code Aborted} outcome
+     * commit, so its envelope is the registered one whatever a refused range above it changed (design
+     * D26 of harden-verification-integrity); none when the registered commit carries none.
+     */
+    List<TreeEdit> registeredState(String taskId, ObjectId registered, TaskLifecycleEvent event) {
+        if (!gitObjects.exists(registered, EnvelopePaths.STATE_JSON_PATH)) {
+            return List.of();
+        }
+        try {
+            return List.of(new TreeEdit.PutFile(
+                    EnvelopePaths.STATE_JSON_PATH,
+                    gitObjects.readBlob(registered, EnvelopePaths.STATE_JSON_PATH, TASK_JSON_SIZE_CAP)));
+        } catch (RuntimeException e) {
+            throw new GitTaskRepositoryException(taskId, event, "reading state.json", e);
+        }
     }
 
     String serializeTaskJson(String taskId, TaskJsonDto dto, TaskLifecycleEvent event) {
@@ -222,31 +213,55 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
     // is already advanced by the compare-and-swap inside, so "which commit" is a question every
     // reader answers by resolving the ref. A returned id nobody reads is a value no test can
     // assert, which is exactly the shape that leaves an unkillable mutant behind.
-    void commit(
-            String taskId,
-            String ref,
-            boolean newBranch,
-            ObjectId parent,
-            List<TreeEdit> edits,
-            TaskLifecycleEvent event) {
-        Optional<ObjectId> expectedTip = newBranch ? Optional.empty() : Optional.of(parent);
-        build(taskId, new CommitRequest(ref, expectedTip, parent, edits, metadata(taskId, event)), event);
+    //
+    // The operator's admission (design D27 of harden-verification-integrity) passes no edit, and its
+    // message carries the range it closes as a trailer ({@link AdmissionTrailer}).
+    void commit(String taskId, List<TreeEdit> edits, TaskLifecycleEvent event, LifecycleRange.Closing closing) {
+        CommitMetadata metadata = metadata(taskId, event);
+        if (event == TaskLifecycleEvent.ADMITTED) {
+            metadata = stamped(AdmissionTrailer.append(metadata.message(), closing.reading()));
+        }
+        build(taskId, PairCommitWrite.Draft.of(edits, metadata), event, closing);
+    }
+
+    /**
+     * The branch's first closing commit, on {@code base}: the branch and its register are created
+     * together and must not exist yet (design D23 of harden-verification-integrity).
+     */
+    void create(String taskId, ObjectId base, List<TreeEdit> edits, TaskLifecycleEvent event) {
+        write(
+                taskId,
+                event,
+                () -> new PairCommitWrite(gitObjects)
+                        .createFirst(taskId, base, PairCommitWrite.Draft.of(edits, metadata(taskId, event))));
     }
 
     /**
      * The bare-objects medium's task-lifecycle commit choke point — every lifecycle transition
      * recorded without a worktree passes through here, so the FR2 anchor of
-     * harden-logging-observability sits here rather than at each caller.
+     * harden-logging-observability sits here rather than at each caller. A lifecycle commit is a
+     * closing commit on the tip (design D22 of harden-verification-integrity): it lands through the
+     * pair's owner ({@link PairCommitWrite}) with the reading and the judgement of {@code closing};
+     * a refused range only for the {@code Aborted} outcome (D26).
      *
      * <p>Kept in sync with {@link GitTaskRepository}: both media log one INFO line per lifecycle
      * transition, after the commit succeeds, naming the task and the event — an anchor states that
      * the transition is on the branch, and a failed commit has not put it there.
      */
-    void build(String taskId, CommitRequest request, TaskLifecycleEvent event) {
+    void build(String taskId, PairCommitWrite.Draft draft, TaskLifecycleEvent event, LifecycleRange.Closing closing) {
+        var pair = new PairCommitWrite(gitObjects);
+        write(taskId, event, () -> {
+            if (event == TaskLifecycleEvent.ABORTED) {
+                pair.landAbort(taskId, draft, closing.reading(), closing.judged());
+            } else {
+                var _ = pair.land(taskId, draft, closing.reading(), closing.judged());
+            }
+        });
+    }
+
+    private static void write(String taskId, TaskLifecycleEvent event, Runnable landing) {
         try {
-            // A lifecycle commit is a closing commit: the branch and the factory register move to
-            // it in one ref transaction (design D13 of tighten-spec-contract, amended 2026-10-13).
-            gitObjects.commit(request.alongside(FactoryRegisterRefs.of(taskId).name()));
+            landing.run();
         } catch (StaleTipException e) {
             throw new GitTaskRepositoryException(taskId, event, "advancing task branch (tip moved concurrently)", e);
         } catch (RuntimeException e) {
@@ -260,11 +275,11 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
     }
 
     CommitMetadata metadata(String taskId, String message) {
-        return new CommitMetadata(
-                identity,
-                now,
-                identity,
-                now,
-                ClaimEpochTrailer.stamp(message, epochs.epochFor(taskId).orElse(null)));
+        return stamped(ClaimEpochTrailer.stamp(message, epochs.epochFor(taskId).orElse(null)));
+    }
+
+    /** The metadata of a message already carrying its trailers. */
+    private CommitMetadata stamped(String message) {
+        return new CommitMetadata(identity, now, identity, now, message);
     }
 }

@@ -1,13 +1,12 @@
 package com.github.oinsio.gnomish.app.serve
 
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
-import com.github.oinsio.gnomish.app.lease.CachedOpenTaskListing
 import com.github.oinsio.gnomish.app.lease.LiveClaims
-import com.github.oinsio.gnomish.app.lease.LivenessOracle
 import com.github.oinsio.gnomish.app.lease.ReaperDuty
 import com.github.oinsio.gnomish.app.lease.StalenessMemory
 import com.github.oinsio.gnomish.app.lease.StandingReaper
 import com.github.oinsio.gnomish.app.lease.SystemMonotonicTime
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -43,9 +42,8 @@ final class DaemonLoopsFixture {
         time, {
             -> Set.of()
         } as OccupiedSlots, { Set<String> held -> } as BranchPass)
-        def oracle = new LivenessOracle(
-                new CachedOpenTaskListing(), new StalenessMemory(new SystemMonotonicTime(), Duration.ofMinutes(1)))
-        def sweep = new SandboxLifecycleTick(SandboxLifecyclePass.NONE, oracle, root, Duration.ofMinutes(5), time)
+        def ownership = OwnershipFixture.holding()
+        def sweep = new SandboxLifecycleTick(SandboxLifecyclePass.NONE, ownership, root, Duration.ofMinutes(5), time)
         new DaemonLoops(reaper, janitor, sweep)
     }
 }

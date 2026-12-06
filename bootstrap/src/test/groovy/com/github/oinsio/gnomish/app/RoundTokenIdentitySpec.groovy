@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.adapter.git.EnvironmentAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.LocalBoxEnvironment
+import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource
 import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck
 import com.github.oinsio.gnomish.adapter.git.TaskStart
@@ -21,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
@@ -32,11 +34,11 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
+import java.util.Optional
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -163,12 +165,10 @@ class RoundTokenIdentitySpec extends Specification implements BareGitRepoFixture
     }
 
     private SandboxRoundEnvironmentSource roundSource(LocalBoxEnvironment box, CurrentRound rounds) {
-        def lease = new EnvironmentLease({
-            -> box
-        }, BRANCH, [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [request.stage()])
-        ])
-        new SandboxRoundEnvironmentSource(lease, runner, clone, TASK, rounds, new VirtualClock())
+        def roundBox = new RoundBox({ RoundToken served ->
+            box
+        }, runner, clone, TASK, rounds)
+        new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, clone, TASK, rounds, new VirtualClock())
     }
 
     private static StageExecutor agentOver(SandboxRoundEnvironmentSource source) {
@@ -177,12 +177,14 @@ class RoundTokenIdentitySpec extends Specification implements BareGitRepoFixture
     }
 
     private void persistRound(LocalBoxEnvironment box, Path factoryClone, CurrentRound rounds) {
-        new EnvironmentAttemptPersistence(box, runner, factoryClone, objectsOf(factoryClone), rounds, ClaimEpochSource.NONE)
-                .persist(TASK, RoundStates.recorded(new ToolTrace(new AttemptKey(TASK, 'build', 0), []).key()), new ToolTrace(new AttemptKey(TASK, 'build', 0), []))
+        new EnvironmentAttemptPersistence({
+            -> Optional.of(box)
+        }, runner, factoryClone, objectsOf(factoryClone), rounds, ClaimEpochSource.NONE, new VirtualClock())
+        .persist(TASK, RoundStates.recorded(new ToolTrace(new AttemptKey(TASK, 'build', 0), []).key()), new ToolTrace(new AttemptKey(TASK, 'build', 0), []))
     }
 
     private GitObjectsTaskRepository repositoryOver(Path factoryClone) {
-        new GitObjectsTaskRepository(objectsOf(factoryClone), new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE)
+        new GitObjectsTaskRepository(objectsOf(factoryClone), new GitProcessRunner(), factoryClone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE)
     }
 
     private GitObjects objectsOf(Path factoryClone) {

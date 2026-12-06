@@ -115,7 +115,8 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         def location = locator.locate(clone, 'PROJ-22')
 
         then: 'the tracking ref was refreshed and the register landed in the clone beside it'
-        location == new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-22')
+        location == new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-22',
+                new BranchLocation.OriginRead.Observed(gitOutput(seed, 'rev-parse', 'HEAD')))
         gitOutput(clone, 'rev-parse', 'refs/remotes/origin/gnomish/PROJ-22') == gitOutput(seed, 'rev-parse', 'HEAD')
         gitOutput(clone, 'rev-parse', 'refs/gnomish-factory/PROJ-22') == gitOutput(seed, 'rev-parse', 'HEAD')
 
@@ -148,7 +149,11 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         def location = locator.locate(clone, 'PROJ-2')
 
         then: 'the present tracking ref is the answer, unchanged, with no register invented'
-        location == new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-2')
+        (location as BranchLocation.RemoteTracking).ref() == 'refs/remotes/origin/gnomish/PROJ-2'
+
+        and: 'FR20 of harden-verification-integrity (D24): it is answered as not observed, with the reason'
+        !(location as BranchLocation.RemoteTracking).observed()
+        ((location as BranchLocation.RemoteTracking).origin() as BranchLocation.OriginRead.Unobserved).reason().contains('narrow fetch')
         gitOutput(clone, 'rev-parse', 'refs/remotes/origin/gnomish/PROJ-2') == tracked
         gitExitCode(clone, 'rev-parse', '--verify', '--quiet', 'refs/gnomish-factory/PROJ-2') != 0
 
@@ -186,7 +191,8 @@ class TaskBranchLocatorSpec extends Specification implements BareGitRepoFixture 
         def location = instantRetryLocator(git).locate(tempDir, 'PROJ-14')
 
         then: 'the fallback answered without asking origin again, and said so'
-        location == new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-14')
+        (location as BranchLocation.RemoteTracking).ref() == 'refs/remotes/origin/gnomish/PROJ-14'
+        !(location as BranchLocation.RemoteTracking).observed()
         git.calls(['ls-remote']).isEmpty()
         git.calls(['fetch']).size() == 1
         logs.list.count {

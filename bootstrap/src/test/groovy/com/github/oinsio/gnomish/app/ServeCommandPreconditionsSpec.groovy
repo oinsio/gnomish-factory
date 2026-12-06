@@ -63,13 +63,13 @@ class ServeCommandPreconditionsSpec extends ServeCommandSpecBase {
     }
 
     private ServeCommand command(boolean runtimeAnswers, SandboxImageReadiness readiness) {
-        def sandbox = new SandboxProperties(IMAGE, null, null, null, null, false, null, null, null, null)
+        def sandbox = new SandboxProperties(IMAGE, null, null, null, null, false, null, null, null, null, null, null)
         def selector = new SandboxModeSelector(new BindingProperties(BindingNames.CONTAINER, [:]), sandbox,
         AdapterBindingRegistry.ratified([
             new ContainerBindingProvider()
         ], BindingTrustTable.firstParty()),
         { runtimeAnswers } as ContainerRuntimeProbe)
-        def support = new ContainerTakeSupport(selector, { a, b, c, d, e ->
+        def support = new ContainerTakeSupport(selector, { a, b, c, d ->
             throw new IllegalStateException('startup builds no container support')
         } as ContainerSupportFactory)
         ServeCommands.of(

@@ -11,7 +11,7 @@ import spock.lang.Specification
  * environment adapters hand it down to the guard that applies it ({@code LeasedEnvironment} →
  * {@code SelfCheckedEnvironment} → {@code EgressGuard}). A second caller — the deleted {@code
  * SandboxRunSupport.restoreDenials()} was one — would make the offer a step again, ordered against
- * {@code reattachFor} by whichever path happened to run first, and a resume would replay the
+ * the first box ({@code firstBox}) by whichever path happened to run first, and a resume would replay the
  * container's whole denial log. The deleted setter makes a late offer impossible on {@code
  * ContainerEnvironments}; this scan keeps any other component from making one on an environment.
  *

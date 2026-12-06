@@ -10,7 +10,7 @@ import spock.lang.Requires
 import spock.lang.Specification
 
 /**
- * Hygiene guard over the four committed {@code *.reference.json} fixtures under
+ * Hygiene guard over the five committed {@code *.reference.json} fixtures under
  * {@code src/test/resources/stream-json-reference/}: always-on assertions prove
  * they stay scrubbed of sensitive data, and a gated feature re-scrubs them in
  * place via {@link ReferenceDumpScrubber}.
@@ -27,21 +27,27 @@ class ReferenceDumpHygieneSpec extends Specification {
 
     private static final ObjectMapper MAPPER = new ObjectMapper()
 
-    /** The four committed fixtures under {@code stream-json-reference/}, in a stable order. */
+    /**
+     * The five committed fixtures under {@code stream-json-reference/}, in a stable order; the last is
+     * the repo-policy isolation record (task 8.2 of harden-verification-integrity), scrubbed by the
+     * same recorder.
+     */
     static final List<String> FIXTURE_NAMES = List.of(
     'plain-round.reference.json',
     'subagent-round.reference.json',
     'judge-verdict.reference.json',
-    'result-without-model-usage.reference.json')
+    'result-without-model-usage.reference.json',
+    'repo-policy-isolation.reference.json')
 
-    /** The three real recordings that carry a per-model {@code modelUsage} block (the placeholder does not). */
+    /** The four real recordings that carry a per-model {@code modelUsage} block (the placeholder does not). */
     static final List<String> REFRESHED_FIXTURE_NAMES = List.of(
     'plain-round.reference.json',
     'subagent-round.reference.json',
-    'judge-verdict.reference.json')
+    'judge-verdict.reference.json',
+    'repo-policy-isolation.reference.json')
 
     // FR6: resolve every committed fixture via referenceDumpDir and confirm it is a readable file
-    def "resolves all four reference fixtures via referenceDumpDir as readable files"() {
+    def "resolves all five reference fixtures via referenceDumpDir as readable files"() {
         expect: 'each named fixture resolves to an existing, readable regular file'
         FIXTURE_NAMES.every { name ->
             Path fixture = resolveFixture(name)
@@ -91,7 +97,7 @@ class ReferenceDumpHygieneSpec extends Specification {
         expect: 'the sensitive token appears nowhere in the fixture content'
         !content.contains(token)
 
-        where: 'each of the four fixtures is checked against each forbidden token'
+        where: 'each of the five fixtures is checked against each forbidden token'
         [fixtureName, token] << [
             FIXTURE_NAMES,
             FORBIDDEN_TOKENS
@@ -144,7 +150,7 @@ class ReferenceDumpHygieneSpec extends Specification {
                     m.has('cacheReadInputTokens') && m.has('cacheCreationInputTokens')
         }
 
-        where: 'each of the three refreshed recordings is checked'
+        where: 'each of the refreshed recordings is checked'
         fixtureName << REFRESHED_FIXTURE_NAMES
     }
 
@@ -162,7 +168,7 @@ class ReferenceDumpHygieneSpec extends Specification {
             entry.value.path('costUSD').isNumber() && entry.value.path('costUSD').decimalValue().signum() >= 0
         }
 
-        where: 'each of the three refreshed recordings is checked'
+        where: 'each of the refreshed recordings is checked'
         fixtureName << REFRESHED_FIXTURE_NAMES
     }
 

@@ -5,7 +5,7 @@ import org.springframework.boot.ApplicationArguments;
 
 /**
  * The entrypoint's top-level dispatch: {@code gnomish run} | {@code status} | {@code usage} |
- * {@code take} | {@code serve} | {@code board} | {@code dashboard} | {@code project} | {@code doctor}
+ * {@code admit} | {@code take} | {@code serve} | {@code board} | {@code dashboard} | {@code project} | {@code doctor}
  * | {@code executor} (FR13, FR14 of add-git-workflow; FR9 of add-tracker-port; FR2 of add-factory-serve; FR1 of
  * add-board-command; FR1 of add-dashboard-page; FR7 of add-doctor-command). The subcommand is the
  * first raw source argument that is not a Spring Boot option (does not start with {@code --}) —
@@ -19,7 +19,8 @@ import org.springframework.boot.ApplicationArguments;
  * RunExitCodeMapper} to exit code 2 like every other {@link UsageException}.
  *
  * <p>Implements FR13, FR14 of add-git-workflow; FR9 of add-tracker-port; FR2, FR4 of
- * add-project-registry; FR7 of add-doctor-command; FR12 of define-executor-contract.
+ * add-project-registry; FR7 of add-doctor-command; FR12 of define-executor-contract; FR22, UX6 of
+ * harden-verification-integrity.
  */
 enum Subcommand {
     /** {@code gnomish run ...} or no subcommand at all — the pre-existing manual-run flow. */
@@ -28,6 +29,11 @@ enum Subcommand {
     STATUS,
     /** {@code gnomish usage --dir <dir> <task> [--json | --markdown]} — read-only per-round usage report. */
     USAGE,
+    /**
+     * {@code gnomish admit --dir <dir> <task>} — the operator's admission of commits pushed onto a
+     * parked task's branch (FR22 of harden-verification-integrity).
+     */
+    ADMIT,
     /** {@code gnomish take [<ref>]} — single-task tracker mode, its own flag set entirely. */
     TAKE,
     /** {@code gnomish serve [--dir] [--slots] [--drain]} — the continuous scheduler daemon. */
@@ -52,6 +58,7 @@ enum Subcommand {
     private static final String RUN_TOKEN = "run";
     private static final String STATUS_TOKEN = "status";
     private static final String USAGE_TOKEN = "usage";
+    private static final String ADMIT_TOKEN = "admit";
     private static final String TAKE_TOKEN = "take";
     private static final String SERVE_TOKEN = "serve";
     private static final String BOARD_TOKEN = "board";
@@ -64,7 +71,7 @@ enum Subcommand {
      * @param args the raw application arguments, as Spring Boot parsed them
      * @return the requested subcommand, or {@link #RUN} when no positional token is present
      * @throws UsageException if the first positional token is present but names none of {@code
-     *     run}, {@code status}, {@code usage}, {@code take}, {@code serve}, {@code board}, {@code
+     *     run}, {@code status}, {@code usage}, {@code admit}, {@code take}, {@code serve}, {@code board}, {@code
      *     dashboard}, {@code project}, {@code doctor}, {@code executor}
      */
     static Subcommand parse(ApplicationArguments args) {
@@ -76,6 +83,7 @@ enum Subcommand {
             case RUN_TOKEN -> RUN;
             case STATUS_TOKEN -> STATUS;
             case USAGE_TOKEN -> USAGE;
+            case ADMIT_TOKEN -> ADMIT;
             case TAKE_TOKEN -> TAKE;
             case SERVE_TOKEN -> SERVE;
             case BOARD_TOKEN -> BOARD;
@@ -85,7 +93,8 @@ enum Subcommand {
             case EXECUTOR_TOKEN -> EXECUTOR;
             default ->
                 throw new UsageException("'" + token + "' is not a gnomish subcommand: accepted forms are"
-                        + " 'gnomish run', 'gnomish status', 'gnomish usage', 'gnomish take', 'gnomish serve',"
+                        + " 'gnomish run', 'gnomish status', 'gnomish usage', 'gnomish admit', 'gnomish take',"
+                        + " 'gnomish serve',"
                         + " 'gnomish board', 'gnomish dashboard', 'gnomish project', 'gnomish doctor', or"
                         + " 'gnomish executor'");
         };

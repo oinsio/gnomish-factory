@@ -2,9 +2,11 @@ package com.github.oinsio.gnomish.adapter.check;
 
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace;
+import com.github.oinsio.gnomish.domain.engine.AttemptKey;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment;
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch;
@@ -15,13 +17,21 @@ import java.time.InstantSource;
  * mechanics unchanged): a fresh {@link HostTaskExecutionEnvironment}
  * materialized over the {@link DirectoryWorkspace} root per check, disposed
  * after — exactly the flow {@link ShellCommandCheckRunner} inlined before the
- * seam existed. The freshness knob is host-inapplicable: host mode has no box
- * to be fresh of, so {@code verify-in} is ignored here by design (FR13 applies
- * to sandboxed modes).
+ * seam existed. Host mode has no box, so every check gets an environment of its
+ * own over the working copy. Nothing outlives a check, so the end of a chain releases nothing.
  *
- * <p>Implements FR2, FR4 of add-sandbox-core.
+ * <p>Each environment is sealed with the run's law right after its materialize (design D8 as amended
+ * 2026-12-04 of harden-verification-integrity); a law that cannot be sealed leaves the check with no
+ * environment, its scratch area removed — an infrastructure failure, as an unserved environment is.
+ *
+ * <p>Implements FR2, FR4 of add-sandbox-core; FR1, FR8 of harden-verification-integrity.
+ *
+ * @param clock the exec start-instant source; never null
+ * @param childEnv the run's child-environment allowlist; never null
+ * @param law the run's opened law; never null
  */
-record HostCheckEnvironmentSource(InstantSource clock, ChildEnvAllowlist childEnv) implements CheckEnvironmentSource {
+record HostCheckEnvironmentSource(InstantSource clock, ChildEnvAllowlist childEnv, EnvironmentLaw law)
+        implements CheckEnvironmentSource {
 
     @Override
     public Acquired acquire(VerifyCheck.Executor check, Workspace workspace) {
@@ -32,6 +42,12 @@ record HostCheckEnvironmentSource(InstantSource clock, ChildEnvAllowlist childEn
         var environment =
                 new HostTaskExecutionEnvironment(directoryWorkspace.root(), clock, childEnv, ProcessLaunch.grouped());
         environment.materialize("workspace:" + directoryWorkspace.root().getFileName(), null);
+        try {
+            law.seal(environment);
+        } catch (RuntimeException e) {
+            environment.dispose();
+            throw new CheckEnvironmentUnavailableException("the run's law could not be sealed: " + e, e);
+        }
         return new Acquired() {
 
             @Override
@@ -45,4 +61,8 @@ record HostCheckEnvironmentSource(InstantSource clock, ChildEnvAllowlist childEn
             }
         };
     }
+
+    /** Nothing is held across a chain: each check's environment was disposed at its own close. */
+    @Override
+    public void chainEnded(AttemptKey key) {}
 }

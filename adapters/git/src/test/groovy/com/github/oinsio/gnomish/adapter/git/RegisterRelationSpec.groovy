@@ -155,8 +155,8 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
         registeredId(peer, TASK) == registeredId(cloneDir, TASK)
     }
 
-    // FR13 on a bare origin: a host mid-round push carries the branch alone, never the register, so
-    //     a gnome commit that deletes the envelope is above origin's register and the pickup reads the
+    // FR13 on a bare origin: a host mid-round push carries the register unmoved (FR21 of
+    //     harden-verification-integrity, design D25), so a gnome commit that deletes the envelope is above origin's register and the pickup reads the
     //     registered commit — the envelope-free tip is never classified Bare.
     def "FR13: a gnome commit deleting the envelope, pushed mid-round, leaves a fresh pickup at the registered shape"() {
         given: 'origin holds the branch and the register'
@@ -169,7 +169,7 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
         assert runner.run(worktree(), 'rm', '-r', '-q', '.gnomish-task').exitCode() == 0
         commitAll(worktree(), 'wip: drop the envelope')
         def gnomeTip = gitOutput(cloneDir, 'rev-parse', TIP_REF)
-        BestEffortPush.midRound(runner).pushBestEffort(TASK, 'implement', 1, worktree(), 'gnomish/PROJ-1',
+        new BestEffortPush(runner).pushBestEffort(TASK, 'implement', 1, worktree(), 'gnomish/PROJ-1',
                 new HostBranchProbe(runner, worktree(), 'gnomish/PROJ-1'), registeredId(cloneDir, TASK))
         assert gitOutput(bare, 'rev-parse', TIP_REF) == gnomeTip
 

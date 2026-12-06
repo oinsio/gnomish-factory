@@ -61,7 +61,7 @@ class TakeTerminalBoundaryGateParkSpec extends Specification implements RunChain
 
     /** The slot's outcome dispatch both twins end on (design D22 of supervise-daemon-loops-and-embed-dashboard). */
     private TakeOutcomeDispatch dispatch() {
-        new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3))
+        new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3), RecordedHistoryFixtures.none())
     }
 
     /** The Engine's answer for the gate: the stage that passed, and the recorded state unchanged. */
@@ -114,10 +114,10 @@ class TakeTerminalBoundaryGateParkSpec extends Specification implements RunChain
         def support = Mock(SandboxRunSupport) {
             persistence() >> persistence
             workspace() >> new FakeWorkspace()
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         }
-        def execution = new TakeContainerEngineExecution(assemblyRunning(executor), Stub(TaskBranchGit), dispatch(), [], new ClaimLossFlag(),
-        LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD))
+        def execution = new TakeContainerEngineExecution(assemblyRunning(executor), Stub(TaskBranchGit), dispatch(), [], new ClaimLossFlag(), new ClaimEpochBook(),
+        OpenedLaws.of(LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD)))
 
         when:
         def result = execution.run(order(), support, new BranchAdoption.AlreadyLocal('PROJ-1'), CheckpointMechanicsFixtures.context(), gated, null)

@@ -21,7 +21,6 @@ import org.jspecify.annotations.Nullable;
  *     temperature: 0
  *   sandbox:
  *     needs: [docker-inside]
- *     requiresFresh: true
  * # or, for a law-declared program:
  * executor:
  *   type: program

@@ -1,7 +1,9 @@
 package com.github.oinsio.gnomish.app;
 
-import com.github.oinsio.gnomish.app.port.agent.RoundClose;
+import com.github.oinsio.gnomish.app.port.git.BoundaryViolationException;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers;
+import com.github.oinsio.gnomish.app.port.git.TaskSalvage;
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
 import java.nio.file.Path;
@@ -14,10 +16,12 @@ import org.jspecify.annotations.Nullable;
  * before a resume continues and when a revocation stops the task. A register naming a snapshot or a
  * pending commit ({@link PendingVerification}) means the gnome's work is in the snapshot and the
  * leftovers are what the killed verification wrote, so nothing is salvaged over it: the host
- * discards them, with or without {@code --discard-work}, and the container keeps them in the box,
- * out of every commit — over a pending round it resets the box instead, since that round's terminal
- * snapshot is still to come and would stage them. Any other register is a round killed before its snapshot, whose leftovers
- * are salvaged as before (or discarded under {@code --discard-work}).
+ * discards them, with or without {@code --discard-work}; a container resume disposes the boxes an
+ * earlier tenure left with them, unsalvaged, and the next box is created from the branch (design D20
+ * of harden-verification-integrity); a container revocation keeps them in its own box, out of every
+ * commit. Any other register is a round killed before its snapshot, whose leftovers are salvaged as
+ * before — in a container resume through a salvage helper over each kept box's volume — or
+ * discarded under {@code --discard-work}.
  *
  * <p>A salvage over such a register would commit the killed checks' residue: the register would
  * leave the snapshot, the recogniser would find nothing, and the next pickup would re-run the
@@ -28,7 +32,7 @@ import org.jspecify.annotations.Nullable;
  * interrupted-verification resume"): {@link ContainerResumePreparation#prepare}, {@link
  * GitResumeContinuation#resumeFromRecordedPosition}, {@link TakeResumeRunner#resumeWithoutDecision},
  * and the two revocation stops, {@link com.github.oinsio.gnomish.app.take.RevocationHandler#handle}
- * and the container support's {@code revocationSalvageAndPush}. Both media read the register through
+ * and the container support's {@code revocationSalvageAndPush} ({@link #inLiveBox}). Both media read the register through
  * their one recogniser ({@code SnapshotTipCheck}) and hand the answer on, so the resume continues
  * from the record this owner judged by, never from a second read (crash-consistency item 14).
  *
@@ -62,36 +66,64 @@ public final class NoSalvageOverVerification {
     }
 
     /**
-     * The rule in the task's box: the leftovers are salvaged in-box only when the register names
-     * no interrupted verification; otherwise they stay in the box, out of every commit — except over
-     * a pending round ({@link RoundClose#PENDING}), whose terminal snapshot would stage them: there the
-     * box is reset to its {@code HEAD}, so a resumed poll runs at the registered commit as the host's
-     * discarded worktree does (design D11 of extract-agent-round-runner, "Resume").
+     * The rule over the boxes an earlier tenure of the task left, for a container resume (design D20
+     * of harden-verification-integrity): their leftovers are salvaged through a helper only when the
+     * register names no interrupted verification; otherwise the boxes are disposed with them, and the
+     * box the resume creates next starts at the registered commit — for a pending round too, whose
+     * resumed poll then runs there as the host's discarded worktree does (design D11 of
+     * extract-agent-round-runner, "Resume").
      *
-     * @param support the sandboxed run support of the task, its box live; never null
-     * @param registered what the support's recogniser read at the register before the box was made
-     *     live; never null
-     * @param taskId the task being resumed or stopped; never blank
+     * @param support the sandboxed run support of the task; never null
+     * @param registered what the support's recogniser read at the register; never null
+     * @param taskId the task being resumed; never blank
      * @return the interrupted verification the register names, or {@code null} when it names none
      */
-    public static @Nullable PendingVerification inBox(
+    public static @Nullable PendingVerification overKeptBoxes(
             SandboxRunSupport support, Optional<PendingVerification> registered, String taskId) {
         if (registered.isEmpty()) {
             support.salvageLeftovers(taskId);
-        } else if (registered.get().close() == RoundClose.PENDING) {
-            support.discardLeftovers();
+        } else {
+            support.releaseLeftovers();
         }
         return registered.orElse(null);
     }
 
     /**
-     * {@link #inBox} for a revocation stop over the box as the claim loss found it, which needs
-     * only whether the leftovers were kept out.
+     * The rule in the run's own live box, for a container revocation stop over the box as the claim
+     * loss found it: the leftovers are salvaged there only when the register names no interrupted
+     * verification, and otherwise stay in the box, out of every commit. A round box stopped after its
+     * closing harvest is no live box ({@code liveBox} empty): it holds nothing the harvest did not take,
+     * so nothing is salvaged and it is kept as any box of a run that ended before its verdict (design
+     * D13 as amended 2026-12-02 of harden-verification-integrity).
      *
-     * @return {@code true} when the register names an interrupted verification, so nothing was
-     *     salvaged
+     * <p>A salvage that meets content breaking the gnome range rule is the stop's answer, not a
+     * failure of the stop (design D28 rule 4 of harden-verification-integrity, the revocation-stop
+     * exception): the claim is already lost, so the violation never reaches the claimed run's
+     * quarantine arm, whose park would be a tracker write on a task this instance no longer holds.
+     * The import refused before either ref moved, so nothing landed; the box is left as the claim
+     * loss found it, for the next holder's resume ({@link #overKeptBoxes}), which meets the same
+     * content under a claim it holds and parks once. The refusal's sentence rides the stop note, and
+     * the run's {@code Revoked} result carries that note to the slot's outcome line.
+     *
+     * @param liveBox the salvage over the run's own round box while it runs, empty once it was
+     *     stopped; never null
+     * @param registered what the support's recogniser read at the register; never null
+     * @param taskId the task being stopped; never blank
+     * @return what became of the leftovers; never null
      */
-    public static boolean keptOutInBox(SandboxRunSupport support, String taskId) {
-        return inBox(support, support.pendingVerification(), taskId) != null;
+    public static RevocationLeftovers inLiveBox(
+            Optional<? extends TaskSalvage> liveBox, Optional<PendingVerification> registered, String taskId) {
+        if (registered.isPresent()) {
+            return new RevocationLeftovers.KeptOverVerification();
+        }
+        if (liveBox.isEmpty()) {
+            return new RevocationLeftovers.StoppedAfterHarvest();
+        }
+        try {
+            liveBox.get().salvage(taskId);
+        } catch (BoundaryViolationException refused) {
+            return new RevocationLeftovers.Refused(refused.reason());
+        }
+        return new RevocationLeftovers.Salvaged();
     }
 }

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.adapter.agent.command.CommandExecutorFactory;
 import com.github.oinsio.gnomish.adapter.agent.command.CommandStageExecutor;
+import com.github.oinsio.gnomish.adapter.check.DiffScopeExecutor;
 import com.github.oinsio.gnomish.adapter.check.FilesExistCheckRunner;
 import com.github.oinsio.gnomish.adapter.check.FilesExistExecutor;
 import com.github.oinsio.gnomish.adapter.check.ShellCommandCheckRunner;
@@ -12,6 +13,7 @@ import com.github.oinsio.gnomish.adapter.scm.ScmConnection;
 import com.github.oinsio.gnomish.adapter.scm.builtin.ScmBuiltIn;
 import com.github.oinsio.gnomish.adapter.scm.builtin.ScmBuiltIns;
 import com.github.oinsio.gnomish.app.describe.ProgramBounds;
+import com.github.oinsio.gnomish.app.port.git.ProtectedAttemptChanges;
 import com.github.oinsio.gnomish.app.port.secrets.SecretsProvider;
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
@@ -27,7 +29,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The registry entries of the six built-ins for one run (design D18 of
+ * The registry entries of the built-ins for one run (design D18 of
  * migrate-verify-to-executor-contract, as amended 2026-11-10): the {@code command} stage built-in,
  * and each verdict built-in the law's checks name — with the long-lived collaborators of its run,
  * its executor bound at resolution. This is the one production place a verdict built-in in {@code
@@ -39,11 +41,16 @@ import java.util.Set;
  * assembly admitted and the described law carries; a run that runs no stage admitted none, and runs
  * no check either, so it gets no SCM entry.
  *
+ * <p>The {@code diff-scope} entry binds over the run's one {@link ProtectedAttemptChanges} — its
+ * attempt-changes source with the law's matcher, built once at the run's assembly and shared with the
+ * {@code verdict} requests' protected changes — with the judged stage's {@code allows-protected}; it
+ * opens no environment (design D2 as amended 2026-12-04, D3 of harden-verification-integrity).
+ *
  * <p>The {@link SecretsProvider} is a member with no accessor (NFR-S1): it resolves the SCM tokens
  * here and is never handed on.
  *
  * <p>Implements FR1, FR6, FR13, NFR-S2 of migrate-verify-to-executor-contract; FR8 of
- * add-command-executor.
+ * add-command-executor; FR3, NFR-R2 of harden-verification-integrity.
  */
 final class BuiltInEntries {
 
@@ -53,6 +60,7 @@ final class BuiltInEntries {
     private final SecretsProvider secrets;
     private final InstantSource clock;
     private final ProgramBounds bounds;
+    private final ProtectedAttemptChanges changes;
 
     /**
      * @param filesExist the run's existence runner; never null
@@ -62,6 +70,8 @@ final class BuiltInEntries {
      * @param clock the run's read-time source; never null
      * @param bounds the run's program bounds, whose overall bound a {@code command} stage declaring no
      *     {@code roundTimeout} is bounded by (FR7 of extract-agent-round-runner); never null
+     * @param changes the run's one source of what the current attempt changed, with the law's matcher,
+     *     which {@code diff-scope} judges; never null
      */
     BuiltInEntries(
             FilesExistCheckRunner filesExist,
@@ -69,13 +79,15 @@ final class BuiltInEntries {
             HttpCheckProbe http,
             SecretsProvider secrets,
             InstantSource clock,
-            ProgramBounds bounds) {
+            ProgramBounds bounds,
+            ProtectedAttemptChanges changes) {
         this.filesExist = filesExist;
         this.shell = shell;
         this.http = http;
         this.secrets = secrets;
         this.clock = clock;
         this.bounds = bounds;
+        this.changes = changes;
     }
 
     /**
@@ -97,17 +109,18 @@ final class BuiltInEntries {
                     entries.add(check(
                             name,
                             FilesExistExecutor.describeAnswer(),
-                            (check, ref, workspace) -> new FilesExistExecutor(filesExist, workspace)));
+                            (check, ref, workspace, stage) -> new FilesExistExecutor(filesExist, workspace)));
                 case BuiltInExecutors.SHELL ->
                     entries.add(check(
                             name,
                             ShellExecutor.describeAnswer(),
-                            (check, ref, workspace) -> new ShellExecutor(shell, check, workspace)));
+                            (check, ref, workspace, stage) -> new ShellExecutor(shell, check, workspace)));
                 case BuiltInExecutors.HTTP ->
                     entries.add(check(
                             name,
                             HttpExecutor.describeAnswer(),
-                            (check, ref, workspace) -> new HttpExecutor(http, check, workspace)));
+                            (check, ref, workspace, stage) -> new HttpExecutor(http, check, workspace)));
+                case BuiltInExecutors.DIFF_SCOPE -> entries.add(diffScope(name));
                 case BuiltInExecutors.GITHUB_ACTIONS ->
                     connection(described, name)
                             .map(admitted -> scm(name, ScmBuiltIns.actions(admitted, secrets, clock)))
@@ -148,8 +161,17 @@ final class BuiltInEntries {
         return RegistryEntry.check(new ExecutorName(name), describe, binding);
     }
 
+    private RegistryEntry diffScope(String name) {
+        return check(
+                name,
+                DiffScopeExecutor.describeAnswer(),
+                (check, ref, workspace, stage) -> new DiffScopeExecutor(changes, stage.allowsProtected()));
+    }
+
     private static RegistryEntry scm(String name, ScmBuiltIn builtIn) {
         return RegistryEntry.check(
-                new ExecutorName(name), builtIn.describe(), (check, ref, workspace) -> builtIn.bind(check, workspace));
+                new ExecutorName(name),
+                builtIn.describe(),
+                (check, ref, workspace, stage) -> builtIn.bind(check, workspace));
     }
 }

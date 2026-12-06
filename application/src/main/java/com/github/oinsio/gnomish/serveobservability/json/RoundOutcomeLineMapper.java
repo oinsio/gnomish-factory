@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.serveobservability.json;
 
+import com.github.oinsio.gnomish.domain.pipeline.Severity;
 import com.github.oinsio.gnomish.serveobservability.RoundOutcomeLine;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -14,7 +15,8 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * minted, stays outside the allowlist. JSON escaping keeps the line one line whatever the version
  * holds.
  *
- * <p>Implements NFR-O2, UX3 of define-executor-contract; UX3 of migrate-verify-to-executor-contract.
+ * <p>Implements NFR-O2, UX3 of define-executor-contract; UX3 of migrate-verify-to-executor-contract;
+ * FR6 of harden-verification-integrity (a check's severity token).
  */
 @UntrustedExit
 final class RoundOutcomeLineMapper {
@@ -26,6 +28,7 @@ final class RoundOutcomeLineMapper {
         UntrustedText version = line.executorVersion();
         UntrustedText resumedKey = line.resumedKey();
         UntrustedText pendingKey = line.pendingKey();
+        Severity severity = line.severity();
         return new RoundOutcomeLineDto(
                 1,
                 "roundOutcome",
@@ -39,6 +42,7 @@ final class RoundOutcomeLineMapper {
                 line.status(),
                 line.check(),
                 resumedKey == null ? null : resumedKey.raw(),
-                pendingKey == null ? null : pendingKey.raw());
+                pendingKey == null ? null : pendingKey.raw(),
+                severity == null ? null : severity.wire());
     }
 }

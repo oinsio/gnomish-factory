@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.app.sandboxlifecycle;
 
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict;
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass;
 import java.nio.file.Path;
 import java.util.List;
@@ -54,18 +53,18 @@ public final class ObservedSandboxLifecyclePass implements SandboxLifecyclePass 
     }
 
     @Override
-    public String run(Path cloneDir, LivenessVerdict liveness) {
-        return observing(cloneDir, liveness, sink);
+    public String run(Path cloneDir, SweepOwnership ownership) {
+        return observing(cloneDir, ownership, sink);
     }
 
     @Override
-    public String run(Path cloneDir, LivenessVerdict liveness, SweepVerdictListener extraSink) {
-        return observing(cloneDir, liveness, new SweepVerdictFanout(List.of(sink, extraSink)));
+    public String run(Path cloneDir, SweepOwnership ownership, SweepVerdictListener extraSink) {
+        return observing(cloneDir, ownership, new SweepVerdictFanout(List.of(sink, extraSink)));
     }
 
-    private String observing(Path cloneDir, LivenessVerdict liveness, SweepVerdictListener verdicts) {
+    private String observing(Path cloneDir, SweepOwnership ownership, SweepVerdictListener verdicts) {
         tickLog.beginTick();
-        String summary = delegate.run(cloneDir, liveness, verdicts);
+        String summary = delegate.run(cloneDir, ownership, verdicts);
         tickSink.onTickCompleted(tickLog.endTick());
         return summary;
     }

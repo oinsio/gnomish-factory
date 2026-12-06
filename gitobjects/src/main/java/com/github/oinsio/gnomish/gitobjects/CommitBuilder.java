@@ -7,14 +7,16 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
  * The plumbing chain behind {@link GitObjects#commit}: verify the compare-and-swap precondition,
- * read the parent tree into a private temporary index, apply the tree edits, {@code write-tree} +
+ * read the parent tree (or the request's own starting tree) into a private temporary index, apply the tree edits, {@code write-tree} +
  * {@code commit-tree}, then advance the ref with git's atomic {@code update-ref} (design D19) —
- * together with the request's {@code alongside} ref in one {@code update-ref --stdin} transaction
- * when it names one (design D13 of tighten-spec-contract, amended 2026-10-13). The
+ * together with the request's {@code alongside} ref, each under its own expected value, in one
+ * {@code update-ref --stdin} transaction (design D13 of tighten-spec-contract, amended 2026-10-13;
+ * design D23 of harden-verification-integrity). The
  * temp index is the only disk artifact and is removed in a {@code finally} — no working copy, no
  * checkout, no hooks.
  *
@@ -46,7 +48,8 @@ final class CommitBuilder {
         Path index = allocateIndex();
         try {
             Map<String, String> indexEnv = Map.of("GIT_INDEX_FILE", index.toString());
-            check(exec.run(List.of("read-tree", request.parent().hex()), null, indexEnv, -1), "read-tree");
+            String start = request.tree().orElse(request.parent()).hex();
+            check(exec.run(List.of("read-tree", start), null, indexEnv, -1), "read-tree");
             int oidLength = request.parent().hex().length();
             for (TreeEdit edit : request.edits()) {
                 applyEdit(edit, indexEnv, oidLength);
@@ -127,36 +130,32 @@ final class CommitBuilder {
     }
 
     private void advanceRef(CommitRequest request, String newCommit) {
-        GitExec.Result result = request.alongside().isPresent()
-                ? exec.run(List.of("update-ref", "--stdin"), transaction(request, newCommit), Map.of(), -1)
-                : exec.run(
-                        List.of(
-                                "update-ref",
-                                request.ref(),
-                                newCommit,
-                                request.expectedTip().map(ObjectId::hex).orElse("")),
-                        null,
-                        Map.of(),
-                        -1);
+        GitExec.Result result =
+                exec.run(List.of("update-ref", "--stdin"), transaction(request, newCommit), Map.of(), -1);
         if (result.exitCode() != 0) {
-            throw new StaleTipException("update-ref " + request.ref() + " rejected (tip moved concurrently): "
+            throw new StaleTipException("update-ref " + request.ref() + " with "
+                    + request.alongside().ref() + " rejected (a ref moved concurrently): "
                     + result.stderr().strip());
         }
     }
 
     /**
-     * The one ref transaction that moves {@code ref} under its compare-and-swap and the {@code
-     * alongside} ref with it: {@code create} for a branch that must not exist yet, {@code update}
-     * against the expected tip otherwise. {@code prepare} locks both refs and checks every
-     * precondition before {@code commit} writes either, so a refused precondition moves nothing.
+     * The one ref transaction that moves {@code ref} and the {@code alongside} ref, each under its
+     * own compare-and-swap (design D23 of harden-verification-integrity): {@code create} for a ref
+     * that must not exist yet, {@code update} against the expected value otherwise. {@code prepare}
+     * locks both refs and checks every precondition before {@code commit} writes either, so a
+     * refused precondition moves nothing.
      */
     private static byte[] transaction(CommitRequest request, String newCommit) {
-        String head = request.expectedTip()
-                .map(tip -> "update " + request.ref() + " " + newCommit + " " + tip.hex())
-                .orElse("create " + request.ref() + " " + newCommit);
-        String script = "start\n" + head + "\nupdate " + request.alongside().orElseThrow() + " " + newCommit
-                + "\nprepare\ncommit\n";
+        CommitRequest.Alongside alongside = request.alongside();
+        String script = "start\n" + line(request.ref(), newCommit, request.expectedTip()) + "\n"
+                + line(alongside.ref(), newCommit, alongside.expected()) + "\nprepare\ncommit\n";
         return script.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String line(String ref, String newCommit, Optional<ObjectId> expected) {
+        return expected.map(old -> "update " + ref + " " + newCommit + " " + old.hex())
+                .orElse("create " + ref + " " + newCommit);
     }
 
     private Path allocateIndex() {

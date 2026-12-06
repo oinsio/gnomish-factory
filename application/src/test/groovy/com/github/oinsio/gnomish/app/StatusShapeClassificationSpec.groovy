@@ -148,4 +148,34 @@ class StatusShapeClassificationSpec extends Specification implements BranchShape
         'local' | false
         'remote-tracking' | true
     }
+
+    // FR23 of harden-verification-integrity (design D28 rule 1): a parked branch with commits above
+    //     its register reads as a foreign range on the status path — listed with its diagnosis, and
+    //     its single-task status rendered from the registered envelope with the diagnosis beside it.
+    // Scenario: lifecycle/task-branch-contract / Commits pushed onto a parked task's branch are a foreign range
+    def "FR23: a parked branch with a commit above its register lists and renders as a ForeignRange"() {
+        given:
+        def tip = foreignRange('FOREIGN-1')
+        def register = gitOutput(cloneDir, 'rev-parse', 'refs/gnomish-factory/FOREIGN-1')
+        def refsBefore = gitOutput(cloneDir, 'for-each-ref')
+
+        when:
+        def row = status().readLines().find { it.contains('FOREIGN-1') }
+        def single = status('FOREIGN-1')
+
+        then: 'the listing names the shape, the range and the admitting command'
+        row.contains('ForeignRange')
+        row.contains(register) && row.contains(tip)
+        row.contains('`gnomish admit <task>`')
+        !row.contains('Parked')
+
+        and: 'the single-task status renders the registered record, with the diagnosis beside it'
+        single.contains('Task: FOREIGN-1')
+        single.readLines().find {
+            it.startsWith('Branch: ForeignRange')
+        }.contains('`gnomish admit <task>`')
+
+        and: 'nothing was written'
+        gitOutput(cloneDir, 'for-each-ref') == refsBefore
+    }
 }

@@ -69,8 +69,7 @@ class HarvestAdmissionKillPointSpec extends Specification implements LifecyclePu
         when: 'a pickup in another clone fetches the branch and the register from origin'
         def peer = tempDir.resolve('peer')
         seedClone(tempDir, origin.toString(), peer, '-q')
-        new TouchpointFetch(git).fetch(peer, TASK_ID,
-                new com.github.oinsio.gnomish.gittransfer.Refspec("+${BRANCH}:refs/heads/${BRANCH}"), FactoryRegisterRefs.fetchedInPlace(TASK_ID))
+        new TouchpointFetch(git).fetch(peer, TASK_ID, BRANCH, TouchpointFetch.Landing.IN_PLACE)
 
         then: 'the register names the last closing commit there'
         registeredId(peer, TASK_ID) == closing

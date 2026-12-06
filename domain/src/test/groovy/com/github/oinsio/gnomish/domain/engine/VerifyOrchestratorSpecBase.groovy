@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
@@ -54,6 +55,9 @@ abstract class VerifyOrchestratorSpecBase extends Specification {
     }
 
     def listener = new RecordingEventListener()
+    /** Every attempt whose chain the orchestrator reported ended, in call order (design D11). */
+    def chainEnds = []
+    def chainEnd = { AttemptKey ended -> chainEnds << ended } as VerifyChainEnd
     def clock = new VirtualClock()
     def sleeper = new VirtualSleeper(clock)
     def persistence = new InMemoryAttemptPersistence()
@@ -73,6 +77,6 @@ abstract class VerifyOrchestratorSpecBase extends Specification {
         def ports = new EnginePorts(rounds, listener, persistence, time, attemptDelivery, DescribedExecutors.none(),
                 RoundIdentity.inPlace())
         new VerifyOrchestrator(new CheckRounds(ports, new PendingPoll(rounds, persistence, time, listener)),
-                DescribedExecutors.none(), clock, listener)
+                DescribedExecutors.none(), clock, listener, chainEnd)
     }
 }

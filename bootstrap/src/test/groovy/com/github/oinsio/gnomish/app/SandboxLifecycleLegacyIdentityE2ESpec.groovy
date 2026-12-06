@@ -6,8 +6,8 @@ import com.github.oinsio.gnomish.adapter.git.FixtureGitConfig
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.git.ProjectIdentity
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
-import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
@@ -23,9 +23,10 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
+import com.github.oinsio.gnomish.sandbox.environment.StampFixture
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -79,16 +80,10 @@ class SandboxLifecycleLegacyIdentityE2ESpec extends Specification implements Bar
                 'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
     }
 
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
-    }
-
     /** A sandbox config whose minimum-age guard is effectively off; {@code projectId} may override. */
     private static SandboxProperties props(String image, String projectId = null) {
         new SandboxProperties(image, null, null, null, [], false, projectId,
-        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24))
+        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24), null, null)
     }
 
     private Path cloneWithOrigin(String name, String originUrl) {
@@ -102,8 +97,8 @@ class SandboxLifecycleLegacyIdentityE2ESpec extends Specification implements Bar
 
     private String materializeRunningBox(Path cloneDir, String taskId, SandboxProperties sandboxProps) {
         taskIds << taskId
-        def support = ContainerSupportFixture.direct(cloneDir, taskId, segments(), sandboxProps,
-                new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, ClaimEpochSource.NONE)
+        def support = ContainerSupportFixture.direct(cloneDir, taskId, sandboxProps,
+                new FactoryProperties(null, null, null, null), OwnershipMode.TRACKED, StampFixture.HELD)
         // These specs point origin at an unreachable host on purpose — the URL is what project
         // identity is derived from, and nothing here pushes. The branch's own first push is
         // load-bearing now (FR7 of harden-task-branch-contract), so it is created while the clone
@@ -112,14 +107,14 @@ class SandboxLifecycleLegacyIdentityE2ESpec extends Specification implements Bar
         FixtureGitConfig.removeRemote(cloneDir, 'origin')
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         addRemote(cloneDir, 'origin', originUrl)
-        support.lease().environmentFor('work')
-        def boxName = "gnomish-box-${taskId}"
+        support.roundBox().first(TestLaws.empty())
+        def boxName = ContainerE2eDocker.named('box', taskId)
         assert ContainerE2eDocker.containerRunning(boxName)
         Thread.sleep(1500) // clear the tiny minimum-age threshold above with real margin
         boxName
     }
 
-    private static List<SweepVerdict> sweep(Path cloneDir, SandboxProperties sandboxProps, LivenessVerdict liveness) {
+    private static List<SweepVerdict> sweep(Path cloneDir, SandboxProperties sandboxProps, SweepOwnership liveness) {
         def collected = []
         SweepVerdictListener sink = { SweepVerdict v -> collected << v }
         // real-time-wiring: a real Docker daemon stamps the boxes' creation on the wall clock, and the
@@ -148,7 +143,7 @@ class SandboxLifecycleLegacyIdentityE2ESpec extends Specification implements Bar
         def box = materializeRunningBox(clone, taskId, props(image, scope.legacyIdentity().get()))
 
         when: 'a sweep runs under the normalized identity, its oracle owning nothing'
-        def verdicts = sweep(clone, props(image), new LivenessVerdict.Live(Set.of()))
+        def verdicts = sweep(clone, props(image), OwnershipFixture.holding())
 
         then: 'the legacy-labelled box is in scope — it is judged an orphan and stopped'
         verdicts*.objectName().contains(box)
@@ -174,7 +169,11 @@ class SandboxLifecycleLegacyIdentityE2ESpec extends Specification implements Bar
         def clone = cloneWithOrigin('project-rotate', before)
         def taskId = "CTN-ROTATE-${System.nanoTime() % 100000}"
         def box = materializeRunningBox(clone, taskId, props(image))
-        def liveness = new LivenessVerdict.Live(Set.of(TaskIdSanitizer.sanitize(taskId)))
+        // The fixture's box is stamped by an instance of its own scope; a listed claim of its epoch keeps it
+        // owned (row 9 of ADR 0021's table), the same verdict both passes.
+        def liveness = OwnershipFixture.asOther([
+            OwnershipFixture.claimed(taskId, StampFixture.EPOCH.token())
+        ])
 
         when: 'a pass runs, the credential is rotated in place, and a second pass runs'
         def first = sweep(clone, props(image), liveness)

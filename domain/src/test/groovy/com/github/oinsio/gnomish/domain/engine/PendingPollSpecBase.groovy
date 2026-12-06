@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
@@ -91,7 +92,8 @@ abstract class PendingPollSpecBase extends Specification {
 
     /** The verify chain with {@code checkRounds} as the owner of its executor checks' rounds. */
     VerifyOrchestrator orchestrator(CheckRounds checkRounds) {
-        new VerifyOrchestrator(checkRounds, DescribedExecutors.none(), clock, new RecordingEventListener())
+        new VerifyOrchestrator(checkRounds, DescribedExecutors.none(), clock, new RecordingEventListener(),
+                VerifyChainEnd.unscoped())
     }
 
     /** The turns the executor was asked with, in order: null for a start, else origin and key. */

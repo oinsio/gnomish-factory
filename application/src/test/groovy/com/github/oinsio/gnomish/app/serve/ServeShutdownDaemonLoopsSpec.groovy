@@ -1,14 +1,13 @@
 package com.github.oinsio.gnomish.app.serve
 
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
-import com.github.oinsio.gnomish.app.lease.CachedOpenTaskListing
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.lease.LiveClaims
-import com.github.oinsio.gnomish.app.lease.LivenessOracle
 import com.github.oinsio.gnomish.app.lease.ReaperDuty
 import com.github.oinsio.gnomish.app.lease.StalenessMemory
 import com.github.oinsio.gnomish.app.lease.StandingReaper
 import com.github.oinsio.gnomish.app.lease.SystemMonotonicTime
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -68,13 +67,12 @@ class ServeShutdownDaemonLoopsSpec extends ServeShutdownSpecBase {
             janitorTicks.incrementAndGet()
             Set.of()
         } as OccupiedSlots, { Set<String> held -> } as BranchPass)
-        def oracle = new LivenessOracle(
-                new CachedOpenTaskListing(), new StalenessMemory(new SystemMonotonicTime(), Duration.ofMinutes(1)))
+        def ownership = OwnershipFixture.holding()
         def pass = { dir, liveness ->
             loopThreads << Thread.currentThread()
             sweepTicks.incrementAndGet(); ''
         } as SandboxLifecyclePass
-        def sweep = new SandboxLifecycleTick(pass, oracle, loopsRoot, TICK, time)
+        def sweep = new SandboxLifecycleTick(pass, ownership, loopsRoot, TICK, time)
         loops = new DaemonLoops(reaper, janitor, sweep)
     }
 
@@ -113,7 +111,7 @@ class ServeShutdownDaemonLoopsSpec extends ServeShutdownSpecBase {
         ledger.assign(A)
         def flag = new ClaimLossFlag()
         def killer = new RecordingKiller()
-        def shutdown = new ServeShutdown(ledger, flag, LONG_GRACE, killer, loops)
+        def shutdown = new ServeShutdown(ledger, tenureOf(flag), NO_BOOK, LONG_GRACE, killer, loops)
 
         and: 'all three loops started and ticking'
         loops.start()
@@ -121,7 +119,7 @@ class ServeShutdownDaemonLoopsSpec extends ServeShutdownSpecBase {
 
         when: 'the signal lands and the sequence enters its grace wait'
         def signal = Thread.ofVirtual().start { shutdown.shutdown(null) }
-        awaitTrue { flag.isLost(A) }
+        awaitTrue { flag.isLost(A, EPOCH) }
         // A tick already in progress at the stop completes (design D4); then its thread ends.
         boolean ended = loopThreadsEnded()
         def atStop = ticks()
@@ -148,7 +146,7 @@ class ServeShutdownDaemonLoopsSpec extends ServeShutdownSpecBase {
         given:
         def ledger = new SlotLedger(1, new VirtualClock())
         def killer = new RecordingKiller()
-        def shutdown = new ServeShutdown(ledger, new ClaimLossFlag(), Duration.ofMillis(50), killer, loops)
+        def shutdown = new ServeShutdown(ledger, tenureOf(new ClaimLossFlag()), NO_BOOK, Duration.ofMillis(50), killer, loops)
         loops.start()
         awaitTrue { ticks().every { it> 0 } }
         shutdown.shutdown(null)

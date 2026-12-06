@@ -9,7 +9,6 @@ import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingResolver
 import com.github.oinsio.gnomish.sandbox.SandboxReconciler
-import com.github.oinsio.gnomish.sandbox.SegmentPlanner
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -18,7 +17,7 @@ import spock.lang.TempDir
  * The extension-point acceptance test (M4 of open-adapter-binding-registry): a stub first-party
  * backend, staged through the discovery class-loader seam over its own {@code META-INF/services}
  * entry and ratified through an injected trust table, is carried end to end — bound from operator
- * config, reconciled against its declared passport, and planned into segments — with no edit to the
+ * config, reconciled against its declared passport, and resolved for every stage — with no edit to the
  * discovery mechanism, the registry, or any consumer of a binding.
  *
  * This is what "a backend contributes its binding without core logic edits" means concretely (G1,
@@ -50,18 +49,21 @@ class BindingExtensionPointSpec extends Specification {
             stage('build', ['docker-inside'])
         ])
 
-        when: 'the pipeline is planned into segments'
-        def segments = new SegmentPlanner(resolver).plan(pipeline)
+        when: 'each stage is resolved to its binding, as the execution-mode plan resolves them'
+        def bound = pipeline.stages().collectEntries {
+            [(it.name()): resolver.resolve(it.name())]
+        }
 
-        then: 'both stages share one segment under the stand-in binding'
-        segments.size() == 1
-        segments[0].binding().configName() == StubVmBindingProvider.CONFIG_NAME
-        segments[0].stages()*.name() == ['plan', 'build']
+        then: 'both stages resolve to the stand-in binding'
+        bound.keySet() as List == ['plan', 'build']
+        bound.values()*.configName().every {
+            it == StubVmBindingProvider.CONFIG_NAME
+        }
 
         and: 'reconciliation passes against the passport the trust table ratified for it'
         def reconciler = new SandboxReconciler()
-        segments[0].stages().every {
-            reconciler.unmetNeeds(it.executor().sandbox(), segments[0].binding().passport()).isEmpty()
+        pipeline.stages().every {
+            reconciler.unmetNeeds(it.executor().sandbox(), bound[it.name()].passport()).isEmpty()
         }
 
         cleanup:
@@ -78,7 +80,7 @@ class BindingExtensionPointSpec extends Specification {
 
         when:
         def unmet = new SandboxReconciler()
-                .unmetNeeds(new Sandbox(['no-such-need'], false), binding.passport())
+                .unmetNeeds(new Sandbox(['no-such-need']), binding.passport())
 
         then: 'the unrecognized need is reported by its raw token, exactly as before the registry'
         unmet == ['no-such-need']
@@ -94,7 +96,7 @@ class BindingExtensionPointSpec extends Specification {
     private static StageDefinition stage(String name, List<String> needs) {
         new StageDefinition(
                 name, 'purpose', [], [],
-                new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:], new Sandbox(needs, false)),
+                new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'm', [:], new Sandbox(needs)),
                 'instructions.md', [], new AutonomyLimits(3), AdvancementMode.AUTO)
     }
 }

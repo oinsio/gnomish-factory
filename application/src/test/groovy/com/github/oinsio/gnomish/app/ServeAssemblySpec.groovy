@@ -1,11 +1,14 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.ServeProperties
+import com.github.oinsio.gnomish.app.lease.ClaimBeat
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
+import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.serve.DaemonLoopsFixture
 import com.github.oinsio.gnomish.app.serve.ServeShutdown
 import com.github.oinsio.gnomish.app.serve.SlotLedger
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import java.nio.file.Path
@@ -38,24 +41,29 @@ class ServeAssemblySpec extends Specification {
         slotLedger.acquire()
         slotLedger.assign(REF)
         def claimLossFlag = new ClaimLossFlag()
+        def beat = Stub(ClaimBeat) {
+            epochOf(REF) >> Optional.of(new ClaimEpoch(1))
+        }
         def serveProperties = new ServeProperties(
                 1, Duration.ofSeconds(30), Duration.ofMillis(50), Duration.ofDays(14), null, null, null, null, null, null)
         def daemonLoops = DaemonLoopsFixture.inert(tempDir)
+        def book = Stub(ClaimEpochSource)
 
         when:
-        def shutdown = new ServeAssembly(null, serveProperties, VirtualTimeEquipment.create(), null).shutdown(slotLedger, claimLossFlag, daemonLoops)
+        def shutdown = new ServeAssembly(null, serveProperties, VirtualTimeEquipment.create(), null).shutdown(slotLedger, new ClaimTenure(beat, claimLossFlag), book, daemonLoops)
 
         then: 'a genuine, non-null ServeShutdown is returned, wired over the SAME daemon loops'
         shutdown != null
         shutdown instanceof ServeShutdown
         shutdown.daemonLoops().is(daemonLoops)
+        shutdown.epochs().is(book)
 
         when: 'running it'
         shutdown.shutdown(null)
 
         then: 'it acted on the SAME slotLedger/claimLossFlag this invocation shared with it — not a stub'
-        claimLossFlag.isLost(REF)
-        claimLossFlag.reason(REF) == ServeShutdown.SHUTDOWN_REASON
+        claimLossFlag.isLost(REF, new ClaimEpoch(1))
+        claimLossFlag.reason(REF, new ClaimEpoch(1)) == ServeShutdown.SHUTDOWN_REASON
 
         cleanup:
         slotLedger.release(REF)

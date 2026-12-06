@@ -33,13 +33,13 @@ class HarvestAdmissionSpec extends Specification {
             'rev-parse',
             '--verify',
             '--quiet',
-            'refs/gnomish-factory/PROJ-1'
+            'refs/gnomish-factory/PROJ-1^{commit}'
         ], 0, REGISTER + '\n')
         .answer([
             'rev-parse',
             '--verify',
             '--quiet',
-            'refs/heads/gnomish/PROJ-1'
+            'refs/heads/gnomish/PROJ-1^{commit}'
         ], 0, TIP + '\n')
         .answer([
             'merge-base',
@@ -58,6 +58,7 @@ class HarvestAdmissionSpec extends Specification {
             '--no-color',
             '--no-renames'
         ], 0, '')
+        .answer(['cat-file'], 1)
         .answer(['update-ref', '--stdin'], 0)
     }
 
@@ -104,6 +105,14 @@ class HarvestAdmissionSpec extends Specification {
 
         where:
         row | named | rows
+        'a register no ancestor of the tip' | 'is not an ancestor' | {
+            answer([
+                'merge-base',
+                '--is-ancestor',
+                REGISTER,
+                TIP
+            ], 1)
+        }
         'not a descendant of the branch tip' | 'history rewrite' | {
             answer([
                 'merge-base',
@@ -149,12 +158,12 @@ class HarvestAdmissionSpec extends Specification {
 
         where:
         row | says | rows
-        'no register' | 'no register here' | {
+        'no register' | 'no register' | {
             answer([
                 'rev-parse',
                 '--verify',
                 '--quiet',
-                'refs/gnomish-factory/PROJ-1'
+                'refs/gnomish-factory/PROJ-1^{commit}'
             ], 1, '', 'no register here')
         }
         'no branch' | 'no branch here' | {
@@ -162,7 +171,7 @@ class HarvestAdmissionSpec extends Specification {
                 'rev-parse',
                 '--verify',
                 '--quiet',
-                'refs/heads/gnomish/PROJ-1'
+                'refs/heads/gnomish/PROJ-1^{commit}'
             ], 1, '', 'no branch here')
         }
         'a failed descent check' | 'bad object' | {
@@ -213,6 +222,7 @@ class HarvestAdmissionSpec extends Specification {
                 '--stdin',
                 'start',
                 "update refs/heads/gnomish/PROJ-1 ${TOP} ${TIP}".toString(),
+                "update refs/gnomish-factory/PROJ-1 ${REGISTER} ${REGISTER}".toString(),
                 'prepare',
                 'commit'
             ]
@@ -227,11 +237,11 @@ class HarvestAdmissionSpec extends Specification {
                 'log',
                 '--no-color',
                 '--format=*'
-            ], 0, "${TOP}${SEP}${TIP}${SEP}${ServiceCommitMessages.salvage()}\n")
+            ], 0, "${TOP}${SEP}${TIP}${SEP}gnomish: pending work#0\n")
         }
 
         when:
-        def admitted = admit(git, AdmissionRule.salvage())
+        def admitted = admit(git, AdmissionRule.pending('gnomish: pending work#0'))
 
         then:
         admitted instanceof AdmittedRange.Admitted
@@ -242,7 +252,7 @@ class HarvestAdmissionSpec extends Specification {
                 '--stdin',
                 'start',
                 "update refs/heads/gnomish/PROJ-1 ${TOP} ${TIP}".toString(),
-                "update refs/gnomish-factory/PROJ-1 ${TOP}".toString(),
+                "update refs/gnomish-factory/PROJ-1 ${TOP} ${REGISTER}".toString(),
                 'prepare',
                 'commit'
             ]

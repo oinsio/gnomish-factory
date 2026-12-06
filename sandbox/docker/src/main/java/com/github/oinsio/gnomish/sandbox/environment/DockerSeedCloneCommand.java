@@ -50,8 +50,9 @@ final class DockerSeedCloneCommand {
     // <path>/.git and refuses that exact path as dubious, so the worktree entry alone is not
     // enough on a real Linux bind mount (a macOS/Docker Desktop mount remaps ownership to the
     // container user and hides the mismatch entirely).
-    // Idempotent by the .git guard: re-seeding a volume that already holds the clone (resume over
-    // a surviving volume, FR6) changes nothing — except an explicit pin, which is always applied.
+    // No reuse branch (design D12 of harden-verification-integrity): the helper only seeds the new
+    // volume of a box being created, and a volume that already held a clone fails the clone, since
+    // git refuses a non-empty destination — a box is never entered again, not even to re-seed it.
     private static final String SEED_SCRIPT = seedScript(SEED_CLONE);
 
     private DockerSeedCloneCommand() {}
@@ -72,30 +73,25 @@ final class DockerSeedCloneCommand {
                         + ": safe.directory is read from global scope only"));
         return """
                 set -e
-                if [ ! -d %s/.git ]; then
-                  export %s=%s
-                  git config --global --add safe.directory %s
-                  git config --global --add safe.directory %s/.git
-                  %s
-                  cd %s
-                  unset %s
-                  git remote remove origin
-                  git config user.name gnome
-                  git config user.email gnome@sandbox.local
-                  git config gc.auto 0
-                fi
+                export %s=%s
+                git config --global --add safe.directory %s
+                git config --global --add safe.directory %s/.git
+                %s
                 cd %s
+                unset %s
+                git remote remove origin
+                git config user.name gnome
+                git config user.email gnome@sandbox.local
+                git config gc.auto 0
                 if [ -n "${2:-}" ]; then git reset --hard "$2"; fi
                 """.formatted(
-                        ContainerTaskExecutionEnvironment.WORKING_COPY,
                         GLOBAL_CONFIG,
                         plain(globalFile),
                         SEED_SOURCE,
                         SEED_SOURCE,
                         cloneLine(clone),
                         ContainerTaskExecutionEnvironment.WORKING_COPY,
-                        GLOBAL_CONFIG,
-                        ContainerTaskExecutionEnvironment.WORKING_COPY);
+                        GLOBAL_CONFIG);
     }
 
     /**
@@ -148,28 +144,22 @@ final class DockerSeedCloneCommand {
      * environment factory-side, so the box needs no remote at all. {@code
      * --network none}: a local clone needs no network. The optional
      * factory-chosen {@code commitPin} resets the working copy to that commit of
-     * the task branch (fresh-box verification, sandboxed judge boxes, {@code
-     * --discard-work}).
+     * the task branch (fresh-box verification, sandboxed judge boxes).
      *
      * <p>The script is a constant; branch and pin reach it as positional
      * parameters, never interpolated, so neither can alter the script.
      */
     static List<String> seedClone(
-            String key,
-            String image,
-            String sourceClone,
-            String branch,
-            @Nullable String pin,
-            ObjectOwnership ownership) {
+            BoxName name, String image, String sourceClone, String branch, @Nullable String pin, BoxStamp stamp) {
         List<String> argv = new ArrayList<>(List.of("run", "--rm"));
-        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(key, ownership));
+        argv.addAll(FactoryDockerLabels.ownershipLabelArgs(stamp));
         argv.addAll(List.of(
                 "--network",
                 "none",
                 "-v",
                 sourceClone + ":" + SEED_SOURCE + ":ro",
                 "-v",
-                FactoryDockerLabels.volumeName(key) + ":" + ContainerTaskExecutionEnvironment.WORKING_COPY,
+                FactoryDockerLabels.volumeName(name) + ":" + ContainerTaskExecutionEnvironment.WORKING_COPY,
                 image,
                 "sh",
                 "-c",

@@ -12,8 +12,8 @@ import java.util.Map;
  * answer file (the sandbox integration pass of add-sandbox-core): the host
  * default builds a {@code HostTaskExecutionEnvironment} over the {@code
  * DirectoryWorkspace} root with the answer file in that environment's scratch
- * area, outside the workspace; the sandboxed source leases the task's container
- * environment per segment, names the answer file in the branch ({@code
+ * area, outside the workspace; the sandboxed source runs each round in a box created
+ * for that round (design D11 of harden-verification-integrity), names the answer file in the branch ({@code
  * EnvelopePaths.answerFile}; FR23, D17), and closes each round with the snapshot
  * commit (FR21, D15) — the executor's flow stays identical either way. Either
  * way the agent is told the path in {@code GNOMISH_ANSWER_FILE}, the executor

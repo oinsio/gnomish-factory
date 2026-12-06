@@ -12,6 +12,8 @@ import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.pendingkey.PendingKey
+import com.github.oinsio.gnomish.sandbox.ExecCommand
+import com.github.oinsio.gnomish.sandbox.ExecHandle
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -20,10 +22,12 @@ import spock.lang.Specification
 import spock.lang.TempDir
 
 /**
- * FR2, FR20 of migrate-verify-to-executor-contract (design D21): the container end of the pending
- * commit on local repositories with container semantics ({@link LocalBoxEnvironment}) — the in-box
- * commit through a private index, its harvest, the parent-check, the read-back, the tree check and
- * the admission with its register.
+ * FR2, FR20 of migrate-verify-to-executor-contract (design D21); FR8 of
+ * harden-verification-integrity (design D19): a check's pending commit of a sandboxed round, built
+ * from objects in the factory clone by the host's implementation ({@link HostPendingCommit}) — on the
+ * round's last registered commit, carrying only {@code state.json}, landed with its register, and
+ * with no write into any box. A round's own pending commit, made in its running box, is
+ * {@code InBoxPendingRoundCommitSpec}'s.
  */
 class InBoxPendingCommitSpec extends Specification implements InBoxPendingRound {
 
@@ -35,9 +39,29 @@ class InBoxPendingCommitSpec extends Specification implements InBoxPendingRound 
     }
 
     // Scenario: git/git-task-persistence / A pending commit sits on the round's last registered commit
+    // Scenario: git/git-task-persistence / A check's pending commit is built outside the box
     def "FR20: the round's first pending commit sits on the snapshot, carries only state.json, and is admitted with its register"() {
+        given: 'a round box that fails any write into it (design D19 of harden-verification-integrity)'
+        def boxHead = gitOutput(box.workingCopy, 'rev-parse', 'HEAD')
+        def untouchable = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('untouchable'))) {
+                    @Override
+                    void putFile(String path, byte[] content) {
+                        throw new AssertionError('putFile into the box: ' + path)
+                    }
+
+                    @Override
+                    ExecHandle exec(ExecCommand command) {
+                        throw new AssertionError('exec in the box: ' + command)
+                    }
+
+                    @Override
+                    void harvest() {
+                        throw new AssertionError('harvest from the box')
+                    }
+                }
+
         when:
-        persistence().persistPending(TASK, pendingState('run-1'))
+        persistence(untouchable).persistPending(TASK, pendingState('run-1'))
 
         then:
         def pending = tip()
@@ -49,14 +73,13 @@ class InBoxPendingCommitSpec extends Specification implements InBoxPendingRound 
         rounds.closed().registered() == pending
         rounds.closed().attemptCommit() == snapshot
 
-        and: 'the box follows it: its HEAD is the same commit, its index and working tree keep the old state.json'
-        gitOutput(box.workingCopy, 'rev-parse', 'HEAD') == pending
-        gitOutput(box.workingCopy, 'rev-parse', ':' + STATE) == gitOutput(cloneDir, 'rev-parse', snapshot + ':' + STATE)
+        and: 'built from objects in the factory clone: the round box was not written, its HEAD is where it was'
+        gitOutput(box.workingCopy, 'rev-parse', 'HEAD') == boxHead
         Files.readString(box.workingCopy.resolve(STATE)) == '{"stateVersion":1}'
     }
 
     // Scenario: git/git-task-persistence / A second pending check stacks on the first pending commit
-    def "FR20: a second pending check's commit stacks on the first in the box too"() {
+    def "FR20: a second pending check's commit stacks on the first"() {
         given:
         persistence().persistPending(TASK, pendingState('run-1'))
         def first = tip()
@@ -74,7 +97,7 @@ class InBoxPendingCommitSpec extends Specification implements InBoxPendingRound 
     }
 
     // Scenario: git/git-task-persistence / A key rotation stacks a pending commit
-    def "FR10: a rotated key's pending commit stacks on the previous one in the box too, admitted with its register"() {
+    def "FR10: a rotated key's pending commit stacks on the previous one, admitted with its register"() {
         given:
         persistence().persistPending(TASK, pendingState('run-1'))
         def previous = tip()
@@ -90,7 +113,7 @@ class InBoxPendingCommitSpec extends Specification implements InBoxPendingRound 
         def state = gitOutput(cloneDir, 'show', rotated + ':' + STATE)
         state.contains('run-2') && !state.contains('run-1')
         rounds.closed().registered() == rotated
-        gitOutput(box.workingCopy, 'rev-parse', 'HEAD') == rotated
+        gitOutput(box.workingCopy, 'rev-parse', 'HEAD') == snapshot
     }
 
     // Scenario: git/git-task-persistence / A pending commit is built from the registered commit alone
@@ -109,54 +132,8 @@ class InBoxPendingCommitSpec extends Specification implements InBoxPendingRound 
         runner.run(cloneDir, 'cat-file', '-e', pending + ':check-report.txt').exitCode() != 0
     }
 
-    // Scenario: git/git-task-persistence / A harvested pending commit that changes another path is refused
-    def "FR20: a harvested pending commit that #tampering is a boundary violation and the register does not move"() {
-        given: 'a box that rewrites its HEAD between the in-box commit and the harvest'
-        Closure<?> act = tamper
-        def tamperingBox = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('tbox'))) {
-                    @Override
-                    void harvest() {
-                        act.call(workingCopy)
-                        super.harvest()
-                    }
-                }
-        tamperingBox.materialize(BRANCH, null)
-
-        when:
-        persistence(tamperingBox).persistPending(TASK, pendingState('run-1'))
-
-        then:
-        def refused = thrown(RoundBoundaryViolationException)
-        refused.message.contains(evidence)
-        registered() == snapshot
-        tip() == snapshot
-        rounds.closed().registered() == snapshot
-
-        where:
-        tampering << [
-            'changes another path',
-            'sits on another parent'
-        ]
-        evidence << [
-            'changes a path besides .gnomish-task/state.json',
-            "is not the round's last registered commit"
-        ]
-        tamper << [
-            { Path wc ->
-                // The factory's state.json kept, one more path carried: only the tree check sees it.
-                new GitProcessRunner().run(wc, 'checkout', 'HEAD', '--', STATE)
-                new File(wc.toFile(), 'smuggled.txt').text = 'x'
-                new GitProcessRunner().run(wc, 'add', 'smuggled.txt')
-                new GitProcessRunner().run(wc, 'commit', '-q', '--amend', '--no-edit')
-            },
-            { Path wc ->
-                new GitProcessRunner().run(wc, 'commit', '-q', '--allow-empty', '-m', 'daemon')
-            }
-        ]
-    }
-
     // D21, "A round with no registered snapshot writes no pending commit"
-    def "FR20: a cell with no snapshot refuses the pending write before anything is written in the box"() {
+    def "FR20: a cell with no snapshot refuses the pending write before anything is written"() {
         given:
         rounds.open(rounds.opened())
         def boxHead = gitOutput(box.workingCopy, 'rev-parse', 'HEAD')

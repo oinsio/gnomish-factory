@@ -7,6 +7,8 @@ import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.executorcontract.FailureClass
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
+import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.Provenance
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -29,7 +31,7 @@ class ShellCommandCheckRunnerSpec extends Specification implements ShellCommandC
     @TempDir
     Path tempDir
 
-    def runner = new ShellCommandCheckRunner(new VirtualClock())
+    def runner = new ShellCommandCheckRunner(new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty())
 
     def "probe(...) answers a green command with no findings as an empty answer"() {
         given:
@@ -116,7 +118,7 @@ class ShellCommandCheckRunnerSpec extends Specification implements ShellCommandC
 
     def "a shell start failure is caught and is unanswerable"() {
         given: 'a runner configured with a nonexistent shell executable'
-        def failingRunner = new ShellCommandCheckRunner('/no/such/shell-binary', new VirtualClock())
+        def failingRunner = new ShellCommandCheckRunner('/no/such/shell-binary', new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty())
         def check = command('pwd')
 
         when:

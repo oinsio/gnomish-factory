@@ -15,17 +15,19 @@ import spock.lang.Specification
  * <ul>
  *   <li>no production source outside {@code :gittransfer} spells a push argv — the push is built by
  *       the transfer owner's {@code GitPush}, as every fetch and clone is by {@code GitTransfer};
- *   <li>the atomic closing push is built in {@code ClosingPush} alone, the branch-only push in
- *       {@code RefspecPush} alone, and the branch-only primitive is held by the two mid-round push
- *       points alone ({@code BestEffortPush#midRound}, {@code HarvestAdmission#pushAdmitted});
- *   <li>{@code ClosingPush} is held by exactly the closing writers and catch-up pushes listed below —
- *       a new push point is added to this list in the change that adds it, never silently;
+ *   <li>the atomic push of the branch and the register is built in {@code ClosingPush} alone, and it
+ *       is the only push there is (design D25 of harden-verification-integrity: {@code GitPush} has
+ *       one push form, pinned by its own spec);
+ *   <li>{@code ClosingPush} is held by exactly the closing writers, the catch-up pushes and the two
+ *       mid-round push points ({@code BestEffortPush}, {@code HarvestAdmission#pushAdmitted}) listed
+ *       below — a new push point is added to this list in the change that adds it, never silently;
  *   <li>every move of the task branch and its register in the clone is one ref transaction built
  *       in {@code FactoryRegister} alone ({@code RefTransaction}, whose argv is the one spelling of
- *       {@code update-ref} outside the bare-object writer), held by exactly four callers: the
+ *       {@code update-ref} outside the bare-object writer), held by exactly five callers: the
  *       host closing commit ({@code WorktreeClosingCommit}), the harvest admission, the replica
- *       reconciler's adoption of origin's line, and the branch adoption ({@code
- *       TaskBranchAdoption}, design D9 of fix-terminal-receipt-convergence);
+ *       reconciler's adoption of origin's line, the branch adoption ({@code
+ *       TaskBranchAdoption}, design D9 of fix-terminal-receipt-convergence), and the touchpoint
+ *       fetch's deletion of a fetched register copy (design D24 of harden-verification-integrity);
  *   <li>no production source runs a factory-side {@code git commit}: a closing commit is made as an
  *       object first ({@code commit-tree}, in {@code WorktreeClosingCommit} alone, or the
  *       bare-object writer), so it can land with its register;
@@ -77,16 +79,15 @@ class FactoryRegisterOwnerSpec extends Specification {
         where:
         token | owners
         'GitPush.closing(' | ['ClosingPush.java']
-        'GitPush.branchOnly(' | ['RefspecPush.java']
-        'new RefspecPush(' | [
-            'BestEffortPush.java',
-            'HarvestAdmission.java'
-        ]
         'new ClosingPush(' | [
             'BestEffortClosingPush.java',
             'BestEffortPush.java',
             'FirstPush.java',
+            'HarvestAdmission.java',
             'LifecyclePush.java',
+            // the operator's admission pushes the pair it landed (design D27 of
+            // harden-verification-integrity)
+            'OriginDelivery.java',
             'OriginReconciliation.java',
             'ParkDeliveryFence.java',
             'RemoteAttemptDelivery.java',
@@ -95,6 +96,9 @@ class FactoryRegisterOwnerSpec extends Specification {
             'HarvestAdmission.java',
             'ReplicaPairReconciler.java',
             'TaskBranchAdoption.java',
+            // the deletion of a fetched register copy origin no longer carries (D24 of
+            // harden-verification-integrity)
+            'TouchpointFetch.java',
             'WorktreeClosingCommit.java',
         ]
         'new RefTransaction(' | ['FactoryRegister.java']

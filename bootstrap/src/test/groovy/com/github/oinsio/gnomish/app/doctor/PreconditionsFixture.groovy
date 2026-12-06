@@ -6,6 +6,9 @@ import com.github.oinsio.gnomish.app.ServePreconditions
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeProbe
 import com.github.oinsio.gnomish.app.port.run.SandboxImageReadiness
+import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
@@ -22,7 +25,7 @@ final class PreconditionsFixture {
     private PreconditionsFixture() {}
 
     static SandboxProperties sandbox(String image = IMAGE) {
-        new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
     }
 
     static ServePreconditions preconditions(
@@ -30,6 +33,8 @@ final class PreconditionsFixture {
             String binding = BindingNames.CONTAINER, String image = IMAGE) {
         def selector = new SandboxModeSelector(new BindingProperties(binding, [:]), sandbox(image), DiscoveredBindings.real(),
         { -> runtimeAnswers } as ContainerRuntimeProbe)
-        new ServePreconditions(branches, selector, readiness, sandbox(image), { endpoint -> } as com.github.oinsio.gnomish.app.EgressProbe)
+        new ServePreconditions(branches, selector, readiness, sandbox(image), { endpoint -> } as com.github.oinsio.gnomish.app.EgressProbe, {
+            -> new DiskHeadroom(100, 100, 100, 100, DiskThresholds.DEFAULTS)
+        } as RuntimeDiskProbe)
     }
 }

@@ -9,7 +9,9 @@ import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.domain.verification.ProtectedChanges
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -36,7 +38,7 @@ class BriefingRenderIdentitySpec extends Specification {
         new CheckResult(new CheckRef(0, UntrustedText.manifest('command:make check')),
         new Verdict.Fail([
             new Finding('tests are red', 'BuildSpec.groovy', null)
-        ]), Duration.ZERO)
+        ]), Duration.ZERO, Severity.BLOCKING)
     ]
 
     private static String section(Closure render) {
@@ -75,7 +77,7 @@ class BriefingRenderIdentitySpec extends Specification {
     // Scenario: executor/agent-executor / Extraction is invisible to the console
     def "FR4: the judge prompt and a direct render of the task goal and decisions agree"() {
         when:
-        def prompt = new JudgePromptBuilder(LAW).verdictInput(JudgeChecks.agent('criteria.md', 'claude-fake-judge-1').criteriaFile(), CONTEXT)
+        def prompt = new JudgePromptBuilder(LAW).verdictInput(JudgeChecks.agent('criteria.md', 'claude-fake-judge-1').criteriaFile(), CONTEXT, new ProtectedChanges([]))
 
         then:
         prompt.contains(section { StringBuilder out ->

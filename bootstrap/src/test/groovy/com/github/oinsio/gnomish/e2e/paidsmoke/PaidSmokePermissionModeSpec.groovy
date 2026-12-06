@@ -31,9 +31,14 @@ import spock.lang.Timeout
  * <p>The run is host-bound through its registered project's file, the one place the
  * sandbox-boundary key {@code factory.bindings.default} is read from (NFR-S1 of add-project-registry).
  *
+ * <p>Every factory round runs in a fresh configuration directory the factory makes (NFR-S2 of
+ * harden-verification-integrity), so the operator's login does not reach it: the run, and the
+ * duplicated-flag launch beside it, authenticate only through the describe's credential variables
+ * ({@link PaidSmokeCredentials}), and the spec fails at setup naming them when none is set.
+ *
  * <p>Runs only under {@code paidSmokeTest}; spends real money.
  *
- * <p>Implements FR1, FR2, FR3, M1 of fix-operator-blockers.
+ * <p>Implements FR1, FR2, FR3, M1 of fix-operator-blockers; NFR-S2 of harden-verification-integrity.
  */
 @Timeout(value = 300, unit = TimeUnit.SECONDS)
 class PaidSmokePermissionModeSpec extends Specification {
@@ -55,11 +60,8 @@ class PaidSmokePermissionModeSpec extends Specification {
     List<ArgvRecorder.Round> rounds
 
     def setupSpec() {
-        realBinary = resolveOnPath(System.getProperty('paidSmoke.claudeBinary', 'claude'))
-        def preflight = ClaudeLoginPreflight.check(realBinary.toString(), Files.createDirectories(scratch.resolve('preflight')))
-        if (!preflight.loggedIn) {
-            throw new IllegalStateException("paidSmokeTest: claude CLI preflight failed — ${preflight.reason}")
-        }
+        realBinary = ArgvRecorder.realBinary()
+        Map<String, String> credentials = PaidSmokeCredentials.required()
         project = E2eGitTree.copyOf('paid-smoke-permission')
         E2eProcessHarness.projectConfig(project, 'factory:\n  bindings:\n    default: host\n')
         def recorder = ArgvRecorder.create(realBinary, Files.createDirectories(scratch.resolve('recorder')))
@@ -68,7 +70,7 @@ class PaidSmokePermissionModeSpec extends Specification {
             '--task=create hello.txt',
             '--mode=in-place',
             "--factory.agent-cli-binary=${recorder.script}".toString()
-        ], [])
+        ], [], false, credentials)
         rounds = recorder.rounds()
         report('run exit code', run.exitCode())
         rounds.each { report('recorded round', it) }
@@ -136,7 +138,7 @@ class PaidSmokePermissionModeSpec extends Specification {
         // real-time-wiring: real wall time, unchanged from the deleted SystemClock adapter
         //     (FR17 of supervise-daemon-loops-and-embed-dashboard); the time source is not the subject here.
         def clock = InstantSource.system()
-        def handle = PaidSmokeAgentLauncher.launch(command, box, clock, prompt)
+        def handle = PaidSmokeAgentLauncher.launch(command, box, clock, prompt, PaidSmokeCredentials.allowlist())
         List<String> lines = handle.output().stream().withReader(StandardCharsets.UTF_8.name()) {
             it.readLines()
         }
@@ -147,20 +149,6 @@ class PaidSmokePermissionModeSpec extends Specification {
         }.collect {
             mapper.readValue(it, Map)
         }
-    }
-
-    @TypeChecked
-    private static Path resolveOnPath(String binary) {
-        if (binary.contains('/')) {
-            return Path.of(binary).toAbsolutePath()
-        }
-        Path found = System.getenv('PATH').split(File.pathSeparator).toList()
-                .collect { String dir -> Path.of(dir, binary) }
-                .find { Path candidate -> Files.isExecutable(candidate) }
-        if (found == null) {
-            throw new IllegalStateException("'${binary}' not on PATH")
-        }
-        found
     }
 
     private static void report(String what, Object value) {

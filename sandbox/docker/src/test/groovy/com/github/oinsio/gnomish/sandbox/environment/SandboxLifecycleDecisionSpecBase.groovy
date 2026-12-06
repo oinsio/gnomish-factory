@@ -1,6 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
@@ -25,9 +25,12 @@ abstract class SandboxLifecycleDecisionSpecBase extends Specification {
     static final Duration MANUAL_THRESHOLD = Duration.ofHours(24)
     static final def THRESHOLDS = new SandboxLifecycleThresholds(MIN_AGE, REAP, MANUAL_THRESHOLD)
     static final def OLD = NOW - Duration.ofDays(30)
-    static final def LIVE = new LivenessVerdict.Live(['alive'] as Set)
-    static final def UNOWNED = new LivenessVerdict.Live([] as Set)
-    static final def NO_VERDICT = new LivenessVerdict.NoVerdict()
+    /** A pass of this instance holding the tenure of the task {@code alive} under the stamp's epoch. */
+    static final def LIVE = OwnershipFixture.holding([alive: StampFixture.EPOCH.token()]).afterListing(MIN_AGE)
+    /** A pass of this instance holding no tenure: every stamped object is a leftover (row 8). */
+    static final def UNOWNED = OwnershipFixture.holding().afterListing(MIN_AGE)
+    /** A pass whose tracker listing fails (row 5). */
+    static final def NO_VERDICT = OwnershipFixture.listingFails().afterListing(MIN_AGE)
 
     def docker = new RecordingDockerCli()
     def disposal = Mock(TaskEnvironmentDisposal)
@@ -47,9 +50,10 @@ abstract class SandboxLifecycleDecisionSpecBase extends Specification {
         args.any { it == '{{.Id}}' || it == '{{.Name}}' }
     }
 
+    /** An object stamped by this instance under the fixture epoch, as every creation stamps it. */
     protected static SandboxLifecycleClassification cls(
             String key, ObjectRole role, OwnershipMode mode, String base = key) {
-        new SandboxLifecycleClassification(key, base, role, mode)
+        new SandboxLifecycleClassification(key, base, role, mode, StampFixture.INSTANCE.value(), StampFixture.EPOCH)
     }
 
     protected static ObjectTiming running(Instant createdAt = OLD, Instant startedAt = OLD) {

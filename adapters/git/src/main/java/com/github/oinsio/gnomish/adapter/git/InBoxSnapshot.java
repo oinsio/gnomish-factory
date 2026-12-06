@@ -44,7 +44,7 @@ final class InBoxSnapshot implements SnapshotMedium {
 
     // The commit message travels as a positional arg ($1), never string-interpolated into the
     // script, so it cannot carry a shell metacharacter that alters the command — the same
-    // defense-in-depth pattern EnvironmentAttemptPersistence uses for factory-authored content.
+    // defense-in-depth pattern InBoxPendingCommit uses for factory-authored content.
     private static final String SNAPSHOT_SCRIPT = "git add -A && git -c core.hooksPath= commit --allow-empty -m \"$1\"";
 
     private final TaskExecutionEnvironment environment;

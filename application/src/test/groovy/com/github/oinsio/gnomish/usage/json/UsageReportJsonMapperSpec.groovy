@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -38,7 +39,7 @@ class UsageReportJsonMapperSpec extends Specification {
         def checks = [
             new CheckResult(new CheckRef(0, UntrustedText.manifest('tests')), new Verdict.Fail([
                 new Finding('boom', 'Foo.java:10', null)
-            ]), Duration.ofMillis(500))
+            ]), Duration.ofMillis(500), Severity.BLOCKING)
         ]
         def executorUsage = new ExecutorUsage(Duration.ofMillis(1500),
                 [
@@ -104,7 +105,7 @@ class UsageReportJsonMapperSpec extends Specification {
         ])
         def attempt = AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.parse('2026-07-18T09:00:00Z'),
                 [
-                    new CheckResult(new CheckRef(0, UntrustedText.manifest('lint')), pass, Duration.ofMillis(5))
+                    new CheckResult(new CheckRef(0, UntrustedText.manifest('lint')), pass, Duration.ofMillis(5), Severity.BLOCKING)
                 ],
                 ExecutorUsage.none(), [], Stop.none())
 
@@ -129,5 +130,34 @@ class UsageReportJsonMapperSpec extends Specification {
         tree.get('rows').size() == 0
         tree.get('totals').get('rounds').asInt() == 0
         !tree.get('totals').has('through')
+    }
+
+    // FR6 of harden-verification-integrity: the usage report mirrors state.json's check shape
+    //     field for field (design D5 of add-git-workflow), the severity included — every constant's
+    //     token reads back as itself, beside every verdict kind
+    def "FR6: every check severity is carried as a token that reads back as itself: #severity"() {
+        given:
+        def verdicts = [
+            new Verdict.Pass(null, []),
+            new Verdict.Fail([]),
+            new Verdict.CannotVerify(UntrustedText.factory('r'), UntrustedText.factory('d'))
+        ]
+        def checks = verdicts.collect {
+            new CheckResult(new CheckRef(0, UntrustedText.manifest('lint')), it, Duration.ZERO, severity)
+        }
+        def attempt = AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.parse('2026-07-18T09:00:00Z'), checks,
+                ExecutorUsage.none(), [], Stop.none())
+
+        when:
+        def tree = reader.readTree(mapper.serialize('PROJ-1', [new UsageRow(attempt)], UsageFold.foldAll([attempt])))
+
+        then:
+        tree.get('rows')[0].get('checks')*.get('severity')*.asText().collect {
+            Severity.fromWire(it).get()
+        } ==
+        [severity] * verdicts.size()
+
+        where:
+        severity << Severity.values()
     }
 }

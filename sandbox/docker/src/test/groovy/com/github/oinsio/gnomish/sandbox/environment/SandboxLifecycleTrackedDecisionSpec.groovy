@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SkippedVerdictSource
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import java.time.Duration
@@ -38,13 +39,17 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
 
     // Scenario: sandbox/sandbox-lifecycle / Freshly claimed task is protected
     // Scenario: sandbox/sandbox-lifecycle / An alive object is untouched in any role and state
+    // Scenario: sandbox/sandbox-lifecycle / A seed helper of a live tenure is owned
+    // FR12, D15 of harden-verification-integrity: every object here is past the minimum age, so row 1
+    //     does not protect it; its live tenure does (row 2) — the seed helper included, by its task and
+    //     epoch labels, with no case of its own.
     def "tracked alive by fresh claim is untouched, for any role"() {
         when:
         decision.decideContainer(obj(), cls('alive', role, OwnershipMode.TRACKED), running(), LIVE, NOW, THRESHOLDS)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.CHECKED_ALIVE
-        verdicts[0].reason() == 'fresh claim'
+        verdicts[0].reason() == OwnershipVerdict.OWNED_BY_TENURE.reason()
         docker.runs.isEmpty()
 
         where:

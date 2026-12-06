@@ -56,7 +56,7 @@ class ContainerBoxBoundarySpec extends Specification implements BareGitRepoFixtu
     private ContainerTaskExecutionEnvironment box(String key = 'bnd-' + System.nanoTime()) {
         def e = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(new DockerCli(), GitSandboxImage.IMAGE, LIMITS, new VirtualClock()),
-                key, new BoxGitLink(clone, new ContainerHarvestFetch(runner, clone)), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell(key), new BoxGitLink(clone, new ContainerHarvestFetch(runner, clone)), ChildEnvAllowlist.none(), StampFixture.tracked())
         envs << e
         e
     }
@@ -108,7 +108,7 @@ class ContainerBoxBoundarySpec extends Specification implements BareGitRepoFixtu
         then: 'the container holding the scratch area no longer exists'
         !new DockerCli().run([
             'inspect',
-            FactoryDockerLabels.containerName(key)
+            FactoryDockerLabels.containerName(BoxNames.name(key))
         ]).ok()
     }
 

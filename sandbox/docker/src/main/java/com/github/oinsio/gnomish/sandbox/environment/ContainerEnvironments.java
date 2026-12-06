@@ -1,56 +1,58 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import com.github.oinsio.gnomish.domain.engine.RoundToken;
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
 import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * The per-task construction seam for guarded container environments (the
- * sandbox integration pass of add-sandbox-core): one place that assembles a
- * {@link ContainerTaskExecutionEnvironment} with its {@link EgressGuard} and
- * mandatory {@link EnvironmentSelfCheck}, wrapped as a {@link
- * SelfCheckedEnvironment} so a materialized-but-unchecked box is impossible by
- * construction (FR8, D5).
+ * The per-task construction seam for guarded container environments (the sandbox integration
+ * pass of add-sandbox-core): one place that assembles a {@link ContainerTaskExecutionEnvironment}
+ * with its {@link EgressGuard} and mandatory {@link EnvironmentSelfCheck}, wrapped as a {@link
+ * SelfCheckedEnvironment} so a materialized-but-unchecked box is impossible by construction (FR8, D5).
  *
- * <p>One task uses up to three environment roles, each with its own key —
- * {@code <key>} for the round box, {@code <key>-j} for the fresh judge box
- * (D9), {@code <key>-v} for {@code verify-in: fresh-box} checks (FR13) — so a
- * fresh box can coexist with the live round box: Docker object names derive
- * from the key, and each role gets its own network, volume, container, and
- * guard. All carry the task label of the base key's task.
+ * <p>One task creates boxes in three roles — the round box, the verification box, for an attempt's
+ * command checks and for each {@code program} request, and the judge box, for each {@code judge}
+ * request (design D11, D14 of harden-verification-integrity) — each created for what it serves (a
+ * round's token, an attempt commit), each with its own environment key ({@code <key>}, {@code
+ * <key>-v}, {@code <key>-j}), the value its objects' task label carries. Every box's object names are built
+ * from a {@link BoxName} its materialize mints — the task key, the role and a suffix minted once
+ * (design D12 of harden-verification-integrity) — so no two boxes share a name and each gets its
+ * own network, volume, container and guard.
  *
- * <p>Every object every role creates carries the ownership mode and project identity this seam
- * was built with (FR2, FR8 of add-serve-sandbox-lifecycle) — the caller decides them once, at
- * construction, never per creation call.
+ * <p>Every object every role creates carries the stamp the run's {@link RunOwnership} gives it as
+ * it is created (FR2, FR8 of add-serve-sandbox-lifecycle; design D14 as amended of
+ * harden-verification-integrity) — the caller decides the ownership once, at construction; the
+ * epoch of a {@code tracked} stamp is read from the tenure book at each creation.
  *
- * <p>Built by {@link ContainerEnvironmentFactory#forTask}, the one production construction
- * (design D12 of make-checkpoint-gate-durable).
- *
- * <p>Implements FR3, FR8, FR13, D5, D9 of add-sandbox-core; FR2, FR8 of
+ * <p>Built by {@link ContainerEnvironmentFactory#forTask}, the one production construction (design
+ * D12 of make-checkpoint-gate-durable). Implements FR3, FR8, FR13, D5, D9 of add-sandbox-core; FR2, FR8 of
  * add-serve-sandbox-lifecycle; FR17, FR19 of make-checkpoint-gate-durable; FR18, FR22 of
- * supervise-daemon-loops-and-embed-dashboard; FR13 of tighten-spec-contract.
+ * supervise-daemon-loops-and-embed-dashboard; FR13 of tighten-spec-contract; FR9 of
+ * harden-verification-integrity; FR15 (the run's free-space probe).
  */
 public final class ContainerEnvironments {
 
     private final BoxEquipment equipment;
+    private final RunOwnership ownership;
     private final String baseKey;
     private final ContainerEnvironmentBuilder builder;
     private final Supplier<DenialRestoration> restoration;
+    private final KeptBoxSettlement settlement;
 
     /**
      * Takes the installation's box equipment whole beside this task's own inputs (design D12 of
-     * tighten-spec-contract): a relay for the equipment — it reads the docker seam and the timing
-     * itself and hands the whole value to the per-role {@link ContainerEnvironmentBuilder} it
-     * builds, so the builder and this seam can never hold two different installations.
+     * tighten-spec-contract), a relay to the per-role {@link ContainerEnvironmentBuilder} and the
+     * {@link KeptBoxSettlement}, so neither can hold another installation.
      *
      * @param equipment the installation's box equipment every role is built with; never null
      * @param baseKey the sanitized task identifier keying the round environment; never blank
      * @param link the factory clone the boxes are seeded from and the fetch back into it; never null
      * @param allowlist the run's layered child-env allowlist (D6, FR9 of add-sandbox-core); never
      *     null
-     * @param projectId the project identity stamped beside the ownership mode on every object this
-     *     task creates (FR8 of add-serve-sandbox-lifecycle); never blank
+     * @param ownership whose the run's objects are, asked for every object's stamp; never null
      * @param restoration what the task branch tip records about denials already reported, read
      *     afresh each time a round environment is built (design D11 of
      *     make-checkpoint-gate-durable); never null
@@ -63,24 +65,21 @@ public final class ContainerEnvironments {
             String baseKey,
             BoxGitLink link,
             ChildEnvAllowlist allowlist,
-            String projectId,
+            RunOwnership ownership,
             Supplier<DenialRestoration> restoration,
             List<String> executorEgress) {
         this.equipment = equipment;
+        this.ownership = ownership;
         this.baseKey = baseKey;
-        this.builder = new ContainerEnvironmentBuilder(equipment, link, allowlist, projectId, executorEgress);
+        this.builder = new ContainerEnvironmentBuilder(equipment, link, allowlist, ownership, executorEgress);
         this.restoration = restoration;
+        this.settlement = new KeptBoxSettlement(equipment, ownership, baseKey, link, restoration);
     }
 
     /**
-     * The installation's box timing this task's environments run on (design D22 of
-     * supervise-daemon-loops-and-embed-dashboard): the run that owns this seam reads its time
-     * equipment here — for its lifecycle store, its first push and its round source — instead of
-     * building one of its own, so a run and its boxes measure on one time source. A plain
-     * accessor: the timing carries no authority, only the root's time equipment and the docker
-     * command bound.
-     *
-     * @return the box timing; never null
+     * The installation's box timing (design D22 of supervise-daemon-loops-and-embed-dashboard): the
+     * run reads its time equipment here — for its lifecycle store, its first push and its round
+     * source — so a run and its boxes measure on one time source. It carries no authority.
      */
     public BoxTiming timing() {
         return equipment.timing();
@@ -88,64 +87,70 @@ public final class ContainerEnvironments {
 
     /**
      * The ownership mode stamped on every Docker object this seam creates (FR2 of
-     * add-serve-sandbox-lifecycle) — {@code TRACKED} for the claim-backed entry points ({@code
-     * take}, {@code serve}), {@code MANUAL} for {@code gnomish run}. Exposed so a daemon-free spec
-     * can assert which label a composition root's wiring actually carries, without materializing
-     * an object to read it back off a live daemon.
-     *
-     * @return the ownership mode every object of this task is labelled with; never null
+     * add-serve-sandbox-lifecycle) — {@code TRACKED} for {@code take}/{@code serve}, {@code MANUAL}
+     * for {@code gnomish run} — for a daemon-free spec of a composition root's wiring; never null.
      */
     public OwnershipMode ownershipMode() {
-        return equipment.ownershipMode();
+        return ownership.mode();
     }
 
     /**
      * The round-box environment for this task's key; self-checked on every materialize (FR8).
      *
      * <p>Every round environment is born carrying what the branch tip records about denials
-     * already reported (FR17, design D11 of make-checkpoint-gate-durable): the guard container
-     * outlives the process that created it, so a box reattaching to a surviving one continues the
-     * denial delta from the position its last attempt committed instead of replaying the
-     * container's whole log onto this round (FR5 of fix-denial-report-attachment), and merges a
-     * full re-read against the recorded identities when that position cannot be used (FR7 of
-     * fix-denial-attribution-durability). The offer is read as the box is built — first open,
-     * segment boundary and resume reattach alike — so there is no later step a caller could run
-     * out of order.
+     * already reported (FR17, design D11 of make-checkpoint-gate-durable): its guard merges every
+     * read against the recorded identities (FR7 of fix-denial-attribution-durability), and a
+     * committed position applies only to the guard it names (FR5 of fix-denial-report-attachment)
+     * — since a box is never entered again (design D12 of harden-verification-integrity), that is
+     * the guard of a kept box, which a resume reads through {@link #salvageKept} or {@link
+     * #releaseKept}; a position naming a guard read there is dropped from the offer, since that
+     * source is read, not lost (design D20). The offer is read as the box is built, so there is no
+     * later step a caller could run out of order.
      *
-     * <p>Offered to the round environment alone. The committed position and identities name the
-     * round box's guard container, and only the round box can ever reattach to it; a judge or
-     * verification box is a different key with a guard of its own, so the offer could never
-     * apply there — while consuming it would cost that box a rejection: an INFO line about a
-     * foreign source and, where the branch records denials, a synthetic "denials may be lost"
-     * marker in that box's own findings.
+     * <p>Offered to the round environment alone: the committed position and identities name a round
+     * box's guard, so a verification box consuming it would only report a foreign source.
+     * The box is created for the round {@code served} names (design D11 of harden-verification-integrity), whose
+     * token its objects carry as the served label (D14 as amended).
      */
-    public SelfCheckedEnvironment roundEnvironment() {
-        SelfCheckedEnvironment round = environment(baseKey);
-        round.restoreDenials(restoration.get());
+    public SelfCheckedEnvironment roundEnvironment(RoundToken served) {
+        SelfCheckedEnvironment round = builder.buildServing(baseKey, ObjectRole.MAIN_BOX, served.commit());
+        round.restoreDenials(settlement.offer(restoration.get()));
         return round;
     }
 
-    /** A fresh judge-box environment ({@code <key>-j}, D9), pinned by its caller at the attempt commit. */
-    public SelfCheckedEnvironment judgeEnvironment() {
-        return environment(baseKey + "-j");
-    }
-
-    /** A fresh verification-box environment ({@code <key>-v}, FR13) for {@code verify-in: fresh-box}. */
-    public SelfCheckedEnvironment verificationEnvironment() {
-        return environment(baseKey + "-v");
+    /**
+     * A fresh verification-box environment ({@code <key>-v}) for an attempt's command checks (design
+     * D11 of harden-verification-integrity), serving the attempt commit {@code served} (D14 as amended).
+     */
+    public SelfCheckedEnvironment verificationEnvironment(String served) {
+        return builder.buildServing(baseKey, ObjectRole.VERIFICATION, served);
     }
 
     /**
      * A fresh verification-box environment ({@code <key>-v}) for one request of a {@code program}
      * verdict check (design D6, D11 as amended 2026-11-14 of migrate-verify-to-executor-contract):
-     * its guard admits the operator's {@code factory.egress.sandbox} and {@code grant}, the hosts the
-     * law grants that one executor, and no other executor's.
+     * its guard admits the operator's {@code factory.egress.sandbox} and that executor's {@code grant}.
      *
+     * @param served the attempt commit the box is created at, its served label (D14 as amended); never blank
      * @param grant the executor's granted hosts, in the guard's spelling; never null, may be empty
      * @return the environment, pinned by its caller at the attempt commit; never null
      */
-    public SelfCheckedEnvironment verificationEnvironment(List<String> grant) {
-        return builder.buildGranted(baseKey + "-v", grant);
+    public SelfCheckedEnvironment verificationEnvironment(String served, List<String> grant) {
+        return builder.buildGranted(baseKey, ObjectRole.VERIFICATION, served, grant);
+    }
+
+    /**
+     * {@link #verificationEnvironment(String, List)} for one request of a {@code judge} verdict
+     * check: a judge-box environment ({@code <key>-j}), every object stamped with the judge role
+     * (FR11 of harden-verification-integrity; design D14).
+     */
+    public SelfCheckedEnvironment judgeEnvironment(String served, List<String> grant) {
+        return builder.buildGranted(baseKey, ObjectRole.JUDGE, served, grant);
+    }
+
+    /** This run's free-space probe, the engine's failed-round gate asks (D17 as amended 2026-12-04). */
+    public RuntimeDiskProbe diskProbe() {
+        return new RunDiskProbe(equipment, ownership, baseKey);
     }
 
     /** The sanitized key of the round environment, for keep/dispose bookkeeping. */
@@ -153,37 +158,43 @@ public final class ContainerEnvironments {
         return baseKey;
     }
 
-    /**
-     * Testing seam (FR9): whether {@code credentialEnvVar} is excluded from this environment's
-     * composed child-env allowlist — the observable proof that construction wired a credential
-     * name into scrubbing, without a spec reaching into the private {@link ChildEnvAllowlist}
-     * construction state to check it.
-     */
+    /** Testing seam (FR9): whether {@code credentialEnvVar} is scrubbed from the composed allowlist. */
     public boolean scrubsCredential(String credentialEnvVar) {
         return builder.scrubsCredential(credentialEnvVar);
     }
 
     /**
-     * Keep semantics for an ended task (FR6, git-task-persistence "Worktree
-     * lifecycle"): the round container is stopped so no gnome process keeps
-     * executing, while volume and network remain for salvage and resume.
+     * Keep semantics for an ended task (FR6, git-task-persistence "Worktree lifecycle"): every round
+     * container of the task is stopped, volume and network kept — a box an earlier, dead run left
+     * running included — each found by its stamp as a {@link KeptBox} (design D12).
      */
     public void stopKeeping() {
-        new ContainerEnvironmentKeeper(equipment.docker()).stopKeeping(baseKey);
+        settlement.stopAll();
     }
 
     /**
-     * Disposes whatever objects exist for this task's round key — including a
-     * kept environment left by a previous (possibly dead) factory instance that
-     * no live lease holds ({@code --discard-work}, FR6): container, volume, and
-     * network go together, so the next materialize seeds a fresh clone from the
-     * branch instead of reattaching to the surviving volume.
+     * The resume's settlement of the round boxes an earlier tenure of this task left (design D20 of
+     * harden-verification-integrity): each — a container still running stopped first — has its guard
+     * read once from the recorded cursor, its un-harvested work salvaged by {@code work} in a salvage
+     * helper over its volume, and is then disposed with the helper. Never a box this tenure created.
+     *
+     * {@code branch} is the task branch the kept boxes hold, {@code work} the salvage the helper
+     * runs; an unreachable runtime throws {@code ContainerRuntimeUnavailableException}.
      */
-    public void disposeExisting() {
-        new ContainerEnvironmentDisposal(equipment.docker()).dispose(baseKey);
+    public void salvageKept(String branch, KeptWorkSalvage work) {
+        settlement.salvage(branch, work);
     }
 
-    private SelfCheckedEnvironment environment(String key) {
-        return builder.build(key);
+    /** {@link #salvageKept} without the salvage (design D22 of migrate-verify-to-executor-contract). */
+    public void releaseKept() {
+        settlement.release();
+    }
+
+    /**
+     * Disposes every box of this task's round key in the project, a kept one a dead instance left
+     * included ({@code --discard-work}, FR6), each found by its stamp as a {@link KeptBox}.
+     */
+    public void disposeExisting() {
+        settlement.disposeAll();
     }
 }

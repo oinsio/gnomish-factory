@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.executorcontract.usagewire.UsageCostDto
 import com.github.oinsio.gnomish.executorcontract.usagewire.UsageSnapshotDto
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -175,7 +176,7 @@ class StateJsonMapperSpec extends Specification {
 
     def "toDto flattens every Verdict kind onto StateCheckDto"() {
         given:
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), verdict, Duration.ofMillis(500))
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), verdict, Duration.ofMillis(500), Severity.BLOCKING)
         def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, startedAt, [check], ExecutorUsage.none(), [], Stop.none())
         def state = new TaskState(new Position.AtStage("implement"), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
@@ -222,13 +223,13 @@ class StateJsonMapperSpec extends Specification {
             Participants.verdict('claude', 0, Unpriced.of(tokens)),
             Participants.verdict('claude', 1, [:])
         ]
-        def check1 = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), new Verdict.Pass(null, []), Duration.ofMillis(200))
+        def check1 = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), new Verdict.Pass(null, []), Duration.ofMillis(200), Severity.BLOCKING)
         def check2 = new CheckResult(
                 new CheckRef(0, UntrustedText.manifest("judge:acceptance.md")),
                 new Verdict.Fail([
                     new Finding("missing case", "Foo.java:10", null)
                 ]),
-                Duration.ofMillis(300))
+                Duration.ofMillis(300), Severity.BLOCKING)
         def attempt0 = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, startedAt, [check2], usage, [], Stop.none())
         def attempt1 = AttemptRecords.of(1, AttemptRecord.Result.PASSED, startedAt.plusSeconds(60), [check1],
         AttemptRecords.executed(usage) + votes, [], Stop.none())
@@ -298,7 +299,7 @@ class StateJsonMapperSpec extends Specification {
         given: 'a verdict whose words were captured from a subprocess'
         def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("external:ci")),
                 new Verdict.CannotVerify(UntrustedText.subprocess("timeout"), UntrustedText.subprocess("poll exceeded")),
-                Duration.ofMillis(1000))
+                Duration.ofMillis(1000), Severity.BLOCKING)
         def record = AttemptRecords.of(0, AttemptRecord.Result.CANNOT_VERIFY, startedAt, [check], ExecutorUsage.none(), [], Stop.none())
         def state = new TaskState(new Position.AtStage("verify"), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
@@ -337,7 +338,7 @@ class StateJsonMapperSpec extends Specification {
         def executorCheck = new CheckResult(new CheckRef(0, UntrustedText.manifest("executor:build")),
                 new Verdict.Fail([
                     new Finding("the migration drops a column", "V3.sql:12", "irreversible")
-                ]), Duration.ZERO)
+                ]), Duration.ZERO, Severity.BLOCKING)
         def record = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, startedAt, [executorCheck],
         new ExecutorUsage(Duration.ofSeconds(3), [], Unpriced.of(["model-a": new TokenUsage(5, 6, 0, 0)])),
         [], Stop.none())
@@ -367,7 +368,7 @@ class StateJsonMapperSpec extends Specification {
                             [
                                 new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), new Verdict.Fail([
                                     new Finding("bad", null, null)
-                                ]), Duration.ofMillis(400))
+                                ]), Duration.ofMillis(400), Severity.BLOCKING)
                             ],
                             AttemptRecords.executed(new ExecutorUsage(Duration.ofSeconds(5), [], Unpriced.of(["model-a": new TokenUsage(10, 20, 0, 0)]))) +
                             [
@@ -552,7 +553,7 @@ class StateJsonMapperSpec extends Specification {
         given: 'a passing round whose environment denied one egress attempt'
         def denial = new Finding(
                 "egress denied: paste.example.com:443", "paste.example.com:443/upload", "kind=http method=POST")
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), new Verdict.Pass(null, []), Duration.ofMillis(9))
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), new Verdict.Pass(null, []), Duration.ofMillis(9), Severity.BLOCKING)
         def record = AttemptRecords.of(
                 0,
                 AttemptRecord.Result.PASSED,

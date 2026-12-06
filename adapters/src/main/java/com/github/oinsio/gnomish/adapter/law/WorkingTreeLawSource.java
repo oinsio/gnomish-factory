@@ -62,7 +62,9 @@ public final class WorkingTreeLawSource implements LawSource {
     @Override
     public List<LawEntry> list(String ref) throws IOException {
         return switch (LawPathWalk.walk(root, ref, tree)) {
-            case LawPathWalk.Root _ -> entries(root);
+            // A root that is absent names no directory: an empty listing, as the contract says of
+            // every such path and as the git-objects source answers (FR1 of harden-verification-integrity).
+            case LawPathWalk.Root _ -> Files.exists(root, LinkOption.NOFOLLOW_LINKS) ? entries(root) : List.of();
             case LawPathWalk.Directory directory -> entries(root.resolve(directory.relative()));
             case LawPathWalk.Escapes _,
                     LawPathWalk.Symlinked _,

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.git.*
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepTickListener
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepTickLog
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
@@ -151,16 +152,13 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
         def tickLog = new SweepTickLog(
                 Duration.ofDays(7), new VirtualClock(), 20)
         def ticks = []
-        def livenessOracle = new LivenessOracle(
-                new CachedOpenTaskListing(),
-                new StalenessMemory(
-                        new SystemMonotonicTime(), Duration.ofMinutes(1)))
+        def ownership = OwnershipFixture.holding()
 
         when:
         def tick = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.create(), null).sandboxLifecycleTick(
                 new ServeArguments(CLONE_DIR, null, false, false, null),
                 SandboxLifecyclePass.NONE,
-                livenessOracle,
+                ownership,
                 tickLog,
                 SweepVerdictListener.IGNORE, { r ->
                     ticks << r
@@ -173,18 +171,15 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
     }
 
     // FR6, design D7 of add-serve-sandbox-lifecycle: the sweep-lifecycle tick is built over the
-    // caller's own pass and liveness oracle, at the configured cadence.
-    def "builds a sandbox lifecycle tick wired over the caller's own pass and liveness oracle"() {
+    // caller's own pass and ownership verdict, at the configured cadence.
+    def "builds a sandbox lifecycle tick wired over the caller's own pass and ownership verdict"() {
         given:
         def calls = []
         SandboxLifecyclePass pass = { dir, liveness ->
             calls << dir
             ''
         }
-        def livenessOracle = new LivenessOracle(
-                new CachedOpenTaskListing(),
-                new StalenessMemory(
-                        new SystemMonotonicTime(), Duration.ofMinutes(1)))
+        def ownership = OwnershipFixture.holding()
 
         def realTickLog = new SweepTickLog(
                 Duration.ofDays(7), new VirtualClock(), 20)
@@ -193,7 +188,7 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
         def tick = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.create(), null).sandboxLifecycleTick(
                 new ServeArguments(CLONE_DIR, null, false, false, null),
                 pass,
-                livenessOracle,
+                ownership,
                 realTickLog,
                 SweepVerdictListener.IGNORE,
                 SweepTickListener.IGNORE)

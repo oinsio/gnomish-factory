@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -17,15 +18,16 @@ import spock.lang.Specification
 /**
  * Where a {@code program} verdict check binds in this change (FR1, FR3 of
  * migrate-verify-to-executor-contract; design D18, "A {@code program} check outside a fresh box";
- * proposal NG14): only a {@code fresh-box} check in a run with fresh boxes. Every other check naming
- * one of the law's programs is one located error naming the check and the executor; a built-in's
- * check is never this owner's.
+ * proposal NG14): every check in a run with fresh boxes, since no check declares its box (FR10,
+ * design D11 of harden-verification-integrity). In a host run every check naming one of the law's
+ * programs is one located error naming the check and the executor; a built-in's check is never this
+ * owner's.
  */
 class ProgramCheckPlacementSpec extends Specification {
 
-    static VerifyCheck.Executor program(String id, VerifyCheck.VerifyIn verifyIn) {
+    static VerifyCheck.Executor program(String id) {
         new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'acme', id, [:], Duration.ofSeconds(30),
-        Duration.ofMinutes(10), VerifyCheck.TimeoutClass.QUALITY, [], verifyIn, Threshold.ERROR, [])
+        Duration.ofMinutes(10), VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, [], Severity.DEFAULT)
     }
 
     static PipelineDefinition law(List<VerifyCheck> checks) {
@@ -36,31 +38,27 @@ class ProgramCheckPlacementSpec extends Specification {
         ])
     }
 
-    def "FR3: a fresh-box program check in a run with fresh boxes binds, and so does every built-in's check"() {
+    def "FR3, FR10: a program check in a run with fresh boxes binds, and so does every built-in's check"() {
         expect:
         ProgramCheckPlacement.refusals(law([
-            program('lint', VerifyCheck.VerifyIn.FRESH_BOX),
+            program('lint'),
             VerifyChecks.command('true')
         ]), true).isEmpty()
     }
 
-    def "FR1, FR3: #medium refuses the program check at its manifest and verify index, naming the check and the executor"() {
+    def "FR1, FR3: a host run refuses the program check at its manifest and verify index, naming the check and the executor"() {
         when:
         def errors = ProgramCheckPlacement.refusals(law([
             VerifyChecks.command('true'),
-            program('lint', verifyIn)
-        ]), boxes)
+            program('lint')
+        ]), false)
 
         then:
         errors == [
             new ConfigError('stages/build/stage.yaml', 'verify[1]',
-            "check 'lint' names program executor 'acme', which runs only in a fresh box: ${why}".toString())
+            "check 'lint' names program executor 'acme', which runs only in a fresh box: "
+            + 'a host-mode run has no fresh box; run the stage in container mode')
         ]
-
-        where:
-        medium | boxes | verifyIn | why
-        'a host run' | false | VerifyCheck.VerifyIn.FRESH_BOX | 'a host-mode run has no fresh box; run the stage in container mode'
-        'a same-box check in a box' | true | VerifyCheck.VerifyIn.SAME_BOX | 'the check verifies same-box; declare verify-in: fresh-box'
     }
 
     // FR4 of extract-agent-round-runner (design D2): a judge whose block is a program is placed as its

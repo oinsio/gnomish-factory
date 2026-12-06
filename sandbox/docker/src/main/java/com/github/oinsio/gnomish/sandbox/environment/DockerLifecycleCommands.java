@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -110,5 +111,23 @@ final class DockerLifecycleCommands {
             case VOLUME -> List.of("volume", "inspect", "-f", "{{.Name}}", name);
             case NETWORK -> List.of("network", "inspect", "-f", "{{.Id}}", name);
         };
+    }
+
+    /**
+     * The names of the objects of {@code kind} whose stamps the selector names (design D12, D14 of
+     * harden-verification-integrity) — the one listing {@link KeptBoxes} finds an existing box by,
+     * never a name computed from a key.
+     */
+    static List<String> listStamped(ObjectKind kind, StampSelector selector) {
+        List<String> head =
+                switch (kind) {
+                    case CONTAINER -> List.of("ps", "-a");
+                    case VOLUME -> List.of("volume", "ls");
+                    case NETWORK -> List.of("network", "ls");
+                };
+        List<String> argv = new ArrayList<>(head);
+        argv.addAll(selector.filterArgs());
+        argv.addAll(List.of("--format", kind == ObjectKind.CONTAINER ? "{{.Names}}" : "{{.Name}}"));
+        return List.copyOf(argv);
     }
 }

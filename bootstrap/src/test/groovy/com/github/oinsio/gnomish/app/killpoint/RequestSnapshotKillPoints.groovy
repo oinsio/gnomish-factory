@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.killpoint
 
 import com.github.oinsio.gnomish.adapter.agent.ResumeVerificationStageExecutor
+import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.adapter.git.RoundSubject
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource
 import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck
@@ -11,6 +12,7 @@ import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -28,8 +30,7 @@ import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.Segment
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -99,16 +100,17 @@ final class RequestSnapshotKillPoints {
         String ref = 'refs/heads/' + TaskIdSanitizer.branchName(world.taskId)
         def objects = GitObjects.open(world.repoDir, Files.createDirectories(world.repoDir.resolveSibling('snapshot-index')))
         def tip = objects.resolveRef(ref).get()
+        String register = 'refs/gnomish-factory/' + TaskIdSanitizer.sanitize(world.taskId)
         def identity = new CommitIdentity('gnome', 'gnome@sandbox.local')
         def now = Instant.parse('2026-01-01T00:00:00Z')
         objects.commit(new CommitRequest(ref, Optional.of(tip), tip,
                 [
                     new TreeEdit.PutFile(round.answerFilePath().toString(), REQUEST.getBytes(StandardCharsets.UTF_8))
                 ],
-                new CommitMetadata(identity, now, identity, now, RoundSubject.snapshot(STAGE, 0, rounds.opened())))
+                new CommitMetadata(identity, now, identity, now, RoundSubject.snapshot(STAGE, 0, rounds.opened())),
                 // The snapshot is a closing commit: it lands with its register in one transaction,
                 // as the admission lands an in-box snapshot (design D13, D18 of tighten-spec-contract).
-                .alongside('refs/gnomish-factory/' + TaskIdSanitizer.sanitize(world.taskId)))
+                new CommitRequest.Alongside(register, objects.resolveRef(register))))
     }
 
     /**
@@ -148,15 +150,12 @@ final class RequestSnapshotKillPoints {
     }
 
     private static SandboxRoundEnvironmentSource roundSource(KillPointWorld world, CurrentRound rounds) {
-        def lease = new EnvironmentLease({
-            -> new TipTreeEnvironment(world.repoDir)
+        def roundBox = new RoundBox({ RoundToken served ->
+            new TipTreeEnvironment(world.repoDir)
         },
-        TaskIdSanitizer.branchName(world.taskId),
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ])
-        new SandboxRoundEnvironmentSource(
-                lease, world.runner, world.repoDir, world.taskId, rounds, new VirtualClock())
+        world.runner, world.repoDir, world.taskId, rounds)
+        // A tip-tree box is read-only and holds no law tree; the seal is recorded only.
+        new SandboxRoundEnvironmentSource(roundBox, TestLaws.recording(), world.runner, world.repoDir, world.taskId, rounds, new VirtualClock())
     }
 
     private static StageExecutor.Request request(KillPointWorld world, int attempt) {

@@ -11,7 +11,9 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
+import com.github.oinsio.gnomish.sandbox.LawDir
 import com.github.oinsio.gnomish.sandbox.ProcessStartException
+import com.github.oinsio.gnomish.sandbox.SealedTree
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.GuardUnavailableException
 import java.nio.file.Path
@@ -172,6 +174,11 @@ final class ScriptedDenialRounds implements RoundEnvironmentSource {
         }
 
         @Override
+        LawDir sealTree(SealedTree tree) {
+            delegate.sealTree(tree)
+        }
+
+        @Override
         Optional<byte[]> readFile(String path, long sizeCap) {
             delegate.readFile(path, sizeCap)
         }
@@ -179,6 +186,11 @@ final class ScriptedDenialRounds implements RoundEnvironmentSource {
         @Override
         void harvest() {
             delegate.harvest()
+        }
+
+        @Override
+        void stop() {
+            delegate.stop()
         }
 
         @Override

@@ -14,7 +14,9 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerFacts;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask;
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Keeps a {@link ClaimEpochBook} in step with the tenures this instance actually holds, by watching
@@ -44,7 +46,7 @@ import java.util.List;
  * one port instance, so the book cannot drift from the claims it describes. Read-only commands
  * ({@code board}, {@code status}) never claim, so they are left unwrapped.
  *
- * <p>Implements FR13 of harden-task-branch-contract.
+ * <p>Implements FR13 of harden-task-branch-contract; FR13, D16 of harden-verification-integrity.
  */
 public final class EpochRecordingTracker implements Tracker {
 
@@ -69,10 +71,15 @@ public final class EpochRecordingTracker implements Tracker {
         return result;
     }
 
+    // D16 of harden-verification-integrity: the tenure a release or a ClaimGone ends is the one the
+    // book held when the call went out, read before delegating and ended by identity — never
+    // whatever the book holds when the answer comes back. A beat's answer can arrive after this
+    // instance re-claimed the task; ending by task id alone would end the present tenure.
     @Override
     public void release(TaskRef ref) {
+        Optional<ClaimEpoch> held = book.epochFor(ref.id());
         delegate.release(ref);
-        book.ended(ref.id());
+        held.ifPresent(epoch -> book.ended(ref.id(), epoch));
     }
 
     // The three terminal writes keep the tenure recorded on purpose — their receipt and cleanup
@@ -94,9 +101,10 @@ public final class EpochRecordingTracker implements Tracker {
 
     @Override
     public HeartbeatResult heartbeat(TaskRef ref, String progressPayload) {
+        Optional<ClaimEpoch> beaten = book.epochFor(ref.id());
         HeartbeatResult result = delegate.heartbeat(ref, progressPayload);
         if (result instanceof HeartbeatResult.ClaimGone) {
-            book.ended(ref.id());
+            beaten.ifPresent(epoch -> book.ended(ref.id(), epoch));
         }
         return result;
     }

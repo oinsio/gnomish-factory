@@ -1,8 +1,12 @@
 package com.github.oinsio.gnomish.app.serve;
 
+import com.github.oinsio.gnomish.app.ClaimTenure;
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag;
+import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -31,8 +35,8 @@ import org.slf4j.LoggerFactory;
  * later via its TTL.
  *
  * <p>Idempotent and safe to call more than once or after an already-stopped run: re-flagging an
- * already-lost ref is a no-op ({@link ClaimLossFlag#claimLost(TaskRef, String)} only records the
- * first reason), {@link SlotLedger#awaitDrained(Duration)} on an already-empty ledger returns
+ * already-lost ref is a no-op ({@link ClaimLossFlag#claimLost(TaskRef,
+ * com.github.oinsio.gnomish.domain.branch.ClaimEpoch, String)} only records the first reason), {@link SlotLedger#awaitDrained(Duration)} on an already-empty ledger returns
  * {@code true} immediately, and killing an already-empty process tree is a no-op. This is what
  * lets ONE JVM shutdown hook safely cover both the SIGTERM path (a running feed thread, slots
  * possibly occupied) and the ordinary post-drain normal-exit path (no feed thread, slots already
@@ -45,11 +49,12 @@ import org.slf4j.LoggerFactory;
  * idempotent (design D4), so a second pass is a no-op for the loops too.
  *
  * <p>Implements FR11, D9, M3 of add-factory-serve; FR4 of fix-reaper-idle-liveness; D9 of
- * supervise-daemon-loops-and-embed-dashboard.
+ * supervise-daemon-loops-and-embed-dashboard; FR13 of harden-verification-integrity.
  */
 public record ServeShutdown(
         SlotLedger slotLedger,
-        ClaimLossFlag claimLossFlag,
+        ClaimTenure tenure,
+        ClaimEpochSource epochs,
         Duration grace,
         ProcessTreeKiller processTreeKiller,
         DaemonLoops daemonLoops) {
@@ -68,8 +73,12 @@ public record ServeShutdown(
      * @param slotLedger the shared slot ledger whose {@link SlotLedger#occupiedRefs()} names the
      *     in-flight claims to flag, and whose {@link SlotLedger#awaitDrained(Duration)} is the
      *     grace-window wait; never null
-     * @param claimLossFlag the SAME flag instance shared with every slot's round-boundary check;
-     *     never null
+     * @param tenure the heartbeat's tenure every slot shares: the beat whose captured epochs the
+     *     flags are written under, and the SAME flag instance every slot's round-boundary check
+     *     consults (design D16 of harden-verification-integrity); never null
+     * @param epochs the process's tenure book, read for a slot whose claim is issued and assigned
+     *     but not yet registered for beating: the book holds that tenure's epoch from the claim on
+     *     (D16 of harden-verification-integrity); never null
      * @param grace the configured SIGTERM grace window ({@code factory.serve.sigterm-grace});
      *     positive
      * @param processTreeKiller the final "kill any gnome subprocess" step; never null
@@ -95,7 +104,7 @@ public record ServeShutdown(
 
         Set<TaskRef> occupied = slotLedger.occupiedRefs();
         for (TaskRef ref : occupied) {
-            claimLossFlag.claimLost(ref, SHUTDOWN_REASON);
+            epochOf(ref).ifPresent(epoch -> tenure.lossFlag().claimLost(ref, epoch, SHUTDOWN_REASON));
         }
         daemonLoops.stop();
 
@@ -109,6 +118,18 @@ public record ServeShutdown(
         }
 
         processTreeKiller.killDescendants();
+    }
+
+    /**
+     * The epoch the stop of {@code ref}'s slot is written under: the one the beat captured at
+     * registration, or — for a slot claimed and assigned whose run has not registered its beat yet
+     * ({@code TakeClaimAndWork.dispatchAfterClaim} registers after {@code fetchTask}) — the epoch the
+     * book recorded at the claim, the same tenure the run's round-boundary check reads. A slot with
+     * neither holds no tenure to stop (D16 of harden-verification-integrity).
+     */
+    private Optional<ClaimEpoch> epochOf(TaskRef ref) {
+        Optional<ClaimEpoch> captured = tenure.beat().epochOf(ref);
+        return captured.isPresent() ? captured : epochs.epochFor(ref.id());
     }
 
     private boolean awaitDrainedQuietly() {

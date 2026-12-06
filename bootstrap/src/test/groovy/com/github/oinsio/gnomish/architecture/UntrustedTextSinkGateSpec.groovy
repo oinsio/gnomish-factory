@@ -320,6 +320,14 @@ class UntrustedTextSinkGateSpec extends Specification {
         // `EngineEvent.ExecutionFinished`, `PendingRun` and `RoundOutcomeLine` (the prefix of the key a
         // pending transform round's start returned, the executor's text), a plain String on
         // `RoundOutcomeLineDto`, and a `PendingKey` on the pending record — the twin `resumedKey` is.
+        // Task 3.4 of harden-verification-integrity (UX4, D7) added `instance`: a carrier on
+        // `SweepStamp` (the instance label read back from a Docker object, subprocess text), a plain
+        // String on the ledger's `SweepActionLineDto` it is written into raw by the `@UntrustedExit`
+        // mapper, and on the instance identities that answer to it — the carrier/wire-DTO twin
+        // `resumedKey` is.
+        // Task 4.2f of harden-verification-integrity (D24) added `why`: a carrier on the touchpoint
+        // fetch's `OriginObservation.Unobserved` and `BranchLocation.OriginRead.Unobserved` (git's
+        // words for an origin it could not observe), and a bare name elsewhere.
         // What this list no longer means is "rule (c) is silent here": since the qualified
         // vocabulary landed, a name on it is still decided wherever the receiver's type is
         // declared in the same source (`CarrierAccessors.qualifiedNamesIn`, the three features
@@ -335,6 +343,7 @@ class UntrustedTextSinkGateSpec extends Specification {
             'details',
             'executor',
             'humanText',
+            'instance',
             'label',
             'location',
             'message',
@@ -356,7 +365,8 @@ class UntrustedTextSinkGateSpec extends Specification {
             'summary',
             'title',
             'tool',
-            'value'
+            'value',
+            'why'
         ]
     }
 

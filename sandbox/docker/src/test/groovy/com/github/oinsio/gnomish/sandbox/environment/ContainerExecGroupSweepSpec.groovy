@@ -49,7 +49,7 @@ class ContainerExecGroupSweepSpec extends Specification {
         LaunchingDockerCli docker = new LaunchingDockerCli(new CaptureRunner(new ProcessSupervisor(), owner))
         ContainerTaskExecutionEnvironment box = new ContainerTaskExecutionEnvironment(
                 BoxEquipmentFixture.forBox(docker, 'gnomish/img', LIMITS, clock),
-                'k1', new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), 'proj-1')
+                BoxNames.cell('k1'), new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked())
         box.materialize('task/x', null)
 
         when: 'a command runs inside the box, and its client exits'
@@ -89,7 +89,7 @@ class ContainerExecGroupSweepSpec extends Specification {
             if (declared != null) {
                 return declared
             }
-            def probe = RecordingDockerCli.answerBoxGitVersion(args)
+            def probe = RecordingDockerCli.answerBoxGitVersion(args) ?: RecordingDockerCli.answerDiskProbe(args)
             if (probe != null) {
                 return probe
             }

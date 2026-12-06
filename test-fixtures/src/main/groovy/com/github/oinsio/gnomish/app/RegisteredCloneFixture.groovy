@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.FactoryProperties
+import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.project.CloneName
 import com.github.oinsio.gnomish.app.project.FactoryHome
 import com.github.oinsio.gnomish.app.project.ProjectName
@@ -95,15 +96,31 @@ final class RegisteredCloneFixture {
 
     /**
      * The clone as a project-scoped command takes it: the production {@link ProjectScope} over the
-     * {@link #provider}, minting instance ids under {@code instanceName} (FR3, FR10 of
+     * {@link #provider}, reading the process's instance id under {@code instanceName} (FR3, FR10 of
      * add-project-registry).
      */
     static ProjectScope scope(RegisteredClone clone, String instanceName = 'test-instance') {
-        new ProjectScope(provider(clone), new FactoryProperties(instanceName, null, null, null))
+        projectScope(provider(clone), new FactoryProperties(instanceName, null, null, null))
     }
 
     /** {@link #scope} over a clone computed on the first read, as {@link #lazy} yields it. */
     static ProjectScope lazyScope(Supplier<RegisteredClone> clone, String instanceName = 'test-instance') {
-        new ProjectScope(lazy(clone), new FactoryProperties(instanceName, null, null, null))
+        projectScope(lazy(clone), new FactoryProperties(instanceName, null, null, null))
+    }
+
+    /**
+     * The production {@link ProjectScope} over {@code resolvedClone}, wired as the context wires it:
+     * its instance id is a lazy singleton built by the production bean method of {@link
+     * ProcessInstanceConfiguration} from the clone and {@code factoryProperties} on the first read,
+     * so every read of one scope answers one id (FR11, design D14 as amended of
+     * harden-verification-integrity).
+     */
+    static ProjectScope projectScope(ObjectProvider<RegisteredClone> resolvedClone, FactoryProperties factoryProperties) {
+        def beans = new DefaultListableBeanFactory()
+        def configuration = new ProcessInstanceConfiguration()
+        beans.registerBeanDefinition('processInstanceId', new RootBeanDefinition(InstanceId, {
+            configuration.processInstanceId(resolvedClone.getObject(), factoryProperties)
+        } as Supplier<InstanceId>))
+        new ProjectScope(resolvedClone, beans.getBeanProvider(InstanceId))
     }
 }

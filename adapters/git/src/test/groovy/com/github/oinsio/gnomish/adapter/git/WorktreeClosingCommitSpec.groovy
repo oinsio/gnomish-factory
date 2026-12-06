@@ -24,8 +24,17 @@ class WorktreeClosingCommitSpec extends Specification {
         git.with(rows)
         git.answer([
             'rev-parse',
-            'refs/heads/gnomish/T-1'
-        ], 0, "${TIP}\n${TIP_TREE}\n")
+            '--verify',
+            '--quiet',
+            'refs/heads/gnomish/T-1^{commit}'
+        ], 0, "${TIP}\n")
+        .answer([
+            'rev-parse',
+            '--verify',
+            '--quiet',
+            'refs/gnomish-factory/T-1^{commit}'
+        ], 0, "${TIP}\n")
+        .answer(['rev-parse', TIP + '^{tree}'], 0, "${TIP_TREE}\n")
         .answer(['write-tree'], 0, TREE + '\n')
         .answer(['commit-tree'], 0, COMMIT + '\n')
         .answer(['update-ref', '--stdin'], 0)
@@ -36,7 +45,9 @@ class WorktreeClosingCommitSpec extends Specification {
         def git = git()
 
         when:
-        def outcome = new WorktreeClosingCommit(git).commit(WORKTREE, 'T-1', 'gnomish: round build#0')
+        def outcome = new WorktreeClosingCommit(git).commit(WORKTREE, 'T-1', 'gnomish: round build#0', { r ->
+            JudgedRange.hostUndefended(r)
+        })
 
         then:
         outcome == new WorktreeClosingCommit.Outcome.Landed(COMMIT)
@@ -56,7 +67,7 @@ class WorktreeClosingCommitSpec extends Specification {
                 '--stdin',
                 'start',
                 "update refs/heads/gnomish/T-1 ${COMMIT} ${TIP}".toString(),
-                "update refs/gnomish-factory/T-1 ${COMMIT}".toString(),
+                "update refs/gnomish-factory/T-1 ${COMMIT} ${TIP}".toString(),
                 'prepare',
                 'commit'
             ]
@@ -68,7 +79,9 @@ class WorktreeClosingCommitSpec extends Specification {
         def git = git { answer(['write-tree'], 0, TIP_TREE + '\n') }
 
         when:
-        def outcome = new WorktreeClosingCommit(git).commit(WORKTREE, 'T-1', 'm')
+        def outcome = new WorktreeClosingCommit(git).commit(WORKTREE, 'T-1', 'm', { r ->
+            JudgedRange.hostUndefended(r)
+        })
 
         then:
         outcome instanceof WorktreeClosingCommit.Outcome.Failed
@@ -82,7 +95,9 @@ class WorktreeClosingCommitSpec extends Specification {
         def git = git(rows)
 
         when:
-        def outcome = new WorktreeClosingCommit(git).commit(WORKTREE, 'T-1', 'm')
+        def outcome = new WorktreeClosingCommit(git).commit(WORKTREE, 'T-1', 'm', { r ->
+            JudgedRange.hostUndefended(r)
+        })
 
         then:
         outcome instanceof WorktreeClosingCommit.Outcome.Failed
@@ -94,6 +109,9 @@ class WorktreeClosingCommitSpec extends Specification {
         step | named | transactions | rows
         'branch read' | 'git rev-parse refs/heads/gnomish/T-1' | 0 | {
             answer(['rev-parse'], 128, '', 'fatal: boom\n')
+        }
+        'tree read' | 'git rev-parse refs/heads/gnomish/T-1' | 0 | {
+            answer(['rev-parse', TIP + '^{tree}'], 128, '', 'fatal: boom\n')
         }
         'index write' | 'git write-tree' | 0 | {
             answer(['write-tree'], 128, '', 'fatal: boom\n')
@@ -109,13 +127,39 @@ class WorktreeClosingCommitSpec extends Specification {
         }
     }
 
+    def "FR19: a pair that takes no closing commit is named at the transaction and lands nothing"() {
+        given: 'a register that is no ancestor of the tip'
+        def git = git {
+            answer([
+                'rev-parse',
+                '--verify',
+                '--quiet',
+                'refs/gnomish-factory/T-1^{commit}'
+            ], 0, "${COMMIT}\n")
+            answer(['merge-base'], 1)
+        }
+
+        when:
+        def outcome = new WorktreeClosingCommit(git).commit(WORKTREE, 'T-1', 'm', { r ->
+            JudgedRange.hostUndefended(r)
+        })
+
+        then:
+        outcome instanceof WorktreeClosingCommit.Outcome.Failed
+        (outcome as WorktreeClosingCommit.Outcome.Failed).step() == 'closing ref transaction'
+        (outcome as WorktreeClosingCommit.Outcome.Failed).evidence().forLog().contains('Diverged')
+        git.calls(['update-ref']).isEmpty()
+    }
+
     // Scenario: lifecycle/subprocess-supervision / A value reader asserts its frame
     def "FR17: a #step that exits zero without printing full object ids is named and lands nothing"() {
         given:
         def git = git(rows)
 
         when:
-        def outcome = new WorktreeClosingCommit(git).commit(WORKTREE, 'T-1', 'm')
+        def outcome = new WorktreeClosingCommit(git).commit(WORKTREE, 'T-1', 'm', { r ->
+            JudgedRange.hostUndefended(r)
+        })
 
         then: 'the malformed answer is a named failure, never a parent, a tree or a commit'
         outcome instanceof WorktreeClosingCommit.Outcome.Failed
@@ -126,13 +170,10 @@ class WorktreeClosingCommitSpec extends Specification {
         where:
         step | named | rows
         'branch read, short' | 'git rev-parse refs/heads/gnomish/T-1' | {
-            answer(['rev-parse'], 0, "${TIP[0..38]}\n${TIP_TREE}\n")
+            answer(['rev-parse'], 0, "${TIP[0..38]}\n")
         }
-        'branch read, one id' | 'git rev-parse refs/heads/gnomish/T-1' | {
-            answer(['rev-parse'], 0, "${TIP}\n")
-        }
-        'branch read, bad tree' | 'git rev-parse refs/heads/gnomish/T-1' | {
-            answer(['rev-parse'], 0, "${TIP}\n${TIP_TREE}x\n")
+        'tree read, bad tree' | 'git rev-parse refs/heads/gnomish/T-1' | {
+            answer(['rev-parse', TIP + '^{tree}'], 0, "${TIP_TREE}x\n")
         }
         'index write' | 'git write-tree' | {
             answer(['write-tree'], 0, TREE + 'c\n')

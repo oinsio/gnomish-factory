@@ -62,7 +62,7 @@ class TaskCreationStampSpec extends Specification implements BareGitRepoFixture 
         addRemote(work, 'origin', bare.toString())
         gitOutput(work, 'push', 'origin', 'HEAD:refs/heads/base')
         def repository = new GitObjectsTaskRepository(
-                GitObjects.open(bare, Files.createDirectories(tempDir.resolve('index'))),
+                GitObjects.open(bare, Files.createDirectories(tempDir.resolve('index'))), new GitProcessRunner(), bare,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 clock,
                 ClaimEpochSource.NONE,

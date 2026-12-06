@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.port.agent.AgentProgressListener
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 
 /**
  * The agent entry for a spec that builds an {@link ExecutorRegistry} by hand: the reserved {@code
@@ -29,6 +30,6 @@ final class AgentEntryFixture {
         RegistryEntry.agent(runners, law,
                 AgentCheckBinding.onHost(runners, ChildEnvAllowlist.none(), { builder, stdin ->
                     throw new IllegalStateException('the idle agent entry launches nothing')
-                } as ProcessLaunch))
+                } as ProcessLaunch, TestLaws.empty()))
     }
 }

@@ -371,9 +371,12 @@ ref's commit, offline.
 A precondition can also be lost while the daemon runs: the operator migrates the
 clone, Docker stops, the image is rebuilt on the wrong base. The daemon keeps one
 **daemon condition** per precondition — the remote (below), the container runtime,
-the clone's ref format, the image contract, the image's git floor and the tracker's
+the clone's ref format, the image contract, the image's git floor, the tracker's
 egress (`EGRESS`: the factory's egress guard refused a tracker call, because your
-grants no longer admit where the tracker's `api-url` leads) — and the
+grants no longer admit where the tracker's `api-url` leads) and the runtime's free
+space (`RUNTIME_DISK`: a box was about to be created and the runtime stayed under
+`factory.sandbox.runtime-free-bytes-percent` or `runtime-free-inodes-percent` after
+the daemon disposed its own unowned leftovers; see the sandbox guide) — and the
 feed reads them all before every claim: while any is open the feed claims nothing,
 reads nothing from the tracker and waits the idle interval (a `--drain` stops as
 on an empty queue). A slot or the janitor that meets a typed refusal opens its
@@ -389,9 +392,9 @@ claim nobody can beat expires through the lease path.
 
 | Signal          | What you see                                                                                                                                                                     |
 |-----------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Log — open      | one WARN per episode, its own code per condition — `[GF174]` runtime, `[GF176]` ref format, `[GF178]` image contract, `[GF180]` git floor, `[GF188]` egress — with the check's message and the fix |
+| Log — open      | one WARN per episode, its own code per condition — `[GF174]` runtime, `[GF176]` ref format, `[GF178]` image contract, `[GF180]` git floor, `[GF188]` egress, `[GF196]` runtime disk — with the check's message and the fix |
 | Log — during    | DEBUG only, roll-up-suppressed; a refusal a second slot meets is no second WARN                                                                                                  |
-| Log — sustained | one ERROR past the sustained-open threshold: `[GF175]`, `[GF177]`, `[GF179]`, `[GF181]`, `[GF189]`                                                                               |
+| Log — sustained | one ERROR past the sustained-open threshold: `[GF175]`, `[GF177]`, `[GF179]`, `[GF181]`, `[GF189]`, `[GF197]`                                                                    |
 | Log — close     | one INFO naming the condition, the duration and the probe count                                                                                                                  |
 | Snapshot        | a `conditions` section, one entry per condition (`condition`, `state`, `openSince`, `lastError`, `nextProbeAt`, `consecutiveFailures`, `lastSuccessAt`), the remote's first      |
 | Ledger          | one `daemonCondition` line per closed episode, naming its `condition`                                                                                                            |
@@ -575,6 +578,53 @@ normally; the page keeps its previous render.
 overwrite each other's renders; nothing detects or prevents this. Run one or
 the other per file — with `serve --dashboard` in place, the standalone
 `--watch` is no longer needed.
+
+## Task branches at origin: your pushes, and a lagging register
+
+<!-- implements FR16, FR21, FR22, FR23 of harden-verification-integrity -->
+
+Every push the factory makes of a task carries the task branch and its
+**factory register** (`refs/gnomish-factory/<task>`, the ref that names the
+factory's latest closing commit) in one atomic, unforced push, mid-round pushes
+included. Two consequences for an operator running several clones or instances
+against one origin:
+
+- **A push of your own onto a parked task's branch needs an admission.** While
+  a task awaits a human, commits above its register were not written by the
+  factory; the next pickup parks the task again rather than continue over them.
+  Admit them with `gnomish admit <task>` before you return the task to work —
+  the steps, the refusals and their fixes are in
+  [Answering with edits: `gnomish admit`](operator-guide.md#answering-with-edits-gnomish-admit).
+- **A register that lags a closing commit is published by hand, once.** A task
+  branch pushed by a build that pushed the branch alone can stand at origin with
+  a factory closing commit above origin's register: the clone's closing push was
+  lost and a later branch-only push carried the commit. The clone that wrote the
+  commit refuses nothing, since its own register names it; a resume on any other
+  clone refuses the range and parks the task once, naming the commit —
+  `the range <register>..<tip> above the register was not admitted by this
+  clone: commit <commit> carries a service subject the factory did not write`
+  (or, when the lagging register is a parked one, as a foreign range that
+  `gnomish admit` refuses with the same service-subject line). Before you act,
+  confirm the commit is the factory's: the register of the clone that wrote it
+  names it (`git -C <that clone> rev-parse refs/gnomish-factory/<task>`). A
+  `gnomish: ` subject alone proves nothing, since a gnome can write one. Then
+  publish the register at that commit, from any clone that has fetched origin's
+  task branch, and return the task to work:
+
+  ```bash
+  git push origin <commit>:refs/gnomish-factory/<task>
+  ```
+
+  The push is unforced: origin accepts it only when it moves the register
+  forward, onto a descendant of the commit it names. If no clone's register
+  names the commit, it is not the factory's; remove it from origin's branch as
+  the park report says.
+
+The box side of the same change — one box per attempt, kept boxes, the stamp
+labels and the runtime-disk condition — is in
+["Keep, resume, cleanup"](operator-guide-sandbox.md#keep-resume-cleanup) of the
+sandbox guide, and the decision behind it in
+[ADR 0021](../adr/0021-one-box-per-attempt.md).
 
 ## Autonomy gate and CI hygiene
 

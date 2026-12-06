@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.CommitMetadata
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gitobjects.ObjectId
 import com.github.oinsio.gnomish.gitobjects.TreeEdit
@@ -75,7 +76,7 @@ final class InvocationTaskFlow {
     String forge(String parent, String path, String content) {
         def identity = new CommitIdentity('forger', 'forger@localhost')
         def at = Instant.parse('2026-10-20T00:00:00Z')
-        GitObjects.open(clone.resolve('.git'), scratch).commit(new CommitRequest('refs/heads/forged',
+        GitObjects.open(clone.resolve('.git'), scratch).commit(FixtureCommits.request('refs/heads/forged',
                 Optional.empty(), ObjectId.of(parent), [
                     new TreeEdit.PutFile(path, content.bytes)
                 ],

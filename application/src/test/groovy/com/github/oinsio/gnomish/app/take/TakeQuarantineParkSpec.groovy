@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.RunOrder
 import com.github.oinsio.gnomish.app.TakeOrder
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException
+import com.github.oinsio.gnomish.app.port.git.SampleBoundaryViolation
 import com.github.oinsio.gnomish.app.port.tracker.*
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -85,6 +86,44 @@ class TakeQuarantineParkSpec extends Specification {
             it.formattedMessage.startsWith(OperatorEvent.TASK_QUARANTINED.head())
         }
         event != null
+        event.level == Level.ERROR
+        event.formattedMessage.contains('PROJ-1')
+
+        cleanup:
+        logs.detach()
+    }
+
+    // FR23 of harden-verification-integrity (design D28 rule 4): a boundary violation raised by a
+    //     resume's lifecycle commit or its salvage parks once with the violation's own sentence as
+    //     the diagnosis, the accounting quoted and untouched, through the same coded ERROR.
+    def "FR23: a boundary violation parks INFRA with its own sentence and records no abort"() {
+        given:
+        def facts = new AbortFacts(2, Instant.parse('2026-08-20T10:00:00Z'), 0)
+        def merge = 'c' * 40
+        def logs = LogCaptureSupport.attach(TakeQuarantinePark)
+
+        when:
+        def result = TakeQuarantinePark.onViolation(
+                order(claimedTask(facts)), SampleBoundaryViolation.mergeFromOrigin('PROJ-1', merge))
+
+        then: 'the report quotes the violation, the accounting as it stands, and the way out'
+        1 * tracker.park(REF, ParkReason.INFRA, { String report ->
+            report.contains(merge) && report.contains('not admitted by this clone') &&
+            report.contains('consumed so far: 2') && report.contains('spent none') &&
+            report.contains('gnomish take PROJ-1 --discard-work')
+        })
+        0 * tracker.recordAbort(*_)
+
+        and:
+        def parked = result as TakeResult.AwaitingHuman
+        parked.reason() == ParkReason.INFRA
+        parked.report().contains(merge)
+        parked.finalState() == TaskState.atStageStart('build')
+
+        and:
+        def event = logs.list.find {
+            it.formattedMessage.startsWith(OperatorEvent.TASK_QUARANTINED.head())
+        }
         event.level == Level.ERROR
         event.formattedMessage.contains('PROJ-1')
 

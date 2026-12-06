@@ -9,9 +9,10 @@ import spock.lang.TempDir
 
 /**
  * FR22 of add-sandbox-core; FR20 of migrate-verify-to-executor-contract (design D21): the harvest
- * boundary's parent-check and read-back over a pending parent — the round's last registered commit
- * is the only parent the state commit may have once a pending commit landed, and a harvested pending
- * commit is judged by the same parent-check and the read-back of its one file.
+ * boundary's parent-check and read-back of a round's own pending commit, the one factory commit still
+ * made in a box — its parent the round's last registered commit, its one file read back. The state
+ * commit is built from objects in the factory clone and judged by nothing here (design D19 of
+ * harden-verification-integrity).
  */
 class HarvestedStateCommitCheckSpec extends Specification implements BareGitRepoFixture {
 
@@ -45,25 +46,6 @@ class HarvestedStateCommitCheckSpec extends Specification implements BareGitRepo
 
     private static byte[] bytes(String text) {
         text.getBytes(StandardCharsets.UTF_8)
-    }
-
-    // FR20: the state commit is judged against the round's last registered commit, its pending one
-    def "FR20: a state commit on the round's last pending commit passes against that commit"() {
-        when:
-        check.verify('T-1', stateCommit, pending, TRACE, bytes('{"round":1}'), bytes('trace'))
-
-        then:
-        noExceptionThrown()
-    }
-
-    // FR20: the snapshot below a pending commit is no longer the state commit's permitted parent
-    def "FR20: a state commit judged against the snapshot below a pending commit is refused naming the parent"() {
-        when:
-        check.verify('T-1', stateCommit, snapshot, TRACE, bytes('{"round":1}'), bytes('trace'))
-
-        then:
-        def refused = thrown(RoundBoundaryViolationException)
-        refused.message.contains("harvested commit's parent ${pending} is not the round's last registered commit ${snapshot}")
     }
 
     // FR20: a harvested pending commit passes on its parent and its one file
@@ -106,5 +88,18 @@ class HarvestedStateCommitCheckSpec extends Specification implements BareGitRepo
         then:
         def refused = thrown(RoundBoundaryViolationException)
         refused.message.contains('has a second parent')
+    }
+
+    // FR22: a harvested tip whose parent cannot be read is the same violation, never a NullPointerException
+    def "FR22: a harvested pending commit with no readable parent is a boundary violation"() {
+        given:
+        def orphan = gitOutput(repo, 'commit-tree', gitOutput(repo, 'rev-parse', pending + '^{tree}'), '-m', 'orphan')
+
+        when:
+        check.verifyPending('T-1', orphan, snapshot, bytes('{"pending":"run-1"}'))
+
+        then:
+        def refused = thrown(RoundBoundaryViolationException)
+        refused.message.contains('no readable parent')
     }
 }

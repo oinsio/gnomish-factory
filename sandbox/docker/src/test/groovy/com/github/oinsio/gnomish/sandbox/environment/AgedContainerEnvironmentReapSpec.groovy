@@ -3,7 +3,8 @@ package com.github.oinsio.gnomish.sandbox.environment
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
 import com.github.oinsio.gnomish.app.git.ProjectScope
 import com.github.oinsio.gnomish.app.lease.BlockingSleeper
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
@@ -40,11 +41,11 @@ class AgedContainerEnvironmentReapSpec extends Specification {
     static final Instant NOW = Instant.parse('2026-08-07T12:00:00Z')
     static final Instant OLD = NOW - Duration.ofDays(30)
     static final String KEY = 'k1'
-    static final String BOX = 'gnomish-box-k1'
+    static final String BOX = 'gnomish-box-k1-k0'
     static final String BRANCH = 'gnomish/PROJ-1'
     static final String IMAGE = 'gnomish/img'
     static final Path CLONE = Path.of('/factory/project-clone')
-    static final ObjectOwnership OWNERSHIP = new ObjectOwnership(OwnershipMode.TRACKED, FakeDockerHost.PROJECT)
+    static final RunOwnership OWNERSHIP = StampFixture.tracked(FakeDockerHost.PROJECT)
 
     @TempDir
     Path tempDir
@@ -55,9 +56,12 @@ class AgedContainerEnvironmentReapSpec extends Specification {
     private static Map<String, String> labels() {
         [
             (FactoryDockerLabels.FACTORY_LABEL): 'true',
+            (FactoryDockerLabels.ROLE_LABEL): 'main',
             (FactoryDockerLabels.TASK_LABEL): KEY,
             (FactoryDockerLabels.MODE_LABEL): 'tracked',
-            (FactoryDockerLabels.PROJECT_LABEL): FakeDockerHost.PROJECT
+            (FactoryDockerLabels.PROJECT_LABEL): FakeDockerHost.PROJECT,
+            (FactoryDockerLabels.INSTANCE_LABEL): StampFixture.INSTANCE.value(),
+            (FactoryDockerLabels.EPOCH_LABEL): StampFixture.EPOCH.token() as String
         ]
     }
 
@@ -84,9 +88,9 @@ class AgedContainerEnvironmentReapSpec extends Specification {
     // Scenario: serve/factory-serve / Aged container environment removed by runtime age
     def "FR14: the worktree cleaner leaves an aged kept container alone, and the aged reaper disposes its triple by runtime age"() {
         given: 'an escalated task\'s environment: its box stopped a month ago, with its volume and network'
-        host.add('gnomish-box-k1', ObjectKind.CONTAINER, labels(), OLD, false, OLD)
-        host.add('gnomish-vol-k1', ObjectKind.VOLUME, labels(), OLD)
-        host.add('gnomish-net-k1', ObjectKind.NETWORK, labels(), OLD)
+        host.add('gnomish-box-k1-k0', ObjectKind.CONTAINER, labels(), OLD, false, OLD)
+        host.add('gnomish-vol-k1-k0', ObjectKind.VOLUME, labels(), OLD)
+        host.add('gnomish-net-k1-k0', ObjectKind.NETWORK, labels(), OLD)
 
         when: 'the worktree cleaner runs its startup tick'
         def disposedByCleaner = worktreeCleanerDisposals()
@@ -98,7 +102,7 @@ class AgedContainerEnvironmentReapSpec extends Specification {
         when: 'the sandbox sweep judges the host, with no live claim on the task'
         new SandboxLifecycleSweep(new RecordingDockerCli(onRun: host.commands()), host.disposal(),
         { SweepVerdict v -> verdicts << v } as SweepVerdictListener)
-        .evaluate(new ProjectScope(FakeDockerHost.PROJECT, Optional.empty()), new LivenessVerdict.Live([] as Set), NOW,
+        .evaluate(new ProjectScope(FakeDockerHost.PROJECT, Optional.empty()), OwnershipFixture.holding(), NOW,
         new SandboxLifecycleThresholds(Duration.ofMinutes(5), Duration.ofDays(7), Duration.ofHours(24)))
 
         then: 'the aged reaper disposed the whole key triple, by the age the runtime reported'
@@ -111,17 +115,17 @@ class AgedContainerEnvironmentReapSpec extends Specification {
         when: 'the task is resumed: its environment is materialized on the same host'
         def docker = resumeOn(host)
 
-        then: 'no box is left to reattach to: a fresh network, volume and box, the working copy seeded from the task branch'
+        then: 'a box is only ever created: a fresh network, volume and box, the working copy seeded from the task branch'
         def created = docker.runs.findAll {
-            it != DockerCommands.inspectContainerState(BOX) && it != DockerCommands.inspectImageConfig(IMAGE) &&
-            it.takeRight(2) != ['git', '--version']
+            it != DockerCommands.inspectImageConfig(IMAGE) && it.takeRight(2) != ['git', '--version'] &&
+            !RecordingDockerCli.isDiskProbe(it)
         }
         created.take(3) == [
-            DockerCommands.createNetwork(KEY, OWNERSHIP),
-            DockerCommands.createVolume(KEY, OWNERSHIP),
-            DockerCommands.seedClone(KEY, IMAGE, CLONE.toString(), BRANCH, null, OWNERSHIP)
+            DockerCommands.createNetwork(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP)),
+            DockerCommands.createVolume(BoxNames.name(KEY), StampFixture.box(BoxNames.name(KEY), OWNERSHIP)),
+            DockerCommands.seedClone(BoxNames.name(KEY), IMAGE, CLONE.toString(), BRANCH, null, StampFixture.seedHelper(BoxNames.name(KEY), OWNERSHIP))
         ]
-        !docker.runs.contains(DockerCommands.startContainer(BOX))
+        !docker.runs.any { it[0] == 'start' }
     }
 
     /**
@@ -137,8 +141,8 @@ class AgedContainerEnvironmentReapSpec extends Specification {
             ? DockerResult.of(1, '', 'Error: No such object') : host.commands().call(args))
         }
         new ContainerTaskExecutionEnvironment(
-                BoxEquipmentFixture.forBox(docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock(NOW), OWNERSHIP.mode()),
-                KEY, new BoxGitLink(CLONE, { String c, String b -> } as ContainerHarvest), ChildEnvAllowlist.none(), OWNERSHIP.projectId()).materialize(BRANCH, null)
+                BoxEquipmentFixture.forBox(docker, IMAGE, new ResourceLimits('2', '2g', 512L, '10g'), new VirtualClock(NOW)),
+                BoxNames.cell(KEY), new BoxGitLink(CLONE, { String c, String b -> } as ContainerHarvest), ChildEnvAllowlist.none(), OWNERSHIP).materialize(BRANCH, null)
         docker
     }
 }

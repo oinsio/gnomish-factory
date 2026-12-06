@@ -122,9 +122,13 @@ abstract class TakeLifecycleAbortSpecBase extends Specification implements Abort
         def afterAbort = tracker.fetchTask(REF)
         afterAbort.state() instanceof TrackerTaskState.Ready
 
-        and: 'the abort facts record exactly one abort, timestamped at this run (FR14)'
+        // The run's own clock: the agent round's progress wait advances it one tick per real slice it
+        // waits (ProgressWait), so on a busy machine the stamp lies past START — never before the
+        // run's start, never after its end. Asserting START itself was a scheduling premise.
+        and: 'the abort facts record exactly one abort, timestamped on this run\'s clock (FR14)'
         afterAbort.abortFacts().count() == 1
-        afterAbort.abortFacts().lastAbortAt() == START
+        !afterAbort.abortFacts().lastAbortAt().isBefore(START)
+        !afterAbort.abortFacts().lastAbortAt().isAfter(slotTime.clock().instant())
 
         and: 'the tracker thread shows the claim, the first-round durable-progress marker (FR2 of fix-abort-progress-reset), then an ABORT entry (UX4)'
         def entries = thread(tracker, REF)

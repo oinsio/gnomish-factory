@@ -103,7 +103,8 @@ public final class UsageReportJsonMapper {
                         durationMillis,
                         null,
                         null,
-                        pass.runUrl());
+                        pass.runUrl(),
+                        check.severity().wire());
             case Verdict.Fail fail ->
                 new CheckDto(
                         check.checkRef().label().raw(),
@@ -112,7 +113,8 @@ public final class UsageReportJsonMapper {
                         durationMillis,
                         null,
                         null,
-                        null);
+                        null,
+                        check.severity().wire());
             case Verdict.CannotVerify cannotVerify ->
                 new CheckDto(
                         check.checkRef().label().raw(),
@@ -121,7 +123,8 @@ public final class UsageReportJsonMapper {
                         durationMillis,
                         cannotVerify.reason().raw(),
                         cannotVerify.details().raw(),
-                        null);
+                        null,
+                        check.severity().wire());
         };
     }
 

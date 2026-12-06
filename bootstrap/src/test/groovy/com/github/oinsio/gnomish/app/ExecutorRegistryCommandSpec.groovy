@@ -110,7 +110,7 @@ class ExecutorRegistryCommandSpec extends Specification {
     private ExecutorRegistry registry(String declared = 'acme') {
         def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, VirtualTimeEquipment.on(clock),
                 TestChildEnvironment.hostAllowlist().programGrant(), Path.of('/tmp'), LastRegisteredCommit.NONE)
-        def described = new DescribedLaw(LawBinding.workingTree(Path.of('/tmp/law')), [(declared): ProgramInBox.describe()])
+        def described = new DescribedLaw(RunLaw.open(LawBinding.workingTree(Path.of('/tmp/law'))), [(declared): ProgramInBox.describe()])
         ExecutorRegistry.of(described, definition(declared), law, equipment, BuiltInEntriesFixture.of(clock), null,
                 AgentEntryFixture.idle(equipment, law))
     }

@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
+import com.github.oinsio.gnomish.domain.verification.ProtectedChanges
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -46,7 +47,7 @@ class JudgeCriteriaLawSourceSpec extends Specification {
 
         when: 'the vote composes its prompt over that working copy'
         def prompt = new JudgePromptBuilder(law).verdictInput(check.criteriaFile(),
-                new TaskContext('task-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()))
+                new TaskContext('task-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), new ProtectedChanges([]))
 
         then:
         prompt.contains(ORIGINAL)

@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -27,7 +28,7 @@ class StatusRunUrlLineSpec extends Specification {
     private static final String RUN_URL = 'https://github.com/acme/widgets/actions/runs/7'
 
     private static CheckResult check(String label, Verdict verdict) {
-        new CheckResult(new CheckRef(0, UntrustedText.manifest(label)), verdict, Duration.ofMillis(5))
+        new CheckResult(new CheckRef(0, UntrustedText.manifest(label)), verdict, Duration.ofMillis(5), Severity.BLOCKING)
     }
 
     private static AttemptRecord round(List<CheckResult> checks) {
@@ -46,7 +47,7 @@ class StatusRunUrlLineSpec extends Specification {
         ])
 
         expect:
-        StatusLineFormatter.runUrlLines(record, plane) == [
+        StatusLineFormatter.checkLines(record, plane) == [
             'external:ci passed: ' + RUN_URL
         ]
 
@@ -56,7 +57,7 @@ class StatusRunUrlLineSpec extends Specification {
 
     def "NFR-O2: a round whose checks carried no run URL renders no run line"() {
         expect:
-        StatusLineFormatter.runUrlLines(round([
+        StatusLineFormatter.checkLines(round([
             check('builtin:files_exist', new Verdict.Pass(null, []))
         ]), ReportPlane.COMMENT).isEmpty()
     }
@@ -69,7 +70,7 @@ class StatusRunUrlLineSpec extends Specification {
         ])
 
         expect:
-        StatusLineFormatter.runUrlLines(record, plane) == [line]
+        StatusLineFormatter.checkLines(record, plane) == [line]
 
         where:
         plane | line

@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.app.branch.BranchQuarantineException
 import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException
 import com.github.oinsio.gnomish.app.port.git.DivergedBranchException
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableException
@@ -39,10 +40,15 @@ class RunExitCodeMapperSpec extends Specification {
         new DivergedBranchException('PROJ-1', 'gnomish/PROJ-1', 'aaa', 'bbb') | 5
         new TaskNotFoundException('PROJ-1') | 6
         new BranchShapeRefusedException('PROJ-1', new BranchShape.Corrupt('state.json: truncated')) | 7
+        // FR23 of harden-verification-integrity: a foreign range met by run --resume after its reconcile
+        new BranchQuarantineException('PROJ-1', new BranchShape.ForeignRange('a' * 40, 'b' * 40)) | 9
         new RunParkedException(new TaskOutcome.Escalated(STATE, new EscalationReport.AttemptsExhausted(3)), null) | 10
         new DecisionRequiredException(new TaskOutcome.Escalated(STATE, new EscalationReport.AttemptsExhausted(3)), RETURN_PATH) | 10
         new RunParkedException(new TaskOutcome.Paused(STATE, 'build'), null) | 11
         new AbortedException('persist failed') | 12
+        // FR22 of harden-verification-integrity: a refused admission and an undelivered one
+        AdmissionStoppedException.refused('PROJ-1') | 15
+        AdmissionStoppedException.undelivered('PROJ-1') | 16
         new InternalErrorException('mismatch') | 1
         // FR9 of supervise-daemon-loops-and-embed-dashboard: a disabled standalone watch exits 1
         new DashboardDisabledException() | 1

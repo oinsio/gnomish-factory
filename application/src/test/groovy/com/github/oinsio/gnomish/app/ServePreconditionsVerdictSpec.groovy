@@ -5,6 +5,9 @@ import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeProbe
 import com.github.oinsio.gnomish.app.port.run.SandboxImageReadiness
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
+import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -46,7 +49,7 @@ class ServePreconditionsVerdictSpec extends Specification implements SandboxBind
     }
 
     private static SandboxProperties sandbox(String image) {
-        new SandboxProperties(image, null, null, null, [], false, null, null, null, null)
+        new SandboxProperties(image, null, null, null, [], false, null, null, null, null, null, null)
     }
 
     private ServePreconditions preconditions(String binding, boolean runtimeAnswers, String image = IMAGE) {
@@ -58,7 +61,9 @@ class ServePreconditionsVerdictSpec extends Specification implements SandboxBind
         def selector = new SandboxModeSelector(new BindingProperties(binding, [:]), sandbox(image), registry, {
             -> runtimeAnswers
         } as ContainerRuntimeProbe)
-        new ServePreconditions(branches, selector, readiness, sandbox(image), egress)
+        new ServePreconditions(branches, selector, readiness, sandbox(image), egress, {
+            -> new DiskHeadroom(100, 100, 100, 100, DiskThresholds.DEFAULTS)
+        } as RuntimeDiskProbe)
     }
 
     def "FR1, NFR-R1: each kind holds through the one check it owns, the image through the inspection alone: #kind"() {
@@ -148,7 +153,7 @@ class ServePreconditionsVerdictSpec extends Specification implements SandboxBind
         0 * readiness._
     }
 
-    def "NFR-R1: the box git floor and the remote have no verdict, and nothing is asked: #kind"() {
+    def "NFR-R1: the box git floor, the runtime disk and the remote have no verdict, and nothing is asked: #kind"() {
         when:
         preconditions(BindingNames.CONTAINER, true).verdict(kind, CLONE, pipeline())
 
@@ -160,6 +165,7 @@ class ServePreconditionsVerdictSpec extends Specification implements SandboxBind
         where:
         kind | fragment
         DaemonConditionKind.BOX_GIT_FLOOR | 'container start'
+        DaemonConditionKind.RUNTIME_DISK | 'RUNTIME_DISK probe is a container start'
         DaemonConditionKind.REMOTE | 'ls-remote'
     }
 

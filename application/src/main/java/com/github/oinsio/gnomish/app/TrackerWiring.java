@@ -117,7 +117,7 @@ final class TrackerWiring implements RefResolution, BoardReaders {
      * git.epochs()}) — the record its git writers already stamp from.
      *
      * @param factory the resolved adapter factory for the project's {@code tracker.type}; never null
-     * @param instanceId this process's minted instance id, handed to the factory's {@link
+     * @param instanceId this process's one instance id, handed to the factory's {@link
      *     TrackerAdapterFactory#create} on its context (task 5.15 of add-tracker-port); never null
      * @param epochs the bundle's tenure record; never null
      */
@@ -130,8 +130,8 @@ final class TrackerWiring implements RefResolution, BoardReaders {
     /**
      * Everything a read-only tracker command ({@code board}, {@code dashboard}) needs from {@code
      * --dir}: load the working-tree pipeline, require its {@code tracker:} section and resolve a
-     * plain {@link Tracker} under {@code readerId} — the throwaway id the command minted through
-     * {@link ProjectScope#mintInstanceId} (design D8 of add-board-command — never written anywhere;
+     * plain {@link Tracker} under {@code readerId} — the process's one instance id, read through
+     * {@link ProjectScope#instanceId()} (design D8 of add-board-command — never written anywhere;
      * FR10 of add-project-registry). A reader is left unwrapped: it holds no tenure record and
      * never claims, so an {@link EpochRecordingTracker} would record nothing.
      *

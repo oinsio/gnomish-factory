@@ -35,7 +35,7 @@ class RunDescribeSpec extends Specification implements AppAssemblyFixture {
         def binding = LawBinding.workingTree(workspace)
 
         when:
-        def described = assembly().describe(order(law([program])), new DescribeMedium.Host(workspace), [], binding)
+        def described = assembly().describe(order(law([program])), new DescribeMedium.Host(workspace), [], assembly().openLaw(binding))
 
         then: 'the law described, its version under the executor name, on the binding it was asked for'
         described instanceof DescribedLaw
@@ -56,7 +56,7 @@ class RunDescribeSpec extends Specification implements AppAssemblyFixture {
         def described = assembly().describe(order(law(programs.collect {
             program
         })), medium, [],
-        LawBinding.workingTree(tempDir))
+        RunLaw.open(LawBinding.workingTree(tempDir)))
 
         then:
         (described as DescribedLaw).executors() == DescribedExecutors.none()
@@ -68,16 +68,18 @@ class RunDescribeSpec extends Specification implements AppAssemblyFixture {
         'a run past the pipeline\'s end' | ['acme'] | new DescribeMedium.NoStageRuns()
     }
 
-    def "FR4: in a box the law is described in the task's live box for the stage the run starts in"() {
+    // D8 as amended 2026-12-04 of harden-verification-integrity: the box the describe makes live is
+    //     the first round's, so it is sealed with the run's opened law, handed with the call.
+    def "FR4: in a box the law is described in the task's live box for the stage the run starts in, sealed with the run's law"() {
         given:
         def support = Mock(SandboxRunSupport)
+        def opened = RunLaw.open(LawBinding.workingTree(tempDir))
 
         when:
-        assembly().describe(order(law([Path.of('/opt/acme')])), new DescribeMedium.Box(support, 'build'), [],
-        LawBinding.workingTree(tempDir))
+        assembly().describe(order(law([Path.of('/opt/acme')])), new DescribeMedium.Box(support, 'build'), [], opened)
 
         then:
-        1 * support.liveEnvironment('build') >> {
+        1 * support.firstBox({ it.is(opened.environmentLaw()) }) >> {
             throw new IllegalStateException('the box')
         }
         thrown(IllegalStateException)

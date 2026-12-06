@@ -53,7 +53,7 @@ class OriginReconciliationSpec extends Specification implements BareGitRepoFixtu
     }
 
     private void deliver() {
-        assert new RefspecPush(runner).push(clone, BRANCH).exitCode() == 0
+        assert new ClosingPush(runner).push(clone, TASK_ID).exitCode() == 0
     }
 
     /** Migrated to the shared helper (`.claude/rules/logging.md`) when task 5.4 touched this spec. */
@@ -152,7 +152,7 @@ class OriginReconciliationSpec extends Specification implements BareGitRepoFixtu
         gitOutput(other, 'checkout', '-q', '-b', BRANCH)
         Files.writeString(other.resolve('theirs.txt'), 'theirs')
         commitAll(other, 'theirs')
-        assert new RefspecPush(runner).push(other, BRANCH).exitCode() == 0
+        gitOutput(other, 'push', 'origin', "refs/heads/${BRANCH}:refs/heads/${BRANCH}")
         def divergentTip = originTip()
         def local = commitOnBranch('mine')
 

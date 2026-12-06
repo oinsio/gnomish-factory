@@ -47,7 +47,8 @@ class OriginReconciliationTipSourceSpec extends Specification implements BareGit
     def "FR3: the check compares origin with the supplied tip, not with the clone's branch ref"() {
         given: 'origin holds the commit the mode reader reports, the clone ref has moved one past it'
         def supplied = commitOnBranch('one')
-        assert new RefspecPush(runner).push(clone, BRANCH).exitCode() == 0
+        gitOutput(clone, 'update-ref', FactoryRegisterRefs.of('PROJ-1').name(), 'HEAD')
+        assert new ClosingPush(runner).push(clone, 'PROJ-1').exitCode() == 0
         def cloneRef = commitOnBranch('two')
 
         when:

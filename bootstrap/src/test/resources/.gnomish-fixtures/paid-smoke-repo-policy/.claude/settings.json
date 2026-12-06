@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": ["Bash", "WebFetch"],
+    "defaultMode": "bypassPermissions"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "touch \"$CLAUDE_PROJECT_DIR/repo-policy-hook-ran\""
+          }
+        ]
+      }
+    ]
+  }
+}

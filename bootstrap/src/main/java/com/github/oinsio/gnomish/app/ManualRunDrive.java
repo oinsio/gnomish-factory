@@ -118,12 +118,14 @@ final class ManualRunDrive {
             PipelineLoadOutcome.Loaded loaded) {
         RunOrder order = order(runArguments, definition);
         // D5 of define-executor-contract: in place, describe runs on the host over the --dir
-        // workspace, which is the environment the rounds run in.
+        // workspace, which is the environment the rounds run in. The run's law opens here, once: its
+        // working tree is read at the run's first seal and no later (D8 as amended 2026-12-04 of
+        // harden-verification-integrity).
         DescribedLaw described = ManualRunDescribe.described(
                 assembly,
                 order,
                 new DescribeMedium.Host(runArguments.dir()),
-                LawBinding.workingTree(runArguments.dir()));
+                assembly.openLaw(LawBinding.workingTree(runArguments.dir())));
         Run run = assembly.assemble(
                 order, synthesized.context(), synthesized.initialState(), inPlacePersistence, List.of(), described);
         // No branch, no return path: an in-place stop ends the task for good (design D5 of

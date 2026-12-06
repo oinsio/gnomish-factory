@@ -3,10 +3,14 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.ContainerHarvestFetch
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
+import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import com.github.oinsio.gnomish.sandbox.*
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
 import com.github.oinsio.gnomish.sandbox.environment.*
+import com.github.oinsio.gnomish.sandbox.environment.BoxHeadroom
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -61,20 +65,26 @@ class ContainerModeIsolationE2ESpec extends Specification implements BareGitRepo
         ContainerE2eDocker.removeTaskObjects(key)
     }
 
+    /**
+     * The per-task seam over the installation's real docker, its box names minted by the fixture's
+     * sequential suffix source (design D12 of harden-verification-integrity), so the first box's
+     * objects of a key are known before it exists — what lets a spec plant a degraded network
+     * under the name the box will take.
+     */
     private ContainerEnvironments environments(String taskKey) {
         key = taskKey
-        new ContainerEnvironmentFactory(
-                new SandboxProperties(FakeAgentSandboxImage.ensureBuilt('plain-round'), null, null, null, [], false, null, null, null, null),
-                SandboxEgress.none(),
-                // real-time-wiring: a real Docker box, whose guard readiness the self-check's pause must
-                //     really wait for (end-to-end layer); the time source is not the subject here.
-                new BoxTiming(new TimeEquipment(InstantSource.system(), new ThreadSleeper()), Duration.ofMinutes(5)),
-                tempDir.resolve('guard-config'),
-                OwnershipMode.MANUAL).forTask(
+        // real-time-wiring: a real Docker box, whose guard readiness the self-check's pause must
+        //     really wait for (end-to-end layer); the time source is not the subject here.
+        def timing = new BoxTiming(new TimeEquipment(InstantSource.system(), new ThreadSleeper()), Duration.ofMinutes(5))
+        new ContainerEnvironments(
+                new BoxEquipment(new DockerCli(timing.dockerCommandTimeout()),
+                new SandboxProperties(FakeAgentSandboxImage.ensureBuilt('plain-round'), null, null, null, [], false, null, null, null, null, null, null),
+                SandboxEgress.none(), timing, tempDir.resolve('guard-config'),
+                ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
                 taskKey,
                 new BoxGitLink(cloneDir, new ContainerHarvestFetch(gitRunner, cloneDir)),
                 ChildEnvAllowlist.none(),
-                'test-project',
+                StampFixture.manual('test-project'),
                 { -> DenialRestoration.none() },
                 [])
     }
@@ -88,10 +98,11 @@ class ContainerModeIsolationE2ESpec extends Specification implements BareGitRepo
         new ProcessBuilder('docker', 'network', 'create',
                 '--label', 'com.github.oinsio.gnomish.factory=true',
                 '--label', "com.github.oinsio.gnomish.task=${taskKey}".toString(),
-                "gnomish-net-${taskKey}".toString()).start().waitFor()
+                // the name the first box of the key takes (the fixture's suffix source mints s1 first)
+                "gnomish-net-${taskKey}-s1".toString()).start().waitFor()
 
         when: 'the environment materializes (create() reuses the surviving network)'
-        environments(taskKey).roundEnvironment().materialize('gnomish/iso-task', null)
+        environments(taskKey).roundEnvironment(RoundToken.of('c0ffee')).materialize('gnomish/iso-task', null)
 
         then: 'the self-check rejects the environment, naming the failed probe (UX2)'
         def failure = thrown(SelfCheckFailedException)
@@ -104,7 +115,7 @@ class ContainerModeIsolationE2ESpec extends Specification implements BareGitRepo
     def "the in-box environment contains no tracker token and no host-inherited variables"() {
         given: 'a healthy materialized guarded environment'
         def taskKey = "iso-env-${System.nanoTime()}"
-        def environment = environments(taskKey).roundEnvironment()
+        def environment = environments(taskKey).roundEnvironment(RoundToken.of('c0ffee'))
         environment.materialize('gnomish/iso-task', null)
 
         when: 'the full environment is dumped from inside the box'

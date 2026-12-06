@@ -363,24 +363,18 @@ aggregation contract.
 - **THEN** loading fails with a located error naming the minimum of 1
 
 ### Requirement: Stage sandbox declarations in Mechanism
-The stage model SHALL accept optional sandbox declarations in the `Mechanism` section: needs (e.g. docker-inside, resource asks), `requires-fresh`, and per-command-check `verify-in: same-box | fresh-box`. Declarations SHALL be typed into the immutable `PipelineDefinition`; loading remains read-only and executes nothing.
-**Implements**: FR12, FR13 of add-sandbox-core
+The stage model SHALL accept optional sandbox declarations in the `Mechanism` section: needs (e.g. docker-inside, resource asks). Declarations SHALL be typed into the immutable `PipelineDefinition`; loading remains read-only and executes nothing. The removed keys `requiresFresh` and `verifyIn` SHALL be located load errors that name the key and its removal, and so SHALL their kebab-case spellings.
+**Implements**: FR12, FR13 of add-sandbox-core; FR10 of harden-verification-integrity
+**Notes**: Every attempt and every verification get a box of their own (`sandbox/execution-environment`), so neither key has anything left to select.
+**Notes**: A manifest spells the keys `requiresFresh` and `verifyIn` (`SandboxDto`, `VerifyCheckDto`); this spec and the operator guide named them `requires-fresh` and `verify-in`, a spelling the loader always refused as an unknown field.
 
 #### Scenario: Declarations load into the typed model
-- **WHEN** a stage manifest declares `requires-fresh` and a command check with `verify-in: fresh-box`
-- **THEN** the `PipelineDefinition` exposes both, typed, and validation passes
+- **WHEN** a stage manifest declares sandbox needs
+- **THEN** the `PipelineDefinition` exposes them, typed, and validation passes
 
-### Requirement: Repo declarations can only tighten
-Validation SHALL reject any repo-side declaration that weakens isolation: requesting host execution, naming a concrete adapter binding, or relaxing freshness/limits. Adapter binding and any weakening SHALL exist only in factory installation config. Violations SHALL surface as located `ConfigError`s.
-**Implements**: FR14 of add-sandbox-core
-
-#### Scenario: Host request from the repo is rejected
-- **WHEN** a stage manifest asks for host execution or a named adapter
-- **THEN** loading reports a located `ConfigError` and no pipeline runs
-
-#### Scenario: Tightening is accepted
-- **WHEN** a stage manifest declares `requires-fresh` on top of the operator's container binding
-- **THEN** validation passes and the stricter setting takes effect
+#### Scenario: A removed key is a located error
+- **WHEN** a stage manifest declares `requiresFresh`, or a check declares `verifyIn`, in that or the kebab-case spelling
+- **THEN** loading reports a located error naming the key, the manifest and the fact that the key was removed, and no pipeline runs
 
 ### Requirement: External check declarations carry pin paths
 The external check declaration in a stage manifest SHALL accept an optional list of pin paths — repo paths whose content defines the check (workflow files, analyzer configs, local actions). The list SHALL load into the typed model as law; the pin-check guard unions it with adapter-contributed paths. Declaring none is valid — the adapter's own contribution still applies.
@@ -679,15 +673,6 @@ derivation. A missing `expected` list on `scm-status` SHALL be a located error.
 - **WHEN** an `scm-status` check declares no `expected`
 - **THEN** validation reports a located error naming the check
 
-### Requirement: Credentialed checks must run in a fresh box
-A check whose executor describe declares credentials SHALL be a located error when it declares
-`verify-in: same-box`; the default for such checks is `fresh-box`.
-**Implements**: NFR-S1 of migrate-verify-to-executor-contract
-
-#### Scenario: Same-box with a secret is refused
-- **WHEN** a check names an executor declaring `SONAR_TOKEN` and `verify-in: same-box`
-- **THEN** validation reports a located error naming the check and the credential
-
 ### Requirement: A judge check declares the stage's executor block
 A `judge` check SHALL declare who judges with the `executor:` block a stage declares, parsed and
 validated by the same owner and the same rules. No judge SHALL be defaulted: a `judge` check
@@ -720,3 +705,28 @@ support the `verdict` role SHALL be a located load error, and the factory SHALL 
 - **WHEN** a stage or a `judge` check declares `type: agent-cli`
 - **THEN** it resolves in the executor registry to the entry named `claude`
 - **AND** a law that declares an executor named `claude` is refused at load as a built-in's name
+
+### Requirement: Protected paths, allows-protected and severity
+The law MAY declare a top-level `protected:` list of globs; a stage MAY declare
+`allows-protected: true`; a check MAY declare `severity: blocking | advisory` (default
+`blocking`). The loader SHALL validate globs lexically, reading each through the factory's one
+glob grammar (capability `verification/sealed-assets`), and SHALL reject `allows-protected` on a
+stage with no `protected:` list in the law as a located error.
+**Implements**: FR2, FR6 of harden-verification-integrity
+
+#### Scenario: Severity token round-trips
+- **WHEN** every severity constant is written to the wire and read back
+- **THEN** each reads back as itself and an unknown token is a located error
+
+#### Scenario: allows-protected without protected
+- **WHEN** a stage declares `allows-protected: true` and the law has no `protected:`
+- **THEN** loading reports a located error naming the stage
+
+### Requirement: Repo declarations cannot weaken isolation
+Validation SHALL reject any repo-side declaration that weakens isolation: requesting host execution, naming a concrete adapter binding, or relaxing limits. Adapter binding and any weakening SHALL exist only in factory installation config. Violations SHALL surface as located `ConfigError`s.
+**Implements**: FR14 of add-sandbox-core; FR10 of harden-verification-integrity
+**Notes**: Replaces "Repo declarations can only tighten": with `requires-fresh` removed a manifest has nothing to tighten, only things it may not loosen.
+
+#### Scenario: Host request from the repo is rejected
+- **WHEN** a stage manifest asks for host execution or a named adapter
+- **THEN** loading reports a located `ConfigError` and no pipeline runs

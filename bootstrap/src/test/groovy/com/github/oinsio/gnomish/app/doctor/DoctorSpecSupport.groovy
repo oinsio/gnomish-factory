@@ -98,7 +98,7 @@ final class DoctorSpecSupport {
         def checks = new CheckEquipment(new FilesExistCheckRunner(), new ShellCommandCheckRunner(time.clock()),
                 secretsPort, new FactoryProperties(null, null, null, null))
         def sandbox = new SandboxProperties(null, null, null, null, (options.passthrough ?: []) as List<String>,
-        false, null, null, null, null)
+        false, null, null, null, null, null, null)
         new DoctorProjectReadings(wiring, checks, (options.bindings ?: new BindingProperties('host', [:])) as BindingProperties,
         DiscoveredBindings.real(), sandbox)
     }

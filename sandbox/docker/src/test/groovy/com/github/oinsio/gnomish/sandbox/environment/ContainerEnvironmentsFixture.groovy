@@ -1,7 +1,9 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
@@ -23,11 +25,13 @@ trait ContainerEnvironmentsFixture {
 
     RecordingDockerCli docker = new RecordingDockerCli()
     SandboxProperties sandbox = new SandboxProperties(
-    'gnomish/img', null, null, null, null, false, null, null, null, null)
+    'gnomish/img', null, null, null, null, false, null, null, null, null, null, null)
     InstantSource clock = new VirtualClock()
     ContainerHarvest harvester = { String container, String branch -> } as ContainerHarvest
     Sleeper sleeper = { Duration d -> } as Sleeper
     // The docker-command bound is the production default: no scripted command here ever waits on it.
+    /** Where the guards render their configs; a spec that materializes a box points it at a temporary directory. */
+    Path guardRoot = Path.of('/factory/guard-config')
     BoxTiming timing = new BoxTiming(VirtualTimeEquipment.on(clock, sleeper), DockerCli.DEFAULT_COMMAND_TIMEOUT)
 
     ContainerEnvironments environments(
@@ -38,7 +42,7 @@ trait ContainerEnvironmentsFixture {
             },
             List<String> executorEgress = []) {
         new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), OwnershipMode.TRACKED, ImageContractCheck.current()),
-                key, new BoxGitLink(Path.of('/factory/clone'), harvester), allowlist, 'proj-1', restoration, executorEgress)
+                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
+                key, new BoxGitLink(Path.of('/factory/clone'), harvester), allowlist, StampFixture.tracked(), restoration, executorEgress)
     }
 }

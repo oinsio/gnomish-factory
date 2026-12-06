@@ -23,6 +23,16 @@ import java.util.Map;
 public sealed interface VerifyCheck {
 
     /**
+     * Whether this check's verdict gates the stage ({@link Severity#DEFAULT} when undeclared); read
+     * by the engine, never by an executor (design D5 of harden-verification-integrity).
+     *
+     * <p>Implements FR6 of harden-verification-integrity.
+     *
+     * @return the declared severity; never null
+     */
+    Severity severity();
+
+    /**
      * A {@code verdict} request to a named executor (design D1 of
      * migrate-verify-to-executor-contract). The manifest tokens are sugar the loader maps
      * to executor names: {@code builtin} to {@link #FILES_EXIST}, {@code command} to
@@ -30,9 +40,13 @@ public sealed interface VerifyCheck {
      * #GITHUB_ACTIONS}); {@code executor: <name>} names one directly. Settings are plain
      * JDK types (String/Number/Boolean/List/Map) so the domain stays Jackson-free.
      *
-     * <p>Implements FR1, UX2 of migrate-verify-to-executor-contract; FR13, FR16 of
-     * add-sandbox-core (the {@code verifyIn} and {@code pinPaths} fields); FR9 of
-     * add-external-check-github-actions (the {@code timeoutClass} field).
+     * <p>Where the check runs is not the check's to declare: every attempt's checks run outside the
+     * round box (design D11 of harden-verification-integrity), so the former {@code verifyIn} field
+     * is gone and the loader refuses the key (FR10 of that change).
+     *
+     * <p>Implements FR1, UX2 of migrate-verify-to-executor-contract; FR16 of add-sandbox-core (the
+     * {@code pinPaths} field); FR9 of add-external-check-github-actions (the {@code timeoutClass}
+     * field); FR10 of harden-verification-integrity.
      *
      * @param token the manifest form the check was declared with
      * @param executorName the executor the check is a request to; blank only when an
@@ -47,11 +61,12 @@ public sealed interface VerifyCheck {
      *     (default) burns a stage attempt, {@link TimeoutClass#INFRASTRUCTURE} does not
      * @param pinPaths the law-declared pin paths, repo-relative data in declaration
      *     order; possibly empty; immutable
-     * @param verifyIn where the check runs relative to the round environment
      * @param threshold the lowest result level that fails the check (default {@link
      *     Threshold#ERROR})
      * @param expected the context names an {@code scm-status} check waits for; possibly
      *     empty; immutable
+     * @param severity whether the check's verdict gates the stage (FR6 of
+     *     harden-verification-integrity)
      */
     record Executor(
             Token token,
@@ -62,9 +77,9 @@ public sealed interface VerifyCheck {
             Duration timeout,
             TimeoutClass timeoutClass,
             List<String> pinPaths,
-            VerifyIn verifyIn,
             Threshold threshold,
-            List<String> expected)
+            List<String> expected,
+            Severity severity)
             implements VerifyCheck {
 
         /** The built-in a {@code builtin} check maps to. */
@@ -87,13 +102,18 @@ public sealed interface VerifyCheck {
 
         /**
          * True when this check is polled over time: every {@code external} check, and every
-         * check naming an executor other than the two in-process built-ins, so it carries the
-         * poll timing, identifier and pin-path rules of the load validation (FR1, UX2 of
-         * migrate-verify-to-executor-contract).
+         * check naming an executor other than the three built-ins that answer at once, so it carries
+         * the poll timing, identifier and pin-path rules of the load validation (FR1, UX2 of
+         * migrate-verify-to-executor-contract). {@code diff-scope} is never pending and reads the
+         * factory clone's objects, not origin, so it needs neither a poll nor a delivered attempt (FR3,
+         * NFR-R2 of harden-verification-integrity).
          */
         public boolean polled() {
             return token == Token.EXTERNAL
-                    || (token != Token.JUDGE && !(executorName.equals(FILES_EXIST) || executorName.equals(SHELL)));
+                    || (token != Token.JUDGE
+                            && !(executorName.equals(FILES_EXIST)
+                                    || executorName.equals(SHELL)
+                                    || executorName.equals(BuiltInExecutors.DIFF_SCOPE)));
         }
     }
 
@@ -111,19 +131,6 @@ public sealed interface VerifyCheck {
         EXTERNAL,
         EXECUTOR,
         JUDGE
-    }
-
-    /**
-     * Where a check runs relative to the round environment (design D8, FR13 of
-     * add-sandbox-core). {@link #SAME_BOX} is the default — the check reuses the round
-     * environment. {@link #FRESH_BOX} materializes a new environment from the attempt
-     * commit so uncommitted or out-of-branch work cannot influence the verdict.
-     *
-     * <p>Implements FR13 of add-sandbox-core.
-     */
-    enum VerifyIn {
-        SAME_BOX,
-        FRESH_BOX
     }
 
     /**
@@ -154,8 +161,10 @@ public sealed interface VerifyCheck {
      *     filesystem, D1; existence is checked by the adapter, FR6)
      * @param executor the check's executor block: its type, pinned model, settings and, for a
      *     {@code program}, the declaration it names; never null
+     * @param severity whether the judge's verdict gates the stage (FR6 of
+     *     harden-verification-integrity)
      */
-    record Judge(String criteriaFile, StageDefinition.Executor executor) implements VerifyCheck {
+    record Judge(String criteriaFile, StageDefinition.Executor executor, Severity severity) implements VerifyCheck {
 
         /**
          * The judge as the check-round chain reads every check (design D2 of
@@ -163,7 +172,7 @@ public sealed interface VerifyCheck {
          * resolves to ({@link StageDefinition.Executor#registryName()}), with the block's settings
          * and its pinned model under {@link ExecutorSettings#MODEL_KEY} when it names one, the
          * criteria file as the check's identifier — the text the request's role input is rendered
-         * from — the default threshold, no pin paths, no poll timing and a fresh box. One type for
+         * from — the default threshold, no pin paths, no poll timing and the judge's own severity. One type for
          * both check kinds, so the chain has no judge arm of its own.
          *
          * <p>Implements FR4, M3 of extract-agent-round-runner.
@@ -184,9 +193,9 @@ public sealed interface VerifyCheck {
                     Duration.ZERO,
                     TimeoutClass.QUALITY,
                     List.of(),
-                    VerifyIn.FRESH_BOX,
                     Threshold.DEFAULT,
-                    List.of());
+                    List.of(),
+                    severity);
         }
     }
 }

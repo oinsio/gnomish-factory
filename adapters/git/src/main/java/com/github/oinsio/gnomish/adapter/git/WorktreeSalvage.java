@@ -37,19 +37,27 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Kept in sync with {@link EnvironmentSalvage}: both must produce a salvage commit carrying the
  * claim-epoch trailer, restore the factory-owned paths before staging — here from the registered
- * commit; there from the box's {@code HEAD}, with the admission refusing any owned path the gnome's
- * commits changed above the register — and, past the guard that tolerates a base with no state
- * directory, FAIL the salvage when that restore fails, rather than letting the working copy's
- * factory files ride into the commit. Their degrade paths are symmetric too: a discard that cannot
- * reach or reset its working copy leaves the leftovers in place, and both ends say so at WARN (FR5
- * of harden-logging-observability). And the salvage commit is a closing commit in both media,
- * landed with its register in one ref transaction only when it was made (design D13 of
- * tighten-spec-contract): this end through {@link WorktreeClosingCommit}, the in-box end through
- * the admission's transaction. A salvage that made no commit registers nothing at either end, so a
- * tip the gnome wrote is never registered in its place.
+ * commit; there from the {@code HEAD} of the kept box's working copy, with the import refusing a box
+ * range that changed an owned path and a merge that would — and, past the guard that tolerates a
+ * base with no state directory, FAIL the salvage when that restore fails, rather than letting the
+ * working copy's factory files ride into the commit. The discard is this end's alone: the container
+ * end disposes its boxes unsalvaged instead (design D13 of harden-verification-integrity, which
+ * removed its in-box discard). And the salvage commit is a closing commit
+ * in both media, landed with its register in one ref transaction (design D13 of
+ * tighten-spec-contract): this end through {@link WorktreeClosingCommit} with the range left
+ * undefended by name ({@link JudgedRange#hostUndefended}), the container end through the pair's owner
+ * ({@link PairCommitWrite}) over a judged range ({@link SalvageImport}). A salvage that owes nothing registers nothing at either end, so a
+ * tip the gnome wrote is never registered in its place. Where each script runs and how its commit
+ * lands differ and are not part of the pair: this end commits in the task worktree on the host,
+ * whose {@code HEAD} is the branch tip by construction, so its commit already stands on the
+ * register; the container end runs its script in a salvage helper over the kept box's volume on a
+ * resume (design D20 of harden-verification-integrity) and in the run's own live box on a
+ * revocation while that box runs, whose {@code HEAD} may stand behind the register, so the factory writes the salvage
+ * commit from the box's content ({@link SalvageImport}, design D21). This end needs no mirror of
+ * either.
  *
  * <p>Implements FR10 of add-git-workflow; FR5 of harden-task-branch-contract; FR13 of
- * tighten-spec-contract.
+ * tighten-spec-contract; FR9, FR17 of harden-verification-integrity.
  */
 public record WorktreeSalvage(GitRunner runner, Path worktreeRoot, ClaimEpochSource epochs)
         implements WorktreeSalvager {
@@ -91,7 +99,7 @@ public record WorktreeSalvage(GitRunner runner, Path worktreeRoot, ClaimEpochSou
         }
         String message = ClaimEpochTrailer.stamp(
                 ServiceCommitMessages.salvage(), epochs.epochFor(taskId).orElse(null));
-        if (new WorktreeClosingCommit(runner).commit(worktreeRoot, taskId, message)
+        if (new WorktreeClosingCommit(runner).commit(worktreeRoot, taskId, message, JudgedRange::hostUndefended)
                 instanceof WorktreeClosingCommit.Outcome.Failed failed) {
             throw new GitSalvageFailedException(taskId, failed.step(), failed.evidence());
         }

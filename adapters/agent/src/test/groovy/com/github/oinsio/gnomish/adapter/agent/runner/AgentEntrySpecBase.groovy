@@ -104,6 +104,11 @@ abstract class AgentEntrySpecBase extends Specification {
         }
 
         @Override
+        void stop() {
+            delegate.stop()
+        }
+
+        @Override
         void dispose() {
             disposed = true
             delegate.dispose()

@@ -39,7 +39,7 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
         bareRepo = initBareRepo(tempDir, 'origin.git')
         addRemote(repo, 'origin', bareRepo.toString())
 
-        push = BestEffortPush.closing(runner)
+        push = new BestEffortPush(runner)
     }
 
     /** Migrated to the shared helper (`.claude/rules/logging.md`) when this spec was next touched. */
@@ -69,7 +69,7 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
 
         def check = new HostBranchProbe(noOriginRunner, bareRepoDir, 'gnomish/PROJ-99')
         def previousTip = noOriginRunner.run(bareRepoDir, 'rev-parse', 'HEAD').stdout().forParsing().trim()
-        def noOriginPush = BestEffortPush.closing(noOriginRunner)
+        def noOriginPush = new BestEffortPush(noOriginRunner)
 
         when:
         def events = capture {
@@ -100,7 +100,7 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
     }
 
     // Scenario: git/git-task-persistence / A mid-round push leaves the register
-    def "FR13: the mid-round push moves the branch alone, the register stays on the last closing commit"() {
+    def "FR21: the mid-round push moves the branch, and the register it carries stays on the last closing commit"() {
         given: 'a closing push registered the current tip, then the gnome committed above it'
         def check = new HostBranchProbe(runner, repo, 'gnomish/PROJ-1')
         def closed = currentHead(repo)
@@ -109,7 +109,7 @@ class BestEffortPushSpec extends Specification implements BareGitRepoFixture, Re
         commit(repo, 'gnome.txt', 'mid-round work')
 
         when:
-        BestEffortPush.midRound(runner).pushBestEffort('PROJ-1', 'implement', 1, repo, 'gnomish/PROJ-1', check, closed)
+        new BestEffortPush(runner).pushBestEffort('PROJ-1', 'implement', 1, repo, 'gnomish/PROJ-1', check, closed)
 
         then: 'origin carries the gnome commit on the branch, and the register in origin and in the clone did not move'
         runner.run(bareRepo, 'rev-parse', 'gnomish/PROJ-1').stdout().forParsing().trim() == currentHead(repo)

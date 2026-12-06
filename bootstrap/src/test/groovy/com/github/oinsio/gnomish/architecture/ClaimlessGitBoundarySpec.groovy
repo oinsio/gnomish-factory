@@ -82,10 +82,15 @@ class ClaimlessGitBoundarySpec extends Specification {
         'test-fixtures/src/main/groovy/com/github/oinsio/gnomish/app/FixedTrackerAdapterContext.groovy',
     ]
 
-    /** Where the process's one tenure record is built: the Spring bean, and the fixture's stand-in for it. */
+    /**
+     * Where the process's one tenure record is built: the Spring bean, and the fixtures' stand-ins for
+     * it — the bundle's, and the sweep ownership's (task 3.2 of harden-verification-integrity), which
+     * builds no git layer and fills its book through the claim writer.
+     */
     private static final List<String> BOOK_OWNERS = [
         'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ManualRunConfiguration.java',
         'test-fixtures/src/main/groovy/com/github/oinsio/gnomish/app/TaskGitFixture.groovy',
+        'test-fixtures/src/main/groovy/com/github/oinsio/gnomish/app/sandboxlifecycle/OwnershipFixture.groovy',
     ]
 
     /**
@@ -106,16 +111,26 @@ class ClaimlessGitBoundarySpec extends Specification {
      *       the claimless variant by name and never names the source, so it needs no exemption.
      *   <li><b>Unit specs of the lease components.</b> {@code ClaimEpochBookSpec}, {@code
      *       ZombieFenceSpec} and {@code RevocationHandlerSpec} construct a source or a book as
-     *       their SUBJECT, not as part of an assembly.
+     *       their SUBJECT, not as part of an assembly; so do the serve shutdown's specs ({@code
+     *       ServeShutdownSpecBase}, {@code ServeShutdownWiringSpec}), whose empty book pins the
+     *       shutdown's own rule that a beating slot is written under the epoch its beat captured
+     *       (design D16 of harden-verification-integrity, task 3.5).
      *   <li><b>The plain-{@code run} and {@code run --resume} paths.</b> {@code gnomish run} claims
-     *       nothing, so the container and git-mode runner specs, the run-mode resume specs, and the
-     *       sandbox lifecycle E2E specs drive writers that hold no tenure — the same shape the
-     *       production {@code run} wiring has; {@code SandboxTransientFilesE2ESpec} brings up a
+     *       nothing, so the container and git-mode runner specs and the run-mode resume specs
+     *       drive writers that hold no tenure — the same shape the production {@code run} wiring
+     *       has. The sandbox lifecycle E2E specs left this list with task 2.2 of
+     *       harden-verification-integrity: a {@code tracked} box is refused without its tenure's
+     *       epoch (design D14 as amended), so they drive a book that holds one, as a claimed
+     *       task's does; {@code SandboxTransientFilesE2ESpec} brings up a
      *       {@code manual}-owned task environment the way {@code run} does, and so does
-     *       {@code CredentialDeliverySpecBase} (of {@code ProgramCredentialDeliverySpec}), whose subject is a box's child environments. {@code RoundTokenIdentitySpec} belongs here too: it
+     *       {@code CredentialDeliverySpecBase} (of {@code ProgramCredentialDeliverySpec}), whose subject is a box's child environments,
+     *       and {@code VerificationBoxWorld}, whose subject is the run's verification box (design D11
+     *       of harden-verification-integrity, task 4.2). {@code RoundTokenIdentitySpec} belongs here too: it
      *       drives the container-mode round adapters (round source, snapshot, persistence, resume
      *       re-verification) as a {@code run} wires them, and asserts the round's identity, not a
-     *       claim's; so does {@code PendingCommitResumeSpec}, over the same adapters and a pending
+     *       claim's; so does {@code StateCommitStoppedBoxE2ESpec}, over the same persistence on a
+     *       real daemon, which asserts the round's record (design D19 of
+     *       harden-verification-integrity, task 4.2a), and {@code PendingCommitResumeSpec}, over the same adapters and a pending
      *       commit (design D21 of migrate-verify-to-executor-contract), and {@code AnswerReadIdentitySpec}, over the
      *       same adapters and a snapshot's answer file, which asserts the round's outcome (FR21, NFR-R5
      *       of extract-agent-round-runner). {@code ContainerContinuationMedium} too: the container medium of the identity
@@ -126,15 +141,17 @@ class ClaimlessGitBoundarySpec extends Specification {
      *       layer and hands out no tenure: it only compares the context it receives with the empty
      *       source, the one fact that tells the embedded dashboard's reader from the claiming
      *       daemon (design D11 of supervise-daemon-loops-and-embed-dashboard), so the serve specs
-     *       can break the page without touching the daemon's tracker.
+     *       can break the page without touching the daemon's tracker. {@code
+     *       ServeDashboardInstanceIdSpec} tells the two apart the same way, to record the id each
+     *       was created under (design D14 as amended of harden-verification-integrity).
      * </ul>
      */
     private static final List<String> CLAIMLESS_SPECS = [
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/AnswerReadIdentitySpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/BoardReaderSplitFactory.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ServeDashboardInstanceIdSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerContinuationMedium.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerGitModeRunnerSpec.groovy',
-        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerLifecycleCoverageGapsE2ESpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerModeResumeE2ESpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerResumeSpecBase.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerRunSupportSpec.groovy',
@@ -144,21 +161,19 @@ class ClaimlessGitBoundarySpec extends Specification {
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ManualRunRunnerSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/PendingCommitResumeSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/RoundTokenIdentitySpec.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/StateCommitStoppedBoxE2ESpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/RoundFlowSpecBase.groovy',
-        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/SandboxLifecycleCrossInstanceE2ESpec.groovy',
-        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/SandboxLifecycleLaunchRaceE2ESpec.groovy',
-        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/SandboxLifecycleLegacyIdentityE2ESpec.groovy',
-        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/SandboxLifecycleProjectScopingE2ESpec.groovy',
-        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/SandboxLifecycleRemnantReapE2ESpec.groovy',
-        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/SandboxLifecycleZombieE2ESpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/SandboxTransientFilesE2ESpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/CredentialDeliverySpecBase.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/VerificationBoxWorld.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusCommandSpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusInterruptedHonestySpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusUsageReadOnlySpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/ZombieFenceSpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/lease/ClaimEpochBookSpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/take/RevocationHandlerSpec.groovy',
+        'application/src/test/groovy/com/github/oinsio/gnomish/app/serve/ServeShutdownSpecBase.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ServeShutdownWiringSpec.groovy',
     ]
 
     /**

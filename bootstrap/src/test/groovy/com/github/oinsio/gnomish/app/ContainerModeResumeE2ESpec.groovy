@@ -31,10 +31,10 @@ import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -120,23 +120,19 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         new PipelineDefinition('1', new AutonomyLimits(3), [stage()])
     }
 
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
-    }
-
     private static SandboxProperties sandbox(String scenario) {
-        new SandboxProperties(FakeAgentSandboxImage.ensureBuilt(scenario), null, null, null, [], false, null, null, null, null)
+        new SandboxProperties(FakeAgentSandboxImage.ensureBuilt(scenario), null, null, null, [], false, null, null, null, null, null, null)
     }
 
     // M4 + FR23: instance one is killed at its escalation, before the park is recorded — the pending decision request
-    // rides the snapshot commit to the remote; instance two resumes from the branch alone,
-    // reattaches the kept (stopped) box, salvages a leftover planted after the death, and
-    // completes.
+    // rides the snapshot commit to the remote; instance two resumes from the branch alone. The
+    // kept box, which a planted leftover left running, is stopped, its leftover salvaged through a
+    // helper over its volume (design D20 of harden-verification-integrity), and the box disposed;
+    // the resumed round runs in a box created from a tip that carries the salvage, and completes.
     // Scenario: executor/agent-executor / Pending decision survives factory death
     // Scenario: executor/agent-executor / Round in a container speaks the same protocol
-    def "a second instance resumes a killed task: kept box reattached, leftovers salvaged, decision on the branch"() {
+    // Scenario: sandbox/execution-environment / A surviving box is read, not run in
+    def "a second instance resumes a killed task: kept box salvaged through a helper, decision on the branch"() {
         given:
         taskId = "CTN-RES-${System.nanoTime() % 100000}"
         def sandboxProps = sandbox('decision-then-plain')
@@ -149,14 +145,13 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
                 newAssembly(new ByteArrayInputStream(new byte[0]), System.out, factoryProps), gitOne,
                 RunKills.killedBeforeParkRecord(ContainerSupportFixture.real(gitOne.epochs(), sandboxProps, factoryProps)),
                 LiveConsoleIO.onStdout())
-        instanceOne.run(new RunOrder(cloneDir, null, pipeline(), false),
-                segments(), context, TaskState.atStageStart('work'))
+        instanceOne.run(new RunOrder(cloneDir, null, pipeline(), false), context, TaskState.atStageStart('work'))
 
         then: 'the kill ended the run'
         thrown(RunKills.SimulatedKill)
 
         and: 'the kept box is stopped, volume and network retained (keep semantics)'
-        def boxName = "gnomish-box-${taskId}"
+        def boxName = ContainerE2eDocker.named('box', taskId)
         ContainerE2eDocker.containerExists(boxName)
         !ContainerE2eDocker.containerRunning(boxName)
 
@@ -174,26 +169,34 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
             ".gnomish-task/decisions/work-a0-${roundToken}.json".toString()
         ]
 
-        when: 'a leftover is planted in the kept box (the uncommitted tail of a dead round)'
+        when: 'a leftover is planted in the kept box (the uncommitted tail of a dead round), which the plant leaves running'
         ContainerE2eDocker.start(boxName)
         ContainerE2eDocker.execInBox(boxName, 'cd /gnomish/work && echo leftover > leftover.txt')
+        assert ContainerE2eDocker.containerRunning(boxName)
 
         and: 'a second instance resumes from the branch alone'
         def resumeGit = TaskGitFixture.real()
         new ContainerResumeRunner(newAssembly(factoryProps), resumeGit, 'taskId',
                 ContainerSupportFixture.real(resumeGit.epochs(), sandboxProps, factoryProps))
                 .run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskId, null, segments())
+                taskId, null)
 
         then: 'FR6, FR2 of make-checkpoint-gate-durable (design D3): the question the dead run never parked is re-raised from the round record and parked now'
         def reparked = thrown(RunParkedException)
         (reparked.outcome() as TaskOutcome.Escalated).report() instanceof EscalationReport.DecisionNeeded
 
-        and: 'the leftover was salvaged in-box and harvested before the engine re-raised it (FR6)'
+        and: 'the leftover was salvaged through a helper and harvested before the engine re-raised it (FR6, D20)'
         def salvageSha = gitOutput(cloneDir, 'log', branch, '--format=%H', '--grep',
                 '^gnomish: salvage$')
         salvageSha
         gitOutput(cloneDir, 'ls-tree', '-r', '--name-only', salvageSha).contains('leftover.txt')
+
+        and: 'the kept box was disposed, never entered again, and no helper is left; the re-park kept a box of its own'
+        !ContainerE2eDocker.containerExists(boxName)
+        ContainerE2eDocker.taskObjects(taskId).every {
+            !it.startsWith('gnomish-salvage-')
+        }
+        ContainerE2eDocker.named('box', taskId) != boxName
 
         when: 'the operator answers the re-raised question (the gnome, past its first attempt, plays a plain round)'
         def answerGit = TaskGitFixture.real()
@@ -201,7 +204,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         new ContainerResumeRunner(newAssembly(factoryProps), answerGit, 'taskId',
                 ContainerSupportFixture.real(answerGit.epochs(), sandboxProps, factoryProps))
                 .run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskId, 'use the default', segments())
+                taskId, 'use the default')
 
         then: 'FR7 of make-checkpoint-gate-durable: the continuation landed exactly one lifecycle commit — the decision — before its round'
         def continued = gitOutput(cloneDir, 'log', '--reverse', '--format=%s', "${parkTip}..${branch}").readLines()
@@ -236,12 +239,12 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         def factoryProps = testProperties(agentCliBinary: FakeAgentSandboxImage.BINARY)
         // No check provider is configured in this spec, so the SPI-declared check-credential set
         // the composition root resolves (FR17, D11 of add-plugin-architecture) is empty.
-        def support = ContainerSupportFixture.direct(cloneDir, taskId, segments(), sandboxProps,
+        def support = ContainerSupportFixture.direct(cloneDir, taskId, sandboxProps,
                 new FactoryProperties(null, null, null, null), OwnershipMode.MANUAL, ClaimEpochSource.NONE)
         support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
 
         and: 'the interrupted round: work written and snapshot-committed in-box, then the factory died'
-        def environment = support.lease().environmentFor('work')
+        def environment = support.roundBox().first(TestLaws.empty())
         def handle = environment.exec(new ExecCommand([
             'sh',
             '-c',
@@ -264,7 +267,7 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         new ContainerResumeRunner(newAssembly(factoryProps), resumeGit, 'taskId',
                 ContainerSupportFixture.real(resumeGit.epochs(), sandboxProps, factoryProps))
                 .run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskId, null, segments())
+                taskId, null)
 
         then: 'the task completed — verification judged the harvested attempt commit, no agent ran'
         def branch = "gnomish/${taskId}"
@@ -288,13 +291,17 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         gitOutput(cloneDir, 'log', '-1', '--format=%s', snapshot) == 'gnomish: snapshot work#0 ' + openTip
     }
 
-    // FR17 of make-checkpoint-gate-durable (design D11, task 8.3): the recorded denial position is
-    //     an input of building the box, so a box reattached on resume — whose guard survived the
-    //     dead run — reads its denial log from the committed cursor, never from the start. Every
-    //     materialize runs the self-check, whose denied-host probe is a real guard denial: round 0
-    //     records its own; the resumed round must not report it again.
-    // Scenario: git/git-task-persistence / Resume continues the delta instead of replaying it
-    def "resume onto a surviving guard with a recorded cursor reports no denial twice"() {
+    // FR17 of make-checkpoint-gate-durable (design D11, task 8.3); design D20 of
+    //     harden-verification-integrity: a box is never entered again, so the resumed round runs
+    //     against a NEW guard. The kept guard — the source the recorded cursor names — is read once
+    //     by the resume, from that cursor, as its box is salvaged and disposed; the next round reads
+    //     its own guard from the beginning. Every materialize runs the self-check, whose denied-host
+    //     probe is a real guard denial: round 0 records its own; the resumed round reports only its
+    //     own box's, never round 0's again, and no "source gone" loss marker (a marker carries no
+    //     identity), since the source the cursor names was read, not lost.
+    // Scenario: sandbox/execution-environment / A reattached box carries the recorded position
+    // Scenario: git/git-task-persistence / A new box's source is read from its beginning
+    def "a resume reads the kept guard from its cursor, and the next round reports only its own box's denials"() {
         given: 'a gnome whose first round produces nothing (files_exist fails) and whose second completes'
         taskId = "CTN-DEN-${System.nanoTime() % 100000}"
         def sandboxProps = sandbox('law-tamper-then-plain')
@@ -308,11 +315,11 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
                 newAssembly(new ByteArrayInputStream(new byte[0]), System.out, factoryProps), gitOne,
                 RunKills.killedAfterFirstRoundRecord(ContainerSupportFixture.real(gitOne.epochs(), sandboxProps, factoryProps)),
                 LiveConsoleIO.onStdout())
-                .run(new RunOrder(cloneDir, null, pipeline(), false), segments(), context, TaskState.atStageStart('work'))
+                .run(new RunOrder(cloneDir, null, pipeline(), false), context, TaskState.atStageStart('work'))
 
         then:
         thrown(RunKills.SimulatedKill)
-        def guardName = "gnomish-guard-${taskId}"
+        def guardName = ContainerE2eDocker.named('guard', taskId)
         def guardBefore = ContainerE2eDocker.containerId(guardName)
 
         and: 'round 0\'s state commit recorded the guard\'s denial and the cursor standing after it'
@@ -323,22 +330,23 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         !reported.isEmpty()
         reported.every { it.identity() != null }
 
-        when: 'a second instance resumes the interrupted visit onto the kept box'
+        when: 'a second instance resumes the interrupted visit, settling the kept box first'
         def resumeGit = TaskGitFixture.real()
         new ContainerResumeRunner(newAssembly(factoryProps), resumeGit, 'taskId',
                 ContainerSupportFixture.real(resumeGit.epochs(), sandboxProps, factoryProps))
-                .run(new RunOrder(cloneDir, null, pipeline(), false), taskId, null, segments())
+                .run(new RunOrder(cloneDir, null, pipeline(), false), taskId, null)
 
-        then: 'the next round ran against the guard that survived — the cursor names a live source'
+        then: 'the next round ran against a guard of its own box; the kept box and its guard are gone'
         def roundOne = roundState(branch)
         roundOne.attempts().size() == 2
-        roundOne.egressCursor().source() == guardBefore
+        roundOne.egressCursor().source() != guardBefore
+        !ContainerE2eDocker.containerExists(guardName)
 
-        and: 'its findings hold no denial from before the cursor, and none round 0 already reported'
+        and: 'its findings are its own guard\'s — none round 0 already reported, and no loss marker'
         def next = roundOne.attempts().last().denials()
         !next.isEmpty()
         next.every {
-            it.identity() != null && Instant.parse(it.identity().at()).isAfter(Instant.parse(cursor.position()))
+            it.identity() != null && it.identity().source() == roundOne.egressCursor().source()
         }
         next*.identity().disjoint(reported*.identity())
     }

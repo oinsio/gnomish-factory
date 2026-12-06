@@ -48,6 +48,11 @@ dependencies {
     // `:adapters` realization has, and acyclic (`:application` sees only
     // `:sandbox:core`, never a backend).
     api project(':application')
+    // The tracker port's identity values on public signatures (FR11, design D14 of
+    // harden-verification-integrity): `RunOwnership` takes the factory's `InstanceId` and the
+    // `ClaimEpochSource` a box is stamped from, and `BoxStamp` / `FactoryDockerLabels` carry the
+    // `InstanceId`. Reached through `:application` before; declared because this module names it.
+    api project(':gnomish-plugin-api')
 
     implementation libs.slf4j.api
     // The shared subprocess wait/kill/drain discipline (FR9, design D9/D10/D11

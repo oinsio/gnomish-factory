@@ -1,10 +1,8 @@
 package com.github.oinsio.gnomish.app.serve
 
-import com.github.oinsio.gnomish.app.lease.CachedOpenTaskListing
-import com.github.oinsio.gnomish.app.lease.LivenessOracle
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
 import com.github.oinsio.gnomish.app.lease.StalenessMemory
 import com.github.oinsio.gnomish.app.lease.SystemMonotonicTime
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import java.nio.file.Path
@@ -16,8 +14,8 @@ import spock.lang.Timeout
 
 /**
  * {@link SandboxLifecycleTick#tick}, task 4.1 of add-serve-sandbox-lifecycle (design D7): the
- * per-tick call into {@link SandboxLifecyclePass} with a freshly recomputed {@link
- * LivenessOracle#evaluate} verdict, and the {@code lastRunAt} stamp. The loop around the tick is
+ * per-tick call into {@link SandboxLifecyclePass} handing it the ownership verdict every pass derives
+ * afresh after its object listing (design D15 of harden-verification-integrity), and the {@code lastRunAt} stamp. The loop around the tick is
  * {@link SandboxLifecycleTickLifecycleSpec}'s concern.
  */
 @Timeout(10)
@@ -27,16 +25,16 @@ class SandboxLifecycleTickSpec extends Specification {
 
     def cloneDir = Path.of('/tmp/project')
     def clock = { -> NOW } as InstantSource
-    def livenessOracle = new LivenessOracle(new CachedOpenTaskListing(), new StalenessMemory(new SystemMonotonicTime(), Duration.ofMinutes(1)))
+    def ownership = OwnershipFixture.holding()
 
-    def "tick evaluates the liveness oracle fresh and runs the pass against this clone dir"() {
+    def "tick hands the pass the ownership verdict and this clone dir"() {
         given:
         List<List<Object>> calls = []
-        SandboxLifecyclePass pass = { dir, liveness ->
-            calls << [dir, liveness]
+        SandboxLifecyclePass pass = { dir, owner ->
+            calls << [dir, owner]
             ''
         }
-        def sandboxTick = new SandboxLifecycleTick(pass, livenessOracle, cloneDir, Duration.ofMinutes(5), VirtualTimeEquipment.on(clock, Mock(Sleeper)))
+        def sandboxTick = new SandboxLifecycleTick(pass, ownership, cloneDir, Duration.ofMinutes(5), VirtualTimeEquipment.on(clock, Mock(Sleeper)))
 
         when:
         sandboxTick.tick()
@@ -44,7 +42,7 @@ class SandboxLifecycleTickSpec extends Specification {
         then:
         calls.size() == 1
         calls[0][0] == cloneDir
-        calls[0][1] instanceof LivenessVerdict.NoVerdict
+        calls[0][1].is(ownership)
     }
 
     // The clock must ADVANCE between construction and the tick: lastRunAt is seeded with the
@@ -54,7 +52,7 @@ class SandboxLifecycleTickSpec extends Specification {
         given:
         def instants = [NOW, NOW.plusSeconds(300)].iterator()
         def advancingClock = { -> instants.next() } as InstantSource
-        def sandboxTick = new SandboxLifecycleTick(SandboxLifecyclePass.NONE, livenessOracle, cloneDir, Duration.ofMinutes(5), VirtualTimeEquipment.on(advancingClock, Mock(Sleeper)))
+        def sandboxTick = new SandboxLifecycleTick(SandboxLifecyclePass.NONE, ownership, cloneDir, Duration.ofMinutes(5), VirtualTimeEquipment.on(advancingClock, Mock(Sleeper)))
 
         expect: 'construction seeds it, so the assertion below cannot pass by accident'
         sandboxTick.lastRunAt() == NOW

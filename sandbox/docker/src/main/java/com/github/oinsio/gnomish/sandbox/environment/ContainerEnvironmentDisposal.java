@@ -7,8 +7,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The container realization of {@link TaskEnvironmentDisposal} (factory-serve
- * delta, FR11, NFR-R2): removes a task's container, volume, and network by their
- * deterministic factory names, keyed only by the sanitized environment key — the
+ * delta, FR11, NFR-R2): removes a box's container, guard, volume and network by their names —
+ * the box's {@link BoxName} in hand, or each box of a sanitized environment key found by its stamp
+ * through {@link KeptBoxes} (design D12 of harden-verification-integrity) — the
  * container counterpart to {@code WorktreeEnvironmentDisposal}, so the serve
  * cleaner disposes container environments through the same seam it disposes host
  * worktrees through, with no live environment handle in hand.
@@ -17,9 +18,9 @@ import org.slf4j.LoggerFactory;
  * (which delegates here): an already-gone object, or a runtime that is itself
  * down, is a no-op rather than an error, since a repeated or racing disposal for
  * the same key is expected. This is the single home of the three-object teardown
- * for both the between-segment {@code dispose()} and the aged-environment sweep.
+ * for both a box's own {@code dispose()} and the aged-environment sweep.
  *
- * <p>Implements FR11, NFR-R2 of add-sandbox-core.
+ * <p>Implements FR11, NFR-R2 of add-sandbox-core; FR9 of harden-verification-integrity.
  */
 record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironmentDisposal {
 
@@ -30,27 +31,40 @@ record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironment
      */
     ContainerEnvironmentDisposal {}
 
+    /**
+     * Removes the objects of the box {@code name} by their names — the port's own {@code
+     * dispose()} of an environment that created that box, and {@link KeptBox#dispose}.
+     *
+     * @param name the name of the box, minted at its creation; never null
+     */
+    void dispose(BoxName name) {
+        String key = name.environmentKey();
+        bestEffort(key, "remove container", DockerCommands.removeContainer(FactoryDockerLabels.containerName(name)));
+        // The guard goes before the network: a network with a live endpoint cannot be removed (FR7).
+        bestEffort(key, "remove guard", GuardCommands.removeGuard(name));
+        bestEffort(key, "remove volume", DockerCommands.removeVolume(FactoryDockerLabels.volumeName(name)));
+        bestEffort(key, "remove network", DockerCommands.removeNetwork(FactoryDockerLabels.networkName(name)));
+        disposed(key);
+    }
+
+    /**
+     * Removes every box of the environment key, each found by its stamp and removed by its own
+     * names ({@link KeptBoxes#find} over the key alone) — the sweep holds a key, never a
+     * box's name (design D12 of harden-verification-integrity). A box found with only a volume or a
+     * network left (a remnant) is removed the same way. Each removed box logs its own disposal
+     * anchor; a key with no box left logs none, since nothing was disposed.
+     */
     @Override
     public void dispose(String environmentKey) {
-        bestEffort(
-                environmentKey,
-                "remove container",
-                DockerCommands.removeContainer(FactoryDockerLabels.containerName(environmentKey)));
-        // The guard goes before the network: a network with a live endpoint cannot be removed (FR7).
-        bestEffort(environmentKey, "remove guard", GuardCommands.removeGuard(environmentKey));
-        bestEffort(
-                environmentKey,
-                "remove volume",
-                DockerCommands.removeVolume(FactoryDockerLabels.volumeName(environmentKey)));
-        bestEffort(
-                environmentKey,
-                "remove network",
-                DockerCommands.removeNetwork(FactoryDockerLabels.networkName(environmentKey)));
+        new KeptBoxes(docker).find(new StampSelector(environmentKey, null)).forEach(KeptBox::dispose);
+    }
+
+    private static void disposed(String environmentKey) {
         // FR2 of harden-logging-observability: the disposal anchor, closing the lifecycle the
-        // create/reattach anchors opened. Logged unconditionally after the four steps because
-        // disposal is best-effort by contract: the environment is gone as far as the factory is
-        // concerned whether or not every object went with it, and any step that did not is
-        // already named on its own line above.
+        // creation anchor opened. Logged unconditionally after the steps because disposal
+        // is best-effort by contract: the environment is gone as far as the factory is concerned
+        // whether or not every object went with it, and any step that did not is already named on
+        // its own line.
         log.info("container environment {} disposed", environmentKey);
     }
 

@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.BoxOwnership;
 import com.github.oinsio.gnomish.app.take.AbortFuse;
 import com.github.oinsio.gnomish.app.take.AbortHandler;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
@@ -95,7 +96,11 @@ final class SlotWiringFactory {
                                 bound.tracker(), slotAssembly.timeEquipment().clock()),
                         bound.trackerConfig().abortThreshold()),
                 bound.credentialEnvVars(),
-                containerTakeSupport,
+                // FR14, D17 of harden-verification-integrity: a box creation that finds too little
+                // free space first reclaims this command's own unowned leftovers, judged as its sweep
+                // judges them — the tenure book, the stamps and the bound tracker's listing.
+                containerTakeSupport.reclaimingThrough(
+                        new BoxOwnership(git.epochs(), bound.tracker()::listOpen, bound::instanceId)),
                 heartbeat.tenure(),
                 bound.trustedBase());
     }

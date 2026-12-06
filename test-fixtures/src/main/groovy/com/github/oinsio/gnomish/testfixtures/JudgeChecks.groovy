@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.testfixtures
 
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 
@@ -19,7 +20,7 @@ final class JudgeChecks {
 
     /** A judge whose block is {@code agent-cli} with {@code model} and {@code settings}. */
     static VerifyCheck.Judge agent(String criteriaFile, String model, Map<String, Object> settings = [:]) {
-        new VerifyCheck.Judge(criteriaFile, new StageDefinition.Executor(ExecutorType.AGENT_CLI, model, settings))
+        new VerifyCheck.Judge(criteriaFile, new StageDefinition.Executor(ExecutorType.AGENT_CLI, model, settings), Severity.DEFAULT)
     }
 
     /** A judge whose block is a {@code program} naming the law's declaration {@code name}. */
@@ -27,6 +28,6 @@ final class JudgeChecks {
         new VerifyCheck.Judge(
                 criteriaFile,
                 new StageDefinition.Executor(ExecutorType.PROGRAM, '', settings,
-                Sandbox.none(), name))
+                Sandbox.none(), name), Severity.DEFAULT)
     }
 }

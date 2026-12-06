@@ -13,7 +13,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -67,15 +66,9 @@ abstract class ContainerParkSpecBase extends Specification implements BareGitRep
         }
     }
 
-    static List<Segment> segments(PipelineDefinition pipeline) {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), pipeline.stages())
-        ]
-    }
-
     /** The box image every run of this world uses; a world whose checks run a program in the box widens it. */
     SandboxProperties sandbox() {
-        new SandboxProperties(FakeAgentSandboxImage.ensureBuilt('plain-round'), null, null, null, [], false, null, null, null, null)
+        new SandboxProperties(FakeAgentSandboxImage.ensureBuilt('plain-round'), null, null, null, [], false, null, null, null, null, null, null)
     }
 
     /**
@@ -102,7 +95,7 @@ abstract class ContainerParkSpecBase extends Specification implements BareGitRep
         def git = TaskGitFixture.real()
         def support = ContainerSupportFixture.real(git.epochs(), sandbox(), factoryProps)
         new ContainerGitModeRunner(newAssembly(factoryProps), git, dying.call(support), LiveConsoleIO.onStdout())
-                .run(new RunOrder(cloneDir, null, pipeline, false), segments(pipeline),
+                .run(new RunOrder(cloneDir, null, pipeline, false),
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
                 TaskState.atStageStart('work'))
     }
@@ -113,7 +106,7 @@ abstract class ContainerParkSpecBase extends Specification implements BareGitRep
         def git = TaskGitFixture.real()
         new ContainerResumeRunner(newAssembly(factoryProps), git, 'taskId',
                 ContainerSupportFixture.real(git.epochs(), sandbox(), factoryProps))
-                .run(new RunOrder(clone, null, pipeline, false), taskId, null, segments(pipeline))
+                .run(new RunOrder(clone, null, pipeline, false), taskId, null)
     }
 
     String branch() {
@@ -121,7 +114,7 @@ abstract class ContainerParkSpecBase extends Specification implements BareGitRep
     }
 
     String boxName() {
-        "gnomish-box-${taskId}"
+        ContainerE2eDocker.named('box', taskId)
     }
 
     /** The factory clone's tip {@code task.json}. */

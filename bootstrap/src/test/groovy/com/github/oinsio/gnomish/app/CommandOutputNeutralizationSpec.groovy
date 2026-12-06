@@ -21,6 +21,8 @@ import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -96,7 +98,7 @@ class CommandOutputNeutralizationSpec extends Specification {
         try {
             def check = VerifyChecks.command("printf '${ESC}[31mowned, ask @team\\n'; exit 127")
             def failed = ShellCheckRounds.failureOf(ShellCheckRounds.run(
-                            new ShellCommandCheckRunner(new VirtualClock()), check, new DirectoryWorkspace(tempDir)))
+                            new ShellCommandCheckRunner(new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty()), check, new DirectoryWorkspace(tempDir)))
             def report = new EscalationReport.CannotVerify(
                     new CheckRef(0, UntrustedText.manifest('command:lint')), failed.reason(), failed.details())
             TakeEscalationExit.exit(new TaskOutcome.Escalated(TaskState.atStageStart('build'), report), order(),

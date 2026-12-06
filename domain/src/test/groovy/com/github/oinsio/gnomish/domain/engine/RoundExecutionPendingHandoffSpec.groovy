@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 
 /**
@@ -27,7 +28,7 @@ class RoundExecutionPendingHandoffSpec extends PendingPollSpecBase {
                 { Optional.of(TOKEN) } as RoundIdentity)
         def listener = new RecordingEventListener()
         def poll = new PendingPoll(executor, persistence, time, listener)
-        def chain = new VerifyOrchestrator(new CheckRounds(ports, poll), DescribedExecutors.none(), clock, listener)
+        def chain = new VerifyOrchestrator(new CheckRounds(ports, poll), DescribedExecutors.none(), clock, listener, VerifyChainEnd.unscoped())
 
         when:
         def outcome = new RoundExecution(ports, chain, poll).execute(CONTEXT, STATE, WORKSPACE, VerifyingStages.of([ci]), clock.instant())

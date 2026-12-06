@@ -9,14 +9,15 @@ import java.util.Optional;
  * decides from the effective switch whether the daemon renders a dashboard at all, and when it
  * does, builds the one {@link DashboardWatch} (D10) over a {@link BoardSource} whose tracker comes
  * from {@link BoardReaders#boardReader} — the configuration and adapter factory {@code serve} bound
- * from origin's default branch, under a reader id minted per invocation, never the daemon's
- * claiming identity — and whose configuration is that same bound one.
+ * from origin's default branch, under the process's one instance id, the id the daemon claims
+ * under (FR11, design D14 as amended of harden-verification-integrity) — and whose configuration is
+ * that same bound one.
  *
  * <p>It holds {@link BoardReaders}, never the whole {@link TrackerWiring} nor a secrets seam
  * (NFR-S1: use of the credentials is granted, possession is not), and it takes no {@code Path dir},
  * so no second configuration can be read from the checkout. Split from {@link
  * ServeRuntimeAssembly} because this is a decision — the runtime assembly carries none — and it
- * holds the decision's own equipment as fields: the project scope the reader id is minted from and
+ * holds the decision's own equipment as fields: the project scope the reader's instance id is read from and
  * whose layout names the page's serve directory, and the factory properties' instance name and
  * tracker settings the board is composed with.
  *
@@ -31,8 +32,8 @@ final class ServeDashboard {
 
     /**
      * @param boardReaders builds the read-only board client from the bound configuration (D11)
-     * @param scope the registered clone, whose layout holds the serve directory, and the minter of
-     *     the reader's own instance id
+     * @param scope the registered clone, whose layout holds the serve directory, and the source of
+     *     the process's one instance id the reader reads under
      * @param factoryProperties supplies the instance name and the tracker settings of the board
      * @param time the daemon's one time equipment, which the page's render loop runs on
      */
@@ -57,7 +58,7 @@ final class ServeDashboard {
             return Optional.empty();
         }
         BoardSource source = new BoardSource(
-                boardReaders.boardReader(bound, scope.mintInstanceId()),
+                boardReaders.boardReader(bound, scope.instanceId()),
                 bound.trackerConfig(),
                 factoryProperties.tracker());
         return Optional.of(new DashboardWatch(

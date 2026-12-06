@@ -43,7 +43,7 @@ import java.nio.file.Path;
  * state file.
  *
  * <p>Implements FR10 of add-claim-heartbeat; FR6 of fix-envelope-medium; FR13, NFR-S2 of
- * tighten-spec-contract.
+ * tighten-spec-contract; FR20 of harden-verification-integrity.
  */
 public final class DeliveredBranchReader {
 
@@ -97,7 +97,11 @@ public final class DeliveredBranchReader {
         String tip =
                 switch (location) {
                     case BranchLocation.Local local -> local.ref();
-                    case BranchLocation.RemoteTracking tracking -> tracking.ref();
+                    case BranchLocation.RemoteTracking(String ref, BranchLocation.OriginRead.Observed _) -> ref;
+                    // The delivery read decides a tracker write, so an earlier copy decides nothing
+                    // (design D24 of harden-verification-integrity).
+                    case BranchLocation.RemoteTracking(String _, BranchLocation.OriginRead.Unobserved(var why)) ->
+                        throw new BranchLocationUnavailableException(taskId, why);
                     case BranchLocation.Unavailable(UntrustedText reason) ->
                         throw new BranchLocationUnavailableException(taskId, reason);
                     case BranchLocation.Refused(UntrustedText report) ->

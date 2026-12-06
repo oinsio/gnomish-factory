@@ -1,23 +1,18 @@
 package com.github.oinsio.gnomish.adapter.git;
 
-import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
-import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
-import com.github.oinsio.gnomish.gitobjects.CommitMetadata;
-import com.github.oinsio.gnomish.gitobjects.CommitRequest;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.gitobjects.TreeEdit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
-import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * The host end of the pending commit (design D21 of migrate-verify-to-executor-contract, "Host:
@@ -37,12 +32,20 @@ import java.util.Optional;
  * lands. The worktree is left lagging the commit; the persistence settles that lag after a pending
  * round commit only, when nothing of the round runs there ({@link PendingStateLag#afterLanding}).
  *
- * <p>The clone's {@code .git} is the worktree's common directory, asked of git once per write.
+ * <p>The clone's {@code .git} is the worktree's common directory, asked of git once per write. One
+ * class for both media (design D19 of harden-verification-integrity): the sandboxed persistence opens
+ * it over the factory clone itself, whose common directory is its own {@code .git}, for a check's
+ * pending commit — a check's run lives in its own box then, and no write goes into any box. The
+ * {@code state.json} carries the registered commit's denial cursor forward unchanged (none on the
+ * host), so the commit never leads the denials its state records.
  *
- * <p>Implements FR2, FR20, NFR-R1 of migrate-verify-to-executor-contract.
+ * <p>Implements FR2, FR20, NFR-R1 of migrate-verify-to-executor-contract; FR8 of
+ * harden-verification-integrity.
  */
 @UntrustedParser
 final class HostPendingCommit {
+
+    private static final String STATE = EnvelopePaths.STATE_JSON_PATH;
 
     private final GitRunner runner;
     private final Path worktree;
@@ -51,7 +54,8 @@ final class HostPendingCommit {
 
     /**
      * @param runner the git subprocess seam the common directory is asked through
-     * @param worktree the task worktree; the clone's {@code .git} is its common directory
+     * @param worktree the task worktree, or the factory clone itself; the clone's {@code .git} is its
+     *     common directory
      * @param epochs the tenure the commit is stamped with
      * @param clock the time the commit carries
      */
@@ -75,27 +79,18 @@ final class HostPendingCommit {
     String land(PendingWrite write, TaskState state, String registered) {
         String taskId = write.taskId();
         try {
-            byte[] json = TaskStateJson.mapper().writeValueAsBytes(StateJsonMapper.toDto(state));
-            ObjectId parent = ObjectId.of(registered);
-            String message = ClaimEpochTrailer.stamp(
-                    write.subject(), epochs.epochFor(taskId).orElse(null));
-            var metadata = new CommitMetadata(
-                    TaskLifecycleCommitWriter.FACTORY_IDENTITY,
-                    clock.instant(),
-                    TaskLifecycleCommitWriter.FACTORY_IDENTITY,
-                    clock.instant(),
-                    message);
-            var request = new CommitRequest(
-                            TaskBranchRefs.head(taskId),
-                            Optional.of(parent),
-                            parent,
-                            List.of(new TreeEdit.PutFile(EnvelopePaths.STATE_JSON_PATH, json)),
-                            metadata)
-                    .alongside(FactoryRegisterRefs.of(taskId).name());
-            return objects(write).commit(request).hex();
+            GitObjects objects = objects(write);
+            // Read only: the writer builds nothing here, it carries the registered commit's denial
+            // cursor forward — the round's denials are not on the state yet (none on the host).
+            var cursor = new TaskLifecycleCommitWriter(
+                            objects, TaskLifecycleCommitWriter.FACTORY_IDENTITY, Instant.EPOCH, epochs)
+                    .tipStateCursor(taskId, ObjectId.of(registered));
+            byte[] json = EnvironmentRoundDocuments.state(taskId, write.key(), state, cursor);
+            return new RegisteredCommitWrite(objects, epochs, clock)
+                    .land(taskId, write.subject(), registered, List.of(new TreeEdit.PutFile(STATE, json)));
         } catch (GitPersistFailedException e) {
             throw e;
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             throw new GitPersistFailedException(
                     taskId, write.key().stage(), write.key().attempt(), "pending commit", e);
         }

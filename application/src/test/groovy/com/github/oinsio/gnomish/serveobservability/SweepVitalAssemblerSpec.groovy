@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.serveobservability
 
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SkippedVerdictSource
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepStamp
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepTickLog
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
@@ -25,7 +26,7 @@ class SweepVitalAssemblerSpec extends Specification {
 
     private static SweepVerdict verdict(SweepVerdictCategory category, String taskKey = 'task-1', Duration age = null) {
         new SweepVerdict(category, 'obj', 'main-box', 'tracked', taskKey, 'reason', age,
-                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null)
+                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE)
     }
 
     // NFR-O1: "no tick yet" is its own state, distinct from a tick that counted zero.

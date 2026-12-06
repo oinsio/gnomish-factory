@@ -25,7 +25,8 @@ class WireVocabularyRoundTripSpec extends Specification {
         EnforcementLevel,
         AnswerKind,
         SarifLevel,
-        PendingState
+        PendingState,
+        ChangeKind
     ]
 
     private static List<Enum> everyConstant() {
@@ -112,6 +113,7 @@ class WireVocabularyRoundTripSpec extends Specification {
         } || [Status.PENDING, null]
         'role' | { WireJson.readValue('"publish"', Role) } || null
         'capability' | { WireJson.readValue('"teleport"', Capability) } || null
+        'change kind' | { WireJson.readValue('"renamed"', ChangeKind) } || null
     }
 
     private static List<Object> readResult(String json) {

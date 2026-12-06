@@ -9,11 +9,10 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig;
+import com.github.oinsio.gnomish.domain.verification.ProtectedGlob;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -67,9 +66,15 @@ import org.jspecify.annotations.Nullable;
  * {@code config.yaml} {@code executors:} section maps through
  * {@link ExecutorDeclarations}, in declaration order.
  *
+ * <p><b>Protected paths (FR2 of harden-verification-integrity).</b> The top-level {@code protected:}
+ * globs map through {@link ProtectedDeclarations#globs}, which reads each by the one glob grammar
+ * and appends a refused or law-tree glob as a located error, so no model is produced — the
+ * shape of a malformed duration or an unknown severity; a stage's {@code allows-protected}
+ * defaults to false and is judged after mapping, by {@link ProtectedDeclarations#check}.
+ *
  * <p>Implements FR7, FR11, D2, D5a of load-pipeline-config; FR12, FR13 of
- * add-sandbox-core (sandbox mapping); FR9 of define-executor-contract; NFR-S1 of
- * migrate-verify-to-executor-contract (the credentialed default verify-in).
+ * add-sandbox-core (sandbox mapping); FR9 of define-executor-contract; FR2 of
+ * harden-verification-integrity.
  */
 public final class PipelineMapper {
 
@@ -127,27 +132,27 @@ public final class PipelineMapper {
     public static Result map(ConfigDto config, List<StageEntry> entries, ConnectionAdmission connections) {
         int defaultLimit = attemptDefault(config);
         List<ConfigError> errors = new ArrayList<>();
-        // The declarations are mapped first, since a check's default verify-in depends on whether its
-        // executor is granted credentials; their errors keep their place after the stages' and tracker's.
-        List<ConfigError> executorErrors = new ArrayList<>();
-        List<ExecutorDeclaration> executors = ExecutorDeclarations.map(config.executors(), executorErrors);
-        Set<String> credentialed = new HashSet<>();
-        for (ExecutorDeclaration declaration : executors) {
-            if (!declaration.credentials().isEmpty()) {
-                credentialed.add(declaration.name());
-            }
-        }
+        // The declarations' errors (executors, then protected globs, in config.yaml order) keep
+        // their place after the stages' and tracker's.
+        List<ConfigError> declarationErrors = new ArrayList<>();
+        List<ExecutorDeclaration> executors = ExecutorDeclarations.map(config.executors(), declarationErrors);
+        List<ProtectedGlob> protectedGlobs = ProtectedDeclarations.globs(config.protectedGlobs(), declarationErrors);
         List<StageDefinition> stages = new ArrayList<>();
         for (StageEntry entry : entries) {
-            stages.add(mapStage(entry, defaultLimit, credentialed, errors));
+            stages.add(mapStage(entry, defaultLimit, errors));
         }
         TrackerConfig tracker = TrackerConfigMapper.map(config.tracker(), connections, errors);
-        errors.addAll(executorErrors);
+        errors.addAll(declarationErrors);
         if (!errors.isEmpty()) {
             return new Result(null, errors);
         }
         PipelineDefinition definition = new PipelineDefinition(
-                orEmpty(config.schemaVersion()), new AutonomyLimits(defaultLimit), stages, tracker, executors);
+                orEmpty(config.schemaVersion()),
+                new AutonomyLimits(defaultLimit),
+                stages,
+                tracker,
+                executors,
+                protectedGlobs);
         return new Result(definition, List.of());
     }
 
@@ -160,8 +165,7 @@ public final class PipelineMapper {
         return autonomy.attemptLimit();
     }
 
-    private static StageDefinition mapStage(
-            StageEntry entry, int defaultLimit, Set<String> credentialed, List<ConfigError> errors) {
+    private static StageDefinition mapStage(StageEntry entry, int defaultLimit, List<ConfigError> errors) {
         String manifest = "stages/%s/stage.yaml".formatted(entry.name());
         StageDto dto = entry.dto();
         return new StageDefinition(
@@ -171,9 +175,10 @@ public final class PipelineMapper {
                 StageDefinitionMapper.mapOutputs(dto.outputs()),
                 StageDefinitionMapper.mapExecutor(manifest, MechanismFieldErrors.STAGE_BLOCK, dto.executor(), errors),
                 orEmpty(dto.instructions()),
-                VerifyCheckMapper.mapAll(manifest, dto.verify(), credentialed, errors),
+                VerifyCheckMapper.mapAll(manifest, dto.verify(), errors),
                 StageDefinitionMapper.resolveLimits(defaultLimit, dto.autonomy()),
-                StageDefinitionMapper.mapAdvancement(dto.advancement()));
+                StageDefinitionMapper.mapAdvancement(dto.advancement()),
+                Boolean.TRUE.equals(dto.allowsProtected()));
     }
 
     /** A {@code null} wire string becomes blank, so a domain rule (task 4.x) reports it, not an NPE. */

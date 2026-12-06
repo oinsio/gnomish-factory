@@ -7,6 +7,9 @@ import com.github.oinsio.gnomish.app.port.run.ImageContractRefusedException
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
 import com.github.oinsio.gnomish.domain.egress.EgressRefusal
 import com.github.oinsio.gnomish.domain.egress.EgressRefusedException
+import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -40,6 +43,8 @@ final class OperatorPreconditionRefusalSamples {
             case DaemonConditionKind.EGRESS:
                 return new EgressRefusedException(new EgressRefusal(EgressRefusal.Reason.ADDRESS_CLASS,
                 'https://gitea.internal/api', 'resolves to 10.0.0.5, which is private', 'tracker.github.api-url'))
+            case DaemonConditionKind.RUNTIME_DISK:
+                return new RuntimeDiskRefusedException(new DiskHeadroom(5, 100, 50, 100, DiskThresholds.DEFAULTS))
             default:
                 throw new IllegalArgumentException("no sample refusal for ${kind}")
         }

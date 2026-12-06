@@ -25,6 +25,7 @@ import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.gitobjects.StaleTipException;
 import com.github.oinsio.gnomish.gitobjects.TreeEdit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -97,10 +98,14 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
     private final InstantSource clock;
     private final ClaimEpochSource epochs;
     private final LifecycleEgressCursor egressCursors;
+    private final LifecycleRange range;
 
     /**
      * @param gitObjects the bare-object facade opened against the factory clone (git dir + a
      *     factory-private temp dir for indexes)
+     * @param runner the git subprocess seam the pair is read and the range above the register judged
+     *     through (design D26 of harden-verification-integrity)
+     * @param cloneDir the same factory clone
      * @param epochs the tenure every lifecycle commit is stamped with (FR13 of
      *     harden-task-branch-contract); {@link ClaimEpochSource#NONE} where no claim is held
      * @param denialCursors where a {@code cannotExecute} park reads the position its drained
@@ -110,12 +115,19 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
      *     supervise-daemon-loops-and-embed-dashboard); never null
      */
     public GitObjectsTaskRepository(
-            GitObjects gitObjects, InstantSource clock, ClaimEpochSource epochs, DenialCursorSource denialCursors) {
-        this(gitObjects, TaskLifecycleCommitWriter.FACTORY_IDENTITY, clock, epochs, denialCursors);
+            GitObjects gitObjects,
+            GitRunner runner,
+            Path cloneDir,
+            InstantSource clock,
+            ClaimEpochSource epochs,
+            DenialCursorSource denialCursors) {
+        this(gitObjects, runner, cloneDir, TaskLifecycleCommitWriter.FACTORY_IDENTITY, clock, epochs, denialCursors);
     }
 
     /**
      * @param gitObjects the bare-object facade opened against the factory clone
+     * @param runner the git subprocess seam the pair is read and judged through
+     * @param cloneDir the same factory clone
      * @param identity the name/email git records as author and committer of lifecycle commits
      * @param clock the source of commit timestamps and {@code createdAt} — injectable so specs pin
      *     deterministic commit ids (design D19)
@@ -125,6 +137,8 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
      */
     public GitObjectsTaskRepository(
             GitObjects gitObjects,
+            GitRunner runner,
+            Path cloneDir,
             CommitIdentity identity,
             InstantSource clock,
             ClaimEpochSource epochs,
@@ -134,6 +148,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
         this.clock = clock;
         this.epochs = epochs;
         this.egressCursors = new LifecycleEgressCursor(denialCursors);
+        this.range = new LifecycleRange(runner, cloneDir);
     }
 
     @Override
@@ -160,10 +175,8 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
         Instant now = clock.instant();
         var writer = new TaskLifecycleCommitWriter(gitObjects, identity, now, epochs);
         TaskJsonDto dto = TaskJsonMapper.toDto(context, base.hex(), now, null, null, false, pin);
-        writer.commit(
+        writer.create(
                 taskId,
-                ref,
-                true,
                 base,
                 // A branch being created has no tip and so no committed cursor to carry forward.
                 writer.putTaskAndState(taskId, dto, initialState, null, TaskLifecycleEvent.STARTED),
@@ -172,26 +185,30 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
 
     @Override
     public void appendDecision(String taskId, Decision decision, TaskState resetState) {
-        String ref = TaskBranchRefs.head(taskId);
         var writer = writerFor();
-        ObjectId tip = writer.requireTip(taskId, ref, TaskLifecycleEvent.RESUMED);
+        LifecycleRange.Closing closing = range.judged(taskId, TaskLifecycleEvent.RESUMED);
+        ObjectId registered = closing.registered();
         // Appending the resume decision resets outcome to null in the same commit (FR5/D9 contract).
         // Both envelopes' denial cursors are carried forward unchanged (FR5 of
         // fix-denial-attribution-durability): a RESUMED rewrite is a lifecycle transition, not a
         // denial read, so it has no position of its own to record and must not erase the one the
         // tip carries — that erasure is what sent every resumed run back to a full log re-read.
         TaskJsonDto dto = OutcomeClearingTaskJson.withDecision(
-                writer.readCommitted(taskId, tip, TaskLifecycleEvent.RESUMED).dto(), decision);
+                writer.readCommitted(taskId, registered, TaskLifecycleEvent.RESUMED)
+                        .dto(),
+                decision);
         // One transition, one commit (FR4): the decision and its attempt-counter reset are two
         // tree edits of a single bare-object commit, never two tips.
         writer.commit(
                 taskId,
-                ref,
-                false,
-                tip,
                 consuming(writer.putTaskAndState(
-                        taskId, dto, resetState, writer.tipStateCursor(taskId, tip), TaskLifecycleEvent.RESUMED)),
-                TaskLifecycleEvent.RESUMED);
+                        taskId,
+                        dto,
+                        resetState,
+                        writer.tipStateCursor(taskId, registered),
+                        TaskLifecycleEvent.RESUMED)),
+                TaskLifecycleEvent.RESUMED,
+                closing);
     }
 
     /**
@@ -204,21 +221,18 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
     @Override
     public void approveCheckpoint(String taskId, Position.AwaitingApproval gate, TaskState approved) {
         TaskLifecycleEvent event = TaskLifecycleEvent.APPROVED;
-        String ref = TaskBranchRefs.head(taskId);
         var writer = writerFor();
-        ObjectId tip = writer.requireTip(taskId, ref, event);
-        StateJsonDto tipState = writer.readCommittedState(taskId, tip, event);
+        LifecycleRange.Closing closing = range.judged(taskId, event);
+        StateJsonDto tipState = writer.readCommittedState(taskId, closing.registered(), event);
         CheckpointApprovalCheck.requireAdmitted(
                 taskId, gate, StateJsonMapper.fromDto(tipState).position(), approved);
         TaskJsonDto dto = OutcomeClearingTaskJson.of(
-                writer.readCommitted(taskId, tip, event).dto());
+                writer.readCommitted(taskId, closing.registered(), event).dto());
         writer.commit(
                 taskId,
-                ref,
-                false,
-                tip,
                 consuming(writer.putTaskAndState(taskId, dto, approved, tipState.egressCursor(), event)),
-                event);
+                event,
+                closing);
         CheckpointApprovalCheck.approved(taskId, gate, approved);
     }
 
@@ -233,31 +247,34 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
     @Override
     public void resumeFrom(String taskId, TaskState reset) {
         TaskLifecycleEvent event = TaskLifecycleEvent.RESUMED;
-        String ref = TaskBranchRefs.head(taskId);
         var writer = writerFor();
-        ObjectId tip = writer.requireTip(taskId, ref, event);
-        TaskJsonDto tipTask = writer.readCommitted(taskId, tip, event).dto();
+        LifecycleRange.Closing closing = range.judged(taskId, event);
+        ObjectId registered = closing.registered();
+        TaskJsonDto tipTask = writer.readCommitted(taskId, registered, event).dto();
         RecordedOutcome consumed = ResumedWriteCheck.requireRecordedOutcome(taskId, TaskJsonMapper.fromDto(tipTask));
         writer.commit(
                 taskId,
-                ref,
-                false,
-                tip,
                 consuming(writer.putTaskAndState(
-                        taskId, OutcomeClearingTaskJson.of(tipTask), reset, writer.tipStateCursor(taskId, tip), event)),
-                event);
+                        taskId,
+                        OutcomeClearingTaskJson.of(tipTask),
+                        reset,
+                        writer.tipStateCursor(taskId, registered),
+                        event)),
+                event,
+                closing);
         ResumedWriteCheck.resumed(taskId, consumed, reset);
     }
 
     @Override
     public void recordOutcome(String taskId, TaskOutcome outcome, TrackerWrite trackerWrite) {
         TaskLifecycleEvent event = TaskOutcomeLifecycleEvent.of(outcome);
-        String ref = TaskBranchRefs.head(taskId);
         var writer = writerFor();
-        ObjectId tip = writer.requireTip(taskId, ref, event);
+        // An Aborted outcome closes a range that failed the judgement too, as a refused range
+        // (design D26 of harden-verification-integrity): it takes nothing from it.
+        LifecycleRange.Closing closing = range.ofOutcome(taskId, event);
         // Built from the registered envelope, never the tip's (design D18 of tighten-spec-contract),
         // as its host twin reads it; the commit still sits on the tip.
-        CommittedTaskJson committed = writer.readCommitted(taskId, writer.requireRegistered(taskId, event), event);
+        CommittedTaskJson committed = writer.readCommitted(taskId, closing.registered(), event);
         TaskJsonDto currentDto = committed.dto();
         TaskRecord current = TaskJsonMapper.fromDto(currentDto);
 
@@ -289,7 +306,12 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
             log.debug("outcome record for task {} is a no-op: the tip already carries it, event={}", taskId, event);
             return;
         }
-        writer.commit(taskId, ref, false, tip, writer.putTaskJson(json), event);
+        List<TreeEdit> edits = new ArrayList<>(writer.putTaskJson(json));
+        if (outcome instanceof TaskOutcome.Aborted) {
+            // The abort takes nothing from a refused range: state.json too is the registered one.
+            edits.addAll(writer.registeredState(taskId, closing.registered(), event));
+        }
+        writer.commit(taskId, edits, event, closing);
     }
 
     /**
@@ -303,7 +325,8 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
      */
     @Override
     public void confirmTerminalWrite(String taskId) {
-        GitObjectsTerminalCommits.clearPending(gitObjects, writerFor(), taskId, TaskBranchRefs.head(taskId));
+        GitObjectsTerminalCommits.clearPending(
+                gitObjects, writerFor(), taskId, range.judged(taskId, TaskLifecycleEvent.RESUMED));
     }
 
     /**
@@ -317,7 +340,8 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
      */
     @Override
     public void finishCleanup(String taskId) {
-        GitObjectsTerminalCommits.cleanUp(gitObjects, writerFor(), taskId, TaskBranchRefs.head(taskId));
+        GitObjectsTerminalCommits.cleanUp(
+                gitObjects, writerFor(), taskId, range.judged(taskId, TaskLifecycleEvent.COMPLETED));
     }
 
     /**

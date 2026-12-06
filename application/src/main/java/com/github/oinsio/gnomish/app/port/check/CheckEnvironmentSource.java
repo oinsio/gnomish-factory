@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app.port.check;
 
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
@@ -9,18 +10,22 @@ import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
  * (the sandbox integration pass of add-sandbox-core): the host default
  * materializes a {@code HostTaskExecutionEnvironment} over the {@code
  * DirectoryWorkspace} root per check — today's behavior; the sandboxed source
- * hands out the round's leased environment for {@code verify-in: same-box}
- * checks and a fresh environment materialized from the attempt commit for
- * {@code verify-in: fresh-box} (FR13).
+ * hands every command check of an attempt one verification box created from the
+ * attempt commit, in declaration order, and never the round's box (design D11 of
+ * harden-verification-integrity).
  *
- * <p>Implements FR4, FR13 of add-sandbox-core.
+ * <p>It is the receiver of the engine's report that the attempt's chain ended ({@link
+ * VerifyChainEnd#chainEnded}): a source holding a box across the chain disposes it there, whatever
+ * the chain ended on; a source whose environments live for one check does nothing.
+ *
+ * <p>Implements FR4, FR13 of add-sandbox-core; FR8 of harden-verification-integrity.
  */
-public interface CheckEnvironmentSource {
+public interface CheckEnvironmentSource extends VerifyChainEnd {
 
     /**
      * Acquires the environment {@code check} runs in.
      *
-     * @param check the command check about to run, carrying its freshness knob
+     * @param check the command check about to run
      * @param workspace the engine's workspace for the round under verification
      * @return the acquired environment and its release action; never null
      * @throws RuntimeException the adapter's {@code CheckEnvironmentUnavailableException} if no
@@ -35,7 +40,10 @@ public interface CheckEnvironmentSource {
         /** The environment the check's process executes in (FR4). */
         TaskExecutionEnvironment environment();
 
-        /** Releases the environment: disposal for per-check environments, a no-op for leased ones. */
+        /**
+         * Releases the check's hold: disposal for a per-check environment, a no-op for the
+         * verification box, which its source disposes when the chain ended.
+         */
         @Override
         void close();
     }

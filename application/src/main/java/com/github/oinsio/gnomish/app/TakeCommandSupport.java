@@ -1,7 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict;
 import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource;
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.LoadOutcome;
@@ -66,12 +66,13 @@ final class TakeCommandSupport {
      *
      * @param pass the sweep-lifecycle evaluation seam; never null
      * @param dir the target project directory the project identity is resolved from; never null
-     * @param liveness the tracked-object liveness verdict of this invocation; never null
+     * @param ownership where the pass gets its tracked objects' ownership, after it listed them
+     *     (design D15 of harden-verification-integrity); never null
      * @param log the caller's logger, so the line reads as {@code take}'s own; never null
      */
-    static void sweepSandboxLifecycle(SandboxLifecyclePass pass, Path dir, LivenessVerdict liveness, Logger log) {
+    static void sweepSandboxLifecycle(SandboxLifecyclePass pass, Path dir, SweepOwnership ownership, Logger log) {
         try {
-            String summary = pass.run(dir, liveness);
+            String summary = pass.run(dir, ownership);
             if (!summary.isBlank()) {
                 log.info("gnomish take: {}", summary);
             }

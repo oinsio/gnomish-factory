@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.executorcontract.Policy
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.WireDocument
+import com.github.oinsio.gnomish.executorcontract.WireSchemas
 import com.github.oinsio.gnomish.executorcontract.WireViolation
 import com.github.oinsio.gnomish.executorcontract.Workspace
 import com.github.oinsio.gnomish.testfixtures.executor.RenderedPolicy
@@ -24,6 +25,26 @@ class CaseJudgementSpec extends Specification {
 
     private static CaseVerdict judged(Role role, ExecutorResult result, List<WireBreach> breaches = []) {
         CaseJudgement.judge(CaseJudgement.request(role, new Workspace('/w/case'), ExecutorContractJson.settingsTree([:])), result, breaches)
+    }
+
+    // FR4 of harden-verification-integrity (design D3): the kit's verdict request carries a protected
+    //     change, so its wire check judges the field against the request schema and every candidate
+    //     reads a request carrying it; the other roles carry none
+    def "FR4: the kit's #role request carries #expected protected changes, and the request schema accepts it"() {
+        given:
+        def request = CaseJudgement.request(role, new Workspace('/w/case'), ExecutorContractJson.settingsTree([:]))
+
+        expect:
+        request.roleInputs().protectedChanges() == expected
+        WireSchemas.judge(WireDocument.REQUEST, ExecutorContractJson.writer().writeValueAsString(request)) == []
+
+        where:
+        role | expected
+        Role.VERDICT | [
+            CaseJudgement.PROTECTED_CHANGE
+        ]
+        Role.TRANSFORM | []
+        Role.DECISION | []
     }
 
     def "FR12: in role #role an answer #shape is judged '#verdict'"() {

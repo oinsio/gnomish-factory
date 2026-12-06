@@ -21,6 +21,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
+import java.util.Optional
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -45,14 +46,14 @@ class TaskJsonChannelSpec extends Specification implements BareGitRepoFixture {
     List<String> read = []
 
     // FR25 of add-sandbox-core: the lifecycle writes of a sandboxed task are bare-object commits on
-    //     the factory clone; the box only ever receives the state commit's files.
+    //     the factory clone; the box receives none of the round's record.
     // Scenario: git/git-task-persistence / task.json never crosses the environment channel
     def "FR25: a sandboxed task's task.json changes are committed factory-side and never pass through the box"() {
         given: 'a task created as bare objects in the factory clone, and a box materialized from its branch'
         Path cloneDir = initWorkingRepo(tempDir, 'factory-clone')
         commit(cloneDir, 'seed.txt', 'seed')
         def gitObjects = GitObjects.open(cloneDir.resolve('.git'), Files.createDirectories(tempDir.resolve('tmp')))
-        def repository = new GitObjectsTaskRepository(gitObjects, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')),
+        def repository = new GitObjectsTaskRepository(gitObjects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')),
                 ClaimEpochSource.NONE, DenialCursorSource.NONE)
         repository.createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
@@ -76,21 +77,22 @@ class TaskJsonChannelSpec extends Specification implements BareGitRepoFixture {
         def rounds = new CurrentRound()
         new EnvironmentRoundSnapshot(box, runner, cloneDir, OpenedRound.reopen(rounds, cloneDir, BRANCH))
                 .snapshot(TASK, 'implement', 0, RoundClose.VERIFIABLE)
-        new EnvironmentAttemptPersistence(box, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE)
-                .persist(TASK, RoundStates.recorded(new ToolTrace(new AttemptKey(TASK, 'implement', 0), [
-                    new ToolCall(0, 'bash', Instant.parse('2026-08-08T09:00:00Z'), Duration.ofMillis(100))
-                ]).key()), new ToolTrace(new AttemptKey(TASK, 'implement', 0), [
-                    new ToolCall(0, 'bash', Instant.parse('2026-08-08T09:00:00Z'), Duration.ofMillis(100))
-                ]))
+        new EnvironmentAttemptPersistence({
+            -> Optional.of(box)
+        }, runner, cloneDir, gitObjects, rounds, ClaimEpochSource.NONE, new VirtualClock())
+        .persist(TASK, RoundStates.recorded(new ToolTrace(new AttemptKey(TASK, 'implement', 0), [
+            new ToolCall(0, 'bash', Instant.parse('2026-08-08T09:00:00Z'), Duration.ofMillis(100))
+        ]).key()), new ToolTrace(new AttemptKey(TASK, 'implement', 0), [
+            new ToolCall(0, 'bash', Instant.parse('2026-08-08T09:00:00Z'), Duration.ofMillis(100))
+        ]))
         repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'),
                 new EscalationReport.AttemptsExhausted(3)), TrackerWrite.OWED)
 
         then: 'the factory branch carries the changed task.json, committed factory-side'
         gitOutput(cloneDir, 'show', "refs/heads/${BRANCH}:${TASK_JSON}").contains('"escalated"')
 
-        and: 'the channel carried the state files only — task.json was neither put nor read back'
-        put.contains('.gnomish-task/state.json')
-        !put.any { it.endsWith('task.json') }
+        and: 'the channel carried nothing (the state commit is built in the clone, D19), task.json not read back'
+        put.isEmpty()
         !read.any { it.endsWith('task.json') }
 
         and: 'the box still holds the task.json it was materialized with'

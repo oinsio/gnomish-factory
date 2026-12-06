@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult
 import com.github.oinsio.gnomish.app.port.tracker.RemoveStaleClaimResult
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -87,7 +88,7 @@ class DeadHeartbeatReapingSpec extends Specification {
     // Scenario: serve/daemon-supervision / Heartbeat death is still not resurrected
     def "a dead heartbeat's still-held claim is no longer shielded and is reaped by the standing reaper"() {
         given: 'the claim registers and the real worker thread starts beating it'
-        heartbeat.register(OWN)
+        heartbeat.register(OWN, new ClaimEpoch(1))
         def worker = heartbeat.worker()
         def v = version('m1')
 

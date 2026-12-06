@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Optional
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -83,7 +84,9 @@ class VerifiedTipPersistenceSpec extends Specification implements BareGitRepoFix
         def gitObjects = GitObjects.open(cloneDir.resolve('.git'), Files.createDirectories(tempDir.resolve('tmp')))
         def closed = OpenedRound.reopen(rounds, cloneDir, BRANCH)
         new EnvironmentRoundSnapshot(box, new GitProcessRunner(), cloneDir, closed).snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
-        def persistence = new EnvironmentAttemptPersistence(box, blindToTips(), cloneDir, gitObjects, rounds, ClaimEpochSource.NONE)
+        def persistence = new EnvironmentAttemptPersistence({
+            -> Optional.of(box)
+        }, blindToTips(), cloneDir, gitObjects, rounds, ClaimEpochSource.NONE, new VirtualClock())
 
         when:
         persistence.persist(TASK, RoundStates.recorded(new ToolTrace(new AttemptKey(TASK, 'implement', 1), []).key()),

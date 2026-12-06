@@ -2,12 +2,14 @@ package com.github.oinsio.gnomish.app.port.run;
 
 import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -15,13 +17,13 @@ import org.jspecify.annotations.Nullable;
 /**
  * Everything a sandboxed run's use cases ask of the box its task lives in, as one capability set
  * (FR3, FR5, FR6, FR12, FR21, FR25 of add-sandbox-core). The container runners drive a task through
- * its lifecycle — create or reattach, run rounds, salvage, settle a terminal boundary — without
+ * its lifecycle — create a box, run rounds, salvage, settle a terminal boundary — without
  * naming Docker, the git subprocess, or the bare-object reader that realize any of it.
  *
- * <p>The single realization today is the container support bundle in the composition root, built
- * per run once the task branch exists. Introduced by task 4.4 of split-into-modules (FR12b, D12):
- * the runners previously held that bundle directly, which made every one of them an adapter holder
- * and would have sunk the whole container run path into {@code :bootstrap}.
+ * <p>The single realization is the container support bundle in the composition root, built per run
+ * once the task branch exists (task 4.4 of split-into-modules, FR12b, D12). Every operation that may
+ * create a box takes the run's law as an argument (D8 as amended 2026-12-04 of
+ * harden-verification-integrity).
  *
  * <p>Implements FR12b of split-into-modules; FR3, FR5, FR6, FR12, FR21, FR25 of add-sandbox-core.
  */
@@ -42,8 +44,9 @@ public interface SandboxRunSupport {
      *
      * @param pendingVerification an interrupted verification to consume without an agent re-run
      *     (FR21), or {@code null} when the resume found none
+     * @param law the run's opened law, sealed into every box the pieces' sources create (D8 as amended)
      */
-    SandboxRunPieces pieces(@Nullable PendingVerification pendingVerification);
+    SandboxRunPieces pieces(@Nullable PendingVerification pendingVerification, EnvironmentLaw law);
 
     /** The engine workspace of a sandboxed run: the attempt-commit ref, never a host path (D15). */
     Workspace workspace();
@@ -56,40 +59,41 @@ public interface SandboxRunSupport {
     Optional<PendingVerification> pendingVerification();
 
     /**
-     * Makes the task's box live again for {@code stage} — start a stopped one, recreate over a
-     * surviving volume, or seed a fresh clone — so salvage and same-box verification have somewhere
-     * to run (FR6).
-     */
-    void reattachFor(String stage);
-
-    /**
-     * The task's live box for {@code stage}, made live as {@link #reattachFor} makes it: the
-     * environment the describe preflight runs a declared program executor in, after the box is live
-     * and before the engine (design D5 of define-executor-contract). The first round of the same
-     * stage then gets the same box, so nothing is materialized twice.
+     * The task's first box, made live before the engine (FR6; design D22 of add-sandbox-base-image):
+     * the round box of the round about to open, created at the branch tip — the token that round
+     * will hold — and never one entered again (design D11, D12 of harden-verification-integrity).
+     * A fresh run asks for it before the engine ({@code FirstBoxStep}), so an operator precondition
+     * refusal ends the run with its typed result; the describe preflight runs a declared program
+     * executor in it (design D5 of define-executor-contract). The first round then gets the same
+     * box, so nothing is materialized twice; should the tip move before the round opens, the round
+     * gets a box of its own and this one, which ran no round, is disposed.
      *
-     * <p>Implements FR4, FR13 of define-executor-contract.
+     * <p>Implements FR6 of add-sandbox-core; FR4, FR13 of define-executor-contract; FR1, FR8 of
+     * harden-verification-integrity.
      *
-     * @param stage the stage the engine runs first; never blank
+     * @param law the run's opened law, sealed into the box if this call creates it; never null
      * @return the live environment; never null
      */
-    TaskExecutionEnvironment liveEnvironment(String stage);
+    TaskExecutionEnvironment firstBox(EnvironmentLaw law);
 
     /**
-     * Commits the interrupted round's uncommitted leftovers in-box, as-is and unrecorded (FR6). A
-     * harvested salvage commit is a closing commit: it becomes the task's factory register and is
-     * pushed with the branch in one atomic push (design D13 of tighten-spec-contract).
+     * Settles the round boxes an earlier tenure of the task left, each found by its stamp (design D20
+     * of harden-verification-integrity): a container still running is stopped first, the guard read
+     * once from the recorded cursor, the interrupted round's uncommitted leftovers committed as-is
+     * and unrecorded (FR6) in a salvage helper over the box's volume — never in the old box — and
+     * harvested, and then helper and box are disposed. A harvested salvage commit is a closing
+     * commit: it becomes the task's factory register and is pushed with the branch in one atomic push
+     * (design D13 of tighten-spec-contract). No live box is needed or made.
      */
     void salvageLeftovers(String taskId);
 
     /**
-     * Resets the box's working copy to its {@code HEAD}, discarding the uncommitted leftovers of the
-     * previous instance — for a pending round resumed in a reattached box, whose next snapshot would
-     * otherwise stage what that instance's polls left behind (design D11 of extract-agent-round-runner,
-     * "Resume": a resumed poll runs in an environment at the registered commit). Best effort, like the
-     * salvage: a lost environment keeps its leftovers with a trace.
+     * {@link #salvageLeftovers} without the salvage: over an interrupted verification the leftovers
+     * are what the killed checks wrote (design D22 of migrate-verify-to-executor-contract), so each box
+     * an earlier tenure left is stopped, its guard read, and disposed with its leftovers — the next
+     * box is created from the branch, at the registered commit, as the host's discarded worktree is.
      */
-    void discardLeftovers();
+    void releaseLeftovers();
 
     /** Disposes a kept environment left by a previous instance ({@code --discard-work}, FR6). */
     void disposeExistingEnvironment();
@@ -100,8 +104,8 @@ public interface SandboxRunSupport {
      * pruning this method carried before (FR11, NFR-R2 of add-sandbox-core, removed with the
      * {@code sweep(liveKeys)} contract).
      *
-     * <p>A one-shot run holds no project-wide claim listing, so the pass evaluates with no
-     * liveness verdict: {@code tracked} objects of other tasks degrade to skipped-no-verdict and
+     * <p>A one-shot run holds no claim and no tracker, so the pass evaluates with no ownership
+     * verdict: {@code tracked} objects of other tasks degrade to skipped-no-verdict and
      * are never touched, while this run's own {@code mode=manual} objects are governed by age
      * alone. Hygiene, not the task — a missing Docker runtime or any other failure of the pass is
      * logged and swallowed, never a failed run.
@@ -178,9 +182,11 @@ public interface SandboxRunSupport {
     /**
      * Runs the tracker-take revocation salvage protocol (FR15 of add-tracker-port; FR1 of
      * add-serve-sandbox-lifecycle): settles the uncommitted round leftovers through the one
-     * no-salvage rule ({@code NoSalvageOverVerification}: committed in-box, or kept in the box, out of
-     * every commit, when the register names a snapshot or a pending commit whose verification the
-     * revocation interrupted — design D22 of migrate-verify-to-executor-contract), then
+     * no-salvage rule ({@code NoSalvageOverVerification}: committed in the run's own live box — the
+     * box this tenure created and still holds, never a kept one, which only a resume reaches (design
+     * D20 of harden-verification-integrity) — or kept in that box, out of every commit, when the
+     * register names a snapshot or a pending commit whose verification the revocation interrupted —
+     * design D22 of migrate-verify-to-executor-contract), then
      * best-effort pushes the task branch with its factory register, which a harvested salvage
      * commit moved (design D13 of tighten-spec-contract) — the sandboxed equivalent of {@code
      * TaskSalvage#salvage} followed by {@code TaskBranchGit#pushClosingBestEffort}, folded into one
@@ -189,9 +195,14 @@ public interface SandboxRunSupport {
      * next sweep tick classifies it unowned and stops it (design D3); this method disposes
      * nothing.
      *
+     * <p>A salvage that meets content breaking the gnome range rule is answered, not thrown: the
+     * claim is already lost, so the caller posts the stop note naming the violation and releases,
+     * and writes no park (design D28 rule 4 of harden-verification-integrity, the revocation-stop
+     * exception). Nothing landed, and the box stays for the next holder's resume.
+     *
      * @param taskId the task being salvaged, for error context; never blank
-     * @return {@code true} when the register named an interrupted verification, so nothing was
-     *     salvaged
+     * @return what became of the leftovers — salvaged, kept out over an interrupted verification, or
+     *     refused by the gnome range rule with the violation's sentence; never null
      */
-    boolean revocationSalvageAndPush(String taskId);
+    RevocationLeftovers revocationSalvageAndPush(String taskId);
 }

@@ -89,7 +89,9 @@ class OutcomeClassifierOwnerSpec extends Specification {
             //     check is a check round whose verdict derives through the owner (D2).
             allowed: [
                 (DERIVATION) : 'the owner',
-                (STATE + 'StateJsonMapper.java') : 'dto: a recorded check verdict rebuilt from state.json',
+                // Moved from StateJsonMapper at task 9.1 of harden-verification-integrity, when the
+                //     check result's mapping was split out with its severity.
+                (STATE + 'StateCheckMapper.java') : 'dto: a recorded check verdict rebuilt from state.json',
             ]],
         [name: 'thrown executor failure',
             pattern: /\bnew\s+([\w.]+\.)?ExecutorFailure\s*\(/,

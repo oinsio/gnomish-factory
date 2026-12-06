@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.sandbox.ResourceLimits
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
@@ -30,16 +32,15 @@ final class BoxEquipmentFixture {
      * @param image the box image
      * @param limits the box resource limits
      * @param clock the exec clock the box stamps its handles with
-     * @param mode the ownership mode stamped on every object; {@code TRACKED} by default
      */
     static BoxEquipment forBox(
             DockerCli docker,
             String image,
             ResourceLimits limits,
-            InstantSource clock,
-            OwnershipMode mode = OwnershipMode.TRACKED) {
-        def sandbox = new SandboxProperties(image, 'runc', null, limits, null, false, null, null, null, null)
+            InstantSource clock) {
+        def sandbox = new SandboxProperties(image, 'runc', null, limits, null, false, null, null, null, null, null, null)
         def timing = new BoxTiming(VirtualTimeEquipment.on(clock, { Duration d -> } as Sleeper), DockerCli.DEFAULT_COMMAND_TIMEOUT)
-        new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, GUARD_CONFIG_ROOT, mode, ImageContractCheck.current())
+        new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, GUARD_CONFIG_ROOT, ImageContractCheck.current(),
+                new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE))
     }
 }

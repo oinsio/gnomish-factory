@@ -196,9 +196,8 @@ class ReaperRepairSpec extends Specification {
         listing = []
         reaper.reapOnce([])
 
-        then: 'nothing is repaired and the memory has forgotten it'
+        then: 'nothing is repaired'
         0 * tracker.repairIndex(_, _)
-        memory.staleRefs().isEmpty()
     }
 
     // A parked task and a finished one are steady shapes: the sweep enumerates them and repairs
@@ -265,10 +264,9 @@ class ReaperRepairSpec extends Specification {
         and: 'FR8 of harden-logging-observability: and it is findable by taskId like every reap line'
         warnings.every { it.MDCPropertyMap['taskId'] == 'T-1' }
 
-        and: 'and no automatic repair touches it, nor is it latched as stale'
+        and: 'and no automatic repair touches it'
         0 * tracker.removeStaleClaim(_, _)
         0 * tracker.repairIndex(_, _)
-        memory.staleRefs().isEmpty()
     }
 
     // No silent caps: a ready feed that fills the sweep's own page is logged, so a backlog deeper

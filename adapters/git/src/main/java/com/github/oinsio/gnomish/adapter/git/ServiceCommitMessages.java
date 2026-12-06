@@ -90,6 +90,7 @@ public final class ServiceCommitMessages {
             case PAUSED -> "paused";
             case ESCALATED -> "escalated";
             case ABORTED -> "aborted";
+            case ADMITTED -> "admitted";
         };
     }
 }

@@ -34,7 +34,8 @@ import org.slf4j.LoggerFactory;
  * precondition — the harvested range descends from the branch tip and passed the
  * one {@link GnomeRangeInspection}, the round's own decision request the one
  * permitted state-directory path — and it moves the branch alone, never the
- * register. A refused or unjudged range moves nothing and skips the push with one
+ * register; the push of what it admitted carries both refs, the register unmoved (design D25 of
+ * harden-verification-integrity). A refused or unjudged range moves nothing and skips the push with one
  * WARN, leaving the authoritative verdict to the round's close
  * (git-task-persistence "Push safety rules"); only a verdict — admitted or refused — settles a
  * harvested tip, so an unjudged one is judged again at the next poll. Like every {@link
@@ -146,15 +147,9 @@ public final class MidRoundHarvestListener implements AgentProgressListener {
         if (harvested.equals(lastObservedTip)) {
             return;
         }
-        AdmittedRange admitted;
-        try {
-            admitted = admission.admit(taskId, harvested, rule);
-        } catch (BranchTipUnavailableException e) {
-            // A read cut off before git answered judged nothing: the same tip is judged again at
-            // the next poll, like any other unverified range.
-            pollLog.failed(MidRoundPollLog.Subject.ADMISSION, FailureReason.of(e), null);
-            return;
-        }
+        // A pair read cut off before git answered never escapes the admission: its one owner of the
+        // pair read folds it into an unverified range (D23 of harden-verification-integrity).
+        AdmittedRange admitted = admission.admit(taskId, harvested, rule);
         switch (admitted) {
             case AdmittedRange.Admitted ignored -> {
                 lastObservedTip = harvested;
@@ -166,8 +161,9 @@ public final class MidRoundHarvestListener implements AgentProgressListener {
                 pollLog.failed(
                         MidRoundPollLog.Subject.ADMISSION, refused.reason().forLog(), null);
             }
-            // Only a verdict settles a tip: an unjudged range stays unobserved, so the next poll
-            // judges it again instead of waiting for the gnome's next commit.
+            // Only a verdict settles a tip: an unjudged range — a read cut off before git answered
+            // among them — stays unobserved, so the next poll judges it again instead of waiting for
+            // the gnome's next commit.
             case AdmittedRange.Unverified unverified ->
                 pollLog.failed(
                         MidRoundPollLog.Subject.ADMISSION, unverified.evidence().forLog(), null);

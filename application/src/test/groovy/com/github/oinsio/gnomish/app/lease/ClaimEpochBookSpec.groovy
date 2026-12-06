@@ -43,17 +43,31 @@ class ClaimEpochBookSpec extends Specification {
         book.issued('PROJ-1', new ClaimEpoch(7))
 
         when:
-        book.ended('PROJ-1')
+        book.ended('PROJ-1', new ClaimEpoch(7))
 
         then:
         book.epochFor('PROJ-1').isEmpty()
     }
 
+    // FR13, D16 of harden-verification-integrity: the end names the tenure it ends, so ending a
+    //     former tenure after this instance re-claimed the task leaves the present one in the book
+    def "ending a former tenure leaves the present tenure of the same task recorded"() {
+        given:
+        book.issued('PROJ-1', new ClaimEpoch(7))
+        book.issued('PROJ-1', new ClaimEpoch(11))
+
+        when:
+        book.ended('PROJ-1', new ClaimEpoch(7))
+
+        then:
+        book.epochFor('PROJ-1').orElse(null) == new ClaimEpoch(11)
+    }
+
     // FR13: ending a tenure twice, or one never recorded, changes nothing
     def "ending an unrecorded tenure is a no-op"() {
         when:
-        book.ended('PROJ-1')
-        book.ended('PROJ-1')
+        book.ended('PROJ-1', new ClaimEpoch(7))
+        book.ended('PROJ-1', new ClaimEpoch(7))
 
         then:
         book.epochFor('PROJ-1').isEmpty()
@@ -66,7 +80,7 @@ class ClaimEpochBookSpec extends Specification {
         book.issued('PROJ-2', new ClaimEpoch(8))
 
         when:
-        book.ended('PROJ-1')
+        book.ended('PROJ-1', new ClaimEpoch(7))
 
         then:
         book.epochFor('PROJ-1').isEmpty()

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -29,8 +30,7 @@ class BuiltInConnectionsSpec extends Specification {
 
     private static VerifyCheck.Executor scm(String executor, String checkId = 'ci') {
         new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, executor, checkId, [:], Duration.ofSeconds(1),
-        Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [], VerifyCheck.VerifyIn.FRESH_BOX,
-        Threshold.ERROR, ['build'])
+        Duration.ofMinutes(1), VerifyCheck.TimeoutClass.QUALITY, [], Threshold.ERROR, ['build'], Severity.DEFAULT)
     }
 
     private static PipelineDefinition law(List<VerifyCheck> checks) {

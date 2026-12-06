@@ -122,6 +122,36 @@ public record StatusReport(
                 lastEscalation);
     }
 
+    /**
+     * The head of a tracker report ({@link TrackerReport}): the task's identity, position, decisions
+     * and totals, and no rounds — a tracker report lists the rounds its branch records apart from
+     * this head, never the state's own round list (FR24, design D5 as amended 2026-12-05 of
+     * harden-verification-integrity). No outcome or escalation either: the finish and checkpoint
+     * reports never rendered one.
+     *
+     * @param context the task's identity and human decisions; never null
+     * @param position the task's position at the report; never null
+     * @param totals the usage snapshot of the whole task; never null
+     * @return the round-less report
+     */
+    // JVMTI redefinition limit (see the note below): PIT's null-return mutant of this factory crashes
+    // its minion (RUN_ERROR) redefining the record; TrackerReportSpec covers it in full.
+    @DoNotMutate
+    static StatusReport withoutRounds(TaskContext context, Position position, UsageSnapshot totals) {
+        return new StatusReport(
+                context.taskId(),
+                context.title(),
+                context.body(),
+                position,
+                0,
+                List.of(),
+                context.decisions(),
+                lastDecisionOf(context.decisions()),
+                totals,
+                null,
+                null);
+    }
+
     // JVMTI redefinition limit (testing.md, "Per-method exemptions"): the derived accessor and
     // the helper below carry @DoNotMutate because PIT's Gregor engine crashes its own minion JVM
     // (RUN_ERROR, not a real test gap) mutating some bytecode shapes of this record's methods on

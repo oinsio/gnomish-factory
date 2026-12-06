@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.branch.ForeignRangeGate;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption;
 import com.github.oinsio.gnomish.app.port.git.BranchLocation;
@@ -23,12 +24,15 @@ import org.slf4j.MDC;
  * {@code HEAD}.
  *
  * <p>Kept in sync with {@link TakeContainerResumeBootstrap}: both must require the clone's ref
- * backend ({@code requireRefFormat}), reconcile the remote on resume-start, and build the same
+ * backend ({@code requireRefFormat}), refuse a foreign range through {@link
+ * com.github.oinsio.gnomish.app.branch.ForeignRangeGate} after the reconcile, reconcile the remote
+ * on resume-start, and build the same
  * resume bundle shape (context, outcome, last escalation, base commit and the durable base pin)
  * from the loaded task record.
  *
  * <p>Implements FR9 of add-tracker-port; FR6 of harden-task-branch-contract; FR9 of
- * add-project-registry; FR8 of fix-terminal-receipt-convergence.
+ * add-project-registry; FR8 of fix-terminal-receipt-convergence; FR23 of
+ * harden-verification-integrity.
  *
  * @param git the task-git capability set: the clone's ref-backend check, branch lookup, worktree
  *     materialization and divergence reconciliation; never null
@@ -59,6 +63,8 @@ record TakeResumeBootstrap(TaskGit git, RegisteredClone registeredClone, String 
      * @throws BranchLocationRefusedException if origin served the branch and git's object
      *     validation refused it — a fact about the branch's history, reported apart from both
      *     (FR5 of own-git-transfer-argv)
+     * @throws com.github.oinsio.gnomish.app.branch.BranchQuarantineException if the reconciled
+     *     branch is a foreign range (design D28 of harden-verification-integrity)
      * @throws com.github.oinsio.gnomish.app.port.git.DivergedBranchException if local and origin
      *     have truly diverged while no claim is held on the task: the automatic discard is the
      *     claim protocol's arbitration, so the claimless {@code run --resume} caller stops and
@@ -85,6 +91,9 @@ record TakeResumeBootstrap(TaskGit git, RegisteredClone registeredClone, String 
         String branchName = TaskIdSanitizer.branchName(taskId);
         Path worktree = git.worktrees().ensureWorktree(registeredClone, branch);
         git.worktrees().reconcile(worktree, taskId, branchName);
+        // The pair as the reconcile left it decides a foreign range, before any push or write
+        // (design D28 rule 2 of harden-verification-integrity).
+        ForeignRangeGate.afterReconcile(git.branches(), cloneDir, taskId);
         // Resume-start touchpoint (FR3 of fix-lifecycle-push): the divergence check above pulls
         // local up to what origin holds; this pushes origin up to what local holds, delivering a
         // commit an earlier instance recorded but never got pushed. Best-effort, never blocking.

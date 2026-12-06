@@ -157,7 +157,7 @@ public final class StageSanityRule {
         List<String> pinPaths = external.pinPaths();
         for (int pathIndex = 0; pathIndex < pinPaths.size(); pathIndex++) {
             String pinPath = pinPaths.get(pathIndex);
-            if (!isNormalizedRelative(pinPath)) {
+            if (!RepoRelativePath.isNormalized(pinPath)) {
                 errors.add(new ConfigError(
                         manifest,
                         "verify[%d].pinPaths[%d]".formatted(index, pathIndex),
@@ -165,24 +165,6 @@ public final class StageSanityRule {
                                 .formatted(pinPath)));
             }
         }
-    }
-
-    /**
-     * True when {@code pinPath} is a non-blank, relative path whose every
-     * {@code /}-delimited segment is a plain name — no leading {@code /}
-     * (absolute), no {@code .} or {@code ..} segment. Purely lexical; POSIX
-     * {@code /} separators, matching the repo-relative form pin paths take.
-     */
-    private static boolean isNormalizedRelative(String pinPath) {
-        if (pinPath.isBlank() || pinPath.startsWith("/")) {
-            return false;
-        }
-        for (String segment : pinPath.split("/", -1)) {
-            if (segment.equals(".") || segment.equals("..")) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static void judgeBlock(String manifest, int index, VerifyCheck.Judge judge, List<ConfigError> errors) {

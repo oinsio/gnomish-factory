@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app.killpoint
 import static com.github.oinsio.gnomish.app.HostVerificationKill.*
 import static com.github.oinsio.gnomish.app.killpoint.PendingVerificationKill.*
 
+
 /**
  * Task 4.6 of migrate-verify-to-executor-contract (FR10, NFR-R4; design D12 as amended 2026-11-12,
  * D21), the container medium's kill window W3 on the clone that wrote it, without a daemon ({@link

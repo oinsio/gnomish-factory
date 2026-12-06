@@ -48,6 +48,26 @@ final class ArgvRecorder {
         new ArgvRecorder(script, captures)
     }
 
+    /**
+     * The real CLI the recorder hands off to: {@code -PpaidSmoke.claudeBinary} when given (a path, or a
+     * name resolved on {@code PATH}), {@code claude} on {@code PATH} otherwise.
+     *
+     * @throws IllegalStateException when the name does not resolve on {@code PATH}
+     */
+    static Path realBinary() {
+        String binary = System.getProperty('paidSmoke.claudeBinary', 'claude')
+        if (binary.contains('/')) {
+            return Path.of(binary).toAbsolutePath()
+        }
+        Path found = System.getenv('PATH').split(File.pathSeparator).toList()
+                .collect { String dir -> Path.of(dir, binary) }
+                .find { Path candidate -> Files.isExecutable(candidate) }
+        if (found == null) {
+            throw new IllegalStateException("'${binary}' not on PATH")
+        }
+        found
+    }
+
     /** @return every recorded round, in no particular order */
     List<Round> rounds() {
         List<Path> argvFiles = Files.list(captureDir).withCloseable { stream ->
@@ -58,29 +78,32 @@ final class ArgvRecorder {
         argvFiles.collect { Path argvFile ->
             Path transcript = captureDir.resolve(argvFile.fileName.toString().replace('.argv', '.jsonl'))
             List<String> argv = Files.readString(argvFile).split('\u0000').toList()
-            new Round(argv, Files.exists(transcript) ? events(transcript) : [])
+            new Round(argv, Files.exists(transcript) ? jsonLines(transcript) : [])
         }
     }
 
-    private static List<Map<String, Object>> events(Path transcript) {
-        def mapper = new ObjectMapper()
+    private static List<String> jsonLines(Path transcript) {
         Files.readAllLines(transcript).findAll { String it ->
             it.startsWith('{')
-        }.collect { String it ->
-            (Map<String, Object>) mapper.readValue(it, Map)
         }
     }
 
-    /** One recorded round: the argv after the binary, and the parsed stream-json events. */
+    /** One recorded round: the argv after the binary, and its stream-json lines, raw and parsed. */
     static final class Round {
 
         final List<String> argv
 
+        final List<String> lines
+
         final List<Map<String, Object>> events
 
-        Round(List<String> argv, List<Map<String, Object>> events) {
+        Round(List<String> argv, List<String> lines) {
+            def mapper = new ObjectMapper()
             this.argv = argv
-            this.events = events
+            this.lines = lines
+            this.events = lines.collect { String it ->
+                (Map<String, Object>) mapper.readValue(it, Map)
+            }
         }
 
         /** @return the value following {@code --permission-mode}, or null */

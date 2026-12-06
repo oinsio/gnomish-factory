@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.adapter.law.PipelineLaw;
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
+import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import org.jspecify.annotations.Nullable;
@@ -49,6 +50,8 @@ final class ClaudeEntry {
      * @param law the run's frozen law, the source of each stage round's prompt; never null
      * @param equipment the run's program equipment; never null
      * @param freshBoxes the run's fresh boxes; {@code null} for a host run
+     * @param environmentLaw the run's opened law, sealed into a host check's environment (a fresh
+     *     box is sealed by its source); never null
      * @return the entry named {@link BuiltInExecutors#CLAUDE}; never null
      * @throws IllegalArgumentException when the configured base URL names no host
      */
@@ -57,7 +60,8 @@ final class ClaudeEntry {
             ChildEnvAllowlist childEnv,
             PipelineLaw law,
             ProgramRoundEquipment equipment,
-            @Nullable FreshBoxSource freshBoxes) {
+            @Nullable FreshBoxSource freshBoxes,
+            EnvironmentLaw environmentLaw) {
         var runners = new AgentRunners<>(
                 BuiltInExecutors.CLAUDE,
                 ClaudeDialect.of(factoryProperties.agentCliBinary(), VERSION, childEnv),
@@ -66,7 +70,7 @@ final class ClaudeEntry {
                 StdoutCaps.DEFAULTS);
         var checks = freshBoxes != null
                 ? AgentCheckBinding.inFreshBoxes(runners, freshBoxes)
-                : AgentCheckBinding.onHost(runners, childEnv, ProcessLaunch.grouped());
+                : AgentCheckBinding.onHost(runners, childEnv, ProcessLaunch.grouped(), environmentLaw);
         return RegistryEntry.agent(runners, law, checks);
     }
 }

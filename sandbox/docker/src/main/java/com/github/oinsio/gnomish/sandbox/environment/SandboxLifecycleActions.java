@@ -41,10 +41,7 @@ final class SandboxLifecycleActions {
      * @return whether the object is gone afterwards
      */
     boolean dispose(SandboxLifecycleClassification c, ListedDockerObject object) {
-        if (c.role() == ObjectRole.GUARD || c.role() == ObjectRole.SEED_HELPER) {
-            return succeeded(() -> docker.run(DockerCommands.removeContainer(object.name())), "removal", object);
-        }
-        if (c.role() == ObjectRole.UNRECOGNIZED) {
+        if (c.role().removedByOwnName()) {
             return succeeded(() -> docker.run(remove(object)), "removal", object);
         }
         bestEffort(() -> disposal.dispose(c.environmentKey()), "dispose of " + c.environmentKey());

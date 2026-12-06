@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult
 import com.github.oinsio.gnomish.app.port.tracker.RemoveStaleClaimResult
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
+import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import java.time.Duration
@@ -70,8 +71,8 @@ class ReapingWhileSaturatedSpec extends Specification {
     // Scenario: serve/factory-serve / Reaping while saturated
     def "a foreign claim gone stale is reaped by a standing-reaper tick while every slot is busy"() {
         given: 'every slot is busy: this instance holds both claims and beats them normally'
-        heartbeat.register(OWN_A)
-        heartbeat.register(OWN_B)
+        heartbeat.register(OWN_A, new ClaimEpoch(1))
+        heartbeat.register(OWN_B, new ClaimEpoch(1))
         def foreignVersion = version('foreign-m1')
 
         when: 'the heartbeat beats the two held claims on its own tick'
@@ -116,8 +117,8 @@ class ReapingWhileSaturatedSpec extends Specification {
     // Mock-Tracker interaction shape already exercised above.
     def "reaps a foreign stale claim once this instance's own claims are released and the snapshot empties"() {
         given: 'this instance held both claims, then released them: the live-claims snapshot is now empty'
-        heartbeat.register(OWN_A)
-        heartbeat.register(OWN_B)
+        heartbeat.register(OWN_A, new ClaimEpoch(1))
+        heartbeat.register(OWN_B, new ClaimEpoch(1))
         heartbeat.unregister(OWN_A)
         heartbeat.unregister(OWN_B)
         assert heartbeat.liveClaimsSnapshot().isEmpty()

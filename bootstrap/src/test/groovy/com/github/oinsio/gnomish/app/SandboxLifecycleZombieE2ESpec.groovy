@@ -2,8 +2,8 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
-import com.github.oinsio.gnomish.app.lease.LivenessVerdict
-import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
+import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
+import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -19,8 +19,8 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
+import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -40,12 +40,13 @@ import spock.lang.Timeout
  * disposes it: volume and network survive), and a later resume salvages the un-harvested work
  * from the surviving volume exactly as after an ordinary keep.
  *
- * <p>The claim-staleness half of "sibling seizes after TTL" ({@code StalenessMemory}/{@code
- * LivenessOracle} judging a claim's own version stale over two observations spanning the TTL) is
- * already proven by that component's own specs (task 2.x) and {@code
+ * <p>The claim-staleness half of "sibling seizes after TTL" (the claim reaper's {@code
+ * StalenessMemory} judging a claim's own version stale over two observations spanning the TTL, and
+ * removing it) is already proven by that component's own specs and {@code
  * TakeDeathAndRecoverySpecBase} at the host level; duplicating that dance here over real Docker
- * would only slow this spec down without adding coverage. This spec starts from the oracle's
- * OUTPUT — a {@link LivenessVerdict.Live} that omits the zombie's task — and proves the Docker
+ * would only slow this spec down without adding coverage. This spec starts from the ownership
+ * verdict's input after the removal — no live tenure of the zombie's task, no listed claim of its
+ * epoch (design D15 of harden-verification-integrity) — and proves the Docker
  * side of the mechanism the design promises from that verdict onward: stop, not dispose; resume
  * salvages.
  *
@@ -115,18 +116,12 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         new PipelineDefinition('1', new AutonomyLimits(3), [stage()])
     }
 
-    private static List<Segment> segments() {
-        [
-            new Segment(new AdapterBinding(BindingNames.CONTAINER, CapabilityPassport.container()), [stage()])
-        ]
-    }
-
     // A minimum age of 1ms: the zombie box in this spec is only seconds old by the time the sweep
     // runs, and the real operator default (2m) exists to protect a slot still mid-launch — not
     // something this spec is proving (that is SandboxLifecycleLaunchRaceE2ESpec's job, task 7.3).
     private static SandboxProperties sandboxProperties(String scenario) {
         new SandboxProperties(FakeAgentSandboxImage.ensureBuilt(scenario), null, null, null, [], false, null,
-        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24))
+        Duration.ofMillis(1), Duration.ofDays(7), Duration.ofHours(24), null, null)
     }
 
     // Unlike ContainerSupportFixture.real() (deliberately manual-owned, for run-mode
@@ -134,10 +129,12 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
     // actually governs — mirroring the composition root's own take/serve support
     // (ContainerSupports.takeSupport()).
     private static ContainerSupportFactory trackedContainerSupport(SandboxProperties sandbox, FactoryProperties factory) {
-        ContainerSupportFixture.tracked(ClaimEpochSource.NONE, sandbox, factory)
+        ContainerSupportFixture.tracked(StampFixture.HELD, sandbox, factory)
     }
 
     // Scenario: sandbox/sandbox-lifecycle / Abandoned running box is stopped, not destroyed
+    // D20 of harden-verification-integrity: the resume salvages the stopped zombie's volume through a
+    //     helper, never starting the box again, and disposes the box after the salvage.
     def "sweep stops a zombie box (never disposes it), and a later resume salvages the surviving volume"() {
         given: 'instance one is killed at its escalation, before the park is recorded — a real kept-stopped box'
         taskId = "CTN-ZMB-${System.nanoTime() % 100000}"
@@ -149,7 +146,6 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
 
         when:
         instanceOne.run(new RunOrder(cloneDir, null, pipeline(), false),
-                segments(),
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
                 TaskState.atStageStart('work'))
 
@@ -157,7 +153,7 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         thrown(RunKills.SimulatedKill)
 
         and: 'the kept box is stopped, volume and network retained (keep semantics)'
-        def boxName = "gnomish-box-${taskId}"
+        def boxName = ContainerE2eDocker.named('box', taskId)
         ContainerE2eDocker.containerExists(boxName)
         !ContainerE2eDocker.containerRunning(boxName)
 
@@ -173,7 +169,7 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         // real-time-wiring: a real Docker daemon stamps the boxes' creation on the wall clock, and the
         //     pass ages them against its clock; the end-to-end layer needs the same time.
         def pass = SandboxLifecyclePassFactory.create(sandboxProps, new FactoryProperties(null, null, null, null), InstantSource.system())
-        def summary = pass.run(cloneDir, new LivenessVerdict.Live(Set.of()))
+        def summary = pass.run(cloneDir, OwnershipFixture.holding())
 
         then: 'the zombie box was stopped — not disposed — volume and network retained'
         summary.contains('stopped')
@@ -185,22 +181,28 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         new ContainerResumeRunner(newAssembly(factoryProps), TaskGitFixture.real(), 'taskId',
                 trackedContainerSupport(sandboxProps, factoryProps))
                 .run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskId, null, segments())
+                taskId, null)
 
         then: 'FR2 of make-checkpoint-gate-durable (design D3): the question the dead run never parked is re-raised from the round record'
         thrown(RunParkedException)
 
-        and: 'the leftover was salvaged in-box and harvested — the un-harvested tail is not lost'
+        and: 'the leftover was salvaged through a helper and harvested — the un-harvested tail is not lost'
         def branch = "gnomish/${taskId}"
         def salvageSha = gitOutput(cloneDir, 'log', branch, '--format=%H', '--grep', '^gnomish: salvage$')
         salvageSha
         gitOutput(cloneDir, 'ls-tree', '-r', '--name-only', salvageSha).contains('leftover.txt')
 
+        and: 'the zombie box was disposed after its salvage, never run again, and no helper is left'
+        !ContainerE2eDocker.containerExists(boxName)
+        ContainerE2eDocker.taskObjects(taskId).every {
+            !it.startsWith('gnomish-salvage-') && !it.endsWith(boxName.substring(boxName.lastIndexOf('-')))
+        }
+
         when: 'the operator answers it (the gnome, past its first attempt, plays a plain round)'
         new ContainerResumeRunner(newAssembly(factoryProps), TaskGitFixture.real(), 'taskId',
                 trackedContainerSupport(sandboxProps, factoryProps))
                 .run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskId, 'use the default', segments())
+                taskId, 'use the default')
 
         then: 'no further stop'
         noExceptionThrown()

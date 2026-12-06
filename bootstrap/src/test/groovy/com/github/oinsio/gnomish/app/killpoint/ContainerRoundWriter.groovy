@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.adapter.git.EnvironmentAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.LocalBoxEnvironment
 import com.github.oinsio.gnomish.adapter.git.PushBestEffortAttemptPersistence
+import com.github.oinsio.gnomish.adapter.git.RoundBox
 import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.ClaudeStageFixture
@@ -15,14 +16,17 @@ import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.fake.*
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.environment.EnvironmentLease
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Optional
 
 /**
  * The container medium's round writer of a {@link TakeKillPointWorld}: the whole production round,
@@ -57,20 +61,31 @@ final class ContainerRoundWriter {
      * and the tip it leaves checked against {@code expected}'s position.
      */
     void write(TaskState expected) {
-        boolean asks = expected.attempts().last().stop() instanceof Stop.DecisionNeeded
+        run(expected.attempts().last().stop() instanceof Stop.DecisionNeeded)
+        assert world.tipState().position() == expected.position(): 'the container round left another position'
+        assert world.tipState().attempts().last().stop().class == expected.attempts().last().stop().class
+    }
+
+    /**
+     * The world's whole pipeline as production runs it in a box, the fake agent passing every round
+     * (or asking, when {@code asks}), from the first stage's start — every round committed and
+     * registered as production's do; the engine's outcome handed back, never recorded.
+     */
+    TaskOutcome run(boolean asks = false) {
         def rounds = new CurrentRound()
         def box = new LocalBoxEnvironment(world.repoDir, Files.createTempDirectory(root, 'box'))
-        def lease = new EnvironmentLease({
-            -> box
-        }, TaskIdSanitizer.branchName(world.taskId),
-        KillPointTakeRoutes.segments(world.definition))
-        def source = new SandboxRoundEnvironmentSource(lease, new GitProcessRunner(), world.repoDir, world.taskId, rounds,
+        def roundBox = new RoundBox({ RoundToken served ->
+            box
+        }, new GitProcessRunner(), world.repoDir, world.taskId, rounds)
+        def source = new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), new GitProcessRunner(), world.repoDir, world.taskId, rounds,
                 new VirtualClock())
         def executor = ClaudeStageFixture.executor(FakeAgentSupport.propertiesFor(asks ? 'decision-needed' : 'plain-round'), new VirtualClock(LocalBoxEnvironment.EXEC_STAMP.plusSeconds(3600)), ChildEnvAllowlist.none(), TAKE_LAW, source)
         // Behind the closing push, as ContainerRunSupport#persistence assembles it: the state commit
         // becomes the factory register (design D13 of tighten-spec-contract).
         def persistence = new PushBestEffortAttemptPersistence(
-                new EnvironmentAttemptPersistence(box, new GitProcessRunner(), world.repoDir, objects, rounds, world.epochs),
+                new EnvironmentAttemptPersistence({
+                    -> Optional.of(box)
+                }, new GitProcessRunner(), world.repoDir, objects, rounds, world.epochs, new VirtualClock()),
                 new BestEffortClosingPush(new GitProcessRunner()), world.repoDir)
         def clock = new VirtualClock()
         // The engine's check rounds through the run's check dispatch, as the run assembly routes them
@@ -80,11 +95,10 @@ final class ContainerRoundWriter {
         new Engine().run(world.definition, context(),
                 TaskState.atStageStart(world.definition.stages().first().name()),
                 new DirectoryWorkspace(Files.createTempDirectory(root, 'workspace')), ports)
-        assert world.tipState().position() == expected.position(): 'the container round left another position'
-        assert world.tipState().attempts().last().stop().class == expected.attempts().last().stop().class
     }
 
-    private TaskContext context() {
+    /** The task context the rounds run with: the one the world created the task with. */
+    TaskContext context() {
         new TaskContext(world.taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
     }
 }

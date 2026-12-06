@@ -1,7 +1,9 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
+import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
  * FR4, FR11, FR12, NFR-C2 of fix-terminal-receipt-convergence (design D2, D5, D13): the one claimless
@@ -74,6 +76,25 @@ class ClaimlessDeliveredCleanupSpec extends ClaimlessDeliveredCleanupWorld {
         0 * tracker._
         left.isEmpty()
     }
+    // FR20 of harden-verification-integrity (D24): a tracking ref the locate's fetch could not
+    //     refresh is not origin's branch — it is neither classified, adopted nor cleaned
+    def "FR20: a tracking ref the locate could not refresh decides nothing"() {
+        given:
+        def unobserved = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1',
+                new BranchLocation.OriginRead.Unobserved(UntrustedText.factory('the touchpoint fetch exited 128')))
+
+        when:
+        def left = hostCleanup().converge(CLONE_DIR, TASK_REF, completingPipeline())
+
+        then:
+        1 * branches.locate(CLONE_DIR, 'PROJ 1') >> unobserved
+        0 * branches.classifyShape(*_)
+        0 * branches.adopt(*_)
+        0 * tracker._
+        0 * hostStore._
+        0 * worktreeDisposal._
+        left.isEmpty()
+    }
     // FR11, NFR-C2: only a CompletedUncleaned tip costs a tracker read; any other tip is adopted
     //     nothing, written nothing, and hands nothing back
     def "FR11: a #tip.label() tip after the locate costs no tracker read and no adoption"() {
@@ -98,6 +119,8 @@ class ClaimlessDeliveredCleanupSpec extends ClaimlessDeliveredCleanupWorld {
             new BranchShape.Parked(),
             new BranchShape.Answered(),
             new BranchShape.Delivered(),
+            // FR23 of harden-verification-integrity: a foreign range is the operator's, never a cleanup
+            new BranchShape.ForeignRange('a' * 40, 'b' * 40),
             new BranchShape.UnsupportedVersion('state.json', 9, 1),
             new BranchShape.Corrupt('bad'),
             new BranchShape.Unknown('diverged')

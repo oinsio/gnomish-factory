@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.adapter.scm.ScmConnectionReader
 import com.github.oinsio.gnomish.app.AgentEntryFixture
 import com.github.oinsio.gnomish.app.BuiltInConnections
 import com.github.oinsio.gnomish.app.BuiltInEntries
+import com.github.oinsio.gnomish.app.BuiltInEntriesFixture
 import com.github.oinsio.gnomish.app.CheckDispatch
 import com.github.oinsio.gnomish.app.CheckRoundRoute
 import com.github.oinsio.gnomish.app.ConnectionProfiles
@@ -29,6 +30,7 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
+import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gitobjects.GitObjectsFixture
 import com.github.oinsio.gnomish.gitobjects.ObjectId
@@ -72,7 +74,8 @@ class PlatformCheckRounds implements GitObjectsFixture {
         def equipment = new ProgramRoundEquipment(ProgramBounds.DEFAULTS, VirtualTimeEquipment.create(),
                 TestChildEnvironment.hostAllowlist().programGrant(), Path.of('/tmp'), LastRegisteredCommit.NONE)
         def builtIns = new BuiltInEntries(new FilesExistCheckRunner(), shell,
-                HttpCheckProbe.guarded(new OperatorEgress(inProcessEgress), secrets, HttpRunContext.none()), secrets, clock, equipment.bounds())
+                HttpCheckProbe.guarded(new OperatorEgress(inProcessEgress), secrets, HttpRunContext.none()), secrets, clock, equipment.bounds(),
+                BuiltInEntriesFixture.NO_CHANGES)
         def registry = ExecutorRegistry.of(DescribedLaws.connected((admission as BuiltInConnections.Admission.Admitted).connections()),
                 definition, PipelineLaw.ofContent([:]), equipment, builtIns, null, AgentEntryFixture.idle(equipment))
         def stages = { request ->
@@ -90,7 +93,7 @@ class PlatformCheckRounds implements GitObjectsFixture {
 
     /** An attempt commit on the law commit that keeps the workflow and adds {@code work}; its sha. */
     String attempt(String work) {
-        objects.commit(new CommitRequest('refs/heads/gnomish/' + work, Optional.empty(), law,
+        objects.commit(FixtureCommits.request('refs/heads/gnomish/' + work, Optional.empty(), law,
                 [
                     new TreeEdit.PutFile('src/' + work + '.txt', work.getBytes(StandardCharsets.UTF_8))
                 ], metadata())).hex()

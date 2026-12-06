@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
+import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.nio.file.Path
 import java.time.Duration
 import spock.lang.Specification
@@ -39,7 +40,7 @@ class ShellCommandCheckRunnerFindingsReadSpec extends Specification implements S
      * calling thread's interrupt flag is already set.
      */
     private CheckEnvironmentSource recordingSource() {
-        def host = new HostCheckEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist())
+        def host = new HostCheckEnvironmentSource(new VirtualClock(), TestChildEnvironment.hostAllowlist(), TestLaws.empty())
         return { check, workspace ->
             def acquired = host.acquire(check, workspace)
             def environment = new RecordingEnvironment(acquired.environment())

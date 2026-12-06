@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import java.nio.file.Files
@@ -27,13 +28,18 @@ final class PendingRoundKills {
         }
     }
 
-    /** Where an instance dies: around its stage port, around its persistence, and the git it lands with. */
+    /**
+     * Where an instance dies: around its stage port, around its persistence, and the git it lands with;
+     * and the free-space probe its box run's pieces carry, which a run ending on a full runtime reads
+     * under the thresholds (FR15 of harden-verification-integrity).
+     */
     static final class Kill {
         Closure<StageExecutor> port = { StageExecutor it -> it }
         Closure<AttemptPersistence> persistence = { AttemptPersistence it ->
             it
         }
         GitProcessRunner git
+        RuntimeDiskProbe disk = RuntimeDiskProbe.noRuntime()
     }
 
     /** Dies at its {@code n}-th poll, before the request reaches the executor (K2). */

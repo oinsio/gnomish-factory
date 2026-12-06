@@ -3,7 +3,9 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.DoNotMutate;
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
 import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
+import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit;
+import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.take.ParkTransition;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
@@ -52,11 +54,21 @@ import org.jspecify.annotations.Nullable;
  * {@code DecisionNeeded} the human already answered resumes through {@link TakeDecisionResume}
  * rather than being wrongly re-parked (see {@code InMemoryTakeLifecycleEscalateResumeSpec}).
  *
- * <p>Implements FR10, D10, NFR-C1 of add-claim-heartbeat; FR2 of fix-terminal-receipt-convergence.
+ * <p>A deferred checkpoint park lists the rounds its branch records through the same {@link
+ * TakePauseExit} a fresh one uses, built over the task-git bundle this reconcile holds (FR24 of
+ * harden-verification-integrity).
+ *
+ * <p>Implements FR10, D10, NFR-C1 of add-claim-heartbeat; FR2 of fix-terminal-receipt-convergence;
+ * FR24 of harden-verification-integrity.
  */
 final class TakeReconcile {
 
-    private TakeReconcile() {}
+    private final TakePauseExit pauseExit;
+
+    /** @param git the task-git capability set the recorded rounds are read through; never null */
+    TakeReconcile(TaskGit git) {
+        this.pauseExit = new TakePauseExit(new RecordedRoundsRead(git.store()));
+    }
 
     /**
      * Posts the deferred park for an {@code Escalated}/{@code Paused} branch whose "tracker-write
@@ -93,7 +105,7 @@ final class TakeReconcile {
      *     wiring's (FR18 of supervise-daemon-loops-and-embed-dashboard); never null
      * @return the {@link TakeResult.AwaitingHuman} the deferred park produced; never null
      */
-    static TakeResult deliverPark(
+    TakeResult deliverPark(
             ResumedBranch branch,
             TaskState finalState,
             Runnable clearMarker,
@@ -105,7 +117,7 @@ final class TakeReconcile {
         var transition = new ParkTransition.Recovered(parkDelivery, clearMarker);
         if (branch.outcome() instanceof RecordedOutcome.Paused(var passedStage)) {
             var pausedOutcome = new TaskOutcome.Paused(finalState, passedStage);
-            return TakePauseExit.finish(pausedOutcome, branch.context(), branch.branchName(), order, retry, transition);
+            return pauseExit.finish(pausedOutcome, branch.context(), branch.branchName(), order, retry, transition);
         }
         // The only remaining park kind is Escalated: resumeExisting calls deliverPark solely for an
         // Escalated/Paused branch, and recordOutcome always records lastEscalation alongside an

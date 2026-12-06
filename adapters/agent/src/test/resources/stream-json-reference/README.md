@@ -22,6 +22,16 @@ no live CLI still emits a `result` event that omits `modelUsage`, so the
 fallback-to-init-model path needs a synthetic fixture. It round-trips
 through the scrubber unchanged.
 
+The `repo-policy-isolation` dump is the record of one fact about the real
+CLI rather than a parser fixture: an executor round the factory ran in a
+working copy whose `.claude/settings.json` tries to widen the agent (a
+`SessionStart` hook, extra allowed tools, `bypassPermissions`), under the
+round's own configuration directory and `--setting-sources=user`. It is
+recorded by `PaidSmokeRepoPolicyIsolationSpec` (`paidSmokeTest`, task 8.2
+of `harden-verification-integrity`) and replayed in every build by
+`ClaudeRepoPolicyIsolationReplaySpec`: no hook event, the factory's
+permission mode, a completed round.
+
 `ReferenceDumpScrubber` (in `e2e/paidsmoke/`, see its javadoc for the
 exact strip/keep contract — change `harden-reference-dump-scrubber`)
 strips: workspace and home paths, the macOS `/private/var/folders/…` temp
@@ -51,6 +61,7 @@ catch.
 | `subagent-round.reference.json`             | a top-level `Agent` call delegating to a subagent: nested events carry `parent_tool_use_id` (excluded from the top-level trace); the subagent ran on the main model, so `modelUsage` has one entry |
 | `judge-verdict.reference.json`              | a judge-shaped round: a read-only tool call (`Read`), final message is a fenced JSON verdict (`{"passed": true, ...}`)                                                         |
 | `result-without-model-usage.reference.json` | hand-authored: a `result` event carrying only the flat `usage` field — `modelUsage` omitted entirely, exercising the fallback-to-init-model path                                 |
+| `repo-policy-isolation.reference.json`      | an executor round in a working copy whose `.claude/settings.json` tries to widen the agent, under the factory's isolation: no hook event, the factory's permission mode |
 
 ## Distinction from `fake-agent/scenarios/`
 

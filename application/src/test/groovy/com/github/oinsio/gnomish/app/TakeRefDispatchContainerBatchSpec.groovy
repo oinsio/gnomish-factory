@@ -24,7 +24,6 @@ import com.github.oinsio.gnomish.sandbox.AdapterBindingRegistry
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.BindingTrustTable
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
-import com.github.oinsio.gnomish.sandbox.Segment
 import java.nio.file.Path
 import java.time.Duration
 import org.slf4j.LoggerFactory
@@ -60,7 +59,7 @@ class TakeRefDispatchContainerBatchSpec extends Specification implements RunChai
             taskRepository() >> repository
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> ({} as Workspace)
-            pieces(_) >> new SandboxRunPieces(null, null, null, null, null, null, null)
+            pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
         }
     }
 
@@ -69,8 +68,8 @@ class TakeRefDispatchContainerBatchSpec extends Specification implements RunChai
     private ContainerTakeSupport containerTakeSupport(Map<String, TaskRepository> repositories) {
         def registry = AdapterBindingRegistry.ratified([containerProvider()], BindingTrustTable.firstParty())
         def bindings = new BindingProperties(null, [:])
-        def sandbox = new SandboxProperties('an-image', null, null, null, [], false, null, null, null, null)
-        ContainerSupportFactory containerSupport = { Path clone, String id, List<Segment> segments, PipelineDefinition definition, List<String> creds ->
+        def sandbox = new SandboxProperties('an-image', null, null, null, [], false, null, null, null, null, null, null)
+        ContainerSupportFactory containerSupport = { Path clone, String id, PipelineDefinition definition, List<String> creds ->
             stubSupport(repositories[id])
         }
         new ContainerTakeSupport(new SandboxModeSelector(bindings, sandbox, registry, {

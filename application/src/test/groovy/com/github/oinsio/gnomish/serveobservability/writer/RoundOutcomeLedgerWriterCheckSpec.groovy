@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.serveobservability.InstanceInfo
 import com.github.oinsio.gnomish.serveobservability.json.LedgerJson
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -51,8 +52,12 @@ class RoundOutcomeLedgerWriterCheckSpec extends Specification implements Rotatin
     static final RoundExecutor SCM_STATUS = new RoundExecutor('scm-status', UntrustedText.factory('built-in'))
 
     private static EngineEvent.CheckFinished finished(int index, CheckOutcome outcome) {
+        finished(index, outcome, new Verdict.Pass(null, []), Severity.BLOCKING)
+    }
+
+    private static EngineEvent.CheckFinished finished(int index, CheckOutcome outcome, Verdict verdict, Severity severity) {
         new EngineEvent.CheckFinished(KEY, new CheckResult(new CheckRef(index, UntrustedText.manifest('external:scm-status:ci')),
-                new Verdict.Pass(null, []), Duration.ZERO), outcome)
+                verdict, Duration.ZERO, severity), outcome)
     }
 
     // Scenario: verification/pending-poll / Kill after persist resumes the poll
@@ -77,7 +82,8 @@ class RoundOutcomeLedgerWriterCheckSpec extends Specification implements Rotatin
                 status : 'completed',
                 check : 1,
                 resumedKey: 'sonar-AY12',
-                pendingKey: null
+                pendingKey: null,
+                severity : 'blocking'
             ]
         ]
     }
@@ -96,6 +102,30 @@ class RoundOutcomeLedgerWriterCheckSpec extends Specification implements Rotatin
         'with a quality failure' | failed(ExecutionResult.FailureClass.QUALITY) || 'failed/quality'
         'with no verdict' | failed(ExecutionResult.FailureClass.INFRASTRUCTURE) || 'failed/infrastructure'
         'at a bound' | failed(ExecutionResult.FailureClass.LIMIT) || 'failed/limit'
+    }
+
+    // Scenario: verification/verification-hardening / Advisory infrastructure failure
+    // FR6 of harden-verification-integrity: the ledger records an advisory check that could not
+    //     verify as unavailable — its failed/infrastructure tagged advisory, the severity its result carries
+    def "an advisory check that could not verify is recorded failed/infrastructure tagged advisory"() {
+        when:
+        writer().onEvent(finished(2, new CheckOutcome(SCM_STATUS, failed(ExecutionResult.FailureClass.INFRASTRUCTURE), null),
+                new Verdict.CannotVerify(UntrustedText.factory('down'), UntrustedText.factory('')), Severity.ADVISORY))
+
+        then:
+        ledgerLines().collect {
+            [
+                it.check,
+                it.status,
+                it.severity
+            ]
+        } == [
+            [
+                2,
+                'failed/infrastructure',
+                'advisory'
+            ]
+        ]
     }
 
     // NFR-O2: only the round event and an executor check's finish write a line

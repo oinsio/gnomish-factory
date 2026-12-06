@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
@@ -24,19 +26,21 @@ class ContainerEnvironmentsSeamSpec extends Specification implements ContainerEn
     static final String KEY = 'org-repo-9'
 
     private ContainerEnvironments factoryBuilt(OwnershipMode mode, ChildEnvAllowlist allowlist) {
-        new ContainerEnvironmentFactory(sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), mode).forTask(
-                KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), allowlist, 'proj-1',
-                { -> DenialRestoration.none() }, [])
+        new ContainerEnvironmentFactory(sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'),
+                DiskThresholds.DEFAULTS).forTask(
+                KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), allowlist, StampFixture.of(mode),
+                { -> DenialRestoration.none() }, [], LeftoverReclaim.NONE)
     }
 
     // FR19 of make-checkpoint-gate-durable: the app-layer assemblies construct through the
-    // factory because DockerCli is package-private; the installation half (mode) comes from the
-    // factory's construction and the per-task half (key) from forTask
-    def "the factory builds the per-task seam for the key and mode it was given"() {
+    // factory because DockerCli is package-private; the per-task half — the key and the run's
+    // ownership, its mode among it (design D14 as amended of harden-verification-integrity) — comes
+    // from forTask
+    def "the factory builds the per-task seam for the key and the run ownership's mode it was given"() {
         when: 'the production construction path runs'
         def seam = factoryBuilt(mode, ChildEnvAllowlist.none())
 
-        then: 'the seam is real, carries the round key it was built for and the factory\'s mode'
+        then: 'the seam is real, carries the round key it was built for and the run\'s mode'
         seam.baseKey() == KEY
         seam.ownershipMode() == mode
 
@@ -75,8 +79,8 @@ class ContainerEnvironmentsSeamSpec extends Specification implements ContainerEn
 
         and:
         new ContainerEnvironments(
-                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), OwnershipMode.MANUAL, ImageContractCheck.current()),
-                KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), 'proj-1',
+                new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
+                KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.manual(),
                 { -> DenialRestoration.none() }, [])
                 .ownershipMode() == OwnershipMode.MANUAL
     }
@@ -90,14 +94,29 @@ class ContainerEnvironmentsSeamSpec extends Specification implements ContainerEn
         !environments(KEY, ChildEnvAllowlist.none()).scrubsCredential('GNOMISH_PROBE_TOKEN')
     }
 
-    // FR6: keep semantics — the round container is stopped, volume and network stay for resume
-    def "stopKeeping stops exactly the round key's container"() {
+    // FR6: keep semantics — the round containers are stopped, volume and network stay; FR9, D12 of
+    // harden-verification-integrity: found by their stamp — the round key's boxes in the project —
+    // and reached as kept boxes, never by a name computed from the key
+    def "stopKeeping stops every round container of the key the project's stamp selects"() {
+        given: 'the round key lists two boxes, one with its container and one without'
+        def selector = StampFixture.tracked().boxesOf(KEY)
+        docker.onRun = { List<String> args ->
+            args == DockerLifecycleCommands.listStamped(ObjectKind.CONTAINER, selector)
+            ? DockerResult.of(0, 'gnomish-guard-' + KEY + '-k0\ngnomish-box-' + KEY + '-k0\ngnomish-box-' + KEY + '-k1\n', '')
+            : args == DockerLifecycleCommands.listStamped(ObjectKind.VOLUME, selector)
+            ? DockerResult.of(0, 'gnomish-vol-' + KEY + '-k2\n', '') : DockerResult.of(0, '', '')
+        }
+
         when:
         environments(KEY, ChildEnvAllowlist.none()).stopKeeping()
 
-        then: 'the one docker invocation is the stop of this task\'s container'
-        docker.runs == [
-            DockerCommands.stop(FactoryDockerLabels.containerName(KEY))
+        then: 'the listings by project and key, then one stop per task container, none for the remnant'
+        docker.runs == ObjectKind.values().collect {
+            DockerLifecycleCommands.listStamped(it, selector)
+        } + [
+            DockerCommands.stop('gnomish-box-' + KEY + '-k0'),
+            DockerCommands.stop('gnomish-box-' + KEY + '-k1')
         ]
+        selector.projectId() == 'proj-1'
     }
 }
