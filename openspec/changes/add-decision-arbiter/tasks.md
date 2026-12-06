@@ -29,8 +29,9 @@ fresh check box are theirs. TDD throughout (`.claude/rules/testing.md`).
 
 - [ ] 2.1 Only a `DecisionNeeded` stop built from a valid `decision-request`
       reaches the consult; an invalid answer stays FR20's `failed/quality`
-      result with one finding — no consult, no park; specs for both
-      `agent-executor` scenarios (FR3, D6)
+      result with one finding — no consult, no park; specs for the
+      `agent-executor` scenarios "Well-formed request qualifies for consult" and
+      "Malformed request is a quality failure, never a consult or a park" (FR3, D6)
 
 ## 3. The consult as a `decision` request
 

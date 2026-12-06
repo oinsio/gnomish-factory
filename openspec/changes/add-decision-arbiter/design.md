@@ -228,7 +228,7 @@ runner (D2), and D7 extends the one builder. No new pair is declared.
   verdict is acted on before it is durable; a kill before the decision
   commit re-pays one consult (D12).
 - The consult adds latency and cost to decision rounds → bounded by
-  `maxDecisions` (engine wall) and exactly-one-consult-per-request.
+  `maxDecisions` (engine wall) and at most one consult per recorded request (NFR-C1, D12).
 - An arbiter decision is announced to the tracker every time (D9), more
   notes than a per-verdict flag would post → accepted: each note is one
   decision the human may veto, and the cap bounds their number.

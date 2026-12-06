@@ -14,7 +14,7 @@ never a decision request, never a park.
 - **WHEN** the round's answer file holds a valid `decision-request` with a question and two options
 - **THEN** the request is eligible for an arbiter consult
 
-#### Scenario: Malformed request falls back to human path with feedback
+#### Scenario: Malformed request is a quality failure, never a consult or a park
 - **WHEN** the round's answer file holds free text without options on an arbiter-enabled stage
 - **THEN** no consult happens and no task parks, and the round fails with one quality finding
   naming the validation error

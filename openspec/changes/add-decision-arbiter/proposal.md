@@ -104,8 +104,8 @@ weakening any verification gate.
   quality failure with one finding naming the validation error (FR20 of
   `extract-agent-round-runner`): no arbiter consult, no park.
 - FR4: On a valid `DECISION_NEEDED` round with an arbiter configured and
-  the cap unspent, the engine consults the arbiter exactly once for that
-  request. The consult is a `decision` request of the executor contract, and the
+  the cap unspent, the engine consults the arbiter for that request — at
+  most once per recorded request (NFR-C1, D12). The consult is a `decision` request of the executor contract, and the
   verdict is its `select` answer: decided when `chosen` is one of the
   request's enumerated options, with its rationale. Any other result except
   an infrastructure failure classifies as cannot-decide.
