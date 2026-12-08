@@ -1,0 +1,5 @@
+{"seq":0,"tool":"Bash","start":"2026-12-08T12:16:07.577260Z","durationMillis":553}
+{"seq":1,"tool":"Bash","start":"2026-12-08T12:16:10.851034Z","durationMillis":40}
+{"seq":2,"tool":"Edit","start":"2026-12-08T12:16:16.215762Z","durationMillis":66}
+{"seq":3,"tool":"Edit","start":"2026-12-08T12:16:18.722933Z","durationMillis":60}
+{"seq":4,"tool":"Bash","start":"2026-12-08T12:16:21.361515Z","durationMillis":786}

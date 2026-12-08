@@ -10,10 +10,13 @@ limit-shaped stream has today. What shapes the approach, each read in code on 20
   `ClaudeDialect.status` returns `Completed` for any subtype that does not start with `error_`.
 - The engine has one road for "this round failed, and it is not the task's fault and not a
   verdict": `FailedRoundGate` raises `RuntimeDiskRefusedException` after a failed round and
-  before it is recorded; the eight sites task 4.1 lists pass it by type, four of them `catch`
-  clauses; `ClaimedRunFailureDispatch` turns it
-  into `TakeResult.OperatorPreconditionUnmet` with a plain release. `ProgramStageExecutor.inRound`
-  catches every `RuntimeException` and has no such rethrow.
+  before it is recorded; six sites pass it by type today — four `catch` clauses
+  (`RoundExecution`, `VerifyOrchestrator`, `AgentCheckBinding`, `ProgramCheckBinding`), the
+  `instanceof` arm of `SandboxCheckEnvironmentSource` and the multi-catch of
+  `TakeDispositionResume`; `ClaimedRunFailureDispatch` turns it into
+  `TakeResult.OperatorPreconditionUnmet` with a plain release. The catch-alls
+  `ProgramStageExecutor.inRound` and `DecisionTransition.consult` catch every `RuntimeException`
+  and have no such rethrow; they gain it in task 4.1.
 - On the `add-decision-arbiter` branch the infrastructure reason is a field of the contract's
   result only; the engine's `ExecutionResult.Failed` carries class, reason text and details.
 - `DaemonConditions` is the daemon's only condition holder: in memory, per process, opened by a
