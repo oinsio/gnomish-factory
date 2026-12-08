@@ -31,7 +31,7 @@ class ProgramResultRunUrlSpec extends Specification {
     private static VerdictAnswer.Sarif mapped(List<Map> runs) {
         def answer = new ObjectMapper().valueToTree([kind: 'verdict', sarif: [version: '2.1.0', runs: runs]])
         def result = new ExecutorResult(Status.COMPLETED, null, null, null, answer, Usage.absent(), [])
-        def engine = ProgramResultMapping.toEngine('ci-relay', Role.VERDICT, KEY, result, [])
+        def engine = ProgramResultMapping.toEngine('ci-relay', Role.VERDICT, KEY, result, [], [])
         (engine.answer() as ExecutionResult.VerdictReply).answer() as VerdictAnswer.Sarif
     }
 

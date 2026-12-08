@@ -42,11 +42,54 @@ public sealed interface EscalationReportDto {
     /**
      * A human decision was requested.
      *
+     * <p>{@code consults} and {@code capReached} carry what the stage's arbiter made of the request
+     * (design D17 of add-decision-arbiter, as amended at task 7.1a), so the recorded escalation is the
+     * report whole and a reader of the last escalation names the same case the park did. Both are
+     * additive under contract v1 and omitted when they hold nothing, so a request no arbiter was asked
+     * about keeps the bytes it had before they existed; a document written before them binds {@code
+     * consults} to null, which the canonical constructor normalizes to empty, and {@code capReached}
+     * to null. A consult is written as {@code state.json} writes it on a round's stop ({@link
+     * StateConsultDto}): the consult has one wire form.
+     *
      * @param type the discriminator, always {@code "decisionNeeded"}
      * @param question what the human must decide
      * @param options the candidate answers, free text
+     * @param consults the arbiter consults that preceded the escalation, oldest first; possibly empty,
+     *     absent in documents written before the field existed
+     * @param capReached the spent decision cap, or null when the cap was not what parked the request
      */
-    record DecisionNeeded(String type, String question, List<String> options) implements EscalationReportDto {}
+    record DecisionNeeded(
+            String type,
+            String question,
+            List<String> options,
+
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<StateConsultDto> consults,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            CapReached capReached)
+            implements EscalationReportDto {
+
+        public DecisionNeeded {
+            consults = absentAsEmpty(consults);
+        }
+    }
+
+    /**
+     * The spent decision cap of a decision request (NFR-C1 of add-decision-arbiter): the stage's
+     * {@code maxDecisions} and the arbiter decisions the stage had recorded when the cap was found
+     * spent, named by their numbers — positions in the same document's {@code decisions[]}, counted
+     * from one — never copied (design D17 as amended at task 7.1b; {@link SpentCapMapper}). Not a kind:
+     * the {@code capReached} member of {@link DecisionNeeded}.
+     *
+     * @param maxDecisions the stage's cap that was reached
+     * @param decided the numbers of the arbiter's decisions in the stage, oldest first; possibly empty
+     */
+    record CapReached(int maxDecisions, List<Integer> decided) {
+
+        public CapReached {
+            decided = absentAsEmpty(decided);
+        }
+    }
 
     /**
      * An infrastructure failure prevented verifying a check.
@@ -121,4 +164,14 @@ public sealed interface EscalationReportDto {
      * @param bound the text naming the bound that was reached
      */
     record BudgetExhausted(String type, String bound) implements EscalationReportDto {}
+
+    /**
+     * An absent list member — a document written before the member existed — reads as empty. Kept
+     * as an explicit static method rather than inline in the compact constructors: PIT's record
+     * filter suppresses mutations inside a record's canonical constructor, which would exempt this
+     * default from the mutation gate (as {@link StateDenialMapper#absentAsEmpty} for the denials).
+     */
+    private static <T> List<T> absentAsEmpty(@Nullable List<T> members) {
+        return members == null ? List.of() : List.copyOf(members);
+    }
 }

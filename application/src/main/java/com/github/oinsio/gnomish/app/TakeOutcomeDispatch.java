@@ -7,7 +7,6 @@ import com.github.oinsio.gnomish.app.take.AbortTrigger;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalTransitions;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
-import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 
 /**
@@ -44,7 +43,8 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
  * behavior is {@link #dispatch}; (c) the name has existed since collapse-composition-roots.
  *
  * <p>Implements FR9, FR12, FR13, FR18, D2, D3, D11, D12 of add-tracker-port; FR1 of
- * add-serve-sandbox-lifecycle; FR18, FR22 of supervise-daemon-loops-and-embed-dashboard.
+ * add-serve-sandbox-lifecycle; FR18, FR22 of supervise-daemon-loops-and-embed-dashboard; FR8, FR9 of
+ * add-decision-arbiter (the exits read the outcome's final context, D15).
  */
 final class TakeOutcomeDispatch {
 
@@ -73,20 +73,15 @@ final class TakeOutcomeDispatch {
      * Dispatches {@code outcome} to its terminal handler and returns the {@link TakeResult} it
      * produced.
      *
-     * @param outcome the engine's terminal outcome for this run; never null
-     * @param context the task context the run executed with; never null
+     * @param outcome the engine's terminal outcome for this run, carrying the context the run ended
+     *     with, which the finish and checkpoint reports read (D15 of add-decision-arbiter); never null
      * @param branchName the task's branch name, for {@code Completed}/{@code Paused} reporting
      * @param order the take order the run executed: the tracker the terminal write is made
      *     through, the task's identity and this instance's identity; never null
      * @param transitions the run's terminal transitions; valid for this call only, never retained
      * @return the {@link TakeResult} the terminal outcome maps to
      */
-    TakeResult dispatch(
-            TaskOutcome outcome,
-            TaskContext context,
-            String branchName,
-            TakeOrder order,
-            TerminalTransitions transitions) {
+    TakeResult dispatch(TaskOutcome outcome, String branchName, TakeOrder order, TerminalTransitions transitions) {
         return switch (outcome) {
             case TaskOutcome.Aborted aborted -> {
                 var facts = order.tracker().fetchTask(order.ref()).abortFacts();
@@ -101,9 +96,8 @@ final class TakeOutcomeDispatch {
             case TaskOutcome.Escalated escalated ->
                 TakeEscalationExit.exit(escalated, order, retry, transitions.park());
             case TaskOutcome.Completed completed ->
-                finishReport.finish(completed, context, branchName, order, retry, transitions.finish());
-            case TaskOutcome.Paused paused ->
-                pauseExit.finish(paused, context, branchName, order, retry, transitions.park());
+                finishReport.finish(completed, branchName, order, retry, transitions.finish());
+            case TaskOutcome.Paused paused -> pauseExit.finish(paused, branchName, order, retry, transitions.park());
         };
     }
 }

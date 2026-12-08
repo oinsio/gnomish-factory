@@ -70,10 +70,10 @@ class TakeFinishReportSpec extends Specification {
     def "finish renders a full report and calls tracker.finish"() {
         given: 'the claim is still ours, so the pre-write guard lets the finish through (FR7)'
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
-        def completed = new TaskOutcome.Completed(STATE)
+        def completed = new TaskOutcome.Completed(STATE, CONTEXT)
 
         when:
-        def result = new TakeFinishReport(RecordedHistoryFixtures.none()).finish(completed, CONTEXT, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
+        def result = new TakeFinishReport(RecordedHistoryFixtures.none()).finish(completed, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then:
         1 * tracker.finish(REF, { String summary ->
@@ -107,7 +107,7 @@ class TakeFinishReportSpec extends Specification {
         String published = null
 
         when:
-        new TakeFinishReport(RecordedHistoryFixtures.none()).finish(new TaskOutcome.Completed(STATE), context, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
+        new TakeFinishReport(RecordedHistoryFixtures.none()).finish(new TaskOutcome.Completed(STATE, context), BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then:
         1 * tracker.finish(REF, _ as String) >> { TaskRef ref, String summary ->
@@ -133,11 +133,11 @@ class TakeFinishReportSpec extends Specification {
     def "finish returns a Delivered result whose summary matches the tracker.finish call"() {
         given:
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
-        def completed = new TaskOutcome.Completed(STATE)
+        def completed = new TaskOutcome.Completed(STATE, CONTEXT)
         String captured = null
 
         when:
-        def result = new TakeFinishReport(RecordedHistoryFixtures.none()).finish(completed, CONTEXT, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
+        def result = new TakeFinishReport(RecordedHistoryFixtures.none()).finish(completed, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then:
         1 * tracker.finish(REF, _ as String) >> { TaskRef ref, String summary ->
@@ -153,10 +153,10 @@ class TakeFinishReportSpec extends Specification {
     def "finish skips the tracker write when the claim is no longer ours (#state)"() {
         given: 'the pre-write check sees the claim is not held by this instance'
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, state)
-        def completed = new TaskOutcome.Completed(STATE)
+        def completed = new TaskOutcome.Completed(STATE, CONTEXT)
 
         when:
-        def result = new TakeFinishReport(RecordedHistoryFixtures.none()).finish(completed, CONTEXT, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
+        def result = new TakeFinishReport(RecordedHistoryFixtures.none()).finish(completed, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then: 'no finish is written'
         0 * tracker.finish(*_)
@@ -190,10 +190,10 @@ class TakeFinishReportSpec extends Specification {
                 throw new TrackerUnavailableException('tracker down')
             }
         }
-        def completed = new TaskOutcome.Completed(STATE)
+        def completed = new TaskOutcome.Completed(STATE, CONTEXT)
 
         when:
-        def result = new TakeFinishReport(RecordedHistoryFixtures.none()).finish(completed, CONTEXT, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), retry)
+        def result = new TakeFinishReport(RecordedHistoryFixtures.none()).finish(completed, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), retry)
 
         then:
         attempts.get() == 3
@@ -212,12 +212,12 @@ class TakeFinishReportSpec extends Specification {
         tracker.finish(REF, _ as String) >> {
             throw new TrackerUnavailableException('still down')
         }
-        def completed = new TaskOutcome.Completed(STATE)
+        def completed = new TaskOutcome.Completed(STATE, CONTEXT)
         def result = null
 
         when:
         def events = capture {
-            result = new TakeFinishReport(RecordedHistoryFixtures.none()).finish(completed, CONTEXT, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), retry)
+            result = new TakeFinishReport(RecordedHistoryFixtures.none()).finish(completed, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), retry)
         }
 
         then:
@@ -244,7 +244,7 @@ class TakeFinishReportSpec extends Specification {
 
         when:
         def result = new TakeFinishReport(RecordedHistoryFixtures.none()).finish(
-                new TaskOutcome.Completed(STATE), CONTEXT, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE),
+                new TaskOutcome.Completed(STATE, CONTEXT), BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE),
                 VirtualTimeRetries.terminalWrite(),
                 new FinishTransition.Recovered({ cleaned.incrementAndGet() }))
 
@@ -266,7 +266,7 @@ class TakeFinishReportSpec extends Specification {
 
         when:
         new TakeFinishReport(RecordedHistoryFixtures.none()).finish(
-                new TaskOutcome.Completed(STATE), CONTEXT, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE),
+                new TaskOutcome.Completed(STATE, CONTEXT), BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE),
                 RetryFixtures.givingUpRetry(),
                 new FinishTransition.Fresh({}, { cleaned.incrementAndGet() }))
 

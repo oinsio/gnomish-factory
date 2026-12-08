@@ -133,6 +133,22 @@ public final class TextSafety {
     }
 
     /**
+     * Bounds a finished text — one the factory already rendered for its plane — to {@code cap}
+     * characters by {@link HeadTailCap}, the carrier's own head-and-tail cut: the two ends kept
+     * around one line naming how many characters were removed. The {@code String} twin of {@link
+     * UntrustedText#cappedTo}, for a sink that receives text no longer in a carrier, such as the
+     * tracker port's comment budget backstop (design D16 of add-decision-arbiter). It renders
+     * nothing: what it keeps leaves exactly as it arrived.
+     *
+     * @param text the finished text; never null
+     * @param cap the maximum characters of the result; well above the marker's own length
+     * @return {@code text} itself when within the bound, else its head and tail around the marker
+     */
+    public static String capHeadTail(String text, int cap) {
+        return HeadTailCap.cap(text, cap);
+    }
+
+    /**
      * Renders every line separator {@code text} carries as a visible escape — the one-event-one-line
      * half of the log plane, usable alone by a sink bounding a record it did not prepare.
      * {@link LineFlattening} holds what counts as a separator, and why.

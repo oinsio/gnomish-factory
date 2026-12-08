@@ -71,12 +71,11 @@ final class TakeReconcileFinish {
     TakeResult deliverCompleted(TakeOrder order, TerminalWriteRetry retry) {
         DeliveredBranchState delivered =
                 git.branches().readDelivered(order.run().cloneDir(), order.taskId());
-        var completed = new TaskOutcome.Completed(delivered.finalState());
+        var completed = new TaskOutcome.Completed(delivered.finalState(), delivered.context());
         // A recovered completion, so the tracker is probed before the write is re-driven (FR10): a
         // task already finished there needs no second finish, only the cleanup this tip already has.
         return finishReport.finish(
                 completed,
-                delivered.context(),
                 TaskIdSanitizer.branchName(order.taskId()),
                 order,
                 retry,
@@ -104,13 +103,8 @@ final class TakeReconcileFinish {
      */
     TakeResult finishUncleaned(
             ResumedBranch branch, TaskState finalState, Runnable cleanup, TakeOrder order, TerminalWriteRetry retry) {
-        var completed = new TaskOutcome.Completed(finalState);
+        var completed = new TaskOutcome.Completed(finalState, branch.context());
         return finishReport.finish(
-                completed,
-                branch.context(),
-                branch.branchName(),
-                order,
-                retry,
-                new FinishTransition.Recovered(cleanup));
+                completed, branch.branchName(), order, retry, new FinishTransition.Recovered(cleanup));
     }
 }

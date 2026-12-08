@@ -115,7 +115,7 @@ class AgentStageRoundsSpec extends AgentEntrySpecBase {
         def failed = result.status() as ExecutionResult.Failed
         failed.failureClass() == ExecutionResult.FailureClass.INFRASTRUCTURE
         failed.reason().contains('egress guard is not running')
-        failed.reason().raw().startsWith("agent executor 'claude': ")
+        failed.reason().raw().startsWith("environment: agent executor 'claude': ")
         agentLaunches.isEmpty()
 
         cleanup:

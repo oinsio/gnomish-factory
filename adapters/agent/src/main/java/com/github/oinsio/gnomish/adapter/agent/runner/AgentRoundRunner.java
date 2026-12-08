@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.Executor;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.pendingkey.PendingKey;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -126,6 +127,7 @@ public final class AgentRoundRunner<E> implements Executor {
         return ProgramFailures.infrastructure(
                 ProgramFailures.Subject.AGENT,
                 name,
+                InfrastructureReason.REFUSED,
                 "an agent round cannot be polled: it never returns pending",
                 UntrustedText.factory(""));
     }

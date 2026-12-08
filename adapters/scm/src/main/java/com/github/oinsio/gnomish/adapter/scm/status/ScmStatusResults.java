@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.executorcontract.Answer;
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.PendingState;
 import com.github.oinsio.gnomish.executorcontract.SarifLevel;
 import com.github.oinsio.gnomish.executorcontract.SarifResult;
@@ -107,9 +108,23 @@ final class ScmStatusResults {
         return Collections.min(List.of(pause, MAX_HINT)).toMillis();
     }
 
-    /** A {@code failed/infrastructure} result naming {@code reason}. */
+    /**
+     * A {@code failed/infrastructure} result naming {@code reason}: the platform gave no status the
+     * factory could read, so {@code no-result} (design D13 of add-decision-arbiter).
+     */
     static ExecutorResult failed(UntrustedText reason) {
-        return new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, reason, null, usage(), List.of());
+        return new ExecutorResult(
+                Status.FAILED,
+                FailureClass.INFRASTRUCTURE,
+                null,
+                reason,
+                null,
+                usage(),
+                List.of(),
+                null,
+                null,
+                null,
+                InfrastructureReason.NO_RESULT);
     }
 
     private static ExecutorResult pending(

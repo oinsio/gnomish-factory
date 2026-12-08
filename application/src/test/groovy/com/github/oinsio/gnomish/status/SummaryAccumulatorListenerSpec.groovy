@@ -4,14 +4,17 @@ import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedConsult
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -25,6 +28,7 @@ import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
+import java.time.Instant
 import spock.lang.Specification
 
 /**
@@ -81,10 +85,10 @@ class SummaryAccumulatorListenerSpec extends Specification {
 
         where:
         outcome | word | level
-        new TaskOutcome.Completed(state()) | 'delivered' | Level.INFO
-        new TaskOutcome.Paused(state(), 'implement') | 'awaitingHuman' | Level.INFO
-        new TaskOutcome.Escalated(state(), new EscalationReport.AttemptsExhausted(3)) | 'awaitingHuman' | Level.INFO
-        new TaskOutcome.Aborted(state(), new AttemptKey(TASK_ID, 'implement', 2), UntrustedText.subprocess('push failed')) | 'aborted' | Level.WARN
+        new TaskOutcome.Completed(state(), FinalContextFixture.ANY) | 'delivered' | Level.INFO
+        new TaskOutcome.Paused(state(), FinalContextFixture.ANY, 'implement') | 'awaitingHuman' | Level.INFO
+        new TaskOutcome.Escalated(state(), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)) | 'awaitingHuman' | Level.INFO
+        new TaskOutcome.Aborted(state(), FinalContextFixture.ANY, new AttemptKey(TASK_ID, 'implement', 2), UntrustedText.subprocess('push failed')) | 'aborted' | Level.WARN
     }
 
     // FR3: the wall time is the elapsed run — the difference between the two bookends, never a raw
@@ -95,7 +99,7 @@ class SummaryAccumulatorListenerSpec extends Specification {
         def listener = new SummaryAccumulatorListener()
 
         when:
-        run(listener, new TaskOutcome.Completed(state()))
+        run(listener, new TaskOutcome.Completed(state(), FinalContextFixture.ANY))
 
         then:
         def matcher = capture.list[0].formattedMessage =~ /wall=([^,]+)/
@@ -112,8 +116,8 @@ class SummaryAccumulatorListenerSpec extends Specification {
         def listener = new SummaryAccumulatorListener()
 
         when:
-        run(listener, new TaskOutcome.Paused(state(), 'implement'))
-        run(listener, new TaskOutcome.Escalated(state(), new EscalationReport.AttemptsExhausted(3)))
+        run(listener, new TaskOutcome.Paused(state(), FinalContextFixture.ANY, 'implement'))
+        run(listener, new TaskOutcome.Escalated(state(), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)))
 
         then:
         capture.list[0].formattedMessage.contains('(CHECKPOINT)')
@@ -126,7 +130,7 @@ class SummaryAccumulatorListenerSpec extends Specification {
         def listener = new SummaryAccumulatorListener()
 
         when:
-        run(listener, new TaskOutcome.Completed(state(1, new Position.PipelineEnd())))
+        run(listener, new TaskOutcome.Completed(state(1, new Position.PipelineEnd()), FinalContextFixture.ANY))
 
         then:
         capture.list[0].formattedMessage.contains('stage=pipelineEnd')
@@ -139,13 +143,13 @@ class SummaryAccumulatorListenerSpec extends Specification {
         def listener = new SummaryAccumulatorListener()
 
         when:
-        run(listener, new TaskOutcome.Paused(state(0, new Position.AwaitingApproval('release')), 'release'))
+        run(listener, new TaskOutcome.Paused(state(0, new Position.AwaitingApproval('release')), FinalContextFixture.ANY, 'release'))
 
         then:
         capture.list[0].formattedMessage.contains('stage=release')
     }
 
-    // The listener's other seven events are not its business: a run that emitted attempts and
+    // The listener's other eight events are not its business: a run that emitted attempts and
     // checks along the way still ends with exactly one line, not one per event.
     def "no event other than the run bookends produces a line"() {
         given:
@@ -166,7 +170,9 @@ class SummaryAccumulatorListenerSpec extends Specification {
                 new CheckResult(new CheckRef(0, UntrustedText.manifest('files_exist')), new Verdict.Pass(null, []), Duration.ZERO, Severity.BLOCKING), null))
         listener.onEvent(new EngineEvent.ExecutionFinished(key, Participants.transform('ghost', ExecutorUsage.none()), new RoundExecutor('ghost', null), new ExecutionResult.Completed()))
         listener.onEvent(new EngineEvent.AttemptFinished(key, state(), new ToolTrace(key, [])))
-        listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Completed(state())))
+        listener.onEvent(new EngineEvent.ArbiterConsulted(key, new RecordedConsult('claude', DecisionScope.TASK, Instant.EPOCH,
+                new RecordedConsult.CannotDecide(UntrustedText.agent('no rule'))), UntrustedText.agent('Keep it?')))
+        listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Completed(state(), FinalContextFixture.ANY)))
 
         then:
         capture.list.size() == 1

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.agent.program;
 
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Policy;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.ArrayList;
@@ -48,6 +49,7 @@ public final class WorkingCopyRefusal {
         return ProgramFailures.infrastructure(
                 subject,
                 executor,
+                InfrastructureReason.NO_RESULT,
                 obligation + ", and its state could not be taken before the run: " + unreadable.why(),
                 UntrustedText.factory(""));
     }
@@ -57,13 +59,19 @@ public final class WorkingCopyRefusal {
         return ProgramFailures.discarded(
                 subject,
                 executor,
+                InfrastructureReason.NO_RESULT,
                 obligation + ", and it could not be verified after the run: " + unreadable.why(),
                 result);
     }
 
     /** The refusal of a run that changed {@code changed}, its usage and denials kept. */
     ExecutorResult changed(List<String> changed, ExecutorResult result) {
-        return ProgramFailures.discarded(subject, executor, obligation + "; the run changed " + named(changed), result);
+        return ProgramFailures.discarded(
+                subject,
+                executor,
+                InfrastructureReason.REFUSED,
+                obligation + "; the run changed " + named(changed),
+                result);
     }
 
     static String named(List<String> paths) {

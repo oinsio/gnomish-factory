@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import java.nio.file.Files
@@ -45,7 +46,7 @@ class GitResumeContinuationEdgeCasesSpec extends GitResumeSpecBase {
         // An AttemptsExhausted park: the one escalation kind a resume may continue without a
         // decision (a DecisionNeeded without one is refused — GitResumeDecisionSpec).
         def report = new EscalationReport.AttemptsExhausted(3)
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(afterRound, report), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report), TrackerWrite.OWED)
 
         and: 'stdin is empty: a headless resume reads nothing (FR4, FR6 of make-run-headless)'
         def out = new ByteArrayOutputStream()

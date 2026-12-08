@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.domain.pipeline;
 
 import java.time.Duration;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -180,10 +179,7 @@ public sealed interface VerifyCheck {
          * @return the check round's view of this judge; never null
          */
         public Executor asExecutorCheck() {
-            Map<String, Object> settings = new LinkedHashMap<>(executor.settings());
-            if (!executor.model().isBlank()) {
-                settings.put(ExecutorSettings.MODEL_KEY, executor.model());
-            }
+            Map<String, Object> settings = ExecutorSettings.ofCheckHalf(executor);
             return new Executor(
                     Token.JUDGE,
                     executor.registryName(),

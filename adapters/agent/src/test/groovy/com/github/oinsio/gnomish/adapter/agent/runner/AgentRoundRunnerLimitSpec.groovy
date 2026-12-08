@@ -52,7 +52,7 @@ class AgentRoundRunnerLimitSpec extends Specification {
 
         when: 'the result takes the engine shape the round wrapper maps it to'
         def engine = ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.TRANSFORM, new AttemptKey('TASK-7', 'build', 0),
-                result, [])
+                result, [], [])
         def failed = engine.status() as ExecutionResult.Failed
 
         then: 'a limit stop, whose report reads budget exhausted: <bound>'

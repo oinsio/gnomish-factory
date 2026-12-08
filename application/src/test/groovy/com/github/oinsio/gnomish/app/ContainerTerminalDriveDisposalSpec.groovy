@@ -62,7 +62,7 @@ class ContainerTerminalDriveDisposalSpec extends Specification implements RunCha
         1 * support.sweepOrphans()
 
         then: 'the run happened, and a clean completion disposes of the box'
-        1 * support.completeAndDispose(_ as TaskState)
+        1 * support.completeAndDispose(_ as TaskOutcome.Completed)
         0 * support.keepStopped()
         0 * support.recordAborted(_)
         executor.requests.size() == 1

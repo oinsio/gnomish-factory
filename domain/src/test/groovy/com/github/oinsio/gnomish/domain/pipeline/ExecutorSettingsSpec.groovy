@@ -64,4 +64,25 @@ class ExecutorSettingsSpec extends Specification {
         then:
         thrown(UnsupportedOperationException)
     }
+
+    // FR4 of extract-agent-round-runner; FR7 of add-decision-arbiter: a check-half request carries the
+    //     block's settings and its model over them when it names one, and a reader cannot change them
+    def "the check half of a block carries its settings, its model over them when it names one"() {
+        expect:
+        ExecutorSettings.ofCheckHalf(stage(model, settings)) == expected
+
+        where:
+        model | settings || expected
+        'opus' | [effort: 'high', model: 'stale'] || [effort: 'high', model: 'opus']
+        'opus' | [effort: 'high'] || [effort: 'high', model: 'opus']
+        '' | [effort: 'high'] || [effort: 'high']
+    }
+
+    def "the check half's settings cannot be changed by a reader"() {
+        when:
+        ExecutorSettings.ofCheckHalf(stage('m', [:])).put('x', 1)
+
+        then:
+        thrown(UnsupportedOperationException)
+    }
 }

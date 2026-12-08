@@ -4,8 +4,9 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.io.Serial;
 
 /**
- * Thrown by {@link PipelineLaw#controlFile} when the requested law file — a stage's
- * control (instructions) file or a judge check's acceptance-criteria file — was
+ * Thrown by {@link PipelineLaw#controlFile} and {@link PipelineLaw#decisionRules} when the
+ * requested law file — a stage's control (instructions) file, a judge check's
+ * acceptance-criteria file or an arbiter's decision-rules file — was
  * <em>unreadable at freeze time</em> and so has no frozen content to hand back: an
  * infrastructure failure of the round or vote, no stage attempt burned (FR19,
  * NFR-R1, D14 of add-sandbox-core).

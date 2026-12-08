@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.agent.AgentProgressListener;
 import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Status;
 import com.github.oinsio.gnomish.sandbox.CredentialGrantStanding;
 import com.github.oinsio.gnomish.sandbox.ExecCommand;
@@ -162,9 +163,11 @@ final class AgentRound<E> {
         try {
             handle = environment.exec(command);
         } catch (ProcessStartException refused) {
-            return judgement.failure("the environment refused to start the agent CLI: "
-                    + UntrustedText.subprocess(String.valueOf(refused.getMessage()))
-                            .excerpt(512));
+            return judgement.failure(
+                    InfrastructureReason.NO_RESULT,
+                    "the environment refused to start the agent CLI: "
+                            + UntrustedText.subprocess(String.valueOf(refused.getMessage()))
+                                    .excerpt(512));
         }
         var time = equipment.time();
         var lines = new DialectLines<>(dialect, listener, time.clock(), caps);
@@ -177,19 +180,6 @@ final class AgentRound<E> {
         if (end instanceof ProgramEnd.Exited exited && drained) {
             return judgement.exited(exited, lines, answerFile, time.clock().instant());
         }
-        return switch (end) {
-            // An interrupt that cut the wait for the reader is the round's interruption, never the
-            // bound's expiry (FR6 of fix-round-stdout-drain): the reader's wait keeps the flag set.
-            case ProgramEnd.Exited ignored ->
-                Thread.currentThread().isInterrupted()
-                        ? judgement.failure("the round was interrupted while its stdout was still being read")
-                        : judgement.failure(
-                                "its stdout did not end within the post-exit bound of " + handle.postExitBound());
-            case ProgramEnd.BoundExpired expired ->
-                judgement.failure("the " + expired.bound() + " bound of " + expired.value()
-                        + " expired and its process tree was killed");
-            case ProgramEnd.Interrupted ignored ->
-                judgement.failure("the round was interrupted and its process tree killed");
-        };
+        return judgement.unfinished(end, handle.postExitBound());
     }
 }

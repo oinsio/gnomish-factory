@@ -164,7 +164,7 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
         def result = route(bootstrap(outcome, false), gated)
 
         then:
-        1 * mechanics.recordPark(_, _, new TaskOutcome.Paused(gated, 'build')) >> {
+        1 * mechanics.recordPark(_, _, new TaskOutcome.Paused(gated, bootstrap(outcome, false).context(), 'build')) >> {
             calls << 'record'
             new ParkDeliveryVerdict.Delivered()
         }

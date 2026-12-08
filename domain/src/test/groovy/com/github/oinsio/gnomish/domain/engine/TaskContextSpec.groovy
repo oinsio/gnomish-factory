@@ -17,8 +17,8 @@ class TaskContextSpec extends Specification {
     def "a task context exposes taskId, title, body and decisions as constructed"() {
         given: 'a chronological list of decisions'
         def decisions = [
-            new Decision('use library X', 'design', 'alice', null),
-            new Decision('skip the cache', 'build', 'bob', null),
+            new Decision('use library X', 'design', 'alice', null, DecisionScope.TASK),
+            new Decision('skip the cache', 'build', 'bob', null, DecisionScope.TASK),
         ]
 
         when: 'a task context is created'
@@ -35,12 +35,12 @@ class TaskContextSpec extends Specification {
     def "the decisions list is defensively copied from the source"() {
         given: 'a mutable source list'
         def source = [
-            new Decision('first', null, null, null)
+            new Decision('first', null, null, null, DecisionScope.TASK)
         ]
 
         when: 'a task context is created and the source is then mutated'
         def context = new TaskContext('TASK-1', UntrustedText.tracker('Title'), UntrustedText.tracker('Body'), source)
-        source.add(new Decision('sneaked in', null, null, null))
+        source.add(new Decision('sneaked in', null, null, null, DecisionScope.TASK))
 
         then: 'the context keeps its original single decision'
         context.decisions().size() == 1
@@ -51,11 +51,11 @@ class TaskContextSpec extends Specification {
     def "the exposed decisions list is unmodifiable"() {
         given: 'a task context'
         def context = new TaskContext('TASK-1', UntrustedText.tracker('Title'), UntrustedText.tracker('Body'), [
-            new Decision('a', null, null, null)
+            new Decision('a', null, null, null, DecisionScope.TASK)
         ])
 
         when: 'a caller tries to add a decision'
-        context.decisions().add(new Decision('b', null, null, null))
+        context.decisions().add(new Decision('b', null, null, null, DecisionScope.TASK))
 
         then: 'the modification is rejected'
         thrown(UnsupportedOperationException)
@@ -97,10 +97,10 @@ class TaskContextSpec extends Specification {
     def "task contexts with the same components are equal values"() {
         expect: 'two independently constructed contexts with equal components are equal'
         new TaskContext('TASK-1', UntrustedText.tracker('Title'), UntrustedText.tracker('Body'), [
-            new Decision('a', null, null, null)
+            new Decision('a', null, null, null, DecisionScope.TASK)
         ]) ==
         new TaskContext('TASK-1', UntrustedText.tracker('Title'), UntrustedText.tracker('Body'), [
-            new Decision('a', null, null, null)
+            new Decision('a', null, null, null, DecisionScope.TASK)
         ])
     }
 }

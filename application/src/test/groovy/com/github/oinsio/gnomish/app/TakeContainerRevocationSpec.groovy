@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
+import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
@@ -52,6 +53,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
         def execution = new TakeContainerEngineExecution(
                 assemblyRunning(new ScriptedExecutor([completedRound()])),
                 Stub(TaskBranchGit),
+                Stub(TaskStoreGit),
                 new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3), RecordedHistoryFixtures.none()),
                 [], new ClaimLossFlag(), new ClaimEpochBook(), OpenedLaws.of(LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD)))
 
@@ -88,6 +90,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
         def execution = new TakeContainerEngineExecution(
                 assemblyRunning(new ScriptedExecutor([completedRound()])),
                 Stub(TaskBranchGit),
+                Stub(TaskStoreGit),
                 new TakeOutcomeDispatch(VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, FIXED_CLOCK), 3), RecordedHistoryFixtures.none()),
                 [], new ClaimLossFlag(), new ClaimEpochBook(), OpenedLaws.of(LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD)))
 

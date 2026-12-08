@@ -97,6 +97,10 @@ class UntrustedTextGateSpec extends Specification {
         //     reason and details are written verbatim into state.json — split out of StateJsonMapper
         //     when the check result gained its severity, the same branch-document writer.
         'com.github.oinsio.gnomish.adapter.git.state.StateCheckMapper',
+        // Joined at task 4.4a of add-decision-arbiter: a decisionNeeded stop's recorded consult — the
+        //     chosen option, rationale and reason — is written verbatim into state.json, split out of
+        //     StateStopMapper as its own wire table, the same branch-document writer.
+        'com.github.oinsio.gnomish.adapter.git.state.StateConsultMapper',
         'com.github.oinsio.gnomish.adapter.git.state.StateExecutorVersionsMapper',
         'com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper',
         // Joined at task 4.1 of migrate-verify-to-executor-contract (moved to the root
@@ -195,6 +199,10 @@ class UntrustedTextGateSpec extends Specification {
         'com.github.oinsio.gnomish.adapter.git.HostPendingCommit':
         'rev-parse --git-common-dir output into the absolute Path handed back to git as its git directory,' +
         ' never shown to a reader',
+        // FR8, NFR-R1 of add-decision-arbiter (design D9, D12 step 5): the decision commit of the advisory note.
+        'com.github.oinsio.gnomish.adapter.git.DecisionCommitWalk':
+        'a --format=%H log into the list of task.json-touching commit ids, handed back to git as revisions;' +
+        ' the one named in the note is the object id git printed',
         'com.github.oinsio.gnomish.adapter.git.HostBranchProbe':
         'symbolic-ref output into whether HEAD is on the task branch (a boolean)',
         'com.github.oinsio.gnomish.adapter.git.OriginRemote':

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.agent
 
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Usage
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -37,6 +38,7 @@ class JudgeCriteriaPreflightSpec extends Specification {
         def refusal = result.get()
         refusal.status() == Status.FAILED
         refusal.failureClass() == FailureClass.INFRASTRUCTURE
+        refusal.infrastructureReason() == InfrastructureReason.REFUSED
         refusal.reason().forLog() == "the judge's acceptance criteria file 'missing-criteria.md' is unreadable"
         refusal.details().forLog().startsWith('law file could not be read: missing-criteria.md')
         refusal.answer() == null

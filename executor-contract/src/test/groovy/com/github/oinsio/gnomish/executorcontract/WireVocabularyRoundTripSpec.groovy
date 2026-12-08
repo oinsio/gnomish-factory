@@ -9,7 +9,7 @@ import java.nio.file.Path
 import spock.lang.Specification
 
 /**
- * FR2, NFR-R3 of define-executor-contract: every wire vocabulary of the contract round-trips over its
+ * FR2, NFR-R3 of define-executor-contract; FR11 of add-decision-arbiter: every wire vocabulary of the contract round-trips over its
  * full constant set — each wire enum through {@code fromWire(wire(e))} and through Jackson, the
  * policy kinds through their type names — and each vocabulary's unknown-token arm is pinned
  * (testing.md, "Every wire vocabulary has a round-trip spec").
@@ -26,7 +26,8 @@ class WireVocabularyRoundTripSpec extends Specification {
         AnswerKind,
         SarifLevel,
         PendingState,
-        ChangeKind
+        ChangeKind,
+        InfrastructureReason
     ]
 
     private static List<Enum> everyConstant() {
@@ -51,6 +52,7 @@ class WireVocabularyRoundTripSpec extends Specification {
     }
 
     // Scenario: executor/wire-contract / Status tokens round-trip
+    // Scenario: executor/wire-contract / Reason tokens round-trip
     def "FR2: #constant.declaringClass.simpleName #constant reads back as itself from its token '#constant.wire()'"() {
         expect:
         constant.declaringClass.fromWire(constant.wire()) == Optional.of(constant)
@@ -111,6 +113,20 @@ class WireVocabularyRoundTripSpec extends Specification {
             WireJson.readValue('{"status":"pending","pendingKey":"k","pendingState":"stalled"}', ExecutorResult)
             .with { [status(), pendingState()] }
         } || [Status.PENDING, null]
+        'infrastructure reason' | {
+            WireJson.readValue('{"status":"failed","failureClass":"infrastructure","infrastructureReason":"cosmic"}', ExecutorResult)
+            .with {
+                [
+                    status(),
+                    failureClass(),
+                    infrastructureReason()
+                ]
+            }
+        } || [
+            Status.FAILED,
+            FailureClass.INFRASTRUCTURE,
+            null
+        ]
         'role' | { WireJson.readValue('"publish"', Role) } || null
         'capability' | { WireJson.readValue('"teleport"', Capability) } || null
         'change kind' | { WireJson.readValue('"renamed"', ChangeKind) } || null

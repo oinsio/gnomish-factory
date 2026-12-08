@@ -110,6 +110,37 @@ class ProgramCheckBindingSpec extends ProgramPollSpecBase {
         released == 2
     }
 
+    // FR7, D3 of add-decision-arbiter: a consult's box is a judge box — one per consult, at the
+    //     round's commit, under the judge role, released when the consult ends; a check's stays a
+    //     verification box
+    def "FR7, D3: a consult runs in a judge box at the attempt commit, a check in a verification box"() {
+        given:
+        List<String> roles = []
+        def built = source()
+        def boxes = [
+            freshBox: { String attemptCommit, List<String> egress ->
+                roles << 'verification'
+                built.freshBox(attemptCommit, egress)
+            },
+            judgeBox: { String attemptCommit, List<String> egress ->
+                roles << 'judge'
+                built.judgeBox(attemptCommit, egress)
+            }
+        ] as FreshBoxSource
+        def binding = binding(runs, boxes)
+
+        when:
+        def consult = binding.consulted(attempt())
+        consult.release().run()
+        def check = binding.bind(REF, attempt())
+        check.release().run()
+
+        then:
+        roles == ['judge', 'verification']
+        this.boxes*.commit == [commit, commit]
+        released == 2
+    }
+
     def "FR3, D14: a recorded key is adopted and polled in one box, expected on the commit the box was put on"() {
         given: 'a new run, its table empty'
         def bound = binding(new PendingRuns()).bind(REF, attempt())

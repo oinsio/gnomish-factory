@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.executorcontract.Answer;
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Role;
 import com.github.oinsio.gnomish.executorcontract.Status;
 import com.github.oinsio.gnomish.executorcontract.Usage;
@@ -35,7 +36,13 @@ import org.jspecify.annotations.Nullable;
  * {@code decision} answer is {@link #refused}'s {@code failed/infrastructure}, which a check
  * resolves as cannot-verify: the work under judgement is not at fault, so no attempt is burned.
  *
- * <p>Implements FR9, FR20, FR21, NFR-R5 of extract-agent-round-runner.
+ * <p>{@link #declined} is what an agent's declining means (design D18 of add-decision-arbiter, as
+ * amended): on a {@code decision} request the contract's {@code failed/quality} whose reason is the
+ * analysis, the form a consult reads as cannot-decide; on any other role a reply the role does not
+ * have, no result.
+ *
+ * <p>Implements FR9, FR20, FR21, NFR-R5 of extract-agent-round-runner; FR4, FR6, UX2 of
+ * add-decision-arbiter.
  */
 public final class AnswerOutcome {
 
@@ -62,7 +69,8 @@ public final class AnswerOutcome {
             String executor,
             AnswerFileReading.Refused refused,
             UntrustedText stderrTail) {
-        return ProgramFailures.infrastructure(subject, executor, refused.cause(), stderrTail);
+        return ProgramFailures.infrastructure(
+                subject, executor, InfrastructureReason.NO_RESULT, refused.cause(), stderrTail);
     }
 
     /**
@@ -123,6 +131,31 @@ public final class AnswerOutcome {
                                 : refused(ProgramFailures.Subject.AGENT, executor, refusal, stderrTail))
                         .withUsage(usage);
         };
+    }
+
+    /**
+     * The result of an agent round whose reply declined to choose.
+     *
+     * @param role the role the round was requested in; never null
+     * @param executor the executor's name; never blank
+     * @param analysis the declining's analysis, as the agent wrote it; never null, possibly blank
+     * @param stderrTail the tail of the process's stderr; never null
+     * @param usage what the round spent; never null
+     * @return a {@code decision} round's quality failure carrying the analysis, any other round's
+     *     no result; never null
+     */
+    public static ExecutorResult declined(
+            Role role, String executor, UntrustedText analysis, UntrustedText stderrTail, Usage usage) {
+        if (role != Role.DECISION) {
+            return ProgramFailures.infrastructure(
+                            ProgramFailures.Subject.AGENT,
+                            executor,
+                            InfrastructureReason.NO_RESULT,
+                            "declined to choose, which a " + role.wire() + " request does not answer",
+                            stderrTail)
+                    .withUsage(usage);
+        }
+        return new ExecutorResult(Status.FAILED, FailureClass.QUALITY, null, analysis, null, usage, List.of());
     }
 
     /** {@code answer} as the result carries it, a decision request with no continuation key. */

@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -69,7 +70,7 @@ class RecordOutcomeLostParkSpec extends Specification implements BareGitRepoFixt
         def gateState = readEnvelope('state.json')
 
         when: 'the terminal boundary records the Paused the Engine returned for the gate'
-        def paused = new TaskOutcome.Paused(GATED, 'implement')
+        def paused = new TaskOutcome.Paused(GATED, FinalContextFixture.ANY, 'implement')
         repository.recordOutcome(TASK_ID, paused, trackerWrite)
 
         then: 'one commit carries the park; state.json still says the gate'
@@ -80,7 +81,7 @@ class RecordOutcomeLostParkSpec extends Specification implements BareGitRepoFixt
         def parkTip = tip()
 
         when: 'a second pickup reaches the boundary again over the parked tip'
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Paused(GATED, 'implement'), trackerWrite)
+        repository.recordOutcome(TASK_ID, new TaskOutcome.Paused(GATED, FinalContextFixture.ANY, 'implement'), trackerWrite)
 
         then: 'no second commit: the tip already carries that park'
         notThrown(Exception)

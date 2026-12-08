@@ -47,4 +47,12 @@ class PipelineLawSpec extends Specification {
         then:
         thrown(UnreadableLawFileException)
     }
+
+    def "FR2, D5 of add-decision-arbiter: decisionRules yields the entry keyed by the section's rulesFile"() {
+        given:
+        def law = PipelineLaw.ofContent(['decision-rules.md': 'Prefer the smaller change.', 'other.md': 'other'])
+
+        expect:
+        law.decisionRules(PipelineDefinitionFixtures.section('decision-rules.md')).text() == 'Prefer the smaller change.'
+    }
 }

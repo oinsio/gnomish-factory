@@ -8,9 +8,11 @@ import com.github.oinsio.gnomish.domain.engine.Finding;
 import com.github.oinsio.gnomish.domain.engine.ToolTrace;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.PendingState;
 import com.github.oinsio.gnomish.executorcontract.Role;
 import com.github.oinsio.gnomish.executorcontract.Status;
+import com.github.oinsio.gnomish.executorcontract.Usage;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Duration;
@@ -42,7 +44,7 @@ import org.jspecify.annotations.Nullable;
  * leave their carriers here as written — the {@code CheckFindings} precedent.
  *
  * <p>Implements FR2, FR3, FR6, FR7, FR10, NFR-O1 of define-executor-contract; FR1, FR2, FR5 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR11, FR12 of add-decision-arbiter.
  */
 @UntrustedExit
 public final class ProgramResultMapping {
@@ -57,16 +59,24 @@ public final class ProgramResultMapping {
      * @param key the round's attempt key, for its (empty) tool trace; never null
      * @param result the contract result the run produced; never null
      * @param environmentDenials the environment's denials of the round; never null
+     * @param earlierUsage the usage of the earlier tries of the same request, oldest first, summed
+     *     with the result's own by {@link ProgramUsage} (design D14 of add-decision-arbiter); empty
+     *     for a request issued once; never null
      * @return the engine's result; never null
      */
     public static ExecutionResult toEngine(
-            String executor, Role role, AttemptKey key, ExecutorResult result, List<Denial> environmentDenials) {
+            String executor,
+            Role role,
+            AttemptKey key,
+            ExecutorResult result,
+            List<Denial> environmentDenials,
+            List<Usage> earlierUsage) {
         List<Denial> denials = new ArrayList<>(environmentDenials);
         for (var reported : result.denials()) {
             denials.add(Denial.unidentified(new Finding(
                     reported.message().raw(), rawOrNull(reported.location()), rawOrNull(reported.details()))));
         }
-        var usage = ProgramUsage.toEngine(result.usage());
+        var usage = ProgramUsage.toEngine(result.usage(), earlierUsage);
         var trace = new ToolTrace(key, List.of());
         return switch (result.status()) {
             case COMPLETED -> ProgramCompletedAnswer.toEngine(executor, role, result, usage, trace, denials);
@@ -128,13 +138,22 @@ public final class ProgramResultMapping {
         };
     }
 
-    private static ExecutionResult.Failed failed(String executor, ExecutorResult result) {
+    /**
+     * The engine's failure of a {@code failed} result: its class one to one, its reason or one the
+     * factory names when it gave none, opened with the infrastructure reason's token when the result
+     * carries one ("environment: …", design D13 of add-decision-arbiter; the engine has no field for
+     * it), and a {@code quality} reason as the one finding. Shared with {@link ConsultResultMapping},
+     * so a consult's failure is classified and named as a round's is.
+     */
+    static ExecutionResult.Failed failed(String executor, ExecutorResult result) {
         FailureClass contractClass = Objects.requireNonNull(result.failureClass());
         @Nullable UntrustedText reported = result.reason();
-        UntrustedText reason = reported == null || reported.isBlank()
+        UntrustedText named = reported == null || reported.isBlank()
                 ? UntrustedText.factory("program executor '" + executor + "' reported failed/" + contractClass.wire()
                         + " with no reason")
                 : reported;
+        @Nullable InfrastructureReason token = result.infrastructureReason();
+        UntrustedText reason = token == null ? named : named.headedBy(token.wire() + ": ");
         @Nullable UntrustedText details = result.details();
         List<Finding> findings = contractClass == FailureClass.QUALITY
                 ? List.of(new Finding(reason.raw(), null, rawOrNull(details)))

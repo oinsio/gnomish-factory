@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -66,7 +67,7 @@ class RangeAboveRegisterSpec extends Specification implements BareGitRepoFixture
                 DenialCursorSource.NONE)
         repository.createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(clone, 'refs/remotes/origin/base'), PIN, TaskState.atStageStart('implement'))
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'),
+        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
                 new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
         gitOutput(clone, 'push', 'origin', "${HEAD}:${HEAD}", "${REGISTER}:${REGISTER}")
     }
@@ -133,7 +134,7 @@ class RangeAboveRegisterSpec extends Specification implements BareGitRepoFixture
         def registered = gitOutput(clone, 'rev-parse', REGISTER)
 
         when:
-        repository.recordOutcome(TASK, new TaskOutcome.Aborted(TaskState.atStageStart('implement'),
+        repository.recordOutcome(TASK, new TaskOutcome.Aborted(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
                 new AttemptKey(TASK, 'implement', 0), UntrustedText.factory('range refused')), TrackerWrite.OWED)
 
         then: 'the outcome commit stands on the tip, and the branch and the register both name it'
@@ -162,7 +163,7 @@ class RangeAboveRegisterSpec extends Specification implements BareGitRepoFixture
         gitOutput(clone, 'rev-parse', REGISTER) == resumed
 
         when: "the resume's lifecycle commit closes the round"
-        repository.recordOutcome(TASK, new TaskOutcome.Paused(TaskState.atStageStart('implement'), 'implement'),
+        repository.recordOutcome(TASK, new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'),
                 TrackerWrite.NONE)
 
         then: 'the commit lands on the tip, and the branch and the register both name it'

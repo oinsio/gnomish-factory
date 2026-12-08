@@ -54,7 +54,7 @@ final class ClaudeVerdictRounds {
     /** The engine's result of one verdict round whose CLI printed {@code stream}. */
     static ExecutionResult engine(RunnerFixture fixture, String stream, AttemptKey key = new AttemptKey('TASK-1', 'build', 0)) {
         def result = fixture.start(RunnerFixture.request(Role.VERDICT), RunnerFixture.exited(0, stream))
-        ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.VERDICT, key, result, [])
+        ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.VERDICT, key, result, [], [])
     }
 
     /** The verdict one verdict round whose CLI printed {@code stream} derives to. */

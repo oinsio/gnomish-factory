@@ -12,8 +12,12 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.CheckRef
+import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -49,7 +53,7 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
             UntrustedText.agent('no')
         ])
         def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, report), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
 
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -71,6 +75,51 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         (result as TakeResult.AwaitingHuman).report().contains('continue?')
     }
 
+    // FR8, D9 as amended 2026-12-07 of add-decision-arbiter (task 6.3): the re-park is composed by
+    // the same function as the fresh park — the question, the task's decisions read from the branch,
+    // the return path — so restating the question never drops the list the human vetoes from.
+    // Scenario: pipeline/decision-arbiter / An escalation park lists the task's decisions
+    // Scenario: pipeline/decision-arbiter / A re-park keeps the return path
+    def "the re-park restating the question lists the branch's decisions after it, then the return path"() {
+        given:
+        def taskId = 'PROJ-1'
+        def at = Instant.parse('2026-12-07T10:00:00Z')
+        def decided = new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), [
+            new Decision('use postgres', 'plan', 'operator', at, DecisionScope.TASK),
+            new Decision('keep the schema', 'build', 'tracker', at, DecisionScope.TASK)
+        ])
+        repository().createTask(decided, TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        def afterRound = TaskState.atStageStart('build')
+        persistOneRound(taskId, afterRound)
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+            UntrustedText.agent('yes'),
+            UntrustedText.agent('no')
+        ])
+        def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, decided, report), TrackerWrite.OWED)
+
+        def runner = newTakeResumeRunner()
+        def bootstrap = runner.bootstrap(cloneDir, taskId)
+        tracker.collectDecisions(REF) >> []
+        String posted = null
+
+        when:
+        newDecisionResume(runner, pipeline()).resume(resumeOrder(pipeline(), taskId), bootstrap, escalatedState)
+
+        then:
+        1 * tracker.park(REF, ParkReason.ESCALATION, _) >> { _, __, String text ->
+            posted = text
+        }
+
+        and: 'both decisions, numbered and attributed, between the question and the return path'
+        def lines = posted.readLines()
+        def asked = lines.findIndexOf { it.contains('continue?') }
+        def first = lines.indexOf('  - #1 (by operator) [stage: plan]')
+        def second = lines.indexOf('  - #2 (by tracker) [stage: build]')
+        asked >= 0 && first> asked && second> first
+        posted.endsWith('Reply in the tracker and move the task back to ready to continue.')
+    }
+
     // FR12: a single pending reply on a DecisionNeeded park is acked BEFORE the engine resumes
     // (ack-before-acting), then the engine resumes with the decision appended.
     // Scenario: tracker/tracker-take / Ack precedes acting
@@ -87,7 +136,7 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
             UntrustedText.agent('no')
         ])
         def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, report), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
 
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -132,7 +181,7 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
             UntrustedText.agent('no')
         ])
         def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, report), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
 
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -162,7 +211,7 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         persistOneRound(taskId, afterRound)
         def exhaustedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
         def report = new EscalationReport.AttemptsExhausted(1)
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(exhaustedState, report), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(exhaustedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
 
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -204,7 +253,7 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         persistOneRound(taskId, afterRound)
         def exhaustedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
         def report = new EscalationReport.AttemptsExhausted(1)
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(exhaustedState, report), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(exhaustedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
 
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -245,7 +294,7 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
         def report = new EscalationReport.CannotVerify(
                 new CheckRef(0, UntrustedText.manifest('tests')), UntrustedText.subprocess('boom'), UntrustedText.subprocess(''))
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, report), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
 
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)

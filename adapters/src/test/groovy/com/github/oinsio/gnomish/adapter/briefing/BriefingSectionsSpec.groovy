@@ -3,6 +3,8 @@ package com.github.oinsio.gnomish.adapter.briefing
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.DecisionsInScope
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.Verdict
@@ -19,6 +21,10 @@ import spock.lang.Specification
  * interactive adapter (the judge, task 6/7) can compose their own subset.
  */
 class BriefingSectionsSpec extends Specification {
+
+    private static DecisionsInScope inScope(List<Decision> decisions) {
+        DecisionsInScope.of(new TaskContext('task-1', UntrustedText.tracker(''), UntrustedText.tracker(''), decisions), 'build')
+    }
 
     def "renders the task goal with a non-empty body"() {
         given:
@@ -121,11 +127,11 @@ class BriefingSectionsSpec extends Specification {
         given:
         def out = new StringBuilder()
         def decisions = [
-            new Decision('Use Google OAuth only', 'build', 'alice', null)
+            new Decision('Use Google OAuth only', 'build', 'alice', null, DecisionScope.TASK)
         ]
 
         when:
-        BriefingSections.renderDecisions(out, decisions)
+        BriefingSections.renderDecisions(out, inScope(decisions))
 
         then:
         out.toString() == "=== Decisions ===\n- alice: Use Google OAuth only\n\n"
@@ -135,11 +141,11 @@ class BriefingSectionsSpec extends Specification {
         given:
         def out = new StringBuilder()
         def decisions = [
-            new Decision('Ship it', 'build', null, null)
+            new Decision('Ship it', 'build', null, null, DecisionScope.TASK)
         ]
 
         when:
-        BriefingSections.renderDecisions(out, decisions)
+        BriefingSections.renderDecisions(out, inScope(decisions))
 
         then:
         out.toString() == "=== Decisions ===\n- unattributed: Ship it\n\n"
@@ -150,7 +156,7 @@ class BriefingSectionsSpec extends Specification {
         def out = new StringBuilder()
 
         when:
-        BriefingSections.renderDecisions(out, [])
+        BriefingSections.renderDecisions(out, inScope([]))
 
         then:
         out.toString() == "=== Decisions ===\n(none)\n\n"
@@ -183,7 +189,7 @@ class BriefingSectionsSpec extends Specification {
         def out = new StringBuilder()
         def context = new TaskContext('task-1', UntrustedText.tracker('Add login page'), UntrustedText.tracker('Implement OAuth login.'),
                 [
-                    new Decision('Use Google OAuth only', 'build', 'alice', null)
+                    new Decision('Use Google OAuth only', 'build', 'alice', null, DecisionScope.TASK)
                 ])
         def inputs = [
             new ArtifactInput.Internal('design-doc')
@@ -198,7 +204,7 @@ class BriefingSectionsSpec extends Specification {
 
         when:
         BriefingSections.renderExecutorBriefing(
-                out, context, inputs, feedback, 'instructions.md', 'Follow the coding standard.')
+                out, context, 'build', inputs, feedback, 'instructions.md', 'Follow the coding standard.')
         def rendered = out.toString()
 
         then:
@@ -207,5 +213,25 @@ class BriefingSectionsSpec extends Specification {
                 "=== Prior-attempt feedback ===\n- command:./gradlew test: failed\n    * tests are red\n\n" +
                 "=== Decisions ===\n- alice: Use Google OAuth only\n\n" +
                 "=== Control file (instructions.md) ===\nFollow the coding standard.\n"
+    }
+
+    // FR9 of add-decision-arbiter: the executor briefing renders the decisions its stage keeps, not
+    //     the task's raw list — a record scoped to another stage and a superseded record are left out
+    def "FR9: renderExecutorBriefing renders only the decisions in scope for its stage"() {
+        given:
+        def out = new StringBuilder()
+        def context = new TaskContext('task-1', UntrustedText.tracker('Goal'), UntrustedText.tracker(''), [
+            new Decision('plan-only wording', 'plan', 'arbiter@built-in', null, DecisionScope.STAGE),
+            new Decision('old choice', 'build', 'tracker', null, DecisionScope.TASK),
+            new Decision('new choice', 'build', 'tracker', null, null, DecisionScope.TASK, 2)
+        ])
+
+        when:
+        BriefingSections.renderExecutorBriefing(out, context, 'build', [], [], 'instructions.md', 'Do it.')
+
+        then:
+        out.toString().contains("=== Decisions ===\n- tracker: new choice\n\n")
+        !out.toString().contains('plan-only wording')
+        !out.toString().contains('old choice')
     }
 }

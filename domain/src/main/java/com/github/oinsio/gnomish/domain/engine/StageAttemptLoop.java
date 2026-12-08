@@ -27,11 +27,9 @@ import org.jspecify.annotations.Nullable;
  * at the stage's resolved limit (FR5), otherwise retries with the failed check results of ALL
  * prior attempts fed forward (FR4); a {@link Verdict.CannotVerify} records the round unburned and
  * escalates {@link EscalationReport.CannotVerify} (FR4, FR13); a {@link Verdict.Pass} hands the
- * persisted state back as {@link StageResult.Passed} (FR8). A {@link RoundOutcome.Stopped} records
- * the round unburned and escalates the report its stop raises through {@link StopEscalation} — a
- * {@link EscalationReport.DecisionNeeded} verbatim (FR6, design D6), or a {@link
- * EscalationReport.BudgetExhausted} naming the bound (FR7 of define-executor-contract). A {@link
- * RoundOutcome.Unrecorded} escalates the {@link EscalationReport.CannotExecute} the {@link
+ * persisted state back as {@link StageResult.Passed} (FR8). A {@link RoundOutcome.Stopped} goes to
+ * {@link DecisionTransition}, the one NeedsDecision transition (FR6; D1 of add-decision-arbiter). A
+ * {@link RoundOutcome.Unrecorded} escalates the {@link EscalationReport.CannotExecute} the {@link
  * ExecutorOutcomeClassifier} built, from the entry state with its denials: nothing is recorded,
  * persisted or emitted and no attempt is burned (FR10, NFR-O1; FR1 of
  * fix-denial-attribution-durability). A thrown {@code persist} ends the run as {@link
@@ -41,7 +39,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Implements FR4, FR5, FR6, FR8, FR10, FR11, FR13, NFR-O1 of add-stage-engine; FR4 of
  * harden-task-branch-contract; FR1 of fix-denial-attribution-durability; FR7 of
  * define-executor-contract (FR13: the version pin rides each round writer); FR10 of
- * extract-agent-round-runner; FR15 of harden-verification-integrity.
+ * extract-agent-round-runner; FR15 of harden-verification-integrity; FR5 of add-decision-arbiter.
  */
 final class StageAttemptLoop {
 
@@ -51,19 +49,20 @@ final class StageAttemptLoop {
     private final PipelineDefinition definition;
     private final DescribedExecutors described;
     private final FailedRoundGate gate;
+    private final DecisionTransition stops;
 
     /**
      * Wires the loop from a run's ports: the {@link RoundExecution} that runs each round, the {@link
      * AttemptJournal} that owns per-round persistence and events, the run's {@link
-     * DescribedExecutors} every round writer pins from (FR13 of define-executor-contract) and the
-     * {@link FailedRoundGate} over its free-space probe. All immutable (NFR-R1).
+     * DescribedExecutors} every round writer pins from (FR13 of define-executor-contract), the {@link
+     * FailedRoundGate} over its free-space probe and the {@link DecisionTransition}. All immutable.
      *
      * @param ports the run's collaborators; never null
      * @param verifyOrchestrator the verify chain the round's checks run through; never null
      * @param poll the engine's one owner of pending work a {@code transform} round's {@code pending}
      *     is handed to (design D11 of extract-agent-round-runner); never null
-     * @param definition the pipeline whose declared order a passing round advances along, so the
-     *     advanced position rides that round's own commit (FR4 of harden-task-branch-contract)
+     * @param definition the pipeline a passing round advances along, so the advanced position rides
+     *     that round's own commit (FR4 of harden-task-branch-contract)
      */
     StageAttemptLoop(
             EnginePorts ports, VerifyOrchestrator verifyOrchestrator, PendingPoll poll, PipelineDefinition definition) {
@@ -73,6 +72,7 @@ final class StageAttemptLoop {
         this.definition = definition;
         this.described = ports.describedExecutors();
         this.gate = new FailedRoundGate(ports.diskProbe());
+        this.stops = new DecisionTransition(ports, journal);
     }
 
     /**
@@ -89,15 +89,16 @@ final class StageAttemptLoop {
      * entries, and its {@link Engine#resumedFrom} view, which numbers and records the round; they
      * differ only on a stage's first round after a pass.
      *
-     * @param context the task's identity and human decisions; never null
+     * @param asked the task's identity and decisions as the stage starts; never null
      * @param state the last persisted state this stage resumes from; never null
      * @param workspace the opaque working copy the rounds operate on; never null
      * @param stage the resolved stage these rounds run; never null
      * @return the stage's result — {@link StageResult.Passed} to advance or a {@link
      *     StageResult.Terminal} to return; never null
      */
-    StageResult run(TaskContext context, TaskState state, Workspace workspace, StageDefinition stage) {
+    StageResult run(TaskContext asked, TaskState state, Workspace workspace, StageDefinition stage) {
         var persisted = state;
+        var context = asked; // a decided consult appends its decision (FR5 of add-decision-arbiter)
         while (true) {
             var current = Engine.resumedFrom(persisted);
             var startedAt = clock.instant();
@@ -108,30 +109,29 @@ final class StageAttemptLoop {
             switch (outcome) {
                 case RoundOutcome.Judged verified -> {
                     var newState = newState(current, verified, stage);
-                    var aborted = journal.commit(context.taskId(), newState, verified.key(), verified.trace());
+                    var aborted = journal.commit(context, newState, verified.key(), verified.trace());
                     if (aborted != null) {
                         return new StageResult.Terminal(aborted);
                     }
-                    var routed = route(newState, verified, stage);
+                    var routed = route(newState, verified, stage, context);
                     if (routed != null) {
                         return routed;
                     }
                     persisted = newState;
                 }
                 case RoundOutcome.Stopped stopped -> {
-                    var newState = current.recordUnburnedRound(stopped.record(), described.ranBy(stage));
-                    var aborted = journal.commit(context.taskId(), newState, stopped.key(), stopped.trace());
-                    if (aborted != null) {
-                        return new StageResult.Terminal(aborted);
+                    var next = stops.route(context, current, workspace, stage, stopped);
+                    if (next instanceof DecisionTransition.Next.Ended(var ended)) {
+                        return new StageResult.Terminal(ended);
                     }
-                    return new StageResult.Terminal(new TaskOutcome.Escalated(
-                            newState, StopEscalation.of(stopped.record().stop()).orElseThrow()));
+                    context = ((DecisionTransition.Next.Answered) next).context();
+                    persisted = ((DecisionTransition.Next.Answered) next).state();
                 }
                 case RoundOutcome.Unrecorded unrecorded -> {
                     // The round left no record, so its denials ride the classifier's report (FR1 of
                     // fix-denial-attribution-durability); the loop builds no report (FR7).
                     return new StageResult.Terminal(new TaskOutcome.Escalated(
-                            current, unrecorded.escalation().report()));
+                            current, context, unrecorded.escalation().report()));
                 }
             }
         }
@@ -163,11 +163,12 @@ final class StageAttemptLoop {
      * escalates (FR4); a {@link Verdict.Pass} hands {@code newState} back to advance (FR8).
      */
     @Nullable
-    private static StageResult route(TaskState newState, RoundOutcome.Judged verified, StageDefinition stage) {
+    private static StageResult route(
+            TaskState newState, RoundOutcome.Judged verified, StageDefinition stage, TaskContext context) {
         return switch (verified.verdict()) {
-            case Verdict.Fail ignored -> exhausted(newState, stage) ? exhaust(newState, stage) : null;
-            case Verdict.CannotVerify ignored -> escalate(newState, verified);
-            case Verdict.Pass ignored -> new StageResult.Passed(newState);
+            case Verdict.Fail ignored -> exhausted(newState, stage) ? exhaust(newState, context, stage) : null;
+            case Verdict.CannotVerify ignored -> escalate(newState, context, verified);
+            case Verdict.Pass ignored -> new StageResult.Passed(newState, context);
         };
     }
 
@@ -177,9 +178,9 @@ final class StageAttemptLoop {
      * (FR4), built from the round's recorded, persisted {@link Stop} by {@link StopEscalation} — the
      * mapping pre-flight re-escalation reads too (FR6 of make-checkpoint-gate-durable).
      */
-    private static StageResult escalate(TaskState newState, RoundOutcome.Judged verified) {
+    private static StageResult escalate(TaskState newState, TaskContext context, RoundOutcome.Judged verified) {
         return new StageResult.Terminal(new TaskOutcome.Escalated(
-                newState, StopEscalation.of(verified.record().stop()).orElseThrow()));
+                newState, context, StopEscalation.of(verified.record().stop()).orElseThrow()));
     }
 
     /** True when the just-burned round in {@code newState} reached the stage's attempt limit (FR5). */
@@ -192,8 +193,8 @@ final class StageAttemptLoop {
      * EscalationReport.AttemptsExhausted} with the stage's resolved limit (FR5); {@code newState}
      * already holds every failed round of the stage, so it alone renders the escalation (UX1).
      */
-    private static StageResult exhaust(TaskState newState, StageDefinition stage) {
-        return new StageResult.Terminal(new TaskOutcome.Escalated(
-                newState, new EscalationReport.AttemptsExhausted(stage.limits().attemptLimit())));
+    private static StageResult exhaust(TaskState newState, TaskContext context, StageDefinition stage) {
+        var report = new EscalationReport.AttemptsExhausted(stage.limits().attemptLimit());
+        return new StageResult.Terminal(new TaskOutcome.Escalated(newState, context, report));
     }
 }

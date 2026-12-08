@@ -159,6 +159,7 @@ final class TakeResumeRunner {
         var decision = ResumeDecisionCommit.decisionFor(
                 finalState,
                 bootstrap.outcome(),
+                bootstrap.context(),
                 text,
                 assembly.timeEquipment().clock().instant());
         taskRepository.appendDecision(bootstrap.taskId(), decision, resetState);

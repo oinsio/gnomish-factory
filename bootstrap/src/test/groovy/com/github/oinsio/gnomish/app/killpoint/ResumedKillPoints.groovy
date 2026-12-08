@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -79,7 +80,7 @@ final class ResumedKillPoints {
         world.roundCommit(TaskState.atStageStart('build').recordQualityFailure(AttemptRecords.of(0,
                 AttemptRecord.Result.QUALITY_FAILURE, Instant.parse('2026-10-08T09:00:00Z'), [], ExecutorUsage.none(),
                 [], Stop.none()), ExecutorVersions.none()))
-        world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(world.tipState(),
+        world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(world.tipState(), FinalContextFixture.ANY,
                 new EscalationReport.AttemptsExhausted(1)), TrackerWrite.OWED)
         world.tracker.park(world.ref, ParkReason.ESCALATION, 'stopped for a human')
         world.store.confirmTerminalWrite(world.taskId)

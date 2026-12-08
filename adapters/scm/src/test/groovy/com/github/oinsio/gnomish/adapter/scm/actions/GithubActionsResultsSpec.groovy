@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.scm.actions
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.PollStatus
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.SarifLevel
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.UsageProvenance
@@ -41,6 +42,7 @@ class GithubActionsResultsSpec extends Specification {
 
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().forLog() == 'platform down'
     }
 

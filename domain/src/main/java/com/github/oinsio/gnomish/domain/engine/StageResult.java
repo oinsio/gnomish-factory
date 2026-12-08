@@ -27,9 +27,14 @@ sealed interface StageResult permits StageResult.Passed, StageResult.Terminal {
      * reset, FR14), completing at the pipeline end, or pausing at the gate with this state
      * unchanged (FR8).
      *
+     * <p>{@code context} is the task context the stage ended with: the one it started with, plus
+     * every decision an arbiter made during the stage, so the next stage is briefed with them as a
+     * resume would be (FR5 of add-decision-arbiter).
+     *
      * @param state the passing round's recorded and persisted state; never null
+     * @param context the task context the stage ended with; never null
      */
-    record Passed(TaskState state) implements StageResult {}
+    record Passed(TaskState state, TaskContext context) implements StageResult {}
 
     /**
      * The stage resolved to a run-ending {@link TaskOutcome} — an escalation

@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.ParkPipelines
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import java.nio.file.Files
@@ -113,7 +114,7 @@ final class FinishKillPoints {
     private static void step(TakeKillPointWorld world, int index) {
         if (index == 0) {
             world.store.recordOutcome(
-                    world.taskId, new TaskOutcome.Completed(TaskState.atStageStart('build')), TrackerWrite.OWED)
+                    world.taskId, new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY), TrackerWrite.OWED)
         } else if (index == 1) {
             world.tracker.finish(world.ref, SUMMARY)
         } else {

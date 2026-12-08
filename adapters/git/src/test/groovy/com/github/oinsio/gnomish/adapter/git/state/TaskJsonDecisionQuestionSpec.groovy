@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git.state
 
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.untrustedtext.Provenance
@@ -45,7 +46,7 @@ class TaskJsonDecisionQuestionSpec extends Specification {
     // FR9: the decision entry carries the question and options byte for byte; the reader re-mints them
     def "a decision's question and options survive task.json as the branch's text"() {
         given:
-        def decision = new Decision('refactor', 'build', 'operator', AT, ASKED)
+        def decision = new Decision('refactor', 'build', 'operator', AT, ASKED, DecisionScope.TASK)
 
         when:
         def dto = wire(write(contextWith(decision)))
@@ -68,7 +69,7 @@ class TaskJsonDecisionQuestionSpec extends Specification {
     def "an open question round-trips with no options"() {
         given:
         def open = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which?'), [])
-        def decision = new Decision('either', 'build', 'tracker', AT, open)
+        def decision = new Decision('either', 'build', 'tracker', AT, open, DecisionScope.TASK)
 
         expect:
         TaskJsonMapper.fromDto(wire(write(contextWith(decision)))).context().decisions() == [decision]
@@ -88,7 +89,7 @@ class TaskJsonDecisionQuestionSpec extends Specification {
         def rewritten = TaskJsonMapper.toDto(record.context(), 'abc123', AT, null, null, false, BasePin.UNPINNED)
 
         then: 'the decision reads as before, answering nothing'
-        decision == new Decision('patch in place', 'plan', 'operator', Instant.parse('2026-07-16T14:21:30Z'))
+        decision == new Decision('patch in place', 'plan', 'operator', Instant.parse('2026-07-16T14:21:30Z'), DecisionScope.TASK)
         decision.answers() == null
 
         and: 'its entry is written back byte for byte'

@@ -6,6 +6,7 @@ import static com.github.oinsio.gnomish.adapter.check.FilesExistRequests.verdict
 
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.SarifLevel
 import com.github.oinsio.gnomish.executorcontract.Status
 import java.nio.file.Files
@@ -78,6 +79,7 @@ class FilesExistExecutorSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.answer() == null
         result.reason().raw().contains(named)
         !result.reason().raw().contains(absent)
@@ -129,6 +131,7 @@ class FilesExistExecutorSpec extends Specification {
 
         then: 'no existence check can be trusted without a real root, so the executor cannot verify'
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw().contains('DirectoryWorkspace')
     }
 
@@ -139,6 +142,7 @@ class FilesExistExecutorSpec extends Specification {
 
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw().contains('../secret')
     }
 }

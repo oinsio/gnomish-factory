@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
  * constructor.
  *
  * <p>Implements FR2 of load-pipeline-config; FR2 of harden-verification-integrity (the {@code
- * allowsProtected} field).
+ * allowsProtected} field); FR1 of add-decision-arbiter (the {@code decisions} field).
  *
  * @param name the stage name, unique across the pipeline (uniqueness validated
  *     by task 4.2, not here)
@@ -46,6 +46,8 @@ import org.jspecify.annotations.Nullable;
  * @param allowsProtected whether the stage's work may change a protected path (FR2 of
  *     harden-verification-integrity); that the law then declares a {@code protected:} list is
  *     judged at load, not here
+ * @param decisions the stage's arbiter section (FR1 of add-decision-arbiter), or {@code null} when
+ *     the manifest declares none: decision rounds then park for a human
  */
 public record StageDefinition(
         String name,
@@ -57,7 +59,8 @@ public record StageDefinition(
         List<VerifyCheck> verify,
         AutonomyLimits limits,
         AdvancementMode advancement,
-        boolean allowsProtected) {
+        boolean allowsProtected,
+        @Nullable DecisionsSection decisions) {
 
     public StageDefinition {
         inputs = List.copyOf(inputs);
@@ -77,6 +80,32 @@ public record StageDefinition(
             AutonomyLimits limits,
             AdvancementMode advancement) {
         this(name, purpose, inputs, outputs, executor, instructionsRef, verify, limits, advancement, false);
+    }
+
+    /** A stage that declares no {@code decisions:} section (FR1 of add-decision-arbiter). */
+    public StageDefinition(
+            String name,
+            String purpose,
+            List<ArtifactInput> inputs,
+            List<ArtifactOutput> outputs,
+            Executor executor,
+            String instructionsRef,
+            List<VerifyCheck> verify,
+            AutonomyLimits limits,
+            AdvancementMode advancement,
+            boolean allowsProtected) {
+        this(
+                name,
+                purpose,
+                inputs,
+                outputs,
+                executor,
+                instructionsRef,
+                verify,
+                limits,
+                advancement,
+                allowsProtected,
+                null);
     }
 
     /**
@@ -127,36 +156,18 @@ public record StageDefinition(
             settings = Map.copyOf(settings);
         }
 
-        /**
-         * Convenience constructor for callers that declare no command — every call
-         * site predating add-command-executor keeps compiling unchanged, with
-         * {@link #command()} defaulting to {@code null}.
-         *
-         * <p>Implements FR1, FR2 of add-command-executor.
-         */
+        /** A block that declares no command (FR1, FR2 of add-command-executor). */
         public Executor(
                 ExecutorType type, String model, Map<String, Object> settings, Sandbox sandbox, @Nullable String name) {
             this(type, model, settings, sandbox, name, null);
         }
 
-        /**
-         * Convenience constructor for callers that name no executor declaration —
-         * every call site predating define-executor-contract keeps compiling
-         * unchanged, with {@link #name()} defaulting to {@code null}.
-         *
-         * <p>Implements FR9 of define-executor-contract.
-         */
+        /** A block that names no executor declaration (FR9 of define-executor-contract). */
         public Executor(ExecutorType type, String model, Map<String, Object> settings, Sandbox sandbox) {
             this(type, model, settings, sandbox, null);
         }
 
-        /**
-         * Convenience constructor for callers that declare no {@code sandbox}
-         * block — every call site predating add-sandbox-core keeps compiling
-         * unchanged, with {@link #sandbox()} defaulting to {@link Sandbox#none()}.
-         *
-         * <p>Implements FR12, FR13 of add-sandbox-core.
-         */
+        /** A block that declares no {@code sandbox} block (FR12, FR13 of add-sandbox-core). */
         public Executor(ExecutorType type, String model, Map<String, Object> settings) {
             this(type, model, settings, Sandbox.none());
         }

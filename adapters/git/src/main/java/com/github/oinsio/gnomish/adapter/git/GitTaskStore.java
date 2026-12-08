@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.git;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
 import com.github.oinsio.gnomish.app.port.git.CurrentRound;
+import com.github.oinsio.gnomish.app.port.git.RecordedDecision;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit;
@@ -19,7 +20,7 @@ import java.util.Optional;
 /**
  * The git-subprocess implementation of {@link TaskStoreGit} (FR12b, design D12 of
  * split-into-modules): hands out the per-run {@link TaskLifecycleStore} / {@link AttemptPersistence}
- * bound to one clone or worktree, walks a task's usage history, and reads the two branch documents
+ * bound to one clone or worktree, walks a task's usage history and its last decision's commit, and reads the two branch documents
  * ({@code task.json}, {@code state.json}) back out of a worktree's branch tip.
  *
  * <p>The handed-out collaborators and the history walk delegate to this package's existing classes
@@ -119,5 +120,10 @@ public final class GitTaskStore implements TaskStoreGit {
     @Override
     public UsageHistoryResult usageHistory(Path cloneDir, String taskId) {
         return usageWalker.walk(cloneDir, taskId);
+    }
+
+    @Override
+    public Optional<RecordedDecision> lastDecision(Path cloneDir, String taskId) {
+        return new DecisionCommitWalk(runner).last(cloneDir, taskId);
     }
 }

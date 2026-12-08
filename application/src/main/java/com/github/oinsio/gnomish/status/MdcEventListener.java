@@ -21,7 +21,9 @@ import org.slf4j.MDC;
  *
  * <p>Every {@link EngineEvent} variant carrying an {@link AttemptKey} — {@code AttemptStarted},
  * {@code ExecutionFinished}, {@code CheckStarted}, {@code PendingPolled}, {@code PendingTimedOut},
- * {@code CheckFinished}, {@code AttemptFinished} — sets both keys from that key. {@code RunStarted} carries a {@link Position} rather than an
+ * {@code CheckFinished}, {@code AttemptFinished} — sets both keys from that key, except {@code
+ * ArbiterConsulted}: a consult answers the asking round, whose {@code AttemptStarted} already set
+ * them, so it moves nothing (NFR-O1 of add-decision-arbiter). {@code RunStarted} carries a {@link Position} rather than an
  * {@code AttemptKey}; when the resolved position is {@link Position.AtStage}, or {@link
  * Position.AwaitingApproval} (the gate's stage, FR1 of make-checkpoint-gate-durable), this listener
  * sets {@code stage} from it so the MDC already names the stage before the first attempt starts (e.g.
@@ -69,6 +71,9 @@ public final class MdcEventListener implements EngineEventListener {
             case EngineEvent.CheckFinished finished -> put(finished.key());
             case EngineEvent.AttemptFinished finished -> put(finished.key());
             case EngineEvent.RunStarted started -> onRunStarted(started.position());
+            case EngineEvent.ArbiterConsulted ignored -> {
+                // The asking round's AttemptStarted already put its key; a consult moves nothing.
+            }
             case EngineEvent.TaskFinished ignored -> clearAttemptScope();
         }
     }

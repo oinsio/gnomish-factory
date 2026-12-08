@@ -25,13 +25,21 @@ import org.jspecify.annotations.Nullable;
  * field. A {@code pendingState} token outside {@link PendingState} — or no string at all — reads as
  * an absent state.
  *
+ * <p>The infrastructure reason never fails a read (design D13 of add-decision-arbiter): it is
+ * ignored on a result that is not {@code failed/infrastructure}, and a token outside {@link
+ * InfrastructureReason}, a value that is no string and {@link InfrastructureReason#ENVIRONMENT} each
+ * read as no reason — every file this reading reads is an executor's own, and only factory code
+ * names {@code environment}. A {@code failed/infrastructure} this reading composes — an unknown
+ * status or class, a pending result without a usable key, a misplaced pending fact — carries {@link
+ * InfrastructureReason#NO_RESULT} (D13).
+ *
  * <p>A reason this reading composes is the factory's sentence: an unread token it names is quoted
  * through the log exit's rendering ({@link TextSafety#forLog}), and the executor's own reason is
  * appended through its carrier's log exit, so the composed reason is a factory carrier holding no
  * raw executor text (NFR-S2).
  *
  * <p>Implements FR2, NFR-R3, NFR-S2 of define-executor-contract; FR2, NFR-R2 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR11 of add-decision-arbiter.
  */
 final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
 
@@ -59,7 +67,7 @@ final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
             return carried.as(Status.COMPLETED, null);
         }
         if (known.get() == Status.FAILED) {
-            return failed(written.failureClass(), carried);
+            return failed(written.failureClass(), written.infrastructureReason(), carried);
         }
         String key = written.pendingKey();
         if (key == null || key.isBlank()) {
@@ -94,13 +102,27 @@ final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
         return node == null || node.isNull() || node.isMissingNode() ? null : node;
     }
 
-    private static ExecutorResult failed(@Nullable String token, Carried carried) {
+    /** The reason an executor's file may name: any but {@code environment}, and none for the rest. */
+    private static @Nullable InfrastructureReason executorReason(@Nullable JsonNode written) {
+        JsonNode token = given(written);
+        if (token == null || !token.isTextual()) {
+            return null;
+        }
+        InfrastructureReason named =
+                InfrastructureReason.fromWire(token.asText()).orElse(null);
+        return named == InfrastructureReason.ENVIRONMENT ? null : named;
+    }
+
+    private static ExecutorResult failed(@Nullable String token, @Nullable JsonNode reason, Carried carried) {
         Optional<FailureClass> known = token == null ? Optional.empty() : FailureClass.fromWire(token);
         if (known.isEmpty()) {
             return carried.infrastructure(
                     token == null
                             ? "status failed without a failureClass"
                             : "unknown failureClass '" + quoted(token) + "'");
+        }
+        if (known.get() == FailureClass.INFRASTRUCTURE) {
+            return carried.infrastructure(executorReason(reason));
         }
         return carried.as(Status.FAILED, known.get());
     }
@@ -140,6 +162,22 @@ final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
                     Status.PENDING, null, key, reason, answer, usage, denials, pollAfterMillis, state, details);
         }
 
+        ExecutorResult infrastructure(@Nullable InfrastructureReason named) {
+            return new ExecutorResult(
+                    Status.FAILED,
+                    FailureClass.INFRASTRUCTURE,
+                    null,
+                    reason,
+                    answer,
+                    usage,
+                    denials,
+                    null,
+                    null,
+                    details,
+                    named);
+        }
+
+        /** The factory's own failure of a result it cannot read: {@code no-result} (design D13). */
         ExecutorResult infrastructure(String why) {
             UntrustedText named = UntrustedText.factory(reason == null ? why : why + ": " + reason.forLog());
             return new ExecutorResult(
@@ -152,7 +190,8 @@ final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
                     denials,
                     null,
                     null,
-                    details);
+                    details,
+                    InfrastructureReason.NO_RESULT);
         }
     }
 }

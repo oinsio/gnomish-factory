@@ -87,12 +87,12 @@ final class ContainerResumeOutcomes {
             throw new InternalErrorException("task \"" + taskJson.context().taskId()
                     + "\" has outcome \"escalated\" but no lastEscalation recorded in task.json — cannot resume");
         }
-        var escalated = new TaskOutcome.Escalated(state, report);
+        var escalated = new TaskOutcome.Escalated(state, taskJson.context(), report);
 
         var console = runner.assembly.dialogConsole();
         var resumption = new EscalationResume(
                         console, runner.assembly.timeEquipment().clock(), returnPath(order, taskJson))
-                .decide(taskJson.context(), escalated, decision);
+                .decide(escalated, decision);
 
         // The kept box carried the park, and its clone cannot learn of the park's outcome commit —
         // nor of the decision below — so a round harvested from it would diverge (FR17, design D12

@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.Executor;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.pendingkey.PendingKey;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -175,6 +176,10 @@ public final class ProgramExecutor implements Executor, PendingAdoption {
 
     private ExecutorResult refused(String cause) {
         return ProgramFailures.infrastructure(
-                ProgramFailures.Subject.PROGRAM, declaration.name(), cause, UntrustedText.factory(""));
+                ProgramFailures.Subject.PROGRAM,
+                declaration.name(),
+                InfrastructureReason.REFUSED,
+                cause,
+                UntrustedText.factory(""));
     }
 }

@@ -17,8 +17,12 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>This is the runtime-outage signal of design D2/NFR-R1: the factory
  * classifies it as an <em>infrastructure</em> failure — no stage attempt is
- * burned, the operation is retried per existing policy, and a persistent outage
- * escalates the task as "cannot execute" — never as a quality failure. It is the
+ * burned and the task escalates as "cannot execute" — never as a quality failure.
+ * A throw is never issued again. Where it means the box of a {@code verdict} or
+ * {@code decision} request could not be created, the check's binding turns it into
+ * a {@code failed/infrastructure} result with the reason {@code environment}, and
+ * that request alone is issued again in a new box, at most twice, by the one retry
+ * owner above the binding (design D13, D14 of add-decision-arbiter). It is the
  * container adapter's counterpart to the host adapter's {@link
  * ProcessStartException} for a runtime that is simply not there.
  *

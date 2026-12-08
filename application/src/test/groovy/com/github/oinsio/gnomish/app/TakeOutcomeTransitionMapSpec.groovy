@@ -45,7 +45,7 @@ class TakeOutcomeTransitionMapSpec extends Specification {
                     new ParkDeliveryVerdict.Delivered()
                 } as ParkTransition.ParkIntent, {}),
                 new FinishTransition.Fresh({}, {}))
-        dispatch.dispatch(outcome, CONTEXT, 'gnomish/PROJ-1', TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), transitions)
+        dispatch.dispatch(outcome, 'gnomish/PROJ-1', TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), transitions)
     }
 
     // FR2, FR12 of add-tracker-port: Escalated parks with the reason its kind picks — and an infra
@@ -53,7 +53,7 @@ class TakeOutcomeTransitionMapSpec extends Specification {
     // Scenario: tracker/tracker-port / Outcome-to-transition mapping
     def "an escalation for #kind is parked as #reason without touching the abort counter"() {
         when:
-        dispatch(new TaskOutcome.Escalated(STATE, report))
+        dispatch(new TaskOutcome.Escalated(STATE, CONTEXT, report))
 
         then: 'one park with the picked reason, and nothing else written'
         1 * tracker.park(REF, reason, _ as String)
@@ -78,14 +78,14 @@ class TakeOutcomeTransitionMapSpec extends Specification {
     // Scenario: tracker/tracker-port / Outcome-to-transition mapping
     def "Completed is finished and Paused is parked at its checkpoint"() {
         when:
-        dispatch(new TaskOutcome.Completed(new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())))
+        dispatch(new TaskOutcome.Completed(new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT))
 
         then:
         1 * tracker.finish(REF, _ as String)
         0 * tracker.park(*_)
 
         when:
-        dispatch(new TaskOutcome.Paused(STATE, 'build'))
+        dispatch(new TaskOutcome.Paused(STATE, CONTEXT, 'build'))
 
         then:
         1 * tracker.park(REF, ParkReason.CHECKPOINT, _ as String)
@@ -99,7 +99,7 @@ class TakeOutcomeTransitionMapSpec extends Specification {
         priorAborts = prior == 0 ? AbortFacts.none() : new AbortFacts(prior, Instant.EPOCH)
 
         when:
-        dispatch(new TaskOutcome.Aborted(STATE, new AttemptKey('PROJ-1', 'build', 0), UntrustedText.subprocess('lost')))
+        dispatch(new TaskOutcome.Aborted(STATE, CONTEXT, new AttemptKey('PROJ-1', 'build', 0), UntrustedText.subprocess('lost')))
 
         then:
         recorded * tracker.recordAbort(REF, _)

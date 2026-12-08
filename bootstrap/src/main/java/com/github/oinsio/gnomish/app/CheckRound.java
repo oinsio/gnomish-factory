@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.adapter.agent.program.PendingTurnRun;
 import com.github.oinsio.gnomish.adapter.agent.program.ProgramResultMapping;
+import com.github.oinsio.gnomish.app.port.check.BoundCheck;
 import com.github.oinsio.gnomish.app.port.check.PendingAdoption;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult;
@@ -30,19 +31,17 @@ import org.jspecify.annotations.Nullable;
  * the engine's shape ({@link ProgramResultMapping}), in role {@code verdict}, so a verdict answer
  * crosses the port as an {@code ExecutionResult.VerdictReply}.
  *
- * <p>The port's operation selects the arm (D14), through {@link PendingTurnRun}, the one
- * choice a stage round makes too: {@link #execute} → {@code start}; {@link #poll} with a key this run
- * issued ({@link PendingTurn.Origin#ISSUED}) → {@code poll} by that key, handed over as the turn
- * carries it: the turn and the contract name one type, the {@code :pendingkey} leaf's (D20), so
- * nothing is re-wrapped here. A recorded key ({@link PendingTurn.Origin#RECORDED}, set by the resume
- * path only) is first handed to the executor's {@link PendingAdoption}, when the bound executor takes
- * that role (a program: its keys live in the run's table of its registry entry), and then polled;
- * an executor whose key every instance can poll (the built-ins) takes no role, and the recorded key is polled as it is.
- * The adoption is the only way a recorded key reaches an executor's own pending runs; it and the poll
- * that follows run in the one environment the request was bound in, which the round releases when
- * the request ends (a program's fresh box per request, design D11 as amended 2026-11-14). Every check
- * round of a run reaches this wrapper through {@link CheckRoundRoute} and {@link CheckDispatch} (task
- * 4.2f).
+ * <p>The port's operation selects the arm (D14) through {@link PendingTurnRun}, the one choice a
+ * stage round makes too: {@link #execute} → {@code start}; {@link #poll} → {@code poll} by the turn's
+ * key, a recorded key ({@link PendingTurn.Origin#RECORDED}, resume only) first handed to the bound
+ * executor's {@link PendingAdoption} when it takes that role — the only way a recorded key reaches an
+ * executor's own pending runs — in the one environment the request was bound in. Every check round
+ * of a run reaches this wrapper through {@link CheckRoundRoute} and {@link CheckDispatch} (task 4.2f).
+ *
+ * <p>The round binds its executor when it runs, once per try (design D14 of add-decision-arbiter): a
+ * {@code start} is handed to the run's {@link InfrastructureRetry} as an {@link IssuedRequest}, so a
+ * try whose box failed is issued again in a new box, and the earlier tries' usage reaches the mapping
+ * beside the last result; a request with a pending turn is bound once and never issued again (NG7).
  *
  * <p>This is the one place a {@code verdict} request's role inputs are built (design D3, D8 of
  * harden-verification-integrity): the text {@link VerdictInput} renders and the protected paths the
@@ -51,7 +50,7 @@ import org.jspecify.annotations.Nullable;
  * rendered into its prompt's data block from the same list.
  *
  * <p>Implements FR1, FR2, FR3, FR11, FR13, NFR-R1 of migrate-verify-to-executor-contract; FR4 of
- * extract-agent-round-runner; FR4, NFR-O1 of harden-verification-integrity.
+ * extract-agent-round-runner; FR4, NFR-O1 of harden-verification-integrity; FR12 of add-decision-arbiter.
  */
 final class CheckRound implements StageExecutor {
 
@@ -59,17 +58,16 @@ final class CheckRound implements StageExecutor {
     private static final String WORKSPACE = ".";
 
     private final String executor;
-    private final Executor bound;
-    private final @Nullable PendingAdoption adoption;
+    private final CheckBinder binder;
     private final VerifyCheck.Executor check;
-    private final Runnable release;
+    private final InfrastructureRetry retry;
     private final VerdictInput input;
     private final ProtectedChanges protectedChanges;
 
     /**
-     * A round over an executor bound in no environment of its own, of a run with no law: it releases
-     * nothing, names the check by its identifier, and names no protected change, since a run with no
-     * law declares no protected path.
+     * A round over an executor bound in no environment of its own, of a run with no law: it binds that
+     * one executor, releases nothing, issues its request once, names the check by its identifier, and
+     * names no protected change, since a run with no law declares no protected path.
      *
      * @param bound the executor bound to {@code check} and its working copy, behind its pin-check;
      *     never null
@@ -78,33 +76,35 @@ final class CheckRound implements StageExecutor {
      * @param check the check the round judges; never null
      */
     CheckRound(Executor bound, @Nullable PendingAdoption adoption, VerifyCheck.Executor check) {
-        this(bound, adoption, check, () -> {}, VerdictInput.IDENTIFIER_ONLY, new ProtectedChanges(List.of()));
+        this(
+                () -> new BoundCheck(bound, adoption, () -> {}),
+                check,
+                InfrastructureRetry.once(),
+                VerdictInput.IDENTIFIER_ONLY,
+                new ProtectedChanges(List.of()));
     }
 
     /**
-     * @param bound the executor bound to {@code check} and its working copy, behind its pin-check;
+     * @param binder what binds the check's executor in a new environment, behind its pin-check, once
+     *     per try; the environment is released when that try ends, whatever it answered or threw;
      *     never null
-     * @param adoption the same executor's adoption role, as its binding built it before any decorator;
-     *     {@code null} for an executor that does not take the role
      * @param check the check the round judges; never null
-     * @param release what releases the environment the executor was bound in, run once when the
-     *     request ends, whatever it answered or threw; never null
+     * @param retry the run's one owner of issuing a request again (design D14 of add-decision-arbiter);
+     *     never null
      * @param input the run's role input of a check's request; never null
      * @param protectedChanges the protected paths the attempt changed, read for this request; never
      *     null
      */
     CheckRound(
-            Executor bound,
-            @Nullable PendingAdoption adoption,
+            CheckBinder binder,
             VerifyCheck.Executor check,
-            Runnable release,
+            InfrastructureRetry retry,
             VerdictInput input,
             ProtectedChanges protectedChanges) {
         this.executor = check.executorName();
-        this.bound = bound;
-        this.adoption = adoption;
+        this.binder = binder;
         this.check = check;
-        this.release = release;
+        this.retry = retry;
         this.input = input;
         this.protectedChanges = protectedChanges;
     }
@@ -122,12 +122,12 @@ final class CheckRound implements StageExecutor {
         return new StageExecutor() {
             @Override
             public ExecutionResult execute(Request request) {
-                return engineResult(check.executorName(), request, refusal);
+                return engineResult(check.executorName(), request, new RetriedResult(refusal, List.of()));
             }
 
             @Override
             public ExecutionResult poll(Request request, PendingTurn turn) {
-                return engineResult(check.executorName(), request, refusal);
+                return engineResult(check.executorName(), request, new RetriedResult(refusal, List.of()));
             }
         };
     }
@@ -148,29 +148,53 @@ final class CheckRound implements StageExecutor {
     }
 
     private ExecutionResult run(Request request, @Nullable PendingTurn turn) {
-        ExecutorResult result;
-        try {
-            var verdict = new ExecutorRequest(
-                    Role.VERDICT,
-                    new Workspace(WORKSPACE),
-                    new Policy.ReadOnly(),
-                    RoleInputs.verdict(
-                            input.text(check, request.context(), protectedChanges),
-                            ProtectedChangesWire.of(protectedChanges)),
-                    ExecutorContractJson.settingsTree(check.settings()),
-                    Bounds.none(),
-                    List.of(),
-                    null);
-            result = PendingTurnRun.run(bound, adoption, verdict, turn);
-        } finally {
-            // A box lives for this one request: its start, or its adoption and poll.
-            release.run();
+        var verdict = new ExecutorRequest(
+                Role.VERDICT,
+                new Workspace(WORKSPACE),
+                new Policy.ReadOnly(),
+                RoleInputs.verdict(
+                        input.text(check, request.context(), request.stage().name(), protectedChanges),
+                        ProtectedChangesWire.of(protectedChanges)),
+                ExecutorContractJson.settingsTree(check.settings()),
+                Bounds.none(),
+                List.of(),
+                null);
+        if (turn != null) {
+            // A pending turn is continued only by its pending record: bound once, never issued again (NG7).
+            return engineResult(executor, request, new RetriedResult(once(verdict, turn), List.of()));
         }
-        return engineResult(executor, request, result);
+        return engineResult(executor, request, retry.issue(new IssuedRequest() {
+            @Override
+            public String executor() {
+                return executor;
+            }
+
+            @Override
+            public Role role() {
+                return Role.VERDICT;
+            }
+
+            @Override
+            public ExecutorResult issue() {
+                return once(verdict, null);
+            }
+        }));
     }
 
-    private static ExecutionResult engineResult(String executor, Request request, ExecutorResult result) {
+    /** One try: binds a new environment, sends the request as the turn selects, releases it. */
+    private ExecutorResult once(ExecutorRequest verdict, @Nullable PendingTurn turn) {
+        BoundCheck bound = binder.bind();
+        try {
+            return PendingTurnRun.run(bound.executor(), bound.adoption(), verdict, turn);
+        } finally {
+            // A box lives for this one try: its start, or its adoption and poll.
+            bound.release().run();
+        }
+    }
+
+    private static ExecutionResult engineResult(String executor, Request request, RetriedResult retried) {
         var key = new AttemptKey(request.context().taskId(), request.stage().name(), request.attempt());
-        return ProgramResultMapping.toEngine(executor, Role.VERDICT, key, result, List.of());
+        return ProgramResultMapping.toEngine(
+                executor, Role.VERDICT, key, retried.result(), List.of(), retried.earlierUsage());
     }
 }

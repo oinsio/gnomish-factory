@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.adapter.agent.DecisionPromptBuilder;
 import com.github.oinsio.gnomish.adapter.agent.HostRoundEnvironmentSource;
 import com.github.oinsio.gnomish.adapter.agent.ResumeVerificationStageExecutor;
 import com.github.oinsio.gnomish.adapter.agent.RoundScratchDirectory;
@@ -16,6 +17,7 @@ import com.github.oinsio.gnomish.app.port.git.PendingVerification;
 import com.github.oinsio.gnomish.app.port.git.ProtectedAttemptChanges;
 import com.github.oinsio.gnomish.app.port.git.RunRound;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces;
+import com.github.oinsio.gnomish.domain.engine.port.DecisionRound;
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
@@ -27,21 +29,19 @@ import org.jspecify.annotations.Nullable;
 /**
  * Binds the {@link StageExecutor} {@link RunAssembler} wires into {@code EnginePorts} — the one
  * executor port, a judge check being one {@code verdict} request on it (design D2 of
- * extract-agent-round-runner) — to the run's execution medium and to the executors the law names. The stage executor
- * is the name-keyed {@link ExecutorDispatch} (design D8 of define-executor-contract): every stage runs
- * the entry its executor block resolves to in the run's {@link ExecutorRegistry} — a {@code program}
- * stage its declaration, a {@code command} stage the built-in, an agent stage the reserved {@code
- * claude} entry over the agent round runner (task 5.1a of extract-agent-round-runner), whose rounds
- * report their progress through the shared renderer {@link ClaudeEntry} subscribes. What this class
- * also decides is where they run: one round source per run, chosen by the medium, opens every round
- * — on the host the host source with the host-git decoration and the dispatch wrapped for the
- * snapshot of a completed git-mode round, in container mode the sandboxed round source; in both
- * branch modes the dispatch is wrapped for resume re-verification.
+ * extract-agent-round-runner) — to the run's execution medium and to the executors the law names.
+ * The stage executor is the name-keyed {@link ExecutorDispatch} (design D8 of
+ * define-executor-contract): every stage runs the entry its executor block resolves to in the run's
+ * {@link ExecutorRegistry} — a {@code program} stage its declaration, a {@code command} stage the
+ * built-in, an agent stage the reserved {@code claude} entry over the agent round runner, whose
+ * rounds report their progress through the shared renderer {@link ClaudeEntry} subscribes. This
+ * class also decides where they run: one round source per run, chosen by the medium, opens every
+ * round; in both branch modes the dispatch is wrapped for resume re-verification.
  *
  * <p>Implements FR7, D6, D10 of add-agent-executor; FR2 of remove-interactive-console; FR6 of
  * make-run-headless; FR9, FR10, FR14, FR21 of define-executor-contract; FR8 of add-command-executor;
- * FR1, FR13, FR19 of migrate-verify-to-executor-contract; FR1, FR4, FR14, M3 of extract-agent-round-runner; FR3, FR4 of
- * harden-verification-integrity.
+ * FR1, FR13, FR19 of migrate-verify-to-executor-contract; FR1, FR4, FR14, M3 of
+ * extract-agent-round-runner; FR3, FR4 of harden-verification-integrity; FR7, FR12 of add-decision-arbiter.
  */
 final class ExecutorAdapterSelector {
 
@@ -52,24 +52,21 @@ final class ExecutorAdapterSelector {
      * source opens (FR14, FR21 of define-executor-contract, design D13). One source serves every entry,
      * so the engine stamps the tokens of the very rounds each entry ran: the host construction — its
      * rounds decorated by the host-git decoration, which mints their tokens on a git-mode path and is
-     * the identity there; undecorated, the in-place identity — or, in container mode (the integration
-     * pass of add-sandbox-core), the sandboxed round source, whose cell is the identity. In both branch
-     * modes — the container's, and the git-mode host's through its per-run {@link RunRound} (design
-     * D22 of migrate-verify-to-executor-contract) — the dispatch is wrapped by {@link
-     * ResumeVerificationStageExecutor}, so an interrupted
-     * verification found on resume re-verifies its harvested attempt commit without a re-run (FR21,
-     * D15) whichever entry ran the interrupted round — the {@code claude} entry's included, as it did
-     * the agent arm's before task 5.1a: the snapshot is the round source's, not the agent's. Every program round is equipped from the run's one {@link
-     * ManualRunAssembly#timeEquipment()}, the same the round source's clock comes from, and the
-     * registry's {@code command} built-in measures its rounds on that clock too (design D6 of
-     * add-command-executor), so a round's wall time and its environment's readings share one clock.
+     * the identity there; undecorated, the in-place identity — or, in container mode, the sandboxed
+     * round source, whose cell is the identity. In both branch modes (the git-mode host's through its
+     * per-run {@link RunRound}, D22 of migrate-verify-to-executor-contract) the dispatch is wrapped by
+     * {@link ResumeVerificationStageExecutor}, so an interrupted verification found on resume
+     * re-verifies its harvested attempt commit without a re-run (FR21, D15) whichever entry ran the
+     * interrupted round: the snapshot is the round source's, not the agent's. Every program round is
+     * equipped from the run's one {@link ManualRunAssembly#timeEquipment()}, the clock the round
+     * source and the {@code command} built-in measure on too (design D6 of add-command-executor).
      *
-     * <p>The run's {@link ExecutorRegistry} is built here once, at run assembly, from the described law
-     * and the built-ins the check equipment hands in typed ({@link CheckEquipment#builtIns}); the stage
-     * dispatch and the check dispatch both resolve in it and bind at resolution (design D18 of
-     * migrate-verify-to-executor-contract, as amended 2026-11-10); the check dispatch guards every bound
-     * executor with the run's pin-check (D17), and {@link StageRounds#port()} routes the engine's check
-     * rounds to it outside the stage chain (D18 as amended 2026-11-12).
+     * <p>The run's {@link ExecutorRegistry} is built once, from the described law and the typed built-ins
+     * ({@link CheckEquipment#builtIns}); the stage dispatch, the check dispatch and the {@link ConsultRound}
+     * resolve in it (D18 of migrate-verify-to-executor-contract, as amended 2026-11-10; D2 of
+     * add-decision-arbiter), the last two binding per try under one {@link InfrastructureRetry} (D14); the
+     * check dispatch pins every bound executor (D17), and {@link StageRounds#port()} routes the engine's
+     * check rounds to it outside the stage chain (D18 as amended 2026-11-12).
      *
      * @param assembly the run's assembly; never null
      * @param childEnv the run's child-environment allowlist; never null
@@ -95,8 +92,7 @@ final class ExecutorAdapterSelector {
         // double-wire its rounds. A git-mode host run carries its round identity with the decoration
         // (design D22 of migrate-verify-to-executor-contract); the in-place run carries neither, and
         // its undecorated source names the in-place identity.
-        // The run's law, opened once before the describe, is sealed into every environment a round or
-        // a check of the run materializes (design D8 as amended 2026-12-04 of harden-verification-integrity).
+        // Every environment is sealed with the law opened before the describe (D8 of harden-verification-integrity).
         EnvironmentLaw environmentLaw = described.law().environmentLaw();
         RoundEnvironmentSource host = new HostRoundEnvironmentSource(assembly.time.clock(), childEnv, environmentLaw);
         RoundEnvironmentSource rounds;
@@ -131,8 +127,7 @@ final class ExecutorAdapterSelector {
         var builtIns = assembly.checks.builtIns(
                 childEnv, sandbox, runContext, assembly.time.clock(), equipment.bounds(), environmentLaw, attempt);
         var freshBoxes = sandbox == null ? null : sandbox.freshBoxes();
-        // The claude entry (task 4.0a of extract-agent-round-runner): an agent judge check's executor
-        // (task 4.1) and every agent stage round's (task 5.1a).
+        // The claude entry: an agent judge check's, consult's and stage round's executor.
         var claude = ClaudeEntry.of(assembly.factoryProperties, childEnv, law, equipment, freshBoxes, environmentLaw);
         var registry = ExecutorRegistry.of(described, definition, law, equipment, builtIns, freshBoxes, claude);
         StageExecutor dispatch = new ExecutorDispatch(registry, rounds);
@@ -142,18 +137,19 @@ final class ExecutorAdapterSelector {
             executor = new ResumeVerificationStageExecutor(dispatch, sandbox.pendingVerification());
         } else if (hostRun != null) {
             restore(hostRun.rounds(), hostRun.pending());
-            // The host snapshot of a completed round sits outside the dispatch, so every entry is
-            // covered, and inside the resume re-verification decorator, so a resumed round is not
-            // snapshotted again; the decorator re-verifies the interrupted verification the
-            // no-salvage owner found, over the run's one cell (design D22 of
-            // migrate-verify-to-executor-contract).
+            // The host snapshot of a completed round sits outside the dispatch (every entry covered) and
+            // inside the resume re-verification decorator (a resumed round is not snapshotted again), which
+            // re-verifies the interrupted verification the no-salvage owner found (D22 of the same change).
             executor = new ResumeVerificationStageExecutor(
                     assembly.hostGitPush.snapshotting(dispatch, hostRun.rounds()), hostRun.pending());
         } else {
             executor = dispatch;
         }
-        var checks = new CheckDispatch(registry, pins, VerdictInput.of(law, attempt));
-        return new StageRounds(executor, rounds.identity(), checks, changes);
+        var retry = new InfrastructureRetry(assembly.time);
+        var checks = new CheckDispatch(registry, pins, VerdictInput.of(law, attempt), retry);
+        var consults = new ConsultRound(
+                registry, new DecisionPromptBuilder(law), described.executors(), assembly.decisionLog, retry);
+        return new StageRounds(executor, rounds.identity(), checks, changes, consults);
     }
 
     /**
@@ -173,17 +169,21 @@ final class ExecutorAdapterSelector {
 
     /**
      * A run's stage executor and the identity of the rounds it opens, built together from one round
-     * source so the engine stamps the tokens of the very rounds the executor ran, and the check
-     * dispatch over the same registry.
+     * source, with the check dispatch and the consult over the same registry.
      *
      * @param executor the run's stage chain: the dispatch with its decorators; never null
      * @param identity where the engine takes each recorded round's token; never null
      * @param checks the run's check dispatch; never null
      * @param attemptChanges the run's one source of what the current attempt changed, over the round
      *     cell the executor's rounds close (D2 as amended 2026-12-04 of harden-verification-integrity)
+     * @param consults the run's decision-round port over the same registry (FR7 of add-decision-arbiter)
      */
     record StageRounds(
-            StageExecutor executor, RoundIdentity identity, CheckDispatch checks, AttemptChangesSource attemptChanges) {
+            StageExecutor executor,
+            RoundIdentity identity,
+            CheckDispatch checks,
+            AttemptChangesSource attemptChanges,
+            DecisionRound consults) {
 
         /**
          * The engine's one port over both: a check round to the check dispatch, every other round to

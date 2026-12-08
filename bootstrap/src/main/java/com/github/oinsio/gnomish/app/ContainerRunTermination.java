@@ -5,7 +5,6 @@ import com.github.oinsio.gnomish.adapter.git.TaskBranchRefs;
 import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
-import com.github.oinsio.gnomish.domain.engine.TaskState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,11 +47,11 @@ final class ContainerRunTermination {
      * has landed (FR10 of harden-task-branch-contract). The push that follows each commit is the
      * repository decorator's (FR1, FR6 of fix-lifecycle-push), not this boundary's.
      */
-    static void completeAndDispose(ContainerRunSupport support, TaskState finalState) {
+    static void completeAndDispose(ContainerRunSupport support, TaskOutcome.Completed completed) {
         support.roundBox.dispose();
         // The completion's marker is owed on both paths: take's finish clears it on receipt, and a
         // manual run's cleanup commit removes it with the whole envelope at once.
-        support.taskRepository.recordOutcome(support.taskId, new TaskOutcome.Completed(finalState), TrackerWrite.OWED);
+        support.taskRepository.recordOutcome(support.taskId, completed, TrackerWrite.OWED);
         reconcileRemote(support);
     }
 

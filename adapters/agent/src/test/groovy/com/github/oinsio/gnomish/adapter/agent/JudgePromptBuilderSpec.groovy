@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.agent
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.adapter.law.UnreadableLawFileException
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.verification.ProtectedChanges
@@ -28,12 +29,12 @@ class JudgePromptBuilderSpec extends Specification implements BoundedExecutionFi
         def builder = builderWith(['criteria.md': 'The output must be idempotent.'])
         def context = new TaskContext('task-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('body text'),
                 [
-                    new Decision('use approach A', null, 'alice', null)
+                    new Decision('use approach A', null, 'alice', null, DecisionScope.TASK)
                 ])
         def check = JudgeChecks.agent('criteria.md', 'claude-opus')
 
         when:
-        def prompt = builder.verdictInput(check.criteriaFile(), context, new ProtectedChanges([]))
+        def prompt = builder.verdictInput(check.criteriaFile(), context, 'build', new ProtectedChanges([]))
 
         then:
         def goalIdx = prompt.indexOf('=== Task goal ===')
@@ -57,7 +58,7 @@ class JudgePromptBuilderSpec extends Specification implements BoundedExecutionFi
         def check = JudgeChecks.agent('criteria.md', 'claude-opus')
 
         when:
-        def prompt = builder.verdictInput(check.criteriaFile(), context, new ProtectedChanges([]))
+        def prompt = builder.verdictInput(check.criteriaFile(), context, 'build', new ProtectedChanges([]))
 
         then:
         prompt.contains('"passed"')
@@ -72,7 +73,7 @@ class JudgePromptBuilderSpec extends Specification implements BoundedExecutionFi
         def check = JudgeChecks.agent('criteria.md', 'claude-opus')
 
         when:
-        def prompt = builder.verdictInput(check.criteriaFile(), context, new ProtectedChanges([]))
+        def prompt = builder.verdictInput(check.criteriaFile(), context, 'build', new ProtectedChanges([]))
 
         then:
         !prompt.contains('=== Prior-attempt feedback ===')
@@ -87,7 +88,7 @@ class JudgePromptBuilderSpec extends Specification implements BoundedExecutionFi
         def check = JudgeChecks.agent('missing-criteria.md', 'claude-opus')
 
         when:
-        builder.verdictInput(check.criteriaFile(), context, new ProtectedChanges([]))
+        builder.verdictInput(check.criteriaFile(), context, 'build', new ProtectedChanges([]))
 
         then:
         def e = thrown(UnreadableLawFileException)
@@ -106,7 +107,7 @@ class JudgePromptBuilderSpec extends Specification implements BoundedExecutionFi
         def check = JudgeChecks.agent('criteria.md', 'claude-opus')
 
         when:
-        def prompt = builder.verdictInput(check.criteriaFile(), context, new ProtectedChanges([]))
+        def prompt = builder.verdictInput(check.criteriaFile(), context, 'build', new ProtectedChanges([]))
 
         then: 'the injected text sits between the two delimiter lines (the intro sentence names the marker inline, so only line-start occurrences count)'
         def marker = '\n----- TASK DATA -----\n'
@@ -131,7 +132,7 @@ class JudgePromptBuilderSpec extends Specification implements BoundedExecutionFi
         def check = JudgeChecks.agent('criteria.md', 'claude-opus')
 
         when:
-        def prompt = builder.verdictInput(check.criteriaFile(), context, new ProtectedChanges([]))
+        def prompt = builder.verdictInput(check.criteriaFile(), context, 'build', new ProtectedChanges([]))
 
         then: 'the block is fenced by a longer delimiter line that the content does not contain'
         def grown = '\n------ TASK DATA ------\n'
@@ -151,7 +152,7 @@ class JudgePromptBuilderSpec extends Specification implements BoundedExecutionFi
 
         when: 'the calling thread is interrupted before building the prompt'
         Thread.currentThread().interrupt()
-        builder.verdictInput(check.criteriaFile(), context, new ProtectedChanges([]))
+        builder.verdictInput(check.criteriaFile(), context, 'build', new ProtectedChanges([]))
 
         then: 'growing the marker stops immediately rather than looping — the same interruption check that keeps a negated-conditional mutant from busy-spinning forever'
         thrown(IllegalStateException)
@@ -174,7 +175,7 @@ class JudgePromptBuilderSpec extends Specification implements BoundedExecutionFi
         // failure surfaces fast instead of hanging the mutation-testing minion.
         when:
         def prompt = withBoundedWait {
-            builder.verdictInput(check.criteriaFile(), context, new ProtectedChanges([]))
+            builder.verdictInput(check.criteriaFile(), context, 'build', new ProtectedChanges([]))
         }
 
         then: 'the intro sentence names the actual delimiter used to fence the block — unambiguous even when the raw content happens to contain a delimiter-like line'

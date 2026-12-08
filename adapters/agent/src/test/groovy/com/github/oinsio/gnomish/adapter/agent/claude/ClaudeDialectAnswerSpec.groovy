@@ -69,7 +69,7 @@ class ClaudeDialectAnswerSpec extends Specification {
 
     def "FR3: a decision's structured output is written as the select answer it chose"() {
         when:
-        def answer = dialect.answer(DECISION, events(structured('{"chosen":"right","ranking":["right","left"],"rationale":"why"}')))
+        def answer = dialect.answer(DECISION, events(structured('{"outcome":"choice","chosen":"right","ranking":["right","left"],"rationale":"why"}')))
 
         then:
         answer instanceof DialectAnswer.Replied
@@ -79,13 +79,39 @@ class ClaudeDialectAnswerSpec extends Specification {
 
     def "FR3: a decision with an empty ranking and a blank rationale states only its choice"() {
         when:
-        def answer = dialect.answer(DECISION, events(structured('{"chosen":"left","ranking":[],"rationale":" "}')))
+        def answer = dialect.answer(DECISION, events(structured('{"outcome":"choice","chosen":"left","ranking":[],"rationale":" "}')))
 
         then:
         (answer as DialectAnswer.Replied).document() == JSON.readTree('{"kind":"select","chosen":"left"}')
     }
 
     // Scenario: executor/claude-dialect / Malformed final output
+    def "D18: a declining is its analysis alone, whatever option it names"() {
+        when:
+        def answer = dialect.answer(DECISION, events(structured(reply)))
+
+        then:
+        answer instanceof DialectAnswer.Declined
+        (answer as DialectAnswer.Declined).analysis().raw() == analysis
+        !(answer as DialectAnswer.Declined).analysis().contains('right')
+
+        where:
+        reply || analysis
+        '{"outcome":"cannot_decide","chosen":"left","ranking":["left","right"],"rationale":"no rule covers it"}' || 'no rule covers it'
+        '{"outcome":"cannot_decide","chosen":"left","ranking":[],"rationale":""}' || ''
+    }
+
+    def "D18: every built-in dialect's decision schema admits a choice and a declining, and refuses an outcome of neither"() {
+        given:
+        def argv = dialect.render(DECISION).argv()
+        def schema = JSON.readTree(argv[argv.indexOf('--json-schema') + 1])
+
+        expect:
+        !ClaudeAnswer.judged(schema, JSON.readTree('{"outcome":"choice","chosen":"left","ranking":[],"rationale":""}')).isPresent()
+        !ClaudeAnswer.judged(schema, JSON.readTree('{"outcome":"cannot_decide","chosen":"left","ranking":[],"rationale":"x"}')).isPresent()
+        ClaudeAnswer.judged(schema, JSON.readTree('{"outcome":"neither","chosen":"left","ranking":[],"rationale":"x"}')).isPresent()
+    }
+
     def "FR3, FR4: #what is a malformed answer"() {
         when:
         def answer = dialect.answer(request, events(line))
@@ -100,7 +126,10 @@ class ClaudeDialectAnswerSpec extends Specification {
         'a verdict with a blank finding' | VERDICT | structured('{"passed":false,"findings":[" "]}') || 'findings'
         'a verdict without its findings' | VERDICT | structured('{"passed":true}') || 'findings'
         'a verdict with a field the schema does not name' | VERDICT | structured('{"passed":true,"findings":[],"note":"x"}') || 'note'
-        'a choice the request did not offer' | DECISION | structured('{"chosen":"up","ranking":[],"rationale":""}') || 'chosen'
+        'a choice the request did not offer' | DECISION | structured('{"outcome":"choice","chosen":"up","ranking":[],"rationale":""}') || 'chosen'
+        'a declining whose chosen is no option' | DECISION | structured('{"outcome":"cannot_decide","chosen":"up","ranking":[],"rationale":"why"}') || 'chosen'
+        'a decision without its outcome' | DECISION | structured('{"chosen":"left","ranking":[],"rationale":""}') || 'outcome'
+        'a decision with an unknown outcome' | DECISION | structured('{"outcome":"maybe","chosen":"left","ranking":[],"rationale":""}') || 'outcome'
         'a transform reply with an unknown outcome' | TRANSFORM | structured('{"outcome":"maybe","question":"","options":[]}') || 'outcome'
         'a structured output that is no object' | VERDICT | structured('[true]') || 'not a JSON object'
         'a round whose structured-output retries ran out' | VERDICT | RETRIES_EXHAUSTED || 'structured-output retries'

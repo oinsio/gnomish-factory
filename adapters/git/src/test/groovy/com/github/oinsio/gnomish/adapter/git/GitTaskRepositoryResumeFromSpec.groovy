@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -64,7 +65,7 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
     /** A task branch whose tip records an {@code escalated} park owing a tracker write. */
     private void parked() {
         started()
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(exhausted(), EXHAUSTED), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(exhausted(), FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
     }
 
     private Path worktree() {
@@ -166,7 +167,7 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
     def "FR7: a paused park is consumed the same way, whatever the outcome's kind"() {
         given:
         started()
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(exhausted(), 'implement'), TrackerWrite.NONE)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(exhausted(), FinalContextFixture.ANY, 'implement'), TrackerWrite.NONE)
         assert tipRecord().outcome() instanceof RecordedOutcome.Paused
 
         when:

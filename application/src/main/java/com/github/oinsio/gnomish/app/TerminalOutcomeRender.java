@@ -1,11 +1,13 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
+import com.github.oinsio.gnomish.status.DecisionLines;
 import com.github.oinsio.gnomish.status.ReportPlane;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -62,6 +64,21 @@ public final class TerminalOutcomeRender {
     }
 
     /**
+     * A stopped {@code run}'s terminal text: the task's {@code Decisions:} block on the console plane —
+     * the status render's own block, nothing when the task has no decision — then {@code stop}, so the
+     * run still ends with its return path (design D17 of add-decision-arbiter).
+     *
+     * <p>Implements FR8, FR9 of add-decision-arbiter.
+     *
+     * @param decisions the task's decisions, from the outcome's final context (D15); never null
+     * @param stop the stop render, {@link #escalated} or {@link #paused}; never null
+     * @return the block followed by {@code stop}; never null
+     */
+    public static String withDecisions(List<Decision> decisions, String stop) {
+        return DecisionLines.block(decisions, ReportPlane.CONSOLE) + stop;
+    }
+
+    /**
      * The manual-checkpoint sentence, alone — what {@code take}'s park reports carry, beside a
      * tracker return path of their own. It names the gate the way {@code status} does, so a task
      * waiting at a gate reads the same in the {@code run} stop render, the {@code take} park report
@@ -92,14 +109,18 @@ public final class TerminalOutcomeRender {
      * {@code CannotExecute}) takes {@link ReportPlane#block}, since that block really is machine
      * output; an arm that interleaves prose with several captures ({@code DecisionNeeded}, {@code
      * CannotVerify}) takes {@link ReportPlane#render} field by field (design D6 of
-     * type-untrusted-text, revised 2026-09-19).
+     * type-untrusted-text, revised 2026-09-19). A question the gnome asked renders through {@link
+     * DecisionNeededRender}: the question, its options and what the stage's arbiter made of it — none
+     * configured, could not decide, could not be consulted, or its cap spent with the consult history
+     * (UX2 of add-decision-arbiter).
      *
      * <p>The only render of an escalation anywhere — never the record's own {@code toString}, which
      * would put {@code CannotVerify[check=..., details=...]} in front of a human, unfenced (FR7,
      * design D8 of harden-untrusted-text-sinks). Moved here from the retired resume dialog (design D3
      * of make-run-headless).
      *
-     * <p>Implements FR9, D8 of add-manual-run; FR15 of add-sandbox-core; D6 of type-untrusted-text.
+     * <p>Implements FR9, D8 of add-manual-run; FR15 of add-sandbox-core; D6 of type-untrusted-text; UX2 of
+     * add-decision-arbiter.
      *
      * @param report the escalation reason to render; never null
      * @param plane the human plane this render is bound for; never null
@@ -110,8 +131,7 @@ public final class TerminalOutcomeRender {
             case EscalationReport.AttemptsExhausted attemptsExhausted ->
                 "Attempt limit (" + attemptsExhausted.limit() + ") reached — every attempt failed quality.";
             case EscalationReport.DecisionNeeded decisionNeeded ->
-                "The gnome asked:\n" + plane.render(decisionNeeded.question()) + "\nOptions:\n"
-                        + decisionNeeded.options().stream().map(plane::render).collect(Collectors.joining("\n"));
+                DecisionNeededRender.head(decisionNeeded, plane) + DecisionNeededRender.history(decisionNeeded, plane);
             case EscalationReport.CannotVerify cannotVerify ->
                 "Could not verify a check named:\n"
                         + plane.render(cannotVerify.check().label()) + "\nReason:\n"

@@ -35,20 +35,23 @@ import org.slf4j.Logger;
  * <p>An unconfirmed park records no receipt: the marker stays set, an ERROR names the unreconciled
  * park, and the next pickup re-drives it — probing the tracker first.
  *
- * <p>This class is also the single owner of the <em>delivery-note append</em>: a caller hands in
- * a plain head {@code String} and never sees the note (the parameter type is the enforcement), so no
- * two callers word the line differently. The sentence itself is owned by the fence that produces
- * {@link ParkDeliveryVerdict.Undelivered}; the append lives here because the verdict is only known
- * once the intent has been recorded.
+ * <p>This class is also the single reader of the <em>delivery note</em>: a caller hands in the
+ * park's text as a {@link ParkText}, a function of the note, and never a text without it (the
+ * parameter type is the enforcement), so the note enters the caller's comment fit as a part and a
+ * fitted publication never grows past the budget afterwards (design D16 as amended 2026-12-07 of
+ * add-decision-arbiter). The sentence itself is owned by the fence that produces {@link
+ * ParkDeliveryVerdict.Undelivered}; the read lives here because the verdict is only known once the
+ * intent has been recorded.
  *
  * <p>Implements FR13, D12 of add-tracker-port; FR7, FR10, D10, NFR-R3 of add-claim-heartbeat; FR10
- * of harden-task-branch-contract; FR2, NFR-O1 of fix-terminal-receipt-convergence.
+ * of harden-task-branch-contract; FR2, NFR-O1 of fix-terminal-receipt-convergence; FR8, NFR-R3, D16
+ * of add-decision-arbiter.
  */
 public final class GuardedPark implements TerminalEffect {
 
     private final TakeOrder order;
     private final ParkReason reason;
-    private final String head;
+    private final ParkText text;
     private final TerminalWriteRetry retry;
     private final ParkTransition transition;
     private final Logger log;
@@ -59,14 +62,14 @@ public final class GuardedPark implements TerminalEffect {
     private GuardedPark(
             TakeOrder order,
             ParkReason reason,
-            String head,
+            ParkText text,
             TerminalWriteRetry retry,
             ParkTransition transition,
             Logger log,
             String kind) {
         this.order = order;
         this.reason = reason;
-        this.head = head;
+        this.text = text;
         this.retry = retry;
         this.transition = transition;
         this.log = log;
@@ -85,7 +88,8 @@ public final class GuardedPark implements TerminalEffect {
      *
      * @param order the parked task's take order: tracker, identity, and this instance; never null
      * @param reason the park reason recorded on the tracker; never null
-     * @param head the caller's report without the delivery note, which this class appends; never null
+     * @param text the park's text as a function of the delivery note, which the caller's comment fit
+     *     takes as a part; never null
      * @param retry the bounded terminal-write retry the park is made through; never null
      * @param transition the park's branch-side steps — fresh or recovered; never null
      * @param log the caller's logger, so log lines are attributed to the calling class; never null
@@ -95,12 +99,12 @@ public final class GuardedPark implements TerminalEffect {
     public static String attempt(
             TakeOrder order,
             ParkReason reason,
-            String head,
+            ParkText text,
             TerminalWriteRetry retry,
             ParkTransition transition,
             Logger log,
             String kind) {
-        var park = new GuardedPark(order, reason, head, retry, transition, log, kind);
+        var park = new GuardedPark(order, reason, text, retry, transition, log, kind);
         if (transition instanceof ParkTransition.Fresh) {
             TerminalEffectDrive.deliverFresh(park);
         } else {
@@ -168,10 +172,10 @@ public final class GuardedPark implements TerminalEffect {
 
     /**
      * The report the human reads, built once the fence's verdict is known — an origin that does not
-     * yet carry the park adds one line saying so (FR5, UX2 of fix-lifecycle-push; class javadoc).
+     * yet carry the park adds one line saying so (FR5, UX2 of fix-lifecycle-push; class javadoc),
+     * fitted with the rest of the text by the caller's function.
      */
     private String reportText() {
-        String note = verdict.reportNote();
-        return note.isEmpty() ? head : head + "\n" + note;
+        return text.withNote(verdict.reportNote());
     }
 }

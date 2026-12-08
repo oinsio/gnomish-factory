@@ -47,7 +47,7 @@ class JudgeCriteriaLawSourceSpec extends Specification {
 
         when: 'the vote composes its prompt over that working copy'
         def prompt = new JudgePromptBuilder(law).verdictInput(check.criteriaFile(),
-                new TaskContext('task-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), new ProtectedChanges([]))
+                new TaskContext('task-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), 'build', new ProtectedChanges([]))
 
         then:
         prompt.contains(ORIGINAL)

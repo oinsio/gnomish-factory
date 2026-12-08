@@ -392,7 +392,28 @@ public enum OperatorEvent {
     // take (harden-verification-integrity, FR24, design D5 as amended 2026-12-05): the task's round
     // history could not be read for a finish or checkpoint report, so the report names the rounds
     // unavailable and why and the tracker write goes on; one WARN naming the task and the reason.
-    TRACKER_REPORT_ROUNDS_UNAVAILABLE("GF200");
+    TRACKER_REPORT_ROUNDS_UNAVAILABLE("GF200"),
+    // engine (add-decision-arbiter, FR5, NFR-R1, design D12): the arbiter decided, but the decision
+    // and the attempt-counter reset could not be made durable, so the run ends aborted rather than
+    // continue on a decision the branch does not record; one ERROR naming the round, the throwable.
+    DECISION_RECORD_FAILED("GF201"),
+    // resume (add-decision-arbiter, FR8, FR9, design D8 as amended 2026-12-07): a human's reply opens
+    // with a line beginning with `supersedes` (letter case ignored) that is not `Supersedes: #<n>`
+    // naming an earlier decision record — `#0`, `#01`, `Supersedes:#1`, text after the number, a
+    // number past the records — so the reply is recorded as a decision that overrules none; one
+    // WARN naming the task and the line (untrusted text, through the log exit), so a mistyped veto
+    // is seen.
+    SUPERSEDE_LINE_MISTYPED("GF202"),
+    // take (add-decision-arbiter, FR8, design D9, D12 step 5): the advisory note of an arbiter's
+    // decision could not be posted — the last decision or its commit could not be read from the
+    // branch, or the tracker refused the note; the stage continues (work does not block), and the
+    // decision stays on the branch, where `gnomish status` shows it. One WARN naming the task.
+    ADVISORY_NOTE_NOT_POSTED("GF203"),
+    // tracker port (add-decision-arbiter, NFR-R3, design D16): a text bound for the tracker was
+    // longer than the comment budget, so the backstop published its head and tail around one line
+    // naming the removed length — a tracker refuses an over-limit comment on every retry. One WARN
+    // naming the operation, the task and the lengths; never the text.
+    TRACKER_TEXT_CUT_TO_BUDGET("GF204");
 
     private final String code;
     private final String head;

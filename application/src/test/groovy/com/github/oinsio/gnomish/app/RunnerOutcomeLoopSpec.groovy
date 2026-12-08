@@ -85,10 +85,10 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
     // Scenario: cli/manual-run / A completed run ends with its final status
     def "dispatch returns Completed and prints a final status summary"() {
         given:
-        def outcome = new TaskOutcome.Completed(STATE)
+        def outcome = new TaskOutcome.Completed(STATE, CONTEXT)
 
         expect:
-        loop.dispatch(CONTEXT, outcome, RETURN_PATH).is(outcome)
+        loop.dispatch(outcome, RETURN_PATH).is(outcome)
 
         and: 'a final status summary was printed, naming the task'
         io.printed.any { it.contains(CONTEXT.taskId()) }
@@ -97,10 +97,10 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
     // Scenario: cli/manual-run / A checkpoint ends the process with its resume command
     def "FR2: dispatch returns a Paused stop after printing the checkpoint line and the return path"() {
         given: 'a state already advanced past the passed stage'
-        def outcome = new TaskOutcome.Paused(new TaskState(new Position.AtStage('deploy'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), 'build')
+        def outcome = new TaskOutcome.Paused(new TaskState(new Position.AtStage('deploy'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, 'build')
 
         expect:
-        loop.dispatch(CONTEXT, outcome, RETURN_PATH).is(outcome)
+        loop.dispatch(outcome, RETURN_PATH).is(outcome)
 
         and: 'exactly the stop render, on one print, and no prompt'
         io.printed == [
@@ -111,10 +111,10 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
     def "FR1: dispatch returns an Escalated stop after printing the report and the return path"() {
         given:
         def report = new EscalationReport.AttemptsExhausted(3)
-        def outcome = new TaskOutcome.Escalated(new TaskState(new Position.AtStage('build'), 3, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), report)
+        def outcome = new TaskOutcome.Escalated(new TaskState(new Position.AtStage('build'), 3, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, report)
 
         expect:
-        loop.dispatch(CONTEXT, outcome, RETURN_PATH).is(outcome)
+        loop.dispatch(outcome, RETURN_PATH).is(outcome)
 
         and:
         io.printed == [
@@ -125,10 +125,10 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
     // Scenario: cli/manual-run / An in-place stop records nothing
     def "an in-place stop prints its render without a return path"() {
         given:
-        def outcome = new TaskOutcome.Paused(STATE, 'build')
+        def outcome = new TaskOutcome.Paused(STATE, CONTEXT, 'build')
 
         when:
-        loop.dispatch(CONTEXT, outcome, null)
+        loop.dispatch(outcome, null)
 
         then:
         io.printed == [
@@ -141,7 +141,7 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
         def report = new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument('\u001B[31mstale-stage @team #12')))
 
         when:
-        loop.dispatch(CONTEXT, new TaskOutcome.Escalated(STATE, report), RETURN_PATH)
+        loop.dispatch(new TaskOutcome.Escalated(STATE, CONTEXT, report), RETURN_PATH)
 
         then:
         def ex = thrown(InternalErrorException)
@@ -157,7 +157,7 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
     def "dispatch throws AbortedException carrying the full outcome after reporting it to stderr only"() {
         given: 'a burned-attempts state that never reached durable storage'
         def unpersistedState = new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
-        def outcome = new TaskOutcome.Aborted(unpersistedState, new AttemptKey('task-1', 'build', 2), UntrustedText.subprocess('connection reset by peer'))
+        def outcome = new TaskOutcome.Aborted(unpersistedState, CONTEXT, new AttemptKey('task-1', 'build', 2), UntrustedText.subprocess('connection reset by peer'))
 
         and: 'stderr is captured for the duration of this test only'
         def capturedErr = new ByteArrayOutputStream()
@@ -165,7 +165,7 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
         System.err = new PrintStream(capturedErr)
 
         when:
-        loop.dispatch(CONTEXT, outcome, RETURN_PATH)
+        loop.dispatch(outcome, RETURN_PATH)
 
         then:
         def ex = thrown(AbortedException)

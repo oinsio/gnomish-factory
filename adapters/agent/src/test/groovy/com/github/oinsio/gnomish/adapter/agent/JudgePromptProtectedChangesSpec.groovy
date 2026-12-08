@@ -27,7 +27,7 @@ class JudgePromptProtectedChangesSpec extends Specification {
 
     static String prompt(ProtectedChange... changes) {
         new JudgePromptBuilder(PipelineLaw.ofContent(['criteria.md': 'The criteria.']))
-        .verdictInput('criteria.md', CONTEXT, new ProtectedChanges(changes as List))
+        .verdictInput('criteria.md', CONTEXT, 'build', new ProtectedChanges(changes as List))
     }
 
     /** The text between the opening and the closing delimiter line, by the delimiter the prompt names. */

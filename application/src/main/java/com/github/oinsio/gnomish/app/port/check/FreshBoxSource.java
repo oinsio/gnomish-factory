@@ -26,8 +26,9 @@ public interface FreshBoxSource {
      * @param egress the hosts the law grants the executor, admitted beside the operator's sandbox
      *     egress; never null, may be empty
      * @return the box and its release, which disposes it; never null
-     * @throws RuntimeException when no box could be materialized — an infrastructure failure the
-     *     binding answers as {@code failed/infrastructure}
+     * @throws CheckEnvironmentUnavailableException when no box could be materialized, typed by its
+     *     unavailability — an infrastructure failure the binding answers as {@code
+     *     failed/infrastructure}, its reason named by {@link CheckEnvironmentUnavailableException#reasonOf}
      */
     CheckEnvironmentSource.Acquired freshBox(String attemptCommit, List<String> egress);
 

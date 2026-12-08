@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorRole
@@ -84,7 +85,7 @@ class StatusTextRendererSpec extends Specification {
         given:
         def renderer = new StatusTextRenderer()
         def state = TaskState.atStageStart('implement').recordQualityFailure(failedRound(0), ExecutorVersions.none())
-        def decision = new Decision('patch in place', 'plan', 'operator', STARTED)
+        def decision = new Decision('patch in place', 'plan', 'operator', STARTED, DecisionScope.TASK)
         def ctx = context([decision])
         def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), [
             UntrustedText.agent('refactor'),
@@ -100,12 +101,33 @@ class StatusTextRendererSpec extends Specification {
         text.contains(ctx.title().forConsole())
         text.contains('Stage: implement\n')
         text.contains('Round 0')
-        text.contains('Decisions:')
-        text.contains('patch in place')
+        text.contains('Decisions:\n  - #1 (by operator) [stage: plan]\n    patch in place\n')
         text.contains('Totals: tokensByModel=unknown\n')
         text.contains('decision needed: Refactor or patch?')
-        text.contains('Last decision:')
-        text.contains('patch in place')
+        text.contains('Last decision: #1 (by operator) [stage: plan]\n  patch in place\n')
+    }
+
+    // FR8, FR9 of add-decision-arbiter: the numbers count in the task's full list, the last decision's too
+    // Scenario: observability/status-report / A superseded decision names the record that overrules it
+    def "renderFull numbers every decision and marks the one a later record supersedes"() {
+        given:
+        def decisions = (1..3).collect {
+            new Decision("decision ${it}", null, 'tracker', STARTED, DecisionScope.TASK)
+        } + [
+            new Decision('Supersedes: #3', null, 'tracker', STARTED, null, DecisionScope.TASK, 3)
+        ]
+        def report = StatusReport.build(context(decisions), TaskState.atStageStart('implement'), null, null)
+
+        when:
+        def text = new StatusTextRenderer().renderFull(report)
+
+        then:
+        text.contains('Decisions:\n'
+                + '  - #1 (by tracker)\n    decision 1\n'
+                + '  - #2 (by tracker)\n    decision 2\n'
+                + '  - #3 (superseded by #4) (by tracker)\n    decision 3\n'
+                + '  - #4 (by tracker)\n    Supersedes: #3\n')
+        text.contains('Last decision: #4 (by tracker)\n  Supersedes: #3\n')
     }
 
     // FR11: renderFull renders "pipeline complete" at pipelineEnd

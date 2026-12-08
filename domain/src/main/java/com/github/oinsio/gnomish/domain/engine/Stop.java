@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The stop a recorded round carries — the content of the escalation the engine raises from that
@@ -36,16 +37,41 @@ public sealed interface Stop permits Stop.None, Stop.DecisionNeeded, Stop.Cannot
 
     /**
      * The executor asked a human before any check ran; the question and its options verbatim
-     * (FR5).
+     * (FR5), and the stage arbiter's recorded consult of it when one was issued (design D12 of
+     * add-decision-arbiter, as amended 2026-12-07): the consult's outcome rides the round record as
+     * the stop does, so a lost decision or park after the asking round's commit loses no verdict.
+     * Absent when no consult was issued — the stage has no arbiter, or its cap was reached — and on
+     * every round recorded before the field existed.
      *
      * @param question the question the executor asked; never blank
      * @param options the answer options offered; defensively copied, possibly empty
+     * @param consult the arbiter's recorded consult of this request, or {@code null} when none was
+     *     issued
      */
-    record DecisionNeeded(UntrustedText question, List<UntrustedText> options) implements Stop {
+    record DecisionNeeded(
+            UntrustedText question,
+            List<UntrustedText> options,
+            @Nullable RecordedConsult consult) implements Stop {
 
         public DecisionNeeded {
             question = requireNonBlank(question, "Stop.DecisionNeeded.question");
             options = List.copyOf(options);
+        }
+
+        /** A request no consult was issued for: the stop as the round that asked raised it. */
+        public DecisionNeeded(UntrustedText question, List<UntrustedText> options) {
+            this(question, options, null);
+        }
+
+        /**
+         * This request with {@code recorded} as its consult, the question and options unchanged — the
+         * stop the asking round is committed with once its consult answered (D12).
+         *
+         * @param recorded the consult's recorded outcome; never null
+         * @return the stop carrying the consult; never null
+         */
+        public DecisionNeeded consulted(RecordedConsult recorded) {
+            return new DecisionNeeded(question, options, recorded);
         }
     }
 

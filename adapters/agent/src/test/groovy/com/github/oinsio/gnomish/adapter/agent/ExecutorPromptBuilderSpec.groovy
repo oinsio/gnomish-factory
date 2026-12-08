@@ -125,6 +125,31 @@ class ExecutorPromptBuilderSpec extends Specification {
         !bare.contains('Asking a human')
     }
 
+    // FR9, D8 as amended 2026-12-07 of add-decision-arbiter: a program's round prompt is the agent's
+    //     without the dialect's answer instruction, and no section is left in its place
+    def "FR9: the prompt without an answer instruction is the prompt with it, the instruction alone removed, on attempt #attempt"() {
+        given:
+        def builder = builderWith(['instructions.md': 'Do the thing.'])
+        def request = requestFor(stageWith([
+            VerifyChecks.command('./gradlew test')
+        ]), attempt, [])
+
+        when:
+        def withInstruction = builder.build(request, INSTRUCTION)
+        def without = builder.build(request)
+
+        then:
+        without == withInstruction.replace(INSTRUCTION + '\n', '')
+        without.contains('=== Task goal ===')
+        without.contains('Do the thing.')
+        without.contains('=== Verify plan ===\n- command: ./gradlew test\n\n')
+        !without.contains('null')
+        !without.contains('\n\n\n')
+
+        where:
+        attempt << [0, 1]
+    }
+
     def "FR2: prompt includes the briefing task-goal section"() {
         given:
         def builder = builderWith(['instructions.md': 'Do the thing.'])

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.agent.runner
 
 import com.github.oinsio.gnomish.app.port.agent.AgentProgressEvent
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.UsageProvenance
@@ -83,6 +84,7 @@ class AgentRoundRunnerSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw().startsWith("agent executor 'fake': exited 3: no result event")
         result.reason().raw().contains('its stderr ended with: boom: the credentials were refused')
         result.answer() == null
@@ -90,12 +92,14 @@ class AgentRoundRunnerSpec extends Specification {
     }
 
     // FR1: a refused start, an answer that does not match its schema and an unreadable answer file are each named
+    // Scenario: executor/wire-contract / A refused answer file is reported as no result
     def "FR1: #what is failed/infrastructure saying so"() {
         when:
         def result = fixture.run(RunnerFixture.request(Role.VERDICT), launch(stdout, written))
 
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw().startsWith("agent executor 'fake': ")
         result.reason().raw().contains(words)
         result.answer() == null
@@ -156,6 +160,7 @@ class AgentRoundRunnerSpec extends Specification {
     }
 
     // NG5: an agent round never returns pending, so a poll is refused naming why
+    // Scenario: executor/wire-contract / A refused request is reported as refused
     def "NG5: a poll of an agent round is refused, and describe is the dialect's"() {
         given:
         def runner = fixture.runner(null, null)
@@ -164,6 +169,7 @@ class AgentRoundRunnerSpec extends Specification {
         runner.describe() == fixture.dialect.describe()
         with(runner.poll(RunnerFixture.request(Role.TRANSFORM), new PendingKey('k-1'))) {
             failureClass() == FailureClass.INFRASTRUCTURE
+            infrastructureReason() == InfrastructureReason.REFUSED
             reason().raw() == "agent executor 'fake': an agent round cannot be polled: it never returns pending"
         }
     }

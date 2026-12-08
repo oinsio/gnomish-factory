@@ -75,7 +75,11 @@ import org.slf4j.LoggerFactory;
  * the envelope here, a tree edit there; FR14, design D7 of make-checkpoint-gate-durable); and
  * both stamp the task file's {@code createdAt} from the injected {@link java.time.InstantSource},
  * never from a clock of their own, so the two media cannot disagree on when a task started (FR20,
- * design D14 of supervise-daemon-loops-and-embed-dashboard).
+ * design D14 of supervise-daemon-loops-and-embed-dashboard); and both write decision records that
+ * carry author, scope and supersedes identically, each entry composed by the one {@code task.json}
+ * mapper through {@link OutcomeClearingTaskJson#withDecision}, so the two media cannot spell a
+ * decision's scope or the record it supersedes differently (FR10, design D8 and D11 of
+ * add-decision-arbiter).
  *
  * <p>Implements FR1, FR2, FR3, FR5, FR15 of add-git-workflow; FR3, FR5, FR10 of
  * harden-task-branch-contract; FR9 of add-project-registry; FR10 of make-run-headless; FR3, FR7, FR14

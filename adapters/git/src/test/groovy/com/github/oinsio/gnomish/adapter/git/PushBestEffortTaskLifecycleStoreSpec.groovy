@@ -5,6 +5,8 @@ import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -100,7 +102,7 @@ class PushBestEffortTaskLifecycleStoreSpec extends Specification implements Life
             s.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), TaskStart.ANY, TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
         }
         'resumed' | 'appendDecision' | { TaskLifecycleStore s ->
-            s.appendDecision(TASK_ID, new Decision('go', null, null, Instant.EPOCH), TaskState.atStageStart('work'))
+            s.appendDecision(TASK_ID, new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), TaskState.atStageStart('work'))
         }
         'approved' | 'approveCheckpoint' | { TaskLifecycleStore s ->
             s.approveCheckpoint(TASK_ID, new Position.AwaitingApproval('work'), TaskState.atStageStart('next'))
@@ -109,7 +111,7 @@ class PushBestEffortTaskLifecycleStoreSpec extends Specification implements Life
             s.resumeFrom(TASK_ID, TaskState.atStageStart('work'))
         }
         'paused' | 'recordOutcome' | { TaskLifecycleStore s ->
-            s.recordOutcome(TASK_ID, new TaskOutcome.Paused(TaskState.atStageStart('work'), 'work'), TrackerWrite.OWED)
+            s.recordOutcome(TASK_ID, new TaskOutcome.Paused(TaskState.atStageStart('work'), FinalContextFixture.ANY, 'work'), TrackerWrite.OWED)
         }
     }
 }

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -20,7 +21,7 @@ class RunParkedExceptionSpec extends Specification {
 
     def "an escalation stop is not a checkpoint and records the resume command with an optional decision"() {
         given:
-        def outcome = new TaskOutcome.Escalated(STATE, new EscalationReport.AttemptsExhausted(3))
+        def outcome = new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3))
         def stop = new RunParkedException(outcome, RETURN_PATH)
 
         expect:
@@ -33,7 +34,7 @@ class RunParkedExceptionSpec extends Specification {
 
     def "a checkpoint stop records the resume command without a decision"() {
         given:
-        def stop = new RunParkedException(new TaskOutcome.Paused(STATE, 'build'), RETURN_PATH)
+        def stop = new RunParkedException(new TaskOutcome.Paused(STATE, FinalContextFixture.ANY, 'build'), RETURN_PATH)
 
         expect:
         stop.checkpoint()
@@ -43,7 +44,7 @@ class RunParkedExceptionSpec extends Specification {
 
     def "an in-place stop records that there is nothing to resume"() {
         expect:
-        new RunParkedException(new TaskOutcome.Paused(STATE, 'build'), null).stopRecord() ==
+        new RunParkedException(new TaskOutcome.Paused(STATE, FinalContextFixture.ANY, 'build'), null).stopRecord() ==
                 'run stopped paused in in-place mode; there is no branch to resume from'
     }
 
@@ -57,8 +58,8 @@ class RunParkedExceptionSpec extends Specification {
 
         where:
         outcome << [
-            new TaskOutcome.Completed(STATE),
-            new TaskOutcome.Aborted(STATE, new AttemptKey('manual-1', 'build', 0), UntrustedText.subprocess('lost'))
+            new TaskOutcome.Completed(STATE, FinalContextFixture.ANY),
+            new TaskOutcome.Aborted(STATE, FinalContextFixture.ANY, new AttemptKey('manual-1', 'build', 0), UntrustedText.subprocess('lost'))
         ]
     }
 }

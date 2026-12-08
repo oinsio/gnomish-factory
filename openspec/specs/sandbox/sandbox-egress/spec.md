@@ -41,7 +41,7 @@ The box SHALL have no direct DNS access; name resolution SHALL happen at the gua
 
 ### Requirement: Mandatory fail-closed self-check
 Before the first gnome-product process in every materialized sandboxed environment — round, verification and judge boxes alike; the probes themselves run via `exec()` — the factory SHALL verify from inside the box: the in-box process user is non-root, direct egress fails, a non-allowlisted destination is denied, an allowlisted destination succeeds, and the isolation mechanism in effect matches the adapter passport.
-**Implements**: FR8 of add-sandbox-core; FR3, NFR-R1, NFR-R2, NFR-O1, NFR-C1, UX3 of polish-sandbox-forensics; FR8 of harden-verification-integrity
+**Implements**: FR8 of add-sandbox-core; FR3, NFR-R1, NFR-R2, NFR-O1, NFR-C1, UX3 of polish-sandbox-forensics; FR8 of harden-verification-integrity; FR11, FR12 of add-decision-arbiter
 **Notes**: The non-root user is the channel-write and commit identity design D16 depends on; a rejected box is kept so the operator can inspect why the self-check failed, and the keep-stop is best-effort forensics.
 **Notes**: Retention semantics of execution media other than the container adapter are owned by their own changes.
 **Notes**: A salvage helper and a probe are not materialized environments: they run with no network and no gnome-product process, so no self-check precedes them.
@@ -56,7 +56,7 @@ Before the first gnome-product process in every materialized sandboxed environme
 
 #### Scenario: Fresh judge environment is self-checked too
 - **WHEN** a fresh environment is materialized from the attempt commit for judge votes or for the attempt's command checks and a self-check probe fails
-- **THEN** no vote or check process executes in it, and the check classifies as an infrastructure failure — retried per existing policy, no stage attempt burned
+- **THEN** no vote or check process executes in it, and the check is an infrastructure failure with the reason `refused` — not issued again, no stage attempt burned
 
 #### Scenario: The failed box is kept for inspection
 - **WHEN** a self-check probe fails in a materialized box
@@ -180,16 +180,16 @@ When the factory can see that denials were lost — the tail cap saturated a rea
 - **THEN** no denial entry and no loss marker appear on any report surface
 
 ### Requirement: Guard outage is an infrastructure failure
-When the guard is unreachable or down, in-flight checks SHALL classify as infrastructure failures (retried per existing policy, no stage attempt burned), and the factory SHALL restart the guard.
-**Implements**: NFR-R1 of add-sandbox-core; FR15 of extract-agent-round-runner
+When the guard is unreachable or down, an in-flight request SHALL classify as an infrastructure failure and burn no stage attempt. A check's request SHALL be issued again only as the `executor/infrastructure-retry` capability states; a stage round SHALL escalate at once. The factory SHALL restart a stopped guard when its box is next used.
+**Implements**: NFR-R1 of add-sandbox-core; FR15 of extract-agent-round-runner; FR11, FR12 of add-decision-arbiter
 
 #### Scenario: Guard crash burns no attempt
 - **WHEN** the guard dies while a stage round is in progress
-- **THEN** the round fails as an infrastructure failure, the attempt counter is unchanged, and the guard is restarted before retry
+- **THEN** the round fails as an infrastructure failure, the attempt counter is unchanged, the task escalates cannot-execute with the round not issued again, and the stopped guard is restarted when its box is next used
 
 #### Scenario: A dead guard around a check in a box is cannot-verify
 - **WHEN** the guard of the box a `program` or `judge` check runs in is not running before the check's request or after it
-- **THEN** the check is cannot-verify naming the guard, whatever the executor answered, and the attempt counter is unchanged
+- **THEN** the check's request is an infrastructure failure naming the guard, whatever the executor answered — reason `environment`, or `no-result` when the discarded answer was `pending` — the check is cannot-verify once no retry remains, and the attempt counter is unchanged
 
 #### Scenario: A stage round and a check round are probed by one owner
 - **WHEN** a stage round and a check round each run in a box with a guard

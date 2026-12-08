@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException;
 import com.github.oinsio.gnomish.app.port.git.RunRound;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
+import com.github.oinsio.gnomish.app.take.AdvisoryNote;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
@@ -133,6 +134,7 @@ record GitModeRunner(RunAssembly assembly, TaskGit git, RegisteredClone register
         // reaches this line and keeps the assembly's identity default.
         var described = ManualRunDescribe.described(assembly, order, new DescribeMedium.Host(worktree), law.law());
         var assembled = assembly.withHostGitPush(git.midRoundPush(), run)
+                .withDecisionLog(taskRepository, AdvisoryNote.NONE)
                 .assemble(order, context, initialState, persistence, List.of(), described);
 
         var returnPath = new TerminalOutcomeRender.ReturnPath(cloneDir, taskId);
@@ -155,9 +157,11 @@ record GitModeRunner(RunAssembly assembly, TaskGit git, RegisteredClone register
             // The pipeline reached Position.PipelineEnd: the engine's last persist() call already
             // committed that terminal state.json durably, so it is read back from the medium the
             // recovery paths read rather than taken from the in-memory outcome.
-            TaskOutcome.Completed completed = new TaskOutcome.Completed(git.store()
-                    .readRecordedState(worktree, taskId)
-                    .orElseThrow(() -> AbsentEnvelope.state(taskId, worktree)));
+            TaskOutcome.Completed completed = new TaskOutcome.Completed(
+                    git.store()
+                            .readRecordedState(worktree, taskId)
+                            .orElseThrow(() -> AbsentEnvelope.state(taskId, worktree)),
+                    outcome.finalContext());
             GitOutcomeRecorder.recordAndCleanUp(git, taskRepository, cloneDir, worktree, taskId, completed);
             return;
         }

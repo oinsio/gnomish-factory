@@ -20,7 +20,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  *
  * <p>Inert value data compared by content.
  *
- * <p>Implements FR10 of add-stage-engine.
+ * <p>Implements FR10 of add-stage-engine; FR8, FR9 of add-decision-arbiter (the final context, D15).
  */
 public sealed interface TaskOutcome
         permits TaskOutcome.Completed, TaskOutcome.Paused, TaskOutcome.Escalated, TaskOutcome.Aborted {
@@ -38,6 +38,19 @@ public sealed interface TaskOutcome
     TaskState finalState();
 
     /**
+     * The task context the run ended with, shared by every variant: the context the run started
+     * with plus every decision an arbiter made during the run (design D15 of add-decision-arbiter).
+     * The engine produces it once, beside {@link #finalState()}, so an exit reads the decisions of
+     * its own run from the outcome rather than from a context taken at the run's start — on every
+     * variant, never in a wrapper, so no stale context stays in scope beside the right one.
+     *
+     * <p>Implements FR8, FR9 of add-decision-arbiter.
+     *
+     * @return the final task context; never null
+     */
+    TaskContext finalContext();
+
+    /**
      * The task reached the pipeline end: every stage passed and no stage requested
      * a pause. Carries the final state — nothing more, since the outcome is simply
      * "done" (FR10).
@@ -45,8 +58,9 @@ public sealed interface TaskOutcome
      * <p>Implements FR10 of add-stage-engine.
      *
      * @param finalState the final task state; never null
+     * @param finalContext the task context the run ended with (D15 of add-decision-arbiter); never null
      */
-    record Completed(TaskState finalState) implements TaskOutcome {}
+    record Completed(TaskState finalState, TaskContext finalContext) implements TaskOutcome {}
 
     /**
      * A {@code manual} checkpoint paused the run: {@code passedStage} is the stage
@@ -58,9 +72,10 @@ public sealed interface TaskOutcome
      * <p>Implements FR10 of add-stage-engine.
      *
      * @param finalState the final task state; never null
+     * @param finalContext the task context the run ended with (D15 of add-decision-arbiter); never null
      * @param passedStage the stage that passed and triggered the pause; never blank
      */
-    record Paused(TaskState finalState, String passedStage) implements TaskOutcome {
+    record Paused(TaskState finalState, TaskContext finalContext, String passedStage) implements TaskOutcome {
 
         public Paused {
             passedStage = requireNonBlank(passedStage, "passedStage");
@@ -89,9 +104,10 @@ public sealed interface TaskOutcome
      * <p>Implements FR10 of add-stage-engine.
      *
      * @param finalState the final task state; never null
+     * @param finalContext the task context the run ended with (D15 of add-decision-arbiter); never null
      * @param report why the run escalated; never null
      */
-    record Escalated(TaskState finalState, EscalationReport report) implements TaskOutcome {}
+    record Escalated(TaskState finalState, TaskContext finalContext, EscalationReport report) implements TaskOutcome {}
 
     /**
      * A persistence failure broke the durability guarantee — the only outcome for a
@@ -105,10 +121,13 @@ public sealed interface TaskOutcome
      * <p>Implements FR10 of add-stage-engine.
      *
      * @param finalState the last in-memory task state; never null
+     * @param finalContext the task context the run held when durability broke (D15 of
+     *     add-decision-arbiter); never null
      * @param failedAt the attempt key of the round whose persist failed; never null
      * @param cause the failure detail, stack trace preserved; never blank
      */
-    record Aborted(TaskState finalState, AttemptKey failedAt, UntrustedText cause) implements TaskOutcome {
+    record Aborted(TaskState finalState, TaskContext finalContext, AttemptKey failedAt, UntrustedText cause)
+            implements TaskOutcome {
 
         public Aborted {
             cause = requireNonBlank(cause, "cause");

@@ -220,8 +220,8 @@ class SlotWiringFactorySpec extends Specification implements RunChainFakes {
 
         when: 'a run of the slot aborts'
         def aborted = dispatch.dispatch(
-                new TaskOutcome.Aborted(TaskState.atStageStart('build'), new AttemptKey('PROJ-1', 'build', 0), UntrustedText.subprocess('lost')),
-                CONTEXT_OF_RUN, 'gnomish/PROJ-1', takeOrder(heldByUs(), tracker), transitions)
+                new TaskOutcome.Aborted(TaskState.atStageStart('build'), CONTEXT_OF_RUN, new AttemptKey('PROJ-1', 'build', 0), UntrustedText.subprocess('lost')),
+                'gnomish/PROJ-1', takeOrder(heldByUs(), tracker), transitions)
 
         then: 'the abort is stamped from the assembly clock'
         aborted instanceof TakeResult.Aborted
@@ -229,8 +229,8 @@ class SlotWiringFactorySpec extends Specification implements RunChainFakes {
 
         when: 'a run of the slot escalates against a tracker that stays down'
         def parked = dispatch.dispatch(
-                new TaskOutcome.Escalated(TaskState.atStageStart('build'), new EscalationReport.AttemptsExhausted(3)),
-                CONTEXT_OF_RUN, 'gnomish/PROJ-1', takeOrder(heldByUs(), tracker), transitions)
+                new TaskOutcome.Escalated(TaskState.atStageStart('build'), CONTEXT_OF_RUN, new EscalationReport.AttemptsExhausted(3)),
+                'gnomish/PROJ-1', takeOrder(heldByUs(), tracker), transitions)
 
         then: 'it gave up once the retry bound elapsed on that same clock'
         Duration.between(start, clock.instant()) >= TerminalWriteRetry.DEFAULT_BOUND

@@ -9,7 +9,8 @@ key is persisted, stays pollable until its run ends, and a re-poll is idempotent
 2026-11-16 (D4, D16 and D18 of `migrate-verify-to-executor-contract`: what makes an executor a
 built-in, the egress guard of the built-ins' HTTP, and a registry of entries bound at resolution;
 provenance: the escalation of task #121 of 2026-11-06 and the blocker of its task 3.6 of
-2026-11-10)
+2026-11-10); amended 2026-12-07 (D13, D14 of `add-decision-arbiter`: an infrastructure failure is not
+retried by the engine; the reason and the one retry owner are ADR 0022)
 
 ## Context
 
@@ -124,7 +125,9 @@ taxonomy, executors that declare their capabilities, and a process boundary for 
    options, a continuation key). A result also carries usage with its provenance and the
    denials met. One engine component, `ExecutorOutcomeClassifier`, maps status to attempt
    accounting: `quality` burns an attempt, feeds the findings forward and skips verification;
-   `infrastructure` burns none and escalates after retries; `limit` burns none and ends the
+   `infrastructure` burns none and escalates, and the engine issues nothing again (the one
+   repeat, of a `verdict` or `decision` request whose box the factory saw fail, happens above the
+   binding before the result reaches the engine: ADR 0022); `limit` burns none and ends the
    stage with a budget-exhausted escalation. An unknown status token, a malformed answer and a
    `pending` from a role whose caller cannot poll are each `failed/infrastructure` (for a
    `verdict`, cannot-verify), never a pass. Vendor exit codes carry no meaning to the engine.

@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -132,5 +133,21 @@ public record AttemptRecord(
         usage = List.copyOf(usage);
         denials = List.copyOf(denials);
         stop = AttemptRecordChecks.requireStopOfResult(result, stop);
+    }
+
+    /**
+     * This round as its consult records it (design D10, D12 of add-decision-arbiter): {@code
+     * participant} after the round's own usage entries, so the one fold of the round's usage counts
+     * it, and {@code consulted} — the request carrying the consult's recorded outcome — as its stop.
+     *
+     * @param participant the consult's {@code decision} participant entry; never null
+     * @param consulted the request with its recorded consult; never null
+     * @return the round as its commit records it; never null
+     */
+    public AttemptRecord consulted(ParticipantUsage participant, Stop.DecisionNeeded consulted) {
+        var entries = new ArrayList<>(usage);
+        entries.add(participant);
+        return new AttemptRecord(
+                taskId, stage, roundToken, round, result, startedAt, checkResults, entries, denials, consulted);
     }
 }

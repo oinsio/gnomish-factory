@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.check;
 
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
@@ -20,6 +21,7 @@ record RunlessCheckEnvironments() implements CheckEnvironmentSource {
     @Override
     public Acquired acquire(VerifyCheck.Executor check, Workspace workspace) {
         throw new CheckEnvironmentUnavailableException(
+                CheckEnvironmentUnavailableException.Unavailability.UNSERVABLE,
                 "the command runner is bound to no run's law, so it has no environment to run a check in");
     }
 

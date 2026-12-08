@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskSnapshot
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -97,7 +98,7 @@ final class DeliveredCleanupWorld implements BareGitRepoFixture, AppAssemblyFixt
         TaskLifecycleStore store = medium.store(clone, taskId)
         store.createTask(context(taskId), TaskStart.commit(projectDir, base),
                 TaskStart.pin(base, BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        store.recordOutcome(taskId, new TaskOutcome.Completed(TaskState.atStageStart('build')), TrackerWrite.OWED)
+        store.recordOutcome(taskId, new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY), TrackerWrite.OWED)
         medium.seedWorkspace(taskId)
         assert shape(taskId) == 'CompletedUncleaned'
         assert !medium.workspaceGone(clone, taskId): 'the seeded workspace must exist for its removal to mean anything'

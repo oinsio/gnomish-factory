@@ -10,8 +10,10 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -62,7 +64,7 @@ class EscalationRecordLifetimeSpec extends Specification implements BareGitRepoF
     }
 
     private void park(EscalationReport report) {
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'), report), TrackerWrite.OWED)
+        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
     }
 
     // FR2 of fix-denial-attribution-durability: the field is written whatever the round produced —
@@ -114,7 +116,7 @@ class EscalationRecordLifetimeSpec extends Specification implements BareGitRepoF
             UntrustedText.agent('sqlite')
         ])
         park(question)
-        def answer = new Decision('postgres', 'implement', 'operator', null)
+        def answer = new Decision('postgres', 'implement', 'operator', null, DecisionScope.TASK)
 
         when:
         repository.appendDecision(TASK, answer, TaskState.atStageStart('implement'))

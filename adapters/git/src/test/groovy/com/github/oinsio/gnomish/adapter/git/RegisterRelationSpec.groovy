@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.git.BranchStateResult
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.TipRelation
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -43,7 +44,7 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
         boolean killed = false
         try {
             new GitTaskRepository(killing, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-                    .recordOutcome(TASK, new TaskOutcome.Completed(TaskState.atStageStart('implement')), TrackerWrite.OWED)
+                    .recordOutcome(TASK, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         } catch (KilledProcess ignored) {
             killed = true
         }

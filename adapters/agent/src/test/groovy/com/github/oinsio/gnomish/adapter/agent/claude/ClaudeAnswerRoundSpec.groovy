@@ -1,11 +1,14 @@
 package com.github.oinsio.gnomish.adapter.agent.claude
 
+import com.github.oinsio.gnomish.adapter.agent.program.ConsultResultMapping
 import com.github.oinsio.gnomish.adapter.agent.program.ProgramResultMapping
 import com.github.oinsio.gnomish.adapter.agent.runner.RunnerFixture
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRoundAnswers
+import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
 import com.github.oinsio.gnomish.domain.engine.ModelUsage
 import com.github.oinsio.gnomish.domain.engine.Participants
+import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.VerdictDerivation
@@ -13,6 +16,7 @@ import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.executorcontract.Answer
 import com.github.oinsio.gnomish.executorcontract.AnswerReading
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
+import com.github.oinsio.gnomish.executorcontract.FailureClass
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -95,7 +99,7 @@ class ClaudeAnswerRoundSpec extends Specification {
 
         when:
         def result = fixture.start(RunnerFixture.request(Role.VERDICT), RunnerFixture.exited(0, priced))
-        def engine = ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.VERDICT, new AttemptKey('TASK-7', 'build', 0), result, [])
+        def engine = ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.VERDICT, new AttemptKey('TASK-7', 'build', 0), result, [], [])
         def entry = Participants.verdict('claude', 0, engine.usage().byModel())
 
         then: 'the priced model carries its cost, the other none'
@@ -103,8 +107,46 @@ class ClaudeAnswerRoundSpec extends Specification {
         entry.byModel()['claude-y'] == new ModelUsage(new TokenUsage(1, 2, 0, 0), null)
     }
 
+    // D18 of add-decision-arbiter: nothing above the dialect changes for a declining
+    def "D18: a decision round that declines naming an option is failed/quality with its analysis, which the consult reads as cannot-decide"() {
+        given:
+        def request = new Stop.DecisionNeeded(UntrustedText.agent('which one?'), [
+            UntrustedText.agent('a'),
+            UntrustedText.agent('b')
+        ])
+
+        when:
+        def result = fixture.start(RunnerFixture.request(Role.DECISION), RunnerFixture.exited(0, stream(
+                        '{"outcome":"cannot_decide","chosen":"a","ranking":["a","b"],"rationale":"no rule settles it"}')))
+        def consult = ConsultResultMapping.toConsult(RunnerFixture.NAME, request, result, [])
+
+        then:
+        result.status() == Status.FAILED
+        result.failureClass() == FailureClass.QUALITY
+        result.answer() == null
+        consult instanceof ConsultOutcome.CannotDecide
+        (consult as ConsultOutcome.CannotDecide).reason().raw() == 'no rule settles it'
+    }
+
+    def "D18: a declining with no analysis is cannot-decide named by the factory's no-reason sentence"() {
+        given:
+        def request = new Stop.DecisionNeeded(UntrustedText.agent('which one?'), [
+            UntrustedText.agent('a'),
+            UntrustedText.agent('b')
+        ])
+
+        when:
+        def result = fixture.start(RunnerFixture.request(Role.DECISION), RunnerFixture.exited(0, stream(
+                        '{"outcome":"cannot_decide","chosen":"a","ranking":[],"rationale":""}')))
+        def consult = ConsultResultMapping.toConsult(RunnerFixture.NAME, request, result, [])
+
+        then:
+        (consult as ConsultOutcome.CannotDecide).reason().raw() ==
+                "program executor 'fake' reported failed/quality with no reason"
+    }
+
     private static Verdict derive(ExecutorResult result) {
-        def engine = ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.VERDICT, new AttemptKey('TASK-7', 'build', 0), result, [])
+        def engine = ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.VERDICT, new AttemptKey('TASK-7', 'build', 0), result, [], [])
         VerdictDerivation.derive(CheckRoundAnswers.of(engine), Threshold.DEFAULT)
     }
 

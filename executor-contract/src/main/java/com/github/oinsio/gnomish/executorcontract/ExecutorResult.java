@@ -12,8 +12,8 @@ import org.jspecify.annotations.Nullable;
  * The outcome of one executor run: a status from the closed taxonomy, an optional answer, the usage
  * and the denials the run met. Wire shape ({@code executor-result.schema.json}): {@code {"status",
  * "failureClass"?, "pendingKey"?, "reason"?, "answer"?, "usage", "denials"?, "pollAfterMillis"?,
- * "pendingState"?, "details"?}}; {@code failureClass} is present exactly when the status is {@code
- * failed}, {@code pendingKey} exactly when it is {@code pending}.
+ * "pendingState"?, "details"?, "infrastructureReason"?}}; {@code failureClass} is present exactly when
+ * the status is {@code failed}, {@code pendingKey} exactly when it is {@code pending}.
  *
  * <p>A {@code pending} result may carry the two facts the engine decides on (design D19 of
  * migrate-verify-to-executor-contract): {@code pollAfterMillis}, the <em>wait hint</em> — a relative
@@ -24,6 +24,11 @@ import org.jspecify.annotations.Nullable;
  * on the wire. {@code details} is the text a result carries apart from its {@code reason} (a log
  * tail, an endpoint's answer); like the reason it is allowed on any status, and the engine reads it
  * for a {@code failed} or {@code pending} result only.
+ *
+ * <p>A {@code failed/infrastructure} result may carry its {@link InfrastructureReason}, named by the
+ * component that observed the failure (design D13 of add-decision-arbiter); the constructor refuses
+ * it on any other status or class, and a result with none — one read from an executor's own file —
+ * stays constructible.
  *
  * <p>The answer is carried as the JSON document the executor wrote, unread: its kinds and their
  * malformed cases are the answer type's to judge, so a malformed answer never fails the read of the
@@ -40,7 +45,7 @@ import org.jspecify.annotations.Nullable;
  * naming what was wrong.
  *
  * <p>Implements FR1, FR2, FR6, NFR-R3, NFR-S2 of define-executor-contract; FR2, FR5, NFR-R2 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR11 of add-decision-arbiter.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonDeserialize(converter = ResultReading.class)
@@ -54,7 +59,8 @@ public record ExecutorResult(
         @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Denial> denials,
         @Nullable Long pollAfterMillis,
         @Nullable PendingState pendingState,
-        @Nullable UntrustedText details) {
+        @Nullable UntrustedText details,
+        @Nullable InfrastructureReason infrastructureReason) {
 
     /** The longest wait hint a result may carry: one day. */
     public static final long MAX_POLL_AFTER_MILLIS = 86_400_000L;
@@ -62,7 +68,8 @@ public record ExecutorResult(
     /**
      * Refuses a class without {@code failed}, a key without {@code pending}, and their absence there;
      * a wait hint or a pending state on any status but {@code pending}; and a wait hint outside 0 to
-     * {@link #MAX_POLL_AFTER_MILLIS}.
+     * {@link #MAX_POLL_AFTER_MILLIS}; and an infrastructure reason on a result that is not {@code
+     * failed/infrastructure}.
      */
     public ExecutorResult {
         if ((status == Status.FAILED) != (failureClass != null)) {
@@ -79,7 +86,40 @@ public record ExecutorResult(
             throw new IllegalArgumentException(
                     "pollAfterMillis is 0 to " + MAX_POLL_AFTER_MILLIS + ", got " + pollAfterMillis);
         }
+        if (infrastructureReason != null && failureClass != FailureClass.INFRASTRUCTURE) {
+            throw new IllegalArgumentException(
+                    "infrastructureReason is present only when the result is failed/infrastructure");
+        }
         denials = List.copyOf(denials);
+    }
+
+    /**
+     * A result with no infrastructure reason: what a result of another status or class, or one read
+     * from an executor's own file, carries.
+     */
+    public ExecutorResult(
+            Status status,
+            @Nullable FailureClass failureClass,
+            @Nullable PendingKey pendingKey,
+            @Nullable UntrustedText reason,
+            @Nullable JsonNode answer,
+            Usage usage,
+            List<Denial> denials,
+            @Nullable Long pollAfterMillis,
+            @Nullable PendingState pendingState,
+            @Nullable UntrustedText details) {
+        this(
+                status,
+                failureClass,
+                pendingKey,
+                reason,
+                answer,
+                usage,
+                denials,
+                pollAfterMillis,
+                pendingState,
+                details,
+                null);
     }
 
     /**
@@ -94,7 +134,7 @@ public record ExecutorResult(
             @Nullable JsonNode answer,
             Usage usage,
             List<Denial> denials) {
-        this(status, failureClass, pendingKey, reason, answer, usage, denials, null, null, null);
+        this(status, failureClass, pendingKey, reason, answer, usage, denials, null, null, null, null);
     }
 
     // @DoNotMutate, JVMTI redefinition limit (testing.md): PIT's "replaced return value with null"
@@ -119,7 +159,8 @@ public record ExecutorResult(
                 denials,
                 pollAfterMillis,
                 pendingState,
-                details);
+                details,
+                infrastructureReason);
     }
 
     // @DoNotMutate, JVMTI redefinition limit (testing.md): the same RUN_ERROR as withAnswer's for the
@@ -142,6 +183,7 @@ public record ExecutorResult(
                 denials,
                 pollAfterMillis,
                 pendingState,
-                details);
+                details,
+                infrastructureReason);
     }
 }

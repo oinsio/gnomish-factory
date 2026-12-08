@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Policy
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.RoleInputs
@@ -258,6 +259,7 @@ class PinDecoratorSpec extends Specification implements PinCheckFixture {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.REFUSED
         result.reason().raw().contains(reason)
         calls.isEmpty()
 
@@ -282,6 +284,7 @@ class PinDecoratorSpec extends Specification implements PinCheckFixture {
 
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.REFUSED
         result.reason().raw().contains('oversized')
         result.details().raw().contains(WORKFLOW)
         calls.isEmpty()

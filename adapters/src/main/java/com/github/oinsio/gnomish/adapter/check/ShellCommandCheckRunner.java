@@ -2,8 +2,10 @@ package com.github.oinsio.gnomish.adapter.check;
 
 import com.github.oinsio.gnomish.adapter.command.CommandRun;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.logtext.LogText;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
@@ -151,12 +153,22 @@ public record ShellCommandCheckRunner(
         try {
             acquired = environments.acquire(check, workspace);
         } catch (CheckEnvironmentUnavailableException e) {
-            log.warn(
-                    OperatorEvent.COMMAND_CHECK_NO_ENVIRONMENT.head()
-                            + "command check '{}' cannot be verified: no environment to run it in",
-                    identityOf(check),
-                    e);
+            // Only a box the runtime could not create may be cured by a repeat (design D13), and
+            //     InfrastructureRetry re-issues it (D14): one try of a bounded retry is DEBUG, the
+            //     final decision's layer reports what the last try left (logging.md).
+            //     The reason's one owner decides; a refusal is final, so it alone is warned about here.
+            InfrastructureReason reason = CheckEnvironmentUnavailableException.reasonOf(e);
+            if (reason == InfrastructureReason.REFUSED) {
+                log.warn(
+                        OperatorEvent.COMMAND_CHECK_NO_ENVIRONMENT.head()
+                                + "command check '{}' cannot be verified: no environment to run it in",
+                        identityOf(check),
+                        e);
+            } else {
+                log.debug("command check '{}' found no environment to run it in on this try", identityOf(check), e);
+            }
             return new ShellOutcome.Unanswerable(
+                    reason,
                     UntrustedText.subprocess(e.getMessage() != null ? e.getMessage() : e.toString()),
                     NoCheckDetails.NO_DETAILS);
         }
@@ -173,6 +185,7 @@ public record ShellCommandCheckRunner(
                                 + "command check '{}' cannot be verified: the process failed to start",
                         identityOf(check));
                 return new ShellOutcome.Unanswerable(
+                        InfrastructureReason.NO_RESULT,
                         UntrustedText.manifest("failed to start command: " + check.checkId()),
                         NoCheckDetails.NO_DETAILS);
             }

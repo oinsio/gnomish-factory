@@ -33,9 +33,14 @@ import org.jspecify.annotations.Nullable;
  * written only when the list is not empty: absent in every document written before the field
  * existed and in every state with no pending poll, and an absent array reads as an empty list.
  *
+ * <p>{@code consultsUsed} is the current stage's recorded arbiter consults (FR6, NFR-C1, D12 of
+ * add-decision-arbiter). Additive under contract v1 and written only when not zero: absent in every
+ * document written before the field existed and in every stage no arbiter was consulted in, and an
+ * absent field reads as zero.
+ *
  * <p>Implements FR3, FR4 of add-git-workflow; FR5 of
  * fix-denial-report-attachment; FR13 of define-executor-contract; FR2, FR20 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR6, NFR-C1 of add-decision-arbiter.
  *
  * @param version the state-file contract version, {@code 1}
  * @param position where the task sits in its pipeline
@@ -50,6 +55,7 @@ import org.jspecify.annotations.Nullable;
  *     of define-executor-contract); always written, {@code null} only when read from a document
  *     written before the field existed, which reads as no pin
  * @param pendingPolls the open round's pending polls; {@code null} (omitted) when there is none
+ * @param consultsUsed the current stage's recorded arbiter consults; omitted when zero
  */
 public record StateJsonDto(
         int version,
@@ -59,4 +65,5 @@ public record StateJsonDto(
         UsageSnapshotDto totals,
         @Nullable EgressCursorDto egressCursor,
         @Nullable Map<String, String> executorVersions,
-        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<StatePendingPollDto> pendingPolls) {}
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<StatePendingPollDto> pendingPolls,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) int consultsUsed) {}

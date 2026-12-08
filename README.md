@@ -83,7 +83,7 @@ Every stage follows the IDEF0/ICOM model extended with a Quality Control loop (I
 
 ![IDEF0 diagram of the Stage process](docs/assets/idef0-stage-diagram.svg)
 
-Stage verification is an ordered list of checks in the manifest — engine built-ins (file/schema checks), `command` (any executable, exit-code contract), `external` (asynchronous third-party verification polled with a timeout: CI checks on the task branch, SonarQube quality gate), and `judge` (LLM-as-judge grading against acceptance criteria, returning a structured verdict). Cheap deterministic checks run first; any failure fails the stage. A **quality failure** (a non-pass verdict) feeds the check's findings back into a re-run of the stage — the gnome gets told what to fix — until the attempt limit is reached, at which point the task escalates with the findings history of all attempts. An **infrastructure failure** (the check itself cannot produce a verdict) is retried at the check level without burning attempts. Every attempt, including failed ones, is committed to the task branch, so any instance can resume mid-retry.
+Stage verification is an ordered list of checks in the manifest — engine built-ins (file/schema checks), `command` (any executable, exit-code contract), `external` (asynchronous third-party verification polled with a timeout: CI checks on the task branch, SonarQube quality gate), and `judge` (LLM-as-judge grading against acceptance criteria, returning a structured verdict). Cheap deterministic checks run first; any failure fails the stage. A **quality failure** (a non-pass verdict) feeds the check's findings back into a re-run of the stage — the gnome gets told what to fix — until the attempt limit is reached, at which point the task escalates with the findings history of all attempts. An **infrastructure failure** (the check itself cannot produce a verdict) burns no attempt: a check whose box the runtime could not create is issued again in a new box, at most twice ([ADR 0022](docs/adr/0022-infrastructure-reason-and-retry.md)); every other infrastructure failure escalates at once. Every attempt, including failed ones, is committed to the task branch, so any instance can resume mid-retry.
 
 Every stage also declares an **advancement mode**: `auto` (proceed to the next stage once verification passes) or `manual` — a debug checkpoint where the factory commits the stage artifacts, pauses the task via a tracker status, and resumes when a human returns the task to work (the same protocol as escalation, so any instance can pick it up).
 
@@ -91,14 +91,22 @@ Full artifacts (specs, code, test reports, state) stay in the git branch; the tr
 
 ## Escalation
 
-The factory never waits for a human in-band. When a stage exhausts its attempt limit or hits an undecidable choice, it escalates and moves on to other tasks:
+The factory never waits for a human in-band. When a stage exhausts its attempt limit or hits an undecidable choice, it escalates and moves on to other tasks.
+
+A stage that declares a `decisions:` section first puts the gnome's decision request to its **arbiter** — an executor that chooses one of the offered options under the project's frozen decision rules. A decided choice is recorded on the task branch, the stage continues with it, and the tracker gets an advisory note a human may overrule; an arbiter that cannot decide, cannot be consulted, or has spent the stage's `maxDecisions` leaves the request to a human as below ([operator guide](docs/guides/operator-guide-arbiter.md)):
 
 ```mermaid
 sequenceDiagram
     participant F as Factory (any instance)
+    participant A as Arbiter
     participant T as Tracker
     participant H as Human
 
+    opt stage declares decisions:
+        F->>A: decision request
+        A-->>F: choice, or cannot decide
+        Note over F,A: a choice continues the stage<br/>(advisory note, no park)
+    end
     F->>T: status → Blocked + report:<br/>problem, options considered
     H->>T: decision as a comment
     H->>T: status → In Progress

@@ -172,7 +172,9 @@ class CheckDispatchSpec extends Specification {
                 Usage.knownZero(), []) || ExecutionResult.Failed
     }
 
-    def "FR13: a check whose executor binds no check round is refused at resolution"() {
+    // D14 of add-decision-arbiter: the binding runs per try, in the round, so the wiring defect surfaces
+    //     there and propagates through the retry owner unchanged.
+    def "FR13: a check whose executor binds no check round is refused when its round runs"() {
         given:
         def stageOnly = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'command', 'c', [:],
         java.time.Duration.ZERO, java.time.Duration.ZERO, VerifyCheck.TimeoutClass.QUALITY, [],
@@ -180,6 +182,7 @@ class CheckDispatchSpec extends Specification {
 
         when:
         dispatch([]).bind(stageOnly, CheckRef.of(0, stageOnly), new DirectoryWorkspace(workingCopy), VerifyingStages.of([]))
+        .execute(request(stageOnly))
 
         then:
         def refused = thrown(IllegalStateException)

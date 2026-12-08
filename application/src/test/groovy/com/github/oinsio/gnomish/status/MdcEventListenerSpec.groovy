@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
@@ -149,7 +150,7 @@ class MdcEventListenerSpec extends Specification {
         given:
         def listener = new MdcEventListener()
         listener.onEvent(new EngineEvent.AttemptStarted(key(5, 'implement')))
-        def outcome = new TaskOutcome.Completed(TaskState.atStageStart('implement'))
+        def outcome = new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY)
 
         when:
         listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, outcome))
@@ -186,7 +187,7 @@ class MdcEventListenerSpec extends Specification {
         given:
         def listener = new MdcEventListener()
         listener.onEvent(new EngineEvent.AttemptStarted(key(5, 'implement')))
-        def outcome = new TaskOutcome.Completed(TaskState.atStageStart('implement'))
+        def outcome = new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY)
         listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, outcome))
         MDC.put('taskId', TASK_ID)
 

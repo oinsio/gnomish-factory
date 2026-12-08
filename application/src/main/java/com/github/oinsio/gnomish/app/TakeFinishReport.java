@@ -9,7 +9,6 @@ import com.github.oinsio.gnomish.app.take.FinishTransition;
 import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
-import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.status.TrackerReport;
 import org.slf4j.Logger;
@@ -69,9 +68,9 @@ final class TakeFinishReport {
      *
      * <p>Implements FR18, D11 of add-tracker-port; FR7, FR10, D10, NFR-R3 of add-claim-heartbeat.
      *
-     * @param completed the fresh engine completion to exit the run with; never null
-     * @param context the task's identity and decisions, reflecting all decisions up to this run;
-     *     never null
+     * @param completed the fresh engine completion to exit the run with, whose final context — every
+     *     decision up to the end of this run, the run's own included — the report lists (D15 of
+     *     add-decision-arbiter); never null
      * @param branchName the task branch's short name, appended as a report line; never null
      * @param order the take order whose task is finished: its tracker, the task's identity, and
      *     this instance's identity for the pre-write claim check; never null
@@ -80,13 +79,8 @@ final class TakeFinishReport {
      *     supervise-daemon-loops-and-embed-dashboard); never null
      * @return the {@link TakeResult.Delivered} the finish call was made with; never null
      */
-    TakeResult finish(
-            TaskOutcome.Completed completed,
-            TaskContext context,
-            String branchName,
-            TakeOrder order,
-            TerminalWriteRetry retry) {
-        return finish(completed, context, branchName, order, retry, new FinishTransition.Fresh(() -> {}, () -> {}));
+    TakeResult finish(TaskOutcome.Completed completed, String branchName, TakeOrder order, TerminalWriteRetry retry) {
+        return finish(completed, branchName, order, retry, new FinishTransition.Fresh(() -> {}, () -> {}));
     }
 
     /**
@@ -100,7 +94,6 @@ final class TakeFinishReport {
      */
     TakeResult finish(
             TaskOutcome.Completed completed,
-            TaskContext context,
             String branchName,
             TakeOrder order,
             TerminalWriteRetry retry,
@@ -109,7 +102,7 @@ final class TakeFinishReport {
         // carries its record, so the rows are those a recovering pickup reads past that commit.
         var state = completed.finalState();
         var recorded = rounds.read(order.run().cloneDir(), order.taskId());
-        String summary = TrackerReport.of(context, state.position(), state.totals(), recorded)
+        String summary = TrackerReport.of(completed.finalContext(), state.position(), state.totals(), recorded)
                 .render("\nBranch: " + branchName);
 
         new FinishEffect(order, summary, retry, transition, log).drive();

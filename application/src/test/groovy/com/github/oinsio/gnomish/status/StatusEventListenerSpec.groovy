@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
@@ -82,11 +83,11 @@ class StatusEventListenerSpec extends Specification {
             new EngineEvent.ExecutionFinished(key(), Participants.transform('ghost', ExecutorUsage.none()), new RoundExecutor('ghost', null), new ExecutionResult.Completed()),
             new EngineEvent.CheckStarted(key(), new CheckRef(0, UntrustedText.manifest('builtin:files_exist'))),
             new EngineEvent.CheckFinished(key(), passingCheck(), null),
-            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('review'))),
-            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Paused(TaskState.atStageStart('review'), 'implement')),
+            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('review'), FinalContextFixture.ANY)),
+            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Paused(TaskState.atStageStart('review'), FinalContextFixture.ANY, 'implement')),
             new EngineEvent.TaskFinished(TASK_ID,
-            new TaskOutcome.Escalated(TaskState.atStageStart('review'), new EscalationReport.AttemptsExhausted(3))),
-            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Aborted(TaskState.atStageStart('review'),
+            new TaskOutcome.Escalated(TaskState.atStageStart('review'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3))),
+            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Aborted(TaskState.atStageStart('review'), FinalContextFixture.ANY,
             new AttemptKey(TASK_ID, 'implement', 0), UntrustedText.subprocess('disk full')))
         ]
     }

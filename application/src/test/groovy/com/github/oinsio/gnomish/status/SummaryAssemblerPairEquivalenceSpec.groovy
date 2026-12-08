@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -77,13 +78,13 @@ class SummaryAssemblerPairEquivalenceSpec extends Specification {
 
         where:
         family | engineOutcome | takeResult
-        'delivered' | new TaskOutcome.Completed(state()) |
+        'delivered' | new TaskOutcome.Completed(state(), FinalContextFixture.ANY) |
                 new TakeResult.Delivered(state(), 'done')
-        'checkpoint park' | new TaskOutcome.Paused(state(), 'implement') |
+        'checkpoint park' | new TaskOutcome.Paused(state(), FinalContextFixture.ANY, 'implement') |
                 new TakeResult.AwaitingHuman(state(), ParkReason.CHECKPOINT, 'paused at a checkpoint')
-        'escalation park' | new TaskOutcome.Escalated(state(), new EscalationReport.AttemptsExhausted(3)) |
+        'escalation park' | new TaskOutcome.Escalated(state(), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)) |
                 new TakeResult.AwaitingHuman(state(), ParkReason.ESCALATION, 'attempts exhausted')
-        'aborted' | new TaskOutcome.Aborted(state(), new AttemptKey(TASK_ID, 'implement', 2), UntrustedText.subprocess('push failed')) |
+        'aborted' | new TaskOutcome.Aborted(state(), FinalContextFixture.ANY, new AttemptKey(TASK_ID, 'implement', 2), UntrustedText.subprocess('push failed')) |
                 new TakeResult.Aborted(state(), UntrustedText.subprocess('push failed'))
     }
 
@@ -96,7 +97,7 @@ class SummaryAssemblerPairEquivalenceSpec extends Specification {
 
         when:
         listener.onEvent(new EngineEvent.RunStarted(TASK_ID, gate.position(), 0))
-        listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Paused(gate, 'release')))
+        listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Paused(gate, FinalContextFixture.ANY, 'release')))
         AnchorLog.taskSummary(TaskSummaryAssembler.assemble(
                         new TakeResult.AwaitingHuman(gate, ParkReason.CHECKPOINT, 'paused at a checkpoint'), Duration.ofSeconds(9)))
 
@@ -114,7 +115,7 @@ class SummaryAssemblerPairEquivalenceSpec extends Specification {
 
         when:
         listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.PipelineEnd(), 0))
-        listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Completed(state(new Position.PipelineEnd()))))
+        listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Completed(state(new Position.PipelineEnd()), FinalContextFixture.ANY)))
         AnchorLog.taskSummary(TaskSummaryAssembler.assemble(
                         new TakeResult.Delivered(state(new Position.PipelineEnd()), 'done'), Duration.ofSeconds(9)))
 

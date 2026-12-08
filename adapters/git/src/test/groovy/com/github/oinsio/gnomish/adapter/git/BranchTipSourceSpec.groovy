@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.branch.TipRelation
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -204,7 +205,7 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
                 ])
         persistence.persist('PROJ-1', RoundStates.recorded(trace.key()), trace)
         registerTip(cloneDir, 'PROJ-1')
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(TaskState.atStageStart('implement')), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         registerTip(cloneDir, 'PROJ-1')
         repository.finishCleanup('PROJ-1')
         registerTip(cloneDir, 'PROJ-1')

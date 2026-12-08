@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.agent.runner;
 import com.github.oinsio.gnomish.adapter.agent.program.ProgramFailures;
 import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.charset.StandardCharsets;
@@ -83,6 +84,7 @@ final class IsolationArgv {
         return ProgramFailures.infrastructure(
                 ProgramFailures.Subject.AGENT,
                 name,
+                InfrastructureReason.REFUSED,
                 "its describe declares no repo-policy isolation: neither a configuration-directory variable nor a"
                         + " policy-disabling flag",
                 UntrustedText.factory(""));

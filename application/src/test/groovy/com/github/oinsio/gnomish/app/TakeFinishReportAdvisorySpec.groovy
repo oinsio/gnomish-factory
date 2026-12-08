@@ -113,7 +113,7 @@ class TakeFinishReportAdvisorySpec extends Specification {
             published = summary
         }
         new TakeFinishReport(RecordedHistoryFixtures.recordedBy(persistence)).finish(completed as TaskOutcome.Completed,
-                CONTEXT, 'gnomish/PROJ-7', TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
+                'gnomish/PROJ-7', TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
         published
     }
 
@@ -145,7 +145,7 @@ class TakeFinishReportAdvisorySpec extends Specification {
 
         when:
         def paused = run(Severity.ADVISORY, LINT_FAIL, AdvancementMode.MANUAL) as TaskOutcome.Paused
-        new TakePauseExit(RecordedHistoryFixtures.recordedBy(persistence)).finish(paused, CONTEXT, 'gnomish/PROJ-7',
+        new TakePauseExit(RecordedHistoryFixtures.recordedBy(persistence)).finish(paused, 'gnomish/PROJ-7',
                 TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then:

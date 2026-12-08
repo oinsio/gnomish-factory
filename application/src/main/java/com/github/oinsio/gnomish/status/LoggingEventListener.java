@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.status;
 
 import com.github.oinsio.gnomish.domain.engine.EngineEvent;
+import com.github.oinsio.gnomish.domain.engine.RecordedConsult;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.logtext.LogText;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -27,7 +28,10 @@ import org.slf4j.LoggerFactory;
  * listener runs (task 8.2, {@link MdcEventListener}), so a line's own message deliberately does not
  * repeat them; each message instead carries the payload specific to its event kind, kept to a
  * short, genuinely useful summary rather than a dump of the full record (e.g. {@code
- * AttemptFinished} logs {@code newState.attemptsUsed()}, not the whole {@code TaskState}).
+ * AttemptFinished} logs {@code newState.attemptsUsed()}, not the whole {@code TaskState}). The one
+ * exception is an arbiter consult's line ({@link EngineEvent.ArbiterConsulted}), which spells the
+ * task, the stage and the round in its message although the MDC carries them: NFR-O1 of
+ * add-decision-arbiter names them as fields of the line itself (design D17 as amended at task 8.3).
  *
  * <p>A check's {@code label} is not the factory's own text: {@link
  * com.github.oinsio.gnomish.domain.engine.CheckRef#of} derives it from the target repository's
@@ -42,7 +46,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Implements NFR-O2 of add-manual-run; NFR-O2, UX3 of define-executor-contract; NFR-O1, UX1 of
  * migrate-verify-to-executor-contract; NFR-C2, UX3 of extract-agent-round-runner; FR6 of
- * harden-verification-integrity (a finished check's line names its severity).
+ * harden-verification-integrity (a finished check's line names its severity); NFR-O1 of
+ * add-decision-arbiter (an arbiter consult's line).
  */
 public final class LoggingEventListener implements EngineEventListener {
 
@@ -50,6 +55,9 @@ public final class LoggingEventListener implements EngineEventListener {
 
     /** How the round line spells a value the round has none of. */
     private static final String ABSENT = "-";
+
+    /** The characters of the gnome's question a consult's line quotes. */
+    static final int REQUEST_EXCERPT_CHARS = 512;
 
     /**
      * Logs one structured line for {@code event} (DEBUG for a poll, INFO otherwise), with content specific to its kind, by an
@@ -87,6 +95,7 @@ public final class LoggingEventListener implements EngineEventListener {
             case EngineEvent.AttemptFinished finished ->
                 log.info(
                         "attempt finished: attemptsUsed={}", finished.newState().attemptsUsed());
+            case EngineEvent.ArbiterConsulted consulted -> logConsulted(consulted);
             case EngineEvent.TaskFinished finished ->
                 log.info(
                         "task finished: outcome={}",
@@ -138,6 +147,38 @@ public final class LoggingEventListener implements EngineEventListener {
                 timedOut.elapsed(),
                 timedOut.failure().failureClass(),
                 details == null ? ABSENT : details.forLog());
+    }
+
+    /**
+     * The consult's line (NFR-O1 of add-decision-arbiter; design D17 as amended at task 8.3): one
+     * INFO line per consult the engine issued on the live path, as {@code key=value} pairs — the
+     * task, the stage, the asking round, the verdict word, the author (the registry name of the
+     * consult executor) and the request, the gnome's question as a bounded one-line excerpt. Both
+     * texts leave through the log plane's exit: the domain holds the author as a string whose type
+     * does not carry its inertness, so it is minted as the law's text it was read from and rendered
+     * by {@link UntrustedText#forLog()}. INFO, uncoded: the reader reads it in a post-mortem
+     * timeline, and the operator plane is the park that follows a consult that did not decide.
+     */
+    private void logConsulted(EngineEvent.ArbiterConsulted consulted) {
+        var key = consulted.key();
+        var consult = consulted.consult();
+        log.info(
+                "arbiter consulted: task={}, stage={}, round={}, verdict={}, author={}, request={}",
+                key.taskId(),
+                key.stage(),
+                key.attempt(),
+                verdict(consult.outcome()),
+                UntrustedText.manifest(consult.author()).forLog(),
+                consulted.question().excerpt(REQUEST_EXCERPT_CHARS));
+    }
+
+    /** The verdict word of a recorded consult outcome, one per kind; an exhaustive switch. */
+    static String verdict(RecordedConsult.Outcome outcome) {
+        return switch (outcome) {
+            case RecordedConsult.Decided ignored -> "decided";
+            case RecordedConsult.CannotDecide ignored -> "cannot-decide";
+            case RecordedConsult.CannotConsult ignored -> "cannot-consult";
+        };
     }
 
     private static String keyForLog(@Nullable UntrustedText key) {

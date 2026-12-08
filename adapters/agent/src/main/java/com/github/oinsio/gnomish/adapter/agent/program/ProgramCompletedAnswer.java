@@ -64,7 +64,7 @@ final class ProgramCompletedAnswer {
     }
 
     /** The contract's one reading of the result's answer, or {@code null} when it gave none. */
-    private static @Nullable AnswerReading readingOf(ExecutorResult result) {
+    static @Nullable AnswerReading readingOf(ExecutorResult result) {
         return result.answer() == null ? null : Answer.read(result.answer(), UntrustedText::subprocess);
     }
 

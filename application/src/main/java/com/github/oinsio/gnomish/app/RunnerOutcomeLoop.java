@@ -21,14 +21,16 @@ import org.jspecify.annotations.Nullable;
  * no {@code default} arm — so a new variant fails to compile here until its branch is added.
  *
  * <p>It never reads the console (FR6 of make-run-headless). {@code Escalated} and {@code Paused}
- * are stops: their render — the report or the checkpoint sentence, then the return-path line — is
- * printed through {@link TerminalOutcomeRender}, and the outcome is returned to the terminal
+ * are stops: their render — the task's decisions, the report or the checkpoint sentence, then the
+ * return-path line — is printed through {@link TerminalOutcomeRender}, and the outcome is returned to the terminal
  * boundary, which records the park and exits 10 or 11 through {@link RunParkedException}. {@code
- * Completed} prints a final status summary and is returned. {@code PipelineMismatch}
+ * Completed} prints a final status summary, which lists the task's decisions too, and is returned
+ * (D17 of add-decision-arbiter: every end of a run names the decisions it made). {@code PipelineMismatch}
  * ("unreachable in-process") becomes {@link InternalErrorException}. {@code Aborted} is terminal:
  * {@link #handleAborted} prints to the error console then throws {@link AbortedException}, exit 12.
  *
- * <p>Implements FR9, D8, D10 of add-manual-run; FR1, FR2, FR6, FR7, FR8 of make-run-headless.
+ * <p>Implements FR9, D8, D10 of add-manual-run; FR1, FR2, FR6, FR7, FR8 of make-run-headless; FR8, FR9
+ * of add-decision-arbiter (the console reads the outcome's final context, D15; D17).
  */
 public final class RunnerOutcomeLoop {
 
@@ -73,7 +75,7 @@ public final class RunnerOutcomeLoop {
             Workspace workspace,
             EnginePorts ports,
             TerminalOutcomeRender.@Nullable ReturnPath returnPath) {
-        return dispatch(context, engine.run(definition, context, initialState, workspace, ports), returnPath);
+        return dispatch(engine.run(definition, context, initialState, workspace, ports), returnPath);
     }
 
     /**
@@ -83,19 +85,21 @@ public final class RunnerOutcomeLoop {
      *
      * <p>Implements FR9, D8 of add-manual-run; FR1, FR2 of make-run-headless.
      *
-     * @param context the task context the dispatched outcome was produced from; never null
-     * @param outcome the terminal outcome to dispatch; never null
+     * @param outcome the terminal outcome to dispatch, carrying the context the run ended with (D15 of
+     *     add-decision-arbiter); never null
      * @param returnPath where a stopped task resumes from; {@code null} in in-place mode
      * @return {@code outcome}, once rendered
      */
-    TaskOutcome dispatch(
-            TaskContext context, TaskOutcome outcome, TerminalOutcomeRender.@Nullable ReturnPath returnPath) {
+    TaskOutcome dispatch(TaskOutcome outcome, TerminalOutcomeRender.@Nullable ReturnPath returnPath) {
         switch (outcome) {
-            case TaskOutcome.Completed completed -> handleCompleted(context, completed);
+            case TaskOutcome.Completed completed -> handleCompleted(completed);
             case TaskOutcome.Paused paused ->
-                console.print(TerminalOutcomeRender.paused(paused.passedStage(), returnPath) + ConsoleIO.LINE_END);
+                console.print(TerminalOutcomeRender.withDecisions(
+                                paused.finalContext().decisions(),
+                                TerminalOutcomeRender.paused(paused.passedStage(), returnPath))
+                        + ConsoleIO.LINE_END);
             case TaskOutcome.Escalated escalated -> handleEscalated(escalated, returnPath);
-            case TaskOutcome.Aborted aborted -> handleAborted(context, aborted);
+            case TaskOutcome.Aborted aborted -> handleAborted(aborted);
         }
         return outcome;
     }
@@ -107,8 +111,8 @@ public final class RunnerOutcomeLoop {
      *
      * <p>Implements FR9, D10 of add-manual-run.
      */
-    private void handleCompleted(TaskContext context, TaskOutcome.Completed completed) {
-        var report = StatusReport.build(context, completed.finalState(), null, null);
+    private void handleCompleted(TaskOutcome.Completed completed) {
+        var report = StatusReport.build(completed.finalContext(), completed.finalState(), null, null);
         console.print(statusRenderer.renderFull(report));
     }
 
@@ -125,7 +129,10 @@ public final class RunnerOutcomeLoop {
             throw new InternalErrorException(
                     TerminalOutcomeRender.renderEscalation(escalated.report(), ReportPlane.CONSOLE));
         }
-        console.print(TerminalOutcomeRender.escalated(escalated.report(), returnPath) + ConsoleIO.LINE_END);
+        console.print(TerminalOutcomeRender.withDecisions(
+                        escalated.finalContext().decisions(),
+                        TerminalOutcomeRender.escalated(escalated.report(), returnPath))
+                + ConsoleIO.LINE_END);
     }
 
     /**
@@ -137,14 +144,14 @@ public final class RunnerOutcomeLoop {
      *
      * <p>Implements FR9, D8, D10 of add-manual-run.
      */
-    private void handleAborted(TaskContext context, TaskOutcome.Aborted aborted) {
+    private void handleAborted(TaskOutcome.Aborted aborted) {
         var finalState = aborted.finalState();
         var failedAt = aborted.failedAt();
         // The console exit, explicitly (design D6 of type-untrusted-text): an operator reading an
         // abort needs the whole rendered chain with its line structure, which is exactly what the
         // log exit would take away — one line, tail only.
         errorConsole.print("Aborted: " + aborted.cause().forConsole() + ConsoleIO.LINE_END);
-        errorConsole.print("Task '" + context.taskId() + "': the round at stage '" + failedAt.stage()
+        errorConsole.print("Task '" + aborted.finalContext().taskId() + "': the round at stage '" + failedAt.stage()
                 + "', attempt " + failedAt.attempt() + " was not persisted. Last known state: position="
                 + finalState.position() + ", attemptsUsed=" + finalState.attemptsUsed() + ", "
                 + finalState.attempts().size() + " attempt(s) recorded in this stage." + ConsoleIO.LINE_END);

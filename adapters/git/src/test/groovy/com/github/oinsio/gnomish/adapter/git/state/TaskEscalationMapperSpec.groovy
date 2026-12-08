@@ -39,14 +39,14 @@ class TaskEscalationMapperSpec extends Specification {
 
         when:
         def json = mapper.writeValueAsString(TaskEscalationMapper.toDto(new EscalationReport.PipelineMismatch(
-                        new MismatchCause.StaleStage(UntrustedText.branchDocument('gone')))))
+                        new MismatchCause.StaleStage(UntrustedText.branchDocument('gone'))), []))
 
         then:
         json.contains('"staleStage":"gone"')
         !json.contains('executorVersion')
 
         when:
-        TaskEscalationMapper.fromDto(mapper.readValue('{"type":"pipelineMismatch"}', EscalationReportDto))
+        TaskEscalationMapper.fromDto(mapper.readValue('{"type":"pipelineMismatch"}', EscalationReportDto), [])
 
         then:
         def e = thrown(NullPointerException)
@@ -59,8 +59,8 @@ class TaskEscalationMapperSpec extends Specification {
         def mapper = TaskStateJson.mapper()
 
         when:
-        def json = mapper.writeValueAsString(TaskEscalationMapper.toDto(report))
-        def readBack = TaskEscalationMapper.fromDto(mapper.readValue(json, EscalationReportDto))
+        def json = mapper.writeValueAsString(TaskEscalationMapper.toDto(report, []))
+        def readBack = TaskEscalationMapper.fromDto(mapper.readValue(json, EscalationReportDto), [])
 
         then:
         readBack == report

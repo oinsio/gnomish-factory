@@ -111,6 +111,7 @@ class FilesExistExecutorVerdictContractSpec extends CheckRunnerContract {
         failed.failureClass() == ExecutionResult.FailureClass.INFRASTRUCTURE
         failed.findings().isEmpty()
         answer(check) == new VerdictAnswer.InfrastructureFailure(
-                UntrustedText.manifest('files_exist path escapes the workspace: ../secret'), NoCheckDetails.NO_DETAILS)
+                UntrustedText.manifest('no-result: files_exist path escapes the workspace: ../secret'),
+                NoCheckDetails.NO_DETAILS)
     }
 }

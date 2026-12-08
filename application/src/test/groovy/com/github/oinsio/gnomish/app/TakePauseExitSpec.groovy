@@ -34,12 +34,11 @@ class TakePauseExitSpec extends Specification {
     def "the delivery fence's note is appended to the checkpoint report, and only when there is one"() {
         given:
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
-        def paused = new TaskOutcome.Paused(STATE, 'build')
+        def paused = new TaskOutcome.Paused(STATE, CONTEXT, 'build')
 
         when:
         def result = new TakePauseExit(RecordedHistoryFixtures.none()).finish(
                 paused,
-                CONTEXT,
                 BRANCH,
                 TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE),
                 VirtualTimeRetries.terminalWrite(),
@@ -66,10 +65,10 @@ class TakePauseExitSpec extends Specification {
     def "finish parks CHECKPOINT with a rendered report when the claim is still ours"() {
         given:
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
-        def paused = new TaskOutcome.Paused(STATE, 'build')
+        def paused = new TaskOutcome.Paused(STATE, CONTEXT, 'build')
 
         when:
-        def result = new TakePauseExit(RecordedHistoryFixtures.none()).finish(paused, CONTEXT, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
+        def result = new TakePauseExit(RecordedHistoryFixtures.none()).finish(paused, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then:
         1 * tracker.park(REF, ParkReason.CHECKPOINT, { String report ->
@@ -91,10 +90,10 @@ class TakePauseExitSpec extends Specification {
     def "finish skips the checkpoint park when the claim is no longer ours (#state)"() {
         given:
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, state)
-        def paused = new TaskOutcome.Paused(STATE, 'build')
+        def paused = new TaskOutcome.Paused(STATE, CONTEXT, 'build')
 
         when:
-        def result = new TakePauseExit(RecordedHistoryFixtures.none()).finish(paused, CONTEXT, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
+        def result = new TakePauseExit(RecordedHistoryFixtures.none()).finish(paused, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then: 'no park is written'
         0 * tracker.park(*_)

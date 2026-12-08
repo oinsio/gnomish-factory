@@ -137,7 +137,7 @@ class ReferenceRunSpec extends Specification {
         outcome1.finalState().attemptsUsed() == 0
 
         when: 'the human answers: the caller appends the decision and resumes from the design stage'
-        def decision = new Decision('use postgres', 'design', 'alice', Instant.parse('2026-07-16T00:00:00Z'))
+        def decision = new Decision('use postgres', 'design', 'alice', Instant.parse('2026-07-16T00:00:00Z'), DecisionScope.TASK)
         def context1 = new TaskContext('TASK-1', UntrustedText.tracker('add a feature'), UntrustedText.tracker('body'), [decision])
 
         and: 'run-2 fakes scripted for the rest of the pipeline'

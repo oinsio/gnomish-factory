@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ResultLevel
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -62,7 +63,8 @@ class CheckDispatchPinSpec extends Specification implements GitObjectsFixture {
                 ], metadata()))
 
         and: 'the run registry over the operator\'s configured connection, and the run\'s pin-check'
-        def dispatch = new CheckDispatch(ScmBuiltInRegistry.assemble(), new PinCheck(objects, law), VerdictInput.IDENTIFIER_ONLY)
+        def dispatch = new CheckDispatch(ScmBuiltInRegistry.assemble(), new PinCheck(objects, law), VerdictInput.IDENTIFIER_ONLY,
+                new InfrastructureRetry(VirtualTimeEquipment.create()))
         def workspace = AttemptCommitWorkspaces.at(attempt.hex())
 
         when:

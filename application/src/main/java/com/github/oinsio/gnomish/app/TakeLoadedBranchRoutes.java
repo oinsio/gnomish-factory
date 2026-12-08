@@ -3,9 +3,6 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
 import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
-import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
-import com.github.oinsio.gnomish.app.port.tracker.Tracker;
-import com.github.oinsio.gnomish.app.take.DecisionAck;
 import com.github.oinsio.gnomish.app.take.ParkLanding;
 import com.github.oinsio.gnomish.app.take.ParkTransition;
 import com.github.oinsio.gnomish.app.take.TakeResult;
@@ -35,7 +32,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Implements FR9, D3 of add-tracker-port; FR10, D10, NFR-C1 of add-claim-heartbeat; FR1 of
  * add-serve-sandbox-lifecycle; FR2, FR9, FR12 of harden-task-branch-contract; FR4, FR7, FR11 of
- * make-checkpoint-gate-durable; FR2 of fix-terminal-receipt-convergence.
+ * make-checkpoint-gate-durable; FR2 of fix-terminal-receipt-convergence; FR8, NFR-R1 of add-decision-arbiter.
  *
  * @param <B> the loaded-branch bundle {@code mechanics} produces
  * @param retry the bounded terminal-write retry every reconciled tracker write runs under — the
@@ -121,12 +118,10 @@ record TakeLoadedBranchRoutes<B extends ResumedBranch>(
         if (isEscalationDecision(branch.outcome(), branch.lastEscalation())) {
             return decisionResume.resume(order, branch, finalState);
         }
-        // FR12 of harden-task-branch-contract: the kill window between a decision commit and its
-        // acknowledge. The branch carries the answer, the tracker still reports the reply as pending
-        // — so the acknowledge is re-driven (upsert, no duplicate) and nothing else is repeated. Only
-        // a branch that actually records decisions and no outcome — the Answered shape — pays the
-        // read that detects it.
-        redriveUnacknowledgedDecision(branch, order.tracker(), order.ref());
+        // FR12 of harden-task-branch-contract, D12 step 5 of add-decision-arbiter: a decision durable on
+        // the branch still owes the tracker its acknowledge or its advisory note, re-driven before any
+        // round. Only a branch that records decisions and no outcome pays the reads that detect them.
+        AnsweredTipRedrive.settle(order, git.store(), branch, finalState);
 
         // FR7 of make-checkpoint-gate-durable: an outcome still recorded here is continued without
         // a reply, so it is consumed by the resumed write before the engine runs — never left on
@@ -150,28 +145,13 @@ record TakeLoadedBranchRoutes<B extends ResumedBranch>(
             TaskState approved = mechanics.approveCheckpoint(order, branch);
             return mechanics.resumeWithoutDecision(order, branch, approved);
         }
-        var paused = new TaskOutcome.Paused(finalState, gate);
+        var paused = new TaskOutcome.Paused(finalState, branch.context(), gate);
         // A fresh park (its intent is not on the branch yet), receipt included.
         var park = new ParkTransition.Fresh(
                 () -> mechanics.recordPark(order, branch, paused),
                 () -> mechanics.confirmTerminalWrite(order.run().cloneDir(), branch));
         return new TakePauseExit(new RecordedRoundsRead(git.store()))
-                .finish(paused, branch.context(), branch.branchName(), order, retry, park);
-    }
-
-    /**
-     * Re-drives the acknowledge of a decision already durable on the branch, if one is owed (FR12).
-     *
-     * <p>Implements FR12 of harden-task-branch-contract.
-     */
-    private static void redriveUnacknowledgedDecision(ResumedBranch branch, Tracker tracker, TaskRef ref) {
-        if (branch.outcome() != null || branch.context().decisions().isEmpty()) {
-            return;
-        }
-        String owed = DecisionAck.unacknowledged(tracker.collectDecisions(ref), branch.context());
-        if (owed != null) {
-            DecisionAck.redriveAcknowledge(tracker, ref, branch.context(), owed);
-        }
+                .finish(paused, branch.branchName(), order, retry, park);
     }
 
     /**

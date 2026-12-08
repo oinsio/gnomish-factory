@@ -95,19 +95,28 @@ class FakeAgentSandboxImage {
     static final String VERDICT_PROGRAM = '/opt/gnomish-fake/judge-bot.sh'
 
     /**
+     * The in-box verdict program of {@link #ensureBuiltWithVerdictProgram} whose {@code start} passes at
+     * once (the test resource {@code fake-verdict-program/pass-bot.sh}), run as {@code sh <path> start}.
+     */
+    static final String PASSING_PROGRAM = '/opt/gnomish-fake/pass-bot.sh'
+
+    /**
      * Builds (once per JVM) the {@code plain-round} image with a pollable verdict program at {@link
      * #VERDICT_PROGRAM} (task 5.3 of migrate-verify-to-executor-contract): it describes as the
      * stand-in reference executor does and keeps its run in its keys, which name the {@code HEAD} each
      * request's box stood on — the test resource {@code fake-verdict-program/judge-bot.sh}, embedded
-     * as the argv-checking one is. A container spec declares it as a law's program.
+     * as the argv-checking one is — and, beside it, the program at {@link #PASSING_PROGRAM}. A container
+     * spec declares either as a law's program.
      */
     static synchronized String ensureBuiltWithVerdictProgram() {
         String encoded = encodedResource('/fake-verdict-program/judge-bot.sh')
+        String passing = encodedResource('/fake-verdict-program/pass-bot.sh')
         String describe = StandIn.data('executor-describe#reference').bytes.encodeBase64().toString()
         build('gnomish-sandbox-e2e-verdict-program:latest', 'plain-round', """
             RUN echo '${encoded}' | base64 -d > ${VERDICT_PROGRAM} \\
+             && echo '${passing}' | base64 -d > ${PASSING_PROGRAM} \\
              && echo '${describe}' | base64 -d > /opt/gnomish-fake/judge-describe.json \\
-             && chmod a+r ${VERDICT_PROGRAM} /opt/gnomish-fake/judge-describe.json""")
+             && chmod a+r ${VERDICT_PROGRAM} ${PASSING_PROGRAM} /opt/gnomish-fake/judge-describe.json""")
     }
 
     /** The in-box SonarQube-shaped verdict program of {@link #ensureBuiltWithSonarGate}, run as {@code sh <path> <operation>}. */

@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -39,7 +40,7 @@ class GitOutcomeRecorderSpec extends Specification {
         def worktrees = Mock(TaskWorktreeGit)
         def branches = Mock(TaskBranchGit)
         def git = new TaskGit(Stub(TaskStoreGit), branches, worktrees, new ClaimEpochBook())
-        def outcome = new TaskOutcome.Completed(FINAL_STATE)
+        def outcome = new TaskOutcome.Completed(FINAL_STATE, FinalContextFixture.ANY)
 
         when:
         GitOutcomeRecorder.recordAndCleanUp(git, taskRepository, CLONE_DIR, WORKTREE, 'PROJ-1', outcome)
@@ -88,9 +89,9 @@ class GitOutcomeRecorderSpec extends Specification {
 
         where:
         outcome || reconciliations | trackerWrite
-        new TaskOutcome.Completed(FINAL_STATE) || 1 | TrackerWrite.OWED
-        new TaskOutcome.Aborted(FINAL_STATE, new AttemptKey('PROJ-2', 'build', 0), UntrustedText.subprocess('persistence failed')) || 1 | TrackerWrite.OWED
-        new TaskOutcome.Paused(FINAL_STATE, 'build') || 0 | TrackerWrite.NONE
-        new TaskOutcome.Escalated(FINAL_STATE, new EscalationReport.AttemptsExhausted(3)) || 0 | TrackerWrite.NONE
+        new TaskOutcome.Completed(FINAL_STATE, FinalContextFixture.ANY) || 1 | TrackerWrite.OWED
+        new TaskOutcome.Aborted(FINAL_STATE, FinalContextFixture.ANY, new AttemptKey('PROJ-2', 'build', 0), UntrustedText.subprocess('persistence failed')) || 1 | TrackerWrite.OWED
+        new TaskOutcome.Paused(FINAL_STATE, FinalContextFixture.ANY, 'build') || 0 | TrackerWrite.NONE
+        new TaskOutcome.Escalated(FINAL_STATE, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)) || 0 | TrackerWrite.NONE
     }
 }

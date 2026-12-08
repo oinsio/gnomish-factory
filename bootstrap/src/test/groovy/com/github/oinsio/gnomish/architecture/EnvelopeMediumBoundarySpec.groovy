@@ -83,6 +83,17 @@ class EnvelopeMediumBoundarySpec extends Specification {
     private static final String PATH_OWNER =
     'domain/src/main/java/com/github/oinsio/gnomish/domain/branch/EnvelopePaths.java'
 
+    /**
+     * The one homonym rule 2 lets through, by its exact line: the stage manifest's {@code decisions:}
+     * key (add-decision-arbiter, FR1) is spelled like the envelope's decisions directory but names a
+     * section of {@code stage.yaml}, never a path on the task branch. Only this line is exempt, and the
+     * scan asserts it still exists, so a moved or reworded key fails instead of widening the gate.
+     */
+    private static final String MANIFEST_KEY_FILE =
+    'domain/src/main/java/com/github/oinsio/gnomish/domain/pipeline/DecisionsSection.java'
+
+    private static final String MANIFEST_KEY_LINE = 'public static final String KEY = "decisions";'
+
     // FR8, M2: a working copy is the staging area for the next commit, not a read medium — a
     //     filesystem read in these trees is either one of the four non-envelope reads named above
     //     or the defect this change removed.
@@ -120,8 +131,16 @@ class EnvelopeMediumBoundarySpec extends Specification {
         and: 'the literals spelled outside the owner'
         def offenders = literalsOutsideOwner(sources)
 
+        and: 'the manifest-key homonym is still spelled where the exemption says'
+        def homonymReached = RepoSourceTree.productionSources().any {
+            RepoSourceTree.relative(it) == MANIFEST_KEY_FILE && it.readLines()*.trim().contains(MANIFEST_KEY_LINE)
+        }
+
         expect: 'the scan reaches the owner, so the exemption is a real path'
         ownerReached
+
+        and: 'the homonym exemption names a real line'
+        homonymReached
 
         and: 'and nothing else spells them'
         assert offenders.isEmpty(): EnvelopeMediumRule.pathViolation(offenders)
@@ -158,8 +177,13 @@ class EnvelopeMediumBoundarySpec extends Specification {
 
     /** Every envelope path literal in a production source other than the owner. */
     private static List<String> literalsOutsideOwner(List<File> sources) {
-        sources.collectMany {
-            EnvelopeMediumRule.hits(it, EnvelopeMediumRule.PATH_LITERALS)
+        sources.collectMany { file ->
+            def relative = RepoSourceTree.relative(file)
+            def lines = file.readLines()
+            def kept = lines.withIndex().collect { line, index ->
+                relative == MANIFEST_KEY_FILE && line.trim() == MANIFEST_KEY_LINE ? '' : line
+            }
+            EnvelopeMediumRule.hits(relative, kept, EnvelopeMediumRule.PATH_LITERALS)
         }.sort()
     }
 }

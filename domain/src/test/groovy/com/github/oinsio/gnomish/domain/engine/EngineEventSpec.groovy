@@ -35,7 +35,7 @@ class EngineEventSpec extends Specification {
     }
 
     private static TaskOutcome sampleOutcome() {
-        new TaskOutcome.Completed(sampleState())
+        new TaskOutcome.Completed(sampleState(), FinalContextFixture.ANY)
     }
 
     // FR12: RunStarted exposes position + attemptsUsed as constructed

@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.status;
 
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.CheckResult;
-import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Finding;
@@ -14,9 +13,10 @@ import java.util.List;
 
 /**
  * Package-private line-formatting helpers for {@link StatusTextRenderer}: one
- * English line per domain concept (an escalation, a decision, a finding, an
- * attempt's result). Split out from {@link StatusTextRenderer} to keep both
- * files under the project's file-size guidance — the renderer assembles the
+ * English line per domain concept (an escalation, a finding, an attempt's
+ * result; a decision's head line and body are {@link DecisionLines}'). Split out from {@link
+ * StatusTextRenderer} to keep both files under the project's file-size
+ * guidance — the renderer assembles the
  * full-report block, this class formats the individual lines it assembles from.
  *
  * <p>Implements FR10, UX2, D7 of add-manual-run; FR6, UX2 of harden-verification-integrity.
@@ -50,17 +50,6 @@ final class StatusLineFormatter {
             case EscalationReport.BudgetExhausted budgetExhausted ->
                 "budget exhausted: " + plane.render(budgetExhausted.bound());
         };
-    }
-
-    static String decisionLine(Decision decision) {
-        StringBuilder line = new StringBuilder(decision.body());
-        if (decision.author() != null) {
-            line.append(" (by ").append(decision.author()).append(')');
-        }
-        if (decision.stage() != null) {
-            line.append(" [stage: ").append(decision.stage()).append(']');
-        }
-        return line.toString();
     }
 
     /**

@@ -104,6 +104,9 @@ class StageAttemptLoopSpec extends Specification {
         finalState.attemptsUsed() == 0
         finalState.attempts().size() == 1
 
+        and: 'FR12 of add-decision-arbiter: the engine issued the check request once, and no request again'
+        builtinRunner.requests.size() == 1
+
         and: 'the recorded round is round 0 carrying the CannotVerify check result'
         def record = finalState.attempts()[0]
         record.round() == 0

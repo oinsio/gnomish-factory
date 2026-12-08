@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.check;
 
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.sandbox.ExecHandle;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -48,14 +49,16 @@ sealed interface ShellOutcome {
         UntrustedText tail = UntrustedText.subprocess(outcome.outputTail());
         if (!(outcome.termination() instanceof ExecHandle.Wait.Exited)) {
             return new Unanswerable(
-                    UntrustedText.factory("command run was interrupted before a verdict existed"), tail);
+                    InfrastructureReason.NO_RESULT,
+                    UntrustedText.factory("command run was interrupted before a verdict existed"),
+                    tail);
         }
         int exitCode = outcome.exitCode();
         if (exitCode == 126 || exitCode == 127) {
             // The reason is the factory's own sentence about an exit code, quoting nothing the
             // command printed (design D3 of type-untrusted-text).
             String reason = exitCode == 126 ? "command not executable (exit 126)" : "command not found (exit 127)";
-            return new Unanswerable(UntrustedText.factory(reason), tail);
+            return new Unanswerable(InfrastructureReason.NO_RESULT, UntrustedText.factory(reason), tail);
         }
         List<ShellResult> reported =
                 CheckFindings.results(checkIdentity, CheckFindings.read(environment, findingsPath));
@@ -87,10 +90,13 @@ sealed interface ShellOutcome {
 
     /**
      * No answer exists: no environment, a process that never started, an interrupted run, exit 126
-     * or 127.
+     * or 127. It names which (design D13 of add-decision-arbiter): no box follows the binding's
+     * split of an unavailable environment, every other arm is {@code no-result}.
      *
+     * @param why the infrastructure reason of the failure; never null
      * @param reason the short cause; never null
      * @param details what was captured beside it, possibly empty; never null
      */
-    record Unanswerable(UntrustedText reason, UntrustedText details) implements ShellOutcome {}
+    record Unanswerable(InfrastructureReason why, UntrustedText reason, UntrustedText details)
+            implements ShellOutcome {}
 }

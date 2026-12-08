@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -122,7 +123,7 @@ final class ReclaimKillPoints {
     private static void parkStep(KillPointWorld world, int index) {
         if (index == 0) {
             world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(
-                            TaskState.atStageStart('build'), new EscalationReport.AttemptsExhausted(3)), TrackerWrite.OWED)
+                            TaskState.atStageStart('build'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), TrackerWrite.OWED)
         } else {
             world.store.confirmTerminalWrite(world.taskId)
         }

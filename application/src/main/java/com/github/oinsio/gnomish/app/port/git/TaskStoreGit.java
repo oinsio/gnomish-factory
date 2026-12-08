@@ -91,4 +91,20 @@ public interface TaskStoreGit {
      * @return the reconstructed history, or a not-found result; never null
      */
     UsageHistoryResult usageHistory(Path cloneDir, String taskId);
+
+    /**
+     * Reads the last decision {@code taskId}'s registered commit records, with its number and the
+     * commit of the task's own first-parent history that appended it (design D9, D12 step 5 of
+     * add-decision-arbiter): the one read the advisory note of an arbiter's decision is built from, on
+     * the live path right after the decision commit and on the pickup of an {@code Answered} tip.
+     *
+     * <p>Implements FR8, NFR-R1 of add-decision-arbiter.
+     *
+     * @param cloneDir the factory clone the task branch and its register live in; never null
+     * @param taskId the tracker's original taskId, naming the register; never null
+     * @return the last recorded decision, or empty when the task has no register or records no
+     *     decision; never null
+     * @throws BranchTipUnavailableException if a read did not run to its own exit
+     */
+    Optional<RecordedDecision> lastDecision(Path cloneDir, String taskId);
 }

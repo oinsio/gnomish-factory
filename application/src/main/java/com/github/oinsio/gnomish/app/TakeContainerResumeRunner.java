@@ -121,6 +121,7 @@ final class TakeContainerResumeRunner {
         var decision = ResumeDecisionCommit.decisionFor(
                 finalState,
                 bootstrap.outcome(),
+                bootstrap.context(),
                 text,
                 wiring.assembly().timeEquipment().clock().instant());
         bootstrap.support().disposeExistingEnvironment();
@@ -142,6 +143,7 @@ final class TakeContainerResumeRunner {
         return new TakeContainerEngineExecution(
                 wiring.assembly(),
                 wiring.git().branches(),
+                wiring.git().store(),
                 wiring.outcomeDispatch(),
                 wiring.credentialEnvVarsToScrub(),
                 wiring.tenure().lossFlag(),

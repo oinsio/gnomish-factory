@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.check
 
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
@@ -59,6 +60,7 @@ class SandboxCheckBoxMaterializeFailureSpec extends Specification {
         1 * broken.dispose()
         def e = thrown(CheckEnvironmentUnavailableException)
         e.message.contains('could not be materialized')
+        e.unavailability() == CheckEnvironmentUnavailableException.Unavailability.BOX_NOT_CREATED
 
         when:
         def retried = checks.acquire(VerifyChecks.command('true'), attemptWorkspace())
@@ -89,6 +91,7 @@ class SandboxCheckBoxMaterializeFailureSpec extends Specification {
         def e = thrown(CheckEnvironmentUnavailableException)
         e.message.contains('could not be materialized')
         e.cause instanceof SelfCheckFailedException
+        e.unavailability() == CheckEnvironmentUnavailableException.Unavailability.SELF_CHECK_FAILED
 
         when:
         checks.chainEnded(KEY)

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.law;
 
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw.Content;
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw.Entry;
+import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
@@ -13,8 +14,9 @@ import java.util.Map;
 /**
  * Freezes the pipeline {@link PipelineLaw} once at invocation start (D14, FR19 of
  * add-sandbox-core): given the {@link LawSource} the invocation's law is bound to, it
- * reads the content of every stage's control file and every judge check's
- * acceptance-criteria file into an immutable in-memory snapshot.
+ * reads the content of every stage's control file, every judge check's
+ * acceptance-criteria file and every stage arbiter's decision-rules file into an immutable
+ * in-memory snapshot.
  *
  * <p>Which tree that source reads is not decided here (design D12 of
  * add-base-ref-resolution): a path that resolved a ref binds {@link GitObjectsLawSource}
@@ -34,7 +36,8 @@ import java.util.Map;
  * copy after this returns has no effect on the running task — the contract test pins
  * exactly this (task 2.5).
  *
- * <p>Implements FR19, NFR-S2, D14 of add-sandbox-core; FR11 of add-base-ref-resolution.
+ * <p>Implements FR19, NFR-S2, D14 of add-sandbox-core; FR11 of add-base-ref-resolution; FR2, D5
+ * of add-decision-arbiter.
  */
 public final class PipelineLawReader {
 
@@ -43,11 +46,12 @@ public final class PipelineLawReader {
     /**
      * Freezes the law of {@code definition} from {@code lawSource}.
      *
-     * <p>Implements FR19, NFR-S2, D14 of add-sandbox-core; FR11 of add-base-ref-resolution.
+     * <p>Implements FR19, NFR-S2, D14 of add-sandbox-core; FR11 of add-base-ref-resolution; FR2,
+     * D5 of add-decision-arbiter.
      *
      * @param lawSource the source this invocation's law is bound to
-     * @param definition the loaded pipeline whose stage instructions and judge criteria
-     *     files are frozen
+     * @param definition the loaded pipeline whose stage instructions, judge criteria and
+     *     decision-rules files are frozen
      * @return the immutable frozen law; never null
      */
     public static PipelineLaw freeze(LawSource lawSource, PipelineDefinition definition) {
@@ -58,6 +62,10 @@ public final class PipelineLawReader {
                 if (check instanceof VerifyCheck.Judge judge) {
                     capture(byRef, lawSource, judge.criteriaFile());
                 }
+            }
+            DecisionsSection decisions = stage.decisions();
+            if (decisions != null) {
+                capture(byRef, lawSource, decisions.rulesFile());
             }
         }
         return new PipelineLaw(byRef);

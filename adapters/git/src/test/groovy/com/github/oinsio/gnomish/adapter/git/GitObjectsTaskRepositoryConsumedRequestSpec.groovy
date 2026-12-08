@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -69,7 +70,7 @@ class GitObjectsTaskRepositoryConsumedRequestSpec extends Specification implemen
     private void parked() {
         repository.createTask(new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(bareDir, 'refs/heads/base'), PIN, gated())
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(gated(), 'implement'), TrackerWrite.NONE)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(gated(), FinalContextFixture.ANY, 'implement'), TrackerWrite.NONE)
     }
 
     /** Pushes a request onto the tip through a throwaway clone, as a harvested round that asked would. */
@@ -87,7 +88,7 @@ class GitObjectsTaskRepositoryConsumedRequestSpec extends Specification implemen
     private void write(String kind) {
         switch (kind) {
             case 'appendDecision':
-                repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'op', null), gated().resetAttempts())
+                repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'op', null, DecisionScope.TASK), gated().resetAttempts())
                 break
             case 'approveCheckpoint':
                 repository.approveCheckpoint('PROJ-1', GATE, pastGate())

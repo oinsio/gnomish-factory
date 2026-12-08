@@ -27,11 +27,11 @@ class ProgramResultFactsMappingSpec extends Specification {
     static final AttemptKey KEY = new AttemptKey('TASK-7', 'build', 0)
 
     private static ExecutionResult map(ExecutorResult result, List<Denial> denials = []) {
-        ProgramResultMapping.toEngine('acme', Role.TRANSFORM, KEY, result, denials)
+        ProgramResultMapping.toEngine('acme', Role.TRANSFORM, KEY, result, denials, [])
     }
 
     private static ExecutionResult verdict(ExecutorResult result) {
-        ProgramResultMapping.toEngine('acme', Role.VERDICT, KEY, result, [])
+        ProgramResultMapping.toEngine('acme', Role.VERDICT, KEY, result, [], [])
     }
 
     private static ExecutorResult failedWith(FailureClass failureClass, String details) {

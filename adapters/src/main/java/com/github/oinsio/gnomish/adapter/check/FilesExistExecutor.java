@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Role;
 import com.github.oinsio.gnomish.executorcontract.SarifLevel;
 import com.github.oinsio.gnomish.executorcontract.SarifResult;
@@ -90,19 +91,23 @@ public final class FilesExistExecutor implements Executor {
     @Override
     public ExecutorResult start(ExecutorRequest request) {
         if (request.role() != Role.VERDICT) {
-            return failed(UntrustedText.factory(NAME + " answers verdict runs only, and was asked for a "
-                    + request.role().wire() + " run"));
+            return failed(
+                    InfrastructureReason.REFUSED,
+                    UntrustedText.factory(NAME + " answers verdict runs only, and was asked for a "
+                            + request.role().wire() + " run"));
         }
         Map<String, Object> settings = ExecutorContractJson.settingsValues(request.settings());
         return switch (runner.probe(settings, workspace)) {
             case FilesExistOutcome.Missing(List<String> paths) -> answered(paths);
-            case FilesExistOutcome.Unanswerable(UntrustedText reason) -> failed(reason);
+            case FilesExistOutcome.Unanswerable(UntrustedText reason) -> failed(InfrastructureReason.NO_RESULT, reason);
         };
     }
 
     @Override
     public ExecutorResult poll(ExecutorRequest request, PendingKey key) {
-        return failed(UntrustedText.factory(NAME + " is never pending, so there is nothing to poll"));
+        return failed(
+                InfrastructureReason.REFUSED,
+                UntrustedText.factory(NAME + " is never pending, so there is nothing to poll"));
     }
 
     /**
@@ -125,8 +130,24 @@ public final class FilesExistExecutor implements Executor {
                 Status.COMPLETED, null, null, null, ExecutorContractJson.answerTree(verdict), usage(), List.of());
     }
 
-    private static ExecutorResult failed(UntrustedText reason) {
-        return new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, reason, null, usage(), List.of());
+    /**
+     * A run that produced no answer: {@code failed/infrastructure} with the reason the arm names
+     * (design D13 of add-decision-arbiter): {@code refused} for a wrong role or a poll, a request a
+     * repeat would meet again; {@code no-result} when no existence could be judged.
+     */
+    private static ExecutorResult failed(InfrastructureReason why, UntrustedText reason) {
+        return new ExecutorResult(
+                Status.FAILED,
+                FailureClass.INFRASTRUCTURE,
+                null,
+                reason,
+                null,
+                usage(),
+                List.of(),
+                null,
+                null,
+                null,
+                why);
     }
 
     private static Usage usage() {

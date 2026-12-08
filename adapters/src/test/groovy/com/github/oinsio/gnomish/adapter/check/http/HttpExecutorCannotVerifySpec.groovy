@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.egress.EgressRefusal
 import com.github.oinsio.gnomish.domain.egress.EgressRefusedException
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.httpegress.EgressAllowlist
 import com.github.oinsio.gnomish.httpegress.ExchangeLimitException
@@ -27,6 +28,7 @@ class HttpExecutorCannotVerifySpec extends Specification implements HttpCheckFix
     private static void assertInfrastructure(ExecutorResult result) {
         assert result.status() == Status.FAILED
         assert result.failureClass() == FailureClass.INFRASTRUCTURE
+        assert result.infrastructureReason() == InfrastructureReason.NO_RESULT
     }
 
     // FR10: an unreachable endpoint says nothing about the artifact — infrastructure, not quality,

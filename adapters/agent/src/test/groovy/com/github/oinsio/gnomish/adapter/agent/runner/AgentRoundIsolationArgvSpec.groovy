@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent.runner
 
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
@@ -143,6 +144,7 @@ class AgentRoundIsolationArgvSpec extends Specification {
         and:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.REFUSED
         result.reason().raw() == REFUSAL
         fixture.dialect.rendered.isEmpty()
         Files.list(stderrParent).withCloseable {

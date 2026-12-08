@@ -10,8 +10,10 @@ import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -131,7 +133,7 @@ final class RequestSnapshotKillPoints {
         def result = new ResumeVerificationStageExecutor(agent, pending.get())
                 .execute(request(world, pending.get().round()))
         if (result.answer() instanceof ExecutionResult.DecisionRequest) {
-            world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(TaskState.atStageStart(STAGE),
+            world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(TaskState.atStageStart(STAGE), FinalContextFixture.ANY,
                     new EscalationReport.DecisionNeeded(result.answer().question(), result.answer().options())), TrackerWrite.OWED)
         }
     }
@@ -141,7 +143,7 @@ final class RequestSnapshotKillPoints {
      * round, opened by the owner on the answer's tip, reads exactly its own token path: nothing.
      */
     private static void answerThenNextRound(KillPointWorld world) {
-        world.store.appendDecision(world.taskId, new Decision(REPLY, null, null, null), TaskState.atStageStart(STAGE))
+        world.store.appendDecision(world.taskId, new Decision(REPLY, null, null, null, DecisionScope.TASK), TaskState.atStageStart(STAGE))
         def rounds = new CurrentRound()
         def next = roundSource(world, rounds).openRound(request(world, 0))
         assert next.environment().readFile(next.answerFilePath().toString(), 1).isEmpty():

@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.executorcontract.EnforcementLevel
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Policy
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.RoleInputs
@@ -107,7 +108,7 @@ class FilesExistExecutorDescribeSpec extends Specification {
         ]
     }
 
-    def "FR1: a run in another role is failed/infrastructure naming the role, and nothing is judged"() {
+    def "FR1, FR11 of add-decision-arbiter: a run in another role is failed/infrastructure, refused, naming the role, and nothing is judged"() {
         given:
         def request = new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.WorkspaceWrite(),
                 RoleInputs.transform('make it'), ExecutorContractJson.settingsTree([files: ['../escape']]),
@@ -119,18 +120,20 @@ class FilesExistExecutorDescribeSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.REFUSED
         result.reason().raw().contains('verdict runs only')
         result.reason().raw().contains('transform')
         !result.reason().raw().contains('escape')
     }
 
-    def "FR1: a poll is failed/infrastructure, since a run is never pending"() {
+    def "FR1, FR11 of add-decision-arbiter: a poll is failed/infrastructure, refused, since a run is never pending"() {
         when:
         def result = executor().poll(files(['a.txt']), new PendingKey('k'))
 
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.REFUSED
         result.reason().raw().contains('never pending')
         result.usage().provenance() == UsageProvenance.REPORTED
     }

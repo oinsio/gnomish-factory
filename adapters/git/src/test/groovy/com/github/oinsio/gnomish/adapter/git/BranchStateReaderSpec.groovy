@@ -9,7 +9,9 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -104,7 +106,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         given:
         taskRepository().createTask(new TaskContext('PROJ-3', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
         persistRound('PROJ-3', TaskState.atStageStart('implement'))
-        taskRepository().recordOutcome('PROJ-3', new TaskOutcome.Paused(TaskState.atStageStart('verify'), 'implement'), TrackerWrite.OWED)
+        taskRepository().recordOutcome('PROJ-3', new TaskOutcome.Paused(TaskState.atStageStart('verify'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
 
         when:
         registerTip(cloneDir, 'PROJ-3')
@@ -124,7 +126,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        taskRepository().recordOutcome('PROJ-4', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), escalation), TrackerWrite.OWED)
+        taskRepository().recordOutcome('PROJ-4', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, escalation), TrackerWrite.OWED)
 
         when:
         registerTip(cloneDir, 'PROJ-4')
@@ -141,7 +143,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         given:
         taskRepository().createTask(new TaskContext('PROJ-5', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
         persistRound('PROJ-5', TaskState.atStageStart('implement'))
-        taskRepository().appendDecision('PROJ-5', new Decision('proceed', 'implement', 'operator', null), TaskState.atStageStart('implement'))
+        taskRepository().appendDecision('PROJ-5', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), TaskState.atStageStart('implement'))
 
         when:
         registerTip(cloneDir, 'PROJ-5')
@@ -287,7 +289,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         taskRepository().createTask(new TaskContext('PROJ-11', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
         persistRound('PROJ-11', TaskState.atStageStart('implement'))
         def repository = taskRepository()
-        repository.recordOutcome('PROJ-11', new TaskOutcome.Completed(TaskState.atStageStart('implement')), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-11', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         repository.finishCleanup('PROJ-11')
 
         when:

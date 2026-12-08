@@ -111,6 +111,7 @@ final class TakeContainerFreshClaim {
         var execution = new TakeContainerEngineExecution(
                 wiring.assembly(),
                 wiring.git().branches(),
+                wiring.git().store(),
                 wiring.outcomeDispatch(),
                 wiring.credentialEnvVarsToScrub(),
                 wiring.tenure().lossFlag(),

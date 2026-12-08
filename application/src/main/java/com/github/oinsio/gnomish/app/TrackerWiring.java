@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>Implements FR1, FR4, NFR-S1 of collapse-composition-roots; FR9, FR17 of add-tracker-port;
  * FR4 of fix-claim-epoch-fence; FR13 of add-base-ref-resolution; FR10 of add-project-registry;
- * FR10, FR20, FR23 of supervise-daemon-loops-and-embed-dashboard.
+ * FR10, FR20, FR23 of supervise-daemon-loops-and-embed-dashboard; NFR-R3, D16 of add-decision-arbiter.
  */
 @Component
 final class TrackerWiring implements RefResolution, BoardReaders {
@@ -113,7 +113,10 @@ final class TrackerWiring implements RefResolution, BoardReaders {
      * fix-claim-epoch-fence): the adapter is built over {@code epochs} so its own writers stamp the
      * tenure they write under, and the result is wrapped in {@link EpochRecordingTracker} over the
      * same book, so the claim that fills the record and the writers that read it can never be two
-     * different books. {@code epochs} comes from the bundle the command was handed ({@code
+     * different books. Under every decorator, directly on the adapter, sits the comment budget
+     * backstop ({@link CommentBudgetTracker}, design D16 of add-decision-arbiter): every text a
+     * claiming command writes leaves through this funnel, so none can reach an adapter over the
+     * budget. The read-only readers below write no text and stay unwrapped. {@code epochs} comes from the bundle the command was handed ({@code
      * git.epochs()}) — the record its git writers already stamp from.
      *
      * @param factory the resolved adapter factory for the project's {@code tracker.type}; never null
@@ -124,7 +127,7 @@ final class TrackerWiring implements RefResolution, BoardReaders {
     Tracker resolveTracker(
             TrackerAdapterFactory factory, TrackerConfig trackerConfig, InstanceId instanceId, ClaimEpochBook epochs) {
         var context = new HostContext(secrets, trackerConfig, instanceId.value(), epochs, timeEquipment);
-        return new EpochRecordingTracker(factory.create(context), epochs);
+        return new EpochRecordingTracker(new CommentBudgetTracker(factory.create(context)), epochs);
     }
 
     /**

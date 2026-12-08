@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.git.WorktreeSalvager
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import java.nio.file.Files
@@ -82,7 +83,7 @@ class GitTaskWorktreesSpec extends Specification implements BareGitRepoFixture {
         assert Files.isDirectory(worktree)
 
         when:
-        worktrees.cleanUp(cloneDir, worktree, new TaskOutcome.Completed(TaskState.atStageStart('implement')))
+        worktrees.cleanUp(cloneDir, worktree, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY))
 
         then:
         !Files.exists(worktree)

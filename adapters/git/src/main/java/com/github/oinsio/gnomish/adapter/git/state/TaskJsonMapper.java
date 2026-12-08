@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -109,8 +110,8 @@ public final class TaskJsonMapper {
                 createdAt.toString(),
                 baseCommit,
                 TaskDecisionMapper.toDtos(context.decisions()),
-                outcome == null ? null : toOutcome(outcome),
-                lastEscalation == null ? null : TaskEscalationMapper.toDto(lastEscalation),
+                outcome == null ? null : toOutcome(outcome, context.decisions()),
+                lastEscalation == null ? null : TaskEscalationMapper.toDto(lastEscalation, context.decisions()),
                 trackerWritePending ? Boolean.TRUE : null,
                 null,
                 basePin.ref(),
@@ -141,8 +142,10 @@ public final class TaskJsonMapper {
                 UntrustedText.branchDocument(dto.title()),
                 UntrustedText.branchDocument(dto.body()),
                 TaskDecisionMapper.fromDtos(dto.decisions()));
+        // A spent cap's numbers are resolved against the list just read (D17, task 7.1b).
+        List<Decision> decisions = context.decisions();
         EscalationReport lastEscalation =
-                dto.lastEscalation() == null ? null : TaskEscalationMapper.fromDto(dto.lastEscalation());
+                dto.lastEscalation() == null ? null : TaskEscalationMapper.fromDto(dto.lastEscalation(), decisions);
         // A legacy baseCommit-only document carries no pin field at all: it reads as unpinned
         // rather than guessing a rule (FR7 of add-base-ref-resolution). The kind is separately
         // optional — a pin written before it existed, or by the manual tier which classifies
@@ -153,18 +156,18 @@ public final class TaskJsonMapper {
                 context,
                 dto.baseCommit(),
                 Instant.parse(dto.createdAt()),
-                dto.outcome() == null ? null : fromOutcome(dto.outcome()),
+                dto.outcome() == null ? null : fromOutcome(dto.outcome(), decisions),
                 lastEscalation,
                 Boolean.TRUE.equals(dto.trackerWritePending()),
                 pin);
     }
 
-    private static TaskOutcomeDto toOutcome(TaskOutcome outcome) {
+    private static TaskOutcomeDto toOutcome(TaskOutcome outcome, List<Decision> decisions) {
         return switch (outcome) {
             case TaskOutcome.Completed ignored -> new TaskOutcomeDto.Completed("completed");
             case TaskOutcome.Paused paused -> new TaskOutcomeDto.Paused("paused", paused.passedStage());
             case TaskOutcome.Escalated escalated ->
-                new TaskOutcomeDto.Escalated("escalated", TaskEscalationMapper.toDto(escalated.report()));
+                new TaskOutcomeDto.Escalated("escalated", TaskEscalationMapper.toDto(escalated.report(), decisions));
             case TaskOutcome.Aborted aborted ->
                 new TaskOutcomeDto.Aborted(
                         "aborted",
@@ -178,12 +181,12 @@ public final class TaskJsonMapper {
      * discriminator the DTO carries for Jackson's benefit — nothing above this adapter reads it
      * (FR12b, design D12 of split-into-modules).
      */
-    private static RecordedOutcome fromOutcome(TaskOutcomeDto dto) {
+    private static RecordedOutcome fromOutcome(TaskOutcomeDto dto, List<Decision> decisions) {
         return switch (dto) {
             case TaskOutcomeDto.Completed ignored -> new RecordedOutcome.Completed();
             case TaskOutcomeDto.Paused paused -> new RecordedOutcome.Paused(paused.passedStage());
             case TaskOutcomeDto.Escalated escalated ->
-                new RecordedOutcome.Escalated(TaskEscalationMapper.fromDto(escalated.report()));
+                new RecordedOutcome.Escalated(TaskEscalationMapper.fromDto(escalated.report(), decisions));
             case TaskOutcomeDto.Aborted aborted ->
                 // The branch-document re-mint (design D3): the cause comes back as the branch's
                 // text, whatever medium first produced the trace it renders.

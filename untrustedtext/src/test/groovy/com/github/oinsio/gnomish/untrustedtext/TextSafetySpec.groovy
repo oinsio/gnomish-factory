@@ -269,4 +269,22 @@ class TextSafetySpec extends Specification {
         where:
         cap << [0, -1]
     }
+
+    // NFR-R3, D16 of add-decision-arbiter: the String twin of the carrier's head-and-tail cut, for
+    //     the tracker port's backstop — the same cut, byte for byte, with nothing rendered.
+    def "capHeadTail is the carrier's head-and-tail cut on a finished text"() {
+        given:
+        def text = 'HEAD\u001b[31m\n' + ('m' * 5_000) + '\nTAIL'
+
+        expect: 'within the bound the text itself, controls and all'
+        TextSafety.capHeadTail(text, text.length()).is(text)
+
+        and: 'over it, exactly what the carrier keeps, around the line naming the removed length'
+        def cut = TextSafety.capHeadTail(text, 2_048)
+        cut == HeadTailCap.cap(text, 2_048)
+        cut.length() <= 2_048
+        cut.startsWith('HEAD\u001b[31m')
+        cut.endsWith('TAIL')
+        cut.contains(' characters omitted] …')
+    }
 }

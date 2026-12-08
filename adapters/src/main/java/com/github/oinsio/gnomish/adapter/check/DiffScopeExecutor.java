@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Role;
 import com.github.oinsio.gnomish.executorcontract.SarifRun;
 import com.github.oinsio.gnomish.executorcontract.Status;
@@ -90,29 +91,40 @@ public final class DiffScopeExecutor implements Executor {
     public ExecutorResult start(ExecutorRequest request) {
         if (request.role() != Role.VERDICT) {
             return failed(
+                    InfrastructureReason.REFUSED,
                     UntrustedText.factory(NAME + " answers verdict runs only, and was asked for a "
                             + request.role().wire() + " run"),
                     null);
         }
         Map<String, Object> settings = ExecutorContractJson.settingsValues(request.settings());
         if (!DiffScopeSettings.accepted(settings)) {
-            return failed(UntrustedText.factory(NAME + " settings break its settings schema"), null);
+            return failed(
+                    InfrastructureReason.NO_RESULT,
+                    UntrustedText.factory(NAME + " settings break its settings schema"),
+                    null);
         }
         return switch (changes.current()) {
             case AttemptChanges.NoRange ignored ->
                 failed(
+                        InfrastructureReason.NO_RESULT,
                         UntrustedText.factory(NAME + " has no attempt range to judge: this run has no attempt"
                                 + " commit and no task base"),
                         null);
             case AttemptChanges.Unreadable unreadable ->
-                failed(UntrustedText.factory(NAME + " cannot read the attempt range"), unreadable.reason());
+                failed(
+                        InfrastructureReason.NO_RESULT,
+                        UntrustedText.factory(NAME + " cannot read the attempt range"),
+                        unreadable.reason());
             case AttemptChanges.Listed listed -> answered(listed, settings);
         };
     }
 
     @Override
     public ExecutorResult poll(ExecutorRequest request, PendingKey key) {
-        return failed(UntrustedText.factory(NAME + " is never pending, so there is nothing to poll"), null);
+        return failed(
+                InfrastructureReason.REFUSED,
+                UntrustedText.factory(NAME + " is never pending, so there is nothing to poll"),
+                null);
     }
 
     private ExecutorResult answered(AttemptChanges.Listed listed, Map<String, Object> settings) {
@@ -128,7 +140,13 @@ public final class DiffScopeExecutor implements Executor {
                 List.of());
     }
 
-    private static ExecutorResult failed(UntrustedText reason, @Nullable UntrustedText details) {
+    /**
+     * A run that produced no answer: {@code failed/infrastructure} with the reason the arm names
+     * (design D13 of add-decision-arbiter): {@code refused} for a wrong role or a poll, a request a
+     * repeat would meet again; {@code no-result} when no change list could be judged.
+     */
+    private static ExecutorResult failed(
+            InfrastructureReason why, UntrustedText reason, @Nullable UntrustedText details) {
         return new ExecutorResult(
                 Status.FAILED,
                 FailureClass.INFRASTRUCTURE,
@@ -139,6 +157,7 @@ public final class DiffScopeExecutor implements Executor {
                 List.of(),
                 null,
                 null,
-                details);
+                details,
+                why);
     }
 }

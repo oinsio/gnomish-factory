@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -68,7 +69,7 @@ class LifecyclePushIntegrationSpec extends Specification implements LifecyclePus
         when: 'the whole lifecycle runs — creation, then the terminal outcome and its cleanup commit'
         repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
         def tipAfterStart = remoteTip()
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement')), TrackerWrite.OWED)
+        repository.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         repository.finishCleanup(TASK_ID)
 
         then: 'the creation commit was already on origin before the task ever ended'
@@ -97,7 +98,7 @@ class LifecyclePushIntegrationSpec extends Specification implements LifecyclePus
         repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
 
         when: 'the outcome is recorded — the point at which the terminal tracker write is signalled'
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement')), TrackerWrite.OWED)
+        repository.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         def outcomeCommit = localTip()
         def originAtTrackerWrite = remoteTip()
 
@@ -130,7 +131,7 @@ class LifecyclePushIntegrationSpec extends Specification implements LifecyclePus
             repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []),
             TaskStart.commit(local, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
             TaskState.atStageStart('implement'))
-            repository.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement')), TrackerWrite.OWED)
+            repository.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
             repository.finishCleanup(TASK_ID)
         }
 

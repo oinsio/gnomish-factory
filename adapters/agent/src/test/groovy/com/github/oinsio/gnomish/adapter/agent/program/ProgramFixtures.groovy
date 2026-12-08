@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.adapter.agent.program
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory
+import com.github.oinsio.gnomish.adapter.agent.ExecutorPromptBuilder
+import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.describe.ProgramBounds
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
@@ -72,7 +74,7 @@ final class ProgramFixtures {
 
     static ExecutorRequest request(Map<String, Object> settings = [:]) {
         ProgramRequests.of(round(Path.of('.'), stage('', settings)),
-                com.github.oinsio.gnomish.adapter.law.PipelineLaw.ofContent(['instructions.md': 'build it\n']),
+                new ExecutorPromptBuilder(PipelineLaw.ofContent(['instructions.md': 'build it\n'])),
                 declaration(['unused']), ProgramBounds.DEFAULTS)
     }
 }

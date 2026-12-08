@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.agent.AnswerFileRead;
 import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading;
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.ReadResult;
 import com.github.oinsio.gnomish.executorcontract.ResultFileReader;
 import com.github.oinsio.gnomish.executorcontract.Usage;
@@ -65,8 +66,10 @@ public final class ProgramResultRead {
         ExecutorResult result =
                 switch (read) {
                     case ReadResult.Absent<ExecutorResult> ignored ->
-                        context.failure("exited " + exited.exitCode() + " and wrote no result to "
-                                + ProgramChannel.RESULT_FILE_VARIABLE);
+                        context.failure(
+                                InfrastructureReason.NO_RESULT,
+                                "exited " + exited.exitCode() + " and wrote no result to "
+                                        + ProgramChannel.RESULT_FILE_VARIABLE);
                     case ReadResult.Truncated<ExecutorResult> truncated ->
                         content(truncated.content(), context, " (cut at " + RESULT_FILE_CAP_BYTES + " bytes)");
                     case ReadResult.Content<ExecutorResult> whole -> content(whole, context, "");
@@ -82,8 +85,10 @@ public final class ProgramResultRead {
         return switch (content) {
             case ReadResult.Parsed<ExecutorResult> parsed -> parsed.value();
             case ReadResult.Malformed<ExecutorResult> malformed ->
-                context.failure("wrote a malformed result" + cut + ": "
-                        + malformed.reason().excerpt(512));
+                context.failure(
+                        InfrastructureReason.NO_RESULT,
+                        "wrote a malformed result" + cut + ": "
+                                + malformed.reason().excerpt(512));
         };
     }
 
@@ -122,9 +127,9 @@ public final class ProgramResultRead {
             this.stderr = stderr;
         }
 
-        ExecutorResult failure(String cause) {
+        ExecutorResult failure(InfrastructureReason why, String cause) {
             return ProgramFailures.infrastructure(
-                    ProgramFailures.Subject.PROGRAM, executor, cause, stderr.tailForFailure());
+                    ProgramFailures.Subject.PROGRAM, executor, why, cause, stderr.tailForFailure());
         }
 
         ExecutorResult refused(AnswerFileReading.Refused refused) {

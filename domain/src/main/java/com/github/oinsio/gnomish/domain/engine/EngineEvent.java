@@ -6,7 +6,7 @@ import java.time.Duration;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The nine sealed events the engine emits synchronously as a run progresses — the
+ * The ten sealed events the engine emits synchronously as a run progresses — the
  * "Events at a glance" stream (design D7). Two run-level bookends,
  * {@link RunStarted} and {@link TaskFinished}, frame every run: they fire even for a
  * position already at {@code PipelineEnd} (an immediate completion) or a pre-flight
@@ -18,7 +18,9 @@ import org.jspecify.annotations.Nullable;
  * PendingTimedOut}, report a pending wait — a check's (NFR-O1, UX1 of
  * migrate-verify-to-executor-contract) or a {@code transform} round's (NFR-O2 of
  * extract-agent-round-runner) — so the engine's observability of a wait crosses the
- * listener port like every other event rather than a logger of its own.
+ * listener port like every other event rather than a logger of its own. So does an arbiter
+ * consult ({@link ArbiterConsulted}, NFR-O1 of add-decision-arbiter): the engine's timeline line
+ * of a consult is written by the listener, not by a logger in the domain (design D17).
  *
  * <p>Every variant exposes {@link #taskId()} so a consumer can filter the whole
  * stream by task; key-carrying variants delegate to {@code key.taskId()} (UX2, the
@@ -26,7 +28,7 @@ import org.jspecify.annotations.Nullable;
  * position, attempt, per-check results, aggregate metrics (NFR-O2). Inert values.
  *
  * <p>Implements FR12 of add-stage-engine; NFR-O1, UX1 of migrate-verify-to-executor-contract; NFR-O2,
- * UX3 of extract-agent-round-runner.
+ * UX3 of extract-agent-round-runner; NFR-O1 of add-decision-arbiter.
  */
 public sealed interface EngineEvent
         permits EngineEvent.RunStarted,
@@ -37,6 +39,7 @@ public sealed interface EngineEvent
                 EngineEvent.PendingTimedOut,
                 EngineEvent.CheckFinished,
                 EngineEvent.AttemptFinished,
+                EngineEvent.ArbiterConsulted,
                 EngineEvent.TaskFinished {
 
     /**
@@ -264,6 +267,28 @@ public sealed interface EngineEvent
      * @param trace the round's raw tool trace; never null
      */
     record AttemptFinished(AttemptKey key, TaskState newState, ToolTrace trace) implements EngineEvent {
+        @Override
+        public String taskId() {
+            return key.taskId();
+        }
+    }
+
+    /**
+     * An arbiter was consulted about a round's decision request (NFR-O1 of add-decision-arbiter;
+     * design D17 as amended at task 8.3): emitted by {@link DecisionTransition} on the live path
+     * only, once the consult's outcome is recorded on the asking round's stop and before that round
+     * is committed — so a consult whose commit then fails is still on the timeline, and a recovery
+     * that acts on a recorded consult, consulting nothing, emits none. A request no arbiter is asked
+     * about (no arbiter, a spent cap) is no consult and emits none either.
+     *
+     * <p>Implements NFR-O1 of add-decision-arbiter.
+     *
+     * @param key the asking round's {@code (taskId, stage, attempt)} correlation key; never null
+     * @param consult the consult as the asking round records it: author, scope, instant and
+     *     outcome; never null
+     * @param question the gnome's question the arbiter was asked; never null
+     */
+    record ArbiterConsulted(AttemptKey key, RecordedConsult consult, UntrustedText question) implements EngineEvent {
         @Override
         public String taskId() {
             return key.taskId();

@@ -62,16 +62,25 @@ class SandboxRoundOutageSpec extends RoundFlowSpecBase {
     // D14 of tighten-spec-contract (F85): the agent of the second round still reports a result, so
     //     without the close-of-round probe that round would be graded and burn the second attempt
     // Scenario: sandbox/sandbox-egress / Guard crash burns no attempt
+    // Scenario: executor/infrastructure-retry / A stage round is not retried
     def "NFR-R1: a guard that dies while a round runs makes it cannot-execute, with the attempt count unchanged"() {
         given: 'a first round that fails its check; the guard then dies while the second round runs'
         def box = localBox()
         box.guardDiesAtProbe = 3
+        def launches = 0
+        box.agentLaunchAnswer = { command ->
+            launches++
+            box.box.exec(command)
+        }
 
         when:
         def outcome = run(pipeline(3), box, 'plain-round', ScriptedCheckRounds.fixed(new Verdict.Fail([])))
 
         then: 'the second round was probed at its close and not graded: the task escalates as cannot-execute'
         box.guardProbes == 4
+
+        and: 'D14 of add-decision-arbiter: the stage round that failed on its environment was issued once'
+        launches == 2
         outcome instanceof TaskOutcome.Escalated
         def report = (outcome as TaskOutcome.Escalated).report()
         report instanceof EscalationReport.CannotExecute

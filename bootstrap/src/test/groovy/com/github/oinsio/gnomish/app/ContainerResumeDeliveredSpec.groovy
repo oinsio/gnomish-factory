@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 
@@ -43,7 +44,7 @@ class ContainerResumeDeliveredSpec extends ContainerResumeSpecBase {
     def "a second resume after a lost cleanup converged writes nothing"() {
         given: 'a completed task whose cleanup commit never landed'
         repository.createTask(context('T-LOST'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        commitTaskJson('T-LOST', new TaskOutcome.Completed(pipelineEndState()), null)
+        commitTaskJson('T-LOST', new TaskOutcome.Completed(pipelineEndState(), FinalContextFixture.ANY), null)
         def tipBefore = tip('T-LOST')
 
         when: 'the first resume lands the cleanup'
@@ -82,7 +83,7 @@ class ContainerResumeDeliveredSpec extends ContainerResumeSpecBase {
     private void deliveredBranch(String taskId) {
         repository.createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         commitStateAtPipelineEnd(taskId)
-        commitTaskJson(taskId, new TaskOutcome.Completed(pipelineEndState()), null)
+        commitTaskJson(taskId, new TaskOutcome.Completed(pipelineEndState(), FinalContextFixture.ANY), null)
         repository.finishCleanup(taskId)
         assert gitOutput(cloneDir, 'ls-tree', TaskIdSanitizer.branchName(taskId), '--', '.gnomish-task') == ''
     }

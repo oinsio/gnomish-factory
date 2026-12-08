@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.git.PendingVerification;
 import com.github.oinsio.gnomish.app.port.git.RunRound;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
+import com.github.oinsio.gnomish.app.take.AdvisoryNote;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
@@ -101,11 +102,11 @@ final class GitResumeContinuation {
             throw new InternalErrorException("task \"" + bootstrap.taskId()
                     + "\" has outcome \"escalated\" but no lastEscalation recorded in task.json — cannot resume");
         }
-        var escalated = new TaskOutcome.Escalated(finalState, report);
+        var escalated = new TaskOutcome.Escalated(finalState, bootstrap.context(), report);
 
         DialogConsole console = assembly.dialogConsole();
         var resumption = new EscalationResume(console, assembly.timeEquipment().clock(), returnPath())
-                .decide(bootstrap.context(), escalated, decision);
+                .decide(escalated, decision);
         EscalationResume.land(taskRepository, bootstrap.taskId(), resumption, decision);
         runToTerminalBoundary(order, resumption.context(), resumption.state(), null);
     }
@@ -160,6 +161,7 @@ final class GitResumeContinuation {
                 // Git-mode host resume attaches the same mid-round push decoration the fresh
                 // run does (FR1, FR3, design D3 of wire-host-mid-round-push).
                 assembly.withHostGitPush(git.midRoundPush(), run)
+                        .withDecisionLog(taskRepository, AdvisoryNote.NONE)
                         .assemble(order, context, state, persistence, List.of(), described);
 
         var returnPath = returnPath();
@@ -176,9 +178,11 @@ final class GitResumeContinuation {
         }
 
         if (outcome instanceof TaskOutcome.Completed) {
-            TaskOutcome.Completed completed = new TaskOutcome.Completed(git.store()
-                    .readRecordedState(worktree, bootstrap.taskId())
-                    .orElseThrow(() -> AbsentEnvelope.state(bootstrap.taskId(), worktree)));
+            TaskOutcome.Completed completed = new TaskOutcome.Completed(
+                    git.store()
+                            .readRecordedState(worktree, bootstrap.taskId())
+                            .orElseThrow(() -> AbsentEnvelope.state(bootstrap.taskId(), worktree)),
+                    outcome.finalContext());
             GitOutcomeRecorder.recordAndCleanUp(git, taskRepository, cloneDir, worktree, bootstrap.taskId(), completed);
             return;
         }

@@ -33,7 +33,7 @@ final class BuiltInCheckRounds {
                 RoleInputs.verdict("check '" + check.checkId() + "'"), ExecutorContractJson.settingsTree(check.settings()),
                 Bounds.none(), [], null)
         ProgramResultMapping.toEngine(check.executorName(), Role.VERDICT,
-                new AttemptKey('TASK-1', 'build', 0), executor.start(request), [])
+                new AttemptKey('TASK-1', 'build', 0), executor.start(request), [], [])
     }
 
     /** The answer of a check round that ended, as the engine's check round reads it. */

@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Status;
 import com.github.oinsio.gnomish.executorcontract.Usage;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
@@ -41,7 +42,8 @@ import java.util.List;
  * final answer the dialect found malformed — its CLI's structured-output retries exhausted among the
  * causes — is refused alike. What a refusal means follows the request's role, by the one mapping
  * (FR20, design D15 part 3): a {@code transform} round's quality failure, which burns one attempt and
- * starts no second request; a {@code verdict} or {@code decision} request's cannot-verify.
+ * starts no second request; a {@code verdict} or {@code decision} request's cannot-verify. A reply
+ * that declines to choose is {@link AnswerOutcome#declined}'s (design D18 of add-decision-arbiter).
  *
  * <p>Implements FR1, FR2, FR8, FR9, FR19, FR20, FR21, NFR-R2, UX2 of extract-agent-round-runner.
  *
@@ -75,9 +77,41 @@ final class RoundJudgement<E> {
         this.request = request;
     }
 
-    /** The round's {@code failed/infrastructure} for {@code cause}, quoting its stderr tail. */
-    ExecutorResult failure(String cause) {
-        return ProgramFailures.infrastructure(ProgramFailures.Subject.AGENT, name, cause, scratch.tailForFailure());
+    /** The round's {@code failed/infrastructure} for {@code cause}, named {@code why}, quoting its stderr tail. */
+    ExecutorResult failure(InfrastructureReason why, String cause) {
+        return ProgramFailures.infrastructure(
+                ProgramFailures.Subject.AGENT, name, why, cause, scratch.tailForFailure());
+    }
+
+    /**
+     * Judges a round that ended with no result to read, each end named by its reason (design D13 of
+     * add-decision-arbiter): a bound the factory enforces, the post-exit bound included, is a {@code
+     * deadline}; an interruption is {@code no-result}.
+     *
+     * @param end how the round ended, any end but an exit whose reader was joined; never null
+     * @param postExitBound the bound the stdout reader was given after the exit; never null
+     * @return the round's {@code failed/infrastructure}; never null
+     */
+    ExecutorResult unfinished(ProgramEnd end, Duration postExitBound) {
+        return switch (end) {
+            // An interrupt that cut the wait for the reader is the round's interruption, never the
+            // bound's expiry (FR6 of fix-round-stdout-drain): the reader's wait keeps the flag set.
+            case ProgramEnd.Exited ignored ->
+                Thread.currentThread().isInterrupted()
+                        ? failure(
+                                InfrastructureReason.NO_RESULT,
+                                "the round was interrupted while its stdout was still being read")
+                        : failure(
+                                InfrastructureReason.DEADLINE,
+                                "its stdout did not end within the post-exit bound of " + postExitBound);
+            case ProgramEnd.BoundExpired expired ->
+                failure(
+                        InfrastructureReason.DEADLINE,
+                        "the " + expired.bound() + " bound of " + expired.value()
+                                + " expired and its process tree was killed");
+            case ProgramEnd.Interrupted ignored ->
+                failure(InfrastructureReason.NO_RESULT, "the round was interrupted and its process tree killed");
+        };
     }
 
     /**
@@ -105,41 +139,52 @@ final class RoundJudgement<E> {
                         usage,
                         List.of());
             case RoundStatus.Broken broken ->
-                failure("exited " + exited.exitCode() + ": " + broken.reason().excerpt(512) + lines.volume())
+                failure(
+                                InfrastructureReason.NO_RESULT,
+                                "exited " + exited.exitCode() + ": "
+                                        + broken.reason().excerpt(512) + lines.volume())
                         .withUsage(usage);
         };
     }
 
     private ExecutorResult answered(ParsedEvents<E> events, String answerFile, Usage usage) {
-        AnswerFileReading read =
-                switch (dialect.answerForm(request.role())) {
-                    case AnswerForm.AgentFile ignored ->
-                        AnswerFileRead.in(environment, answerFile, UntrustedText::agent);
-                    case AnswerForm.SchemaEnforced ignored -> replied(dialect.answer(request, events), answerFile);
-                };
-        return AnswerOutcome.ofAgent(request.role(), name, read, scratch.tailForFailure(), usage);
+        return switch (dialect.answerForm(request.role())) {
+            case AnswerForm.AgentFile ignored ->
+                outcome(AnswerFileRead.in(environment, answerFile, UntrustedText::agent), usage);
+            case AnswerForm.SchemaEnforced ignored -> replied(dialect.answer(request, events), answerFile, usage);
+        };
     }
 
     /**
-     * A schema-enforced reply, made the round's answer file (design D15 part 2): an answer is written
-     * to the round's answer path through the environment's channel before the round closes — so a box
-     * round's snapshot carries it as it carried a file the agent wrote — and read back through the one
-     * answer read, which judges it against the contract as it judges any file at that path.
+     * A schema-enforced reply, made the round's result (design D15 part 2): an answer is written to the
+     * round's answer path through the environment's channel before the round closes — so a box round's
+     * snapshot carries it as it carried a file the agent wrote — and read back through the one answer
+     * read, which judges it against the contract as it judges any file at that path. A declining is no
+     * answer file: the one mapping makes it the round's result whole (design D18 of add-decision-arbiter).
      */
-    private AnswerFileReading replied(DialectAnswer answer, String answerFile) {
+    private ExecutorResult replied(DialectAnswer answer, String answerFile, Usage usage) {
         return switch (answer) {
             case DialectAnswer.Replied replied -> {
                 environment.putFile(answerFile, replied.document().toString().getBytes(StandardCharsets.UTF_8));
-                yield AnswerFileRead.in(environment, answerFile, UntrustedText::agent);
+                yield outcome(AnswerFileRead.in(environment, answerFile, UntrustedText::agent), usage);
             }
-            case DialectAnswer.NoReply ignored -> AnswerFileRead.in(environment, answerFile, UntrustedText::agent);
+            case DialectAnswer.NoReply ignored ->
+                outcome(AnswerFileRead.in(environment, answerFile, UntrustedText::agent), usage);
             // No file was written: the dialect's reason is the whole cause, and nothing is quoted.
             case DialectAnswer.Malformed malformed ->
-                new AnswerFileReading.Refused(
-                        "its final answer does not match the answer's schema: "
-                                + malformed.reason().excerpt(512),
-                        UntrustedText.agent(""));
+                outcome(
+                        new AnswerFileReading.Refused(
+                                "its final answer does not match the answer's schema: "
+                                        + malformed.reason().excerpt(512),
+                                UntrustedText.agent("")),
+                        usage);
+            case DialectAnswer.Declined declined ->
+                AnswerOutcome.declined(request.role(), name, declined.analysis(), scratch.tailForFailure(), usage);
         };
+    }
+
+    private ExecutorResult outcome(AnswerFileReading read, Usage usage) {
+        return AnswerOutcome.ofAgent(request.role(), name, read, scratch.tailForFailure(), usage);
     }
 
     private static Usage measured(Usage usage, Duration wallTime) {

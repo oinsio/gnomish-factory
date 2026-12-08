@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.domain.verification.ProtectedChanges;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Status;
 import com.github.oinsio.gnomish.executorcontract.Usage;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -101,7 +102,9 @@ final class VerdictInput {
                         List.of(),
                         null,
                         null,
-                        unknown.details()));
+                        unknown.details(),
+                        // No request is sent: a rule the next try meets again (design D13).
+                        InfrastructureReason.REFUSED));
         };
     }
 
@@ -110,14 +113,16 @@ final class VerdictInput {
      *
      * @param check the check, in its round view; never null
      * @param context the task's identity, goal and decisions, a judge's briefing; never null
+     * @param stage the name of the stage whose attempt the check grades, which decides the decisions
+     *     a judge is briefed with (FR9 of add-decision-arbiter); never null
      * @param protectedChanges the protected paths the attempt changed, a judge's data; never null
      * @return the text; never null
      */
-    String text(VerifyCheck.Executor check, TaskContext context, ProtectedChanges protectedChanges) {
+    String text(VerifyCheck.Executor check, TaskContext context, String stage, ProtectedChanges protectedChanges) {
         if (check.token() != VerifyCheck.Token.JUDGE) {
             return "check '" + check.checkId() + "'";
         }
-        return new JudgePromptBuilder(judgeLaw()).verdictInput(check.checkId(), context, protectedChanges);
+        return new JudgePromptBuilder(judgeLaw()).verdictInput(check.checkId(), context, stage, protectedChanges);
     }
 
     private PipelineLaw judgeLaw() {

@@ -7,8 +7,10 @@ import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -103,13 +105,13 @@ trait BranchShapeFixture implements SeededCloneFixture {
                     case 'Bare' -> runner.run(cloneDir, 'branch', 'gnomish/' + taskId)
                     case 'Created' -> create(taskId, implement)
                     case 'Answered' -> create(taskId, implement, [
-                        new Decision('go on', 'implement', 'op', Instant.EPOCH)
+                        new Decision('go on', 'implement', 'op', Instant.EPOCH, DecisionScope.TASK)
                     ])
                     case 'AwaitingApproval' -> create(taskId, new TaskState(new Position.AwaitingApproval('implement'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()))
                     case 'InProgress' -> withRound(taskId)
-                    case 'Parked' -> finished(taskId, new TaskOutcome.Paused(TaskState.atStageStart('verify'), 'implement'))
-                    case 'CompletedUncleaned' -> finished(taskId, new TaskOutcome.Completed(implement))
-                    case 'Delivered' -> finished(taskId, new TaskOutcome.Completed(implement), true)
+                    case 'Parked' -> finished(taskId, new TaskOutcome.Paused(TaskState.atStageStart('verify'), FinalContextFixture.ANY, 'implement'))
+                    case 'CompletedUncleaned' -> finished(taskId, new TaskOutcome.Completed(implement, FinalContextFixture.ANY))
+                    case 'Delivered' -> finished(taskId, new TaskOutcome.Completed(implement, FinalContextFixture.ANY), true)
                     case 'Corrupt' -> damaged(taskId) { Path dir ->
                         Files.writeString(dir.resolve('state.json'), '{ not json')
                     }

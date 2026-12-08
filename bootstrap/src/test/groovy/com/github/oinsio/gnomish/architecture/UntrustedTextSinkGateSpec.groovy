@@ -328,6 +328,10 @@ class UntrustedTextSinkGateSpec extends Specification {
         // Task 4.2f of harden-verification-integrity (D24) added `why`: a carrier on the touchpoint
         // fetch's `OriginObservation.Unobserved` and `BranchLocation.OriginRead.Unobserved` (git's
         // words for an origin it could not observe), and a bare name elsewhere.
+        // Task 4.4a of add-decision-arbiter (D12) added `chosen` and `rationale`: carriers on
+        // `Answer.Select`, `ConsultOutcome.Decided` and `RecordedConsult.Decided` (the consult's own
+        // words), plain Strings on `StateConsultDto.Decided`, the `state.json` wire record the
+        // recorded consult is written into — the carrier/wire-DTO twin `cause` and `bound` are.
         // What this list no longer means is "rule (c) is silent here": since the qualified
         // vocabulary landed, a name on it is still decided wherever the receiver's type is
         // declared in the same source (`CarrierAccessors.qualifiedNamesIn`, the three features
@@ -338,6 +342,7 @@ class UntrustedTextSinkGateSpec extends Specification {
             'body',
             'bound',
             'cause',
+            'chosen',
             'content',
             'current',
             'details',
@@ -352,6 +357,7 @@ class UntrustedTextSinkGateSpec extends Specification {
             'note',
             'pendingKey',
             'question',
+            'rationale',
             'reason',
             'recorded',
             'render',

@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.FactoryProperties;
 import com.github.oinsio.gnomish.app.console.DialogConsole;
 import com.github.oinsio.gnomish.app.console.SystemConsoleIO;
+import com.github.oinsio.gnomish.app.port.TaskRepository;
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds;
 import com.github.oinsio.gnomish.app.port.git.RunRound;
@@ -10,6 +11,7 @@ import com.github.oinsio.gnomish.app.port.pipeline.BoundTaskTier;
 import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces;
 import com.github.oinsio.gnomish.app.port.workspace.WorkspaceFactory;
+import com.github.oinsio.gnomish.app.take.AdvisoryNote;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
@@ -82,6 +84,9 @@ public final class ManualRunAssembly implements RunAssembly {
     // Attached per invocation by take/serve (FR13 of add-base-ref-resolution); a manual run never
     // reads a task tier by binding, so it stays unattached and bindTaskTier is never reached.
     final @Nullable PipelineSource pipelineSource;
+    // Attached by every run on a task branch (FR5, FR8, D7, D9 of add-decision-arbiter): the one decision
+    // append an arbiter's decision lands through, and its advisory note; the in-place run keeps it in memory.
+    final @Nullable DecisionLog decisionLog;
     // The composition root's host workspace realization (finding F119, design D12 of
     // tighten-spec-contract): every host run path opens its worktree through workspaceAt.
     final WorkspaceFactory workspaces;
@@ -111,16 +116,18 @@ public final class ManualRunAssembly implements RunAssembly {
         this.hostGitPush = HostGitRounds.NONE;
         this.hostRun = null;
         this.pipelineSource = null;
+        this.decisionLog = null;
     }
 
-    /** Copy construction: {@code base}'s collaborators carried over, the five optional seams supplied. */
+    /** Copy construction: {@code base}'s collaborators carried over, the six optional seams supplied. */
     private ManualRunAssembly(
             ManualRunAssembly base,
             @Nullable EngineEventListener extraListener,
             @Nullable SandboxRunPieces sandbox,
             HostGitRounds hostGitPush,
             @Nullable RunRound hostRun,
-            @Nullable PipelineSource pipelineSource) {
+            @Nullable PipelineSource pipelineSource,
+            @Nullable DecisionLog decisionLog) {
         this.systemConsoleIO = base.systemConsoleIO;
         this.errorConsole = base.errorConsole;
         this.checks = base.checks;
@@ -133,6 +140,7 @@ public final class ManualRunAssembly implements RunAssembly {
         this.hostGitPush = hostGitPush;
         this.hostRun = hostRun;
         this.pipelineSource = pipelineSource;
+        this.decisionLog = decisionLog;
     }
 
     /**
@@ -144,7 +152,7 @@ public final class ManualRunAssembly implements RunAssembly {
      */
     @Override
     public ManualRunAssembly withExtraListener(EngineEventListener listener) {
-        return new ManualRunAssembly(this, listener, sandbox, hostGitPush, hostRun, pipelineSource);
+        return new ManualRunAssembly(this, listener, sandbox, hostGitPush, hostRun, pipelineSource, decisionLog);
     }
 
     /**
@@ -180,7 +188,7 @@ public final class ManualRunAssembly implements RunAssembly {
      */
     @Override
     public ManualRunAssembly withSandbox(SandboxRunPieces pieces) {
-        return new ManualRunAssembly(this, extraListener, pieces, hostGitPush, hostRun, pipelineSource);
+        return new ManualRunAssembly(this, extraListener, pieces, hostGitPush, hostRun, pipelineSource, decisionLog);
     }
 
     /**
@@ -197,7 +205,22 @@ public final class ManualRunAssembly implements RunAssembly {
      */
     @Override
     public ManualRunAssembly withHostGitPush(HostGitRounds decoration, RunRound run) {
-        return new ManualRunAssembly(this, extraListener, sandbox, decoration, run, pipelineSource);
+        return new ManualRunAssembly(this, extraListener, sandbox, decoration, run, pipelineSource, decisionLog);
+    }
+
+    /**
+     * Returns a copy of this assembly whose runs record an arbiter's decision through {@code
+     * repository} and announce it through {@code note} (FR5, FR8, D7, D9 of add-decision-arbiter); see
+     * {@link RunAssembly#withDecisionLog}.
+     *
+     * @param repository the task's repository; never null
+     * @param note the announcement of a recorded decision; never null
+     * @return a new assembly identical but for the attached decision log; never null
+     */
+    @Override
+    public ManualRunAssembly withDecisionLog(TaskRepository repository, AdvisoryNote note) {
+        return new ManualRunAssembly(
+                this, extraListener, sandbox, hostGitPush, hostRun, pipelineSource, new DecisionLog(repository, note));
     }
 
     /**
@@ -209,7 +232,7 @@ public final class ManualRunAssembly implements RunAssembly {
      */
     @Override
     public ManualRunAssembly withPipelineSource(PipelineSource source) {
-        return new ManualRunAssembly(this, extraListener, sandbox, hostGitPush, hostRun, source);
+        return new ManualRunAssembly(this, extraListener, sandbox, hostGitPush, hostRun, source, decisionLog);
     }
 
     /**

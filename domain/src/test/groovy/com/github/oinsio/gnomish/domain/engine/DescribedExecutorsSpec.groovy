@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.engine
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
+import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.Sandbox
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
@@ -87,6 +88,22 @@ class DescribedExecutorsSpec extends Specification {
         'ghost' || new RoundExecutor('ghost', null)
         BuiltInExecutors.SHELL || new RoundExecutor(BuiltInExecutors.SHELL, BUILT_IN)
         BuiltInExecutors.CLAUDE || new RoundExecutor(BuiltInExecutors.CLAUDE, BUILT_IN)
+    }
+
+    // FR7, FR10 of add-decision-arbiter (D2, D7): a consult is named as a round is — the entry its
+    //     section's block resolves to, with that entry's version
+    def "a consult whose decisions block is #type #name is named #expected"() {
+        given:
+        def decisions = new DecisionsSection(new StageDefinition.Executor(type, 'm', [:], Sandbox.none(), name), 'rules.md', 3, DecisionScope.TASK)
+
+        expect:
+        DESCRIBED.executorOf(decisions) == expected
+
+        where:
+        type | name || expected
+        ExecutorType.PROGRAM | 'acme' || new RoundExecutor('acme', V2)
+        ExecutorType.PROGRAM | 'ghost' || new RoundExecutor('ghost', null)
+        ExecutorType.AGENT_CLI | null || new RoundExecutor(BuiltInExecutors.CLAUDE, BUILT_IN)
     }
 
     static VerifyCheck.Executor check(String name) {

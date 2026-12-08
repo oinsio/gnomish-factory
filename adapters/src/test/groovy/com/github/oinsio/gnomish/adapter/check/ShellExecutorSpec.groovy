@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.adapter.check
 
 import static com.github.oinsio.gnomish.adapter.check.ShellExecutorDescribeSpec.verdict
 
-import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
@@ -10,14 +9,13 @@ import com.github.oinsio.gnomish.executorcontract.Answer
 import com.github.oinsio.gnomish.executorcontract.AnswerReading
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.SarifLevel
 import com.github.oinsio.gnomish.executorcontract.SarifResult
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.UsageProvenance
-import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.testfixtures.TestLaws
-import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
@@ -152,6 +150,7 @@ class ShellExecutorSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.answer() == null
         result.reason().raw() == reason
         result.details().raw().contains('tail-output')
@@ -172,28 +171,5 @@ class ShellExecutorSpec extends Specification {
         result.failureClass() == FailureClass.QUALITY
         result.reason().raw() == ShellOutcome.TIMED_OUT
         result.details().raw().contains('hung-output')
-    }
-
-    def "FR5: an environment that cannot be served is failed/infrastructure with its reason"() {
-        given:
-        def unavailable = { c, w ->
-            throw new CheckEnvironmentUnavailableException('fresh box could not be materialized')
-        } as CheckEnvironmentSource
-        def runner = new ShellCommandCheckRunner(new VirtualClock()).withEnvironments(unavailable)
-        def logs = LogCaptureSupport.attach(ShellCommandCheckRunner)
-
-        when:
-        def result = new ShellExecutor(runner, VerifyChecks.command('pwd'), new DirectoryWorkspace(tempDir))
-                .start(verdict())
-
-        then:
-        result.failureClass() == FailureClass.INFRASTRUCTURE
-        result.reason().raw() == 'fresh box could not be materialized'
-        logs.list.any {
-            it.formattedMessage.startsWith(OperatorEvent.COMMAND_CHECK_NO_ENVIRONMENT.head())
-        }
-
-        cleanup:
-        logs.detach()
     }
 }

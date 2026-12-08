@@ -11,8 +11,9 @@ import org.slf4j.LoggerFactory;
  * a run: the event stream is observability, never an effect (design D7, FR12). Every capture
  * point that emits an event — {@link Engine} (the run bookends), {@link RoundExecution} (the
  * per-round {@code ExecutionFinished}), {@link VerifyOrchestrator} (the per-check events), {@link PendingPoll} (a pending check's polls
- * and timeout) and
- * {@link AttemptJournal} (the attempt events) — routes through this one helper rather than
+ * and timeout),
+ * {@link AttemptJournal} (the attempt events) and {@link DecisionTransition} (an arbiter
+ * consult) — routes through this one helper rather than
  * duplicating the swallow-and-log plumbing, mirroring {@link StackTraces}.
  *
  * <p>A stateless, package-private static-only utility with no instances (NFR-R1); the WARN

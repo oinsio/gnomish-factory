@@ -34,14 +34,14 @@ class ExecutorRoundGuardProbeSpec extends AbstractDenialRoundSpec {
         source.reads() == 1
     }
 
-    // D14: an in-box retry reuses the box — a guard that died after the previous round closed
+    // D14: the next round reuses the box — a guard that died after the previous round closed
     //      is caught before the next round starts
-    def "an in-box retry whose guard died after the previous round fails before it launches"() {
-        given: 'the first round runs with a live guard; the guard dies before the retry'
+    def "a next round in the same box whose guard died after the previous round fails before it launches"() {
+        given: 'the first round runs with a live guard; the guard dies before the next round'
         def source = new ScriptedDenialRounds(hostSource(), [[]], true)
         source.guardDiesAtProbe = 0
 
-        when: 'the retry would also fail to launch, were it launched'
+        when: 'the next round would also fail to launch, were it launched'
         def result = executorFor('plain-round', source).execute(requestFor())
 
         then: 'the probe precedes the launch: the failure is the guard, not the start'

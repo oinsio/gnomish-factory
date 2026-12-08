@@ -28,7 +28,8 @@ import org.slf4j.LoggerFactory;
  * {@link FinalTextObject}, logged at WARN. Either way the reply is judged against the same schema, by
  * the factory's one JSON Schema judge ({@link SettingsSchema}), and only an accepted reply is
  * converted into the contract answer it states — a verdict into the contract's SARIF verdict ({@link
- * JudgeVerdictExtractor#sarif}), a decision into its {@code select}, a {@code transform} reply that
+ * JudgeVerdictExtractor#sarif}), a decision's choice into its {@code select} and its declining into a
+ * {@link DialectAnswer.Declined} with the analysis (design D18 of add-decision-arbiter), a {@code transform} reply that
  * asks a decision into its {@code decision-request}, one that is done into no answer. The runner
  * writes that answer to the round's answer path and reads it back through the one answer read, which
  * holds what the schema subset cannot carry (a decision request's two options). A reply that fails the
@@ -37,7 +38,7 @@ import org.slf4j.LoggerFactory;
  * through the log exit, so the one operator line of a judge that cannot verify shows what the model
  * wrote on one line.
  *
- * <p>Implements FR3, FR4, FR19 of extract-agent-round-runner.
+ * <p>Implements FR3, FR4, FR19 of extract-agent-round-runner; FR4, FR6, UX2 of add-decision-arbiter.
  */
 final class ClaudeAnswer {
 
@@ -102,7 +103,7 @@ final class ClaudeAnswer {
         }
         return switch (request.role()) {
             case VERDICT -> replied(JudgeVerdictExtractor.sarif(reply, TOOL));
-            case DECISION -> replied(select(reply));
+            case DECISION -> decision(reply);
             default -> transform(reply);
         };
     }
@@ -127,6 +128,19 @@ final class ClaudeAnswer {
     private static UntrustedText violation(SettingsViolation violation) {
         return UntrustedText.factory(
                 violation.path() + ": " + violation.explanation().forLog());
+    }
+
+    /**
+     * A {@code decision} reply: a choice is the contract's {@code select}; a declining is its analysis
+     * alone, the {@code chosen} and {@code ranking} the flat shape made it fill dropped here (design
+     * D18 of add-decision-arbiter, as amended), so they reach no record and no report.
+     */
+    private static DialectAnswer decision(JsonNode reply) {
+        if (ClaudeAnswerSchema.CANNOT_DECIDE.equals(reply.path("outcome").asText())) {
+            return new DialectAnswer.Declined(
+                    UntrustedText.agent(reply.path("rationale").asText()));
+        }
+        return replied(select(reply));
     }
 
     private static Answer.Select select(JsonNode reply) {

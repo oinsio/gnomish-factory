@@ -104,7 +104,7 @@ Before the first gnome-product process in every materialized sandboxed environme
 
 #### Scenario: Fresh judge environment is self-checked too
 - **WHEN** a fresh environment is materialized from the attempt commit for judge votes or a `verify-in: fresh-box` check and a self-check probe fails
-- **THEN** no vote or check process executes in it, and the check classifies as an infrastructure failure — retried per existing policy, no stage attempt burned
+- **THEN** no vote or check process executes in it, and the check is an infrastructure failure with the reason `refused` — not issued again, no stage attempt burned (as modified by `add-decision-arbiter`, sequenced before this change)
 
 #### Scenario: The failed box is kept for inspection
 - **WHEN** a self-check probe fails in a materialized box

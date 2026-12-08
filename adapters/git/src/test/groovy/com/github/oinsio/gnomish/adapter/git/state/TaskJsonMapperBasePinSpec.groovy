@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -24,7 +25,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
     def someContext = new TaskContext(
     "task-1", UntrustedText.tracker("Fix flaky test"), UntrustedText.tracker("body text"),
     [
-        new Decision("patch in place", "plan", "operator", Instant.parse("2026-07-16T14:21:30Z"))
+        new Decision("patch in place", "plan", "operator", Instant.parse("2026-07-16T14:21:30Z"), DecisionScope.TASK)
     ])
     def createdAt = Instant.parse("2026-07-18T09:00:00Z")
     def baseCommit = "abc123"

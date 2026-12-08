@@ -22,8 +22,9 @@ public sealed interface ParkDeliveryVerdict {
      * The line this verdict contributes to the park report the human reads: the undelivered note,
      * or nothing at all when the remote carries the park. Lives on the verdict so the mapping from
      * verdict shape to report line is spelled once; its single consumer is {@code
-     * GuardedPark.reportText()}, which owns appending the line to every park report — the fresh
-     * dispatch's and the deferred-park reconcile's alike.
+     * GuardedPark.reportText()}, which hands it to the park's text function, so the caller's comment
+     * fit takes the line as a part of every park report — the fresh dispatch's and the deferred-park
+     * reconcile's alike.
      *
      * @return the report line, or an empty string when there is nothing to tell the human
      */

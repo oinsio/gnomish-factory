@@ -83,7 +83,7 @@ class TakeFinishReportRunUrlSpec extends Specification {
         String published = null
 
         when:
-        new TakeFinishReport(RecordedHistoryFixtures.recordedBy(persistence)).finish(completed, CONTEXT,
+        new TakeFinishReport(RecordedHistoryFixtures.recordedBy(persistence)).finish(completed,
                 'gnomish/PROJ-1', TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then:

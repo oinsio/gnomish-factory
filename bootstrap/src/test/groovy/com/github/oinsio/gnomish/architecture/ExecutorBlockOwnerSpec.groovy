@@ -19,7 +19,12 @@ import spock.lang.Specification
  *
  * <p>A whole-tree text scan, comments stripped, that asserts it reached every listed file.
  *
- * <p>FR13, UX1 of extract-agent-round-runner.
+ * <p>A stage's {@code decisions:} section declares the same block (FR1 of add-decision-arbiter): its
+ * wire record carries the block, the rules file and the cap and no {@code model} or {@code settings}
+ * of its own, its typed record holds the block's type, and its block is mapped through {@code
+ * mapDecisions} beside the stage's.
+ *
+ * <p>FR13, UX1 of extract-agent-round-runner; FR1 of add-decision-arbiter.
  */
 class ExecutorBlockOwnerSpec extends Specification {
 
@@ -36,6 +41,8 @@ class ExecutorBlockOwnerSpec extends Specification {
     private static final String JUDGE_CALLER = PIPELINE + 'VerifyCheckMapper.java'
     private static final String JUDGE_WIRE = PIPELINE + 'VerifyCheckDto.java'
     private static final String JUDGE_TYPED = 'domain/src/main/java/com/github/oinsio/gnomish/domain/pipeline/VerifyCheck.java'
+    private static final String DECISIONS_WIRE = PIPELINE + 'DecisionsDto.java'
+    private static final String DECISIONS_TYPED = 'domain/src/main/java/com/github/oinsio/gnomish/domain/pipeline/DecisionsSection.java'
 
     @Shared
     List<File> sources = RepoSourceTree.productionSources()
@@ -50,7 +57,9 @@ class ExecutorBlockOwnerSpec extends Specification {
             STAGE_CALLER,
             JUDGE_CALLER,
             JUDGE_WIRE,
-            JUDGE_TYPED
+            JUDGE_TYPED,
+            DECISIONS_WIRE,
+            DECISIONS_TYPED
         ])
     }
 
@@ -91,6 +100,17 @@ class ExecutorBlockOwnerSpec extends Specification {
         'a wire record component named model, in the pipeline wire' | PIPELINE | /@Nullable\s+String\s+model\s*[,)]/ || [BLOCK]
         'the stage block mapping call, in production' | '' | /StageDefinitionMapper\.mapExecutor\(/ || [STAGE_CALLER]
         'the judge block mapping call, in production' | '' | /StageDefinitionMapper\.mapJudgeExecutor\(/ || [JUDGE_CALLER]
+        'the decisions section mapping call, in production' | '' | /StageDefinitionMapper\.mapDecisions\(/ || [STAGE_CALLER]
+    }
+
+    // FR1 of add-decision-arbiter: the decisions section carries the block and nothing of its own
+    // beside the rules file, the cap and the scope of its decisions (FR9, D8), on the wire and typed
+    def "FR1: the decisions section's wire record and typed record each hold the block, the rules file, the cap and the scope only"() {
+        expect:
+        squeezed(DECISIONS_WIRE).contains(
+                'record DecisionsDto( @Nullable ExecutorDto executor, @Nullable String rulesFile, @Nullable Integer maxDecisions, @Nullable String scope) {}')
+        squeezed(DECISIONS_TYPED).contains(
+                'record DecisionsSection( StageDefinition.Executor executor, String rulesFile, int maxDecisions, DecisionScope scope)')
     }
 
     // FR13, UX1: the judge carries the block and nothing of its own, on the wire and typed — beside

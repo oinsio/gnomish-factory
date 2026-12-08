@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -86,8 +87,8 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
     private void parkedAt(TaskState state) {
         repository.createTask(new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(bareDir, 'refs/heads/base'), PIN, state)
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(state, EARLIER), TrackerWrite.NONE)
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(state, 'implement'), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(state, FinalContextFixture.ANY, EARLIER), TrackerWrite.NONE)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(state, FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
     }
 
     private TaskState tipState() {
@@ -228,7 +229,7 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
             Path stateJson = dir.resolve('state.json')
             def dto = StateJsonMapper.readDto(UntrustedText.branchDocument(Files.readString(stateJson)))
             Files.writeString(stateJson, TaskStateJson.mapper().writeValueAsString(
-                            new StateJsonDto(dto.version(), dto.position(), dto.attemptsUsed(), dto.attempts(), dto.totals(), cursor, null, null)))
+                            new StateJsonDto(dto.version(), dto.position(), dto.attemptsUsed(), dto.attempts(), dto.totals(), cursor, null, null, 0)))
         }
 
         when:

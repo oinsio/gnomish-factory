@@ -6,9 +6,11 @@ import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -125,7 +127,7 @@ class TaskRepositorySpec extends Specification {
         repository.createTask(context, START_POINT, PIN, TaskState.atStageStart('build'))
 
         when: 'a resume decision is appended'
-        def decision = new Decision('proceed with plan B', 'build', 'operator', null)
+        def decision = new Decision('proceed with plan B', 'build', 'operator', null, DecisionScope.TASK)
         repository.appendDecision('TASK-1', decision, TaskState.atStageStart('build'))
 
         then: 'the decision is retained for the task, in order'
@@ -139,13 +141,13 @@ class TaskRepositorySpec extends Specification {
         repository.createTask(context, START_POINT, PIN, TaskState.atStageStart('build'))
         def state = TaskState.atStageStart('build')
         def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('needs input'), [])
-        repository.recordOutcome('TASK-1', new TaskOutcome.Escalated(state, escalation), TrackerWrite.OWED)
+        repository.recordOutcome('TASK-1', new TaskOutcome.Escalated(state, FinalContextFixture.ANY, escalation), TrackerWrite.OWED)
 
         expect: 'the outcome is recorded before resume'
         repository.outcomes['TASK-1'] != null
 
         when: 'the human decision that resumes the task is appended'
-        repository.appendDecision('TASK-1', new Decision('proceed', null, null, null), TaskState.atStageStart('build'))
+        repository.appendDecision('TASK-1', new Decision('proceed', null, null, null, DecisionScope.TASK), TaskState.atStageStart('build'))
 
         then: 'the outcome is reset to null for the new visit'
         !repository.outcomes.containsKey('TASK-1')
@@ -164,7 +166,7 @@ class TaskRepositorySpec extends Specification {
                         ExecutorUsage.none(), [], Stop.none()), ExecutorVersions.none())
 
         when: 'the human answer is appended'
-        repository.appendDecision('TASK-1', new Decision('proceed', 'build', 'operator', null),
+        repository.appendDecision('TASK-1', new Decision('proceed', 'build', 'operator', null, DecisionScope.TASK),
                 exhausted.resetAttempts())
 
         then: 'the reset landed with it — same position, nothing burned'
@@ -180,7 +182,7 @@ class TaskRepositorySpec extends Specification {
         def state = TaskState.atStageStart('build')
 
         when: 'the task completes'
-        def outcome = new TaskOutcome.Completed(state)
+        def outcome = new TaskOutcome.Completed(state, FinalContextFixture.ANY)
         repository.recordOutcome('TASK-1', outcome, TrackerWrite.OWED)
 
         then: 'the outcome is retained by value'

@@ -21,8 +21,12 @@ import java.util.Optional;
  *       runner's read holds, since the subset cannot tie it to the outcome.
  *   <li>{@code verdict}: {@code {"passed": boolean, "findings": [string, ...]}} with every finding
  *       holding a non-blank character; converted into the contract's SARIF verdict.
- *   <li>{@code decision}: {@code {"chosen", "ranking", "rationale"}}, the choice and the ranking held
- *       to exactly the options the request offered; written as the contract's {@code select}.
+ *   <li>{@code decision}: {@code {"outcome": "choice" | "cannot_decide", "chosen", "ranking",
+ *       "rationale"}}, the choice and the ranking held to exactly the options the request offered
+ *       (design D18 of add-decision-arbiter, as amended): a {@code choice} is written as the
+ *       contract's {@code select}; a {@code cannot_decide} is a declining whose {@code rationale} is
+ *       the analysis, its {@code chosen} and {@code ranking} — which the flat shape makes it fill —
+ *       dropped. How a declining is written is told to the arbiter by {@link #DECLINING}.
  * </ul>
  *
  * <p>Every schema is written in the subset both schema families accept: an object root, every
@@ -30,7 +34,7 @@ import java.util.Optional;
  * combinator at the root — OpenAI's strict mode refuses anything else, and Claude's validator
  * accepts it. An {@code effect} request, a role the dialect does not declare, has no schema.
  *
- * <p>Implements FR3, FR4, FR19 of extract-agent-round-runner.
+ * <p>Implements FR3, FR4, FR19 of extract-agent-round-runner; FR4, FR6, UX2 of add-decision-arbiter.
  */
 final class ClaudeAnswerSchema {
 
@@ -53,6 +57,28 @@ final class ClaudeAnswerSchema {
             "options" to choose from. Otherwise its "outcome" is "done", with an empty \
             "question" and no "options".
             """);
+
+    /** The {@code decision} reply's outcome when it chooses one of the options. */
+    static final String CHOICE = "choice";
+
+    /** The {@code decision} reply's outcome when it declines to choose (design D18 of add-decision-arbiter). */
+    static final String CANNOT_DECIDE = "cannot_decide";
+
+    /**
+     * How a {@code decision} reply is written in this dialect (design D18 of add-decision-arbiter, as
+     * amended): the words the decision prompt carries after the options. When to decline is the
+     * decision prompt's own rule, stated for every arbiter; this text only names the fields of the
+     * {@code decision} schema that write a choice or a declining.
+     */
+    static final String DECLINING = """
+            === Answering ===
+            Your final structured reply states your answer. To choose, its "outcome" is \
+            "choice", with the option you chose in "chosen", the options from best to worst \
+            in "ranking" and the rule that decides it in "rationale". To decline, its \
+            "outcome" is "cannot_decide", with your analysis in "rationale": what the rules \
+            say about the question and why they do not settle it; "chosen" and "ranking" \
+            of a declining are ignored.
+            """;
 
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
@@ -92,8 +118,9 @@ final class ClaudeAnswerSchema {
     }
 
     private static ObjectNode decision(List<String> options) {
-        ObjectNode schema = closed("chosen", "ranking", "rationale");
+        ObjectNode schema = closed("outcome", "chosen", "ranking", "rationale");
         ObjectNode properties = schema.putObject("properties");
+        properties.set("outcome", oneOf(List.of(CHOICE, CANNOT_DECIDE)));
         properties.set("chosen", oneOf(options));
         properties.putObject("ranking").put("type", "array").set("items", oneOf(options));
         properties.putObject("rationale").put("type", "string");

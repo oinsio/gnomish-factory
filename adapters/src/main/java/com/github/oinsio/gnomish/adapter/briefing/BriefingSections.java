@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.briefing;
 
 import com.github.oinsio.gnomish.domain.engine.CheckResult;
 import com.github.oinsio.gnomish.domain.engine.Decision;
+import com.github.oinsio.gnomish.domain.engine.DecisionsInScope;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Finding;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
@@ -21,7 +22,7 @@ import java.util.List;
  * artifacts.
  *
  * <p>Implements FR14 of add-agent-executor; FR4 of remove-interactive-console; FR9 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR9 of add-decision-arbiter.
  * The logic itself carries forward FR3 of add-manual-run.
  */
 public final class BriefingSections {
@@ -39,6 +40,8 @@ public final class BriefingSections {
      *
      * @param out the buffer to append into
      * @param context the task context (goal, decisions)
+     * @param stage the name of the stage the round is for, which decides the decisions the
+     *     briefing carries ({@link DecisionsInScope}, FR9 of add-decision-arbiter)
      * @param inputs the stage's declared input artifacts
      * @param feedback prior-attempt check results, empty on the first attempt
      * @param instructionsRef the control-file reference, for the section header
@@ -48,6 +51,7 @@ public final class BriefingSections {
     public static void renderExecutorBriefing(
             StringBuilder out,
             TaskContext context,
+            String stage,
             List<ArtifactInput> inputs,
             List<CheckResult> feedback,
             String instructionsRef,
@@ -55,7 +59,7 @@ public final class BriefingSections {
         renderTaskGoal(out, context);
         renderInputArtifacts(out, inputs);
         renderFeedback(out, feedback);
-        renderDecisions(out, context.decisions());
+        renderDecisions(out, DecisionsInScope.of(context, stage));
         renderControlFile(out, instructionsRef, controlFileContent);
     }
 
@@ -134,13 +138,18 @@ public final class BriefingSections {
      * options and the reply; any other as author (or "unattributed") and body (FR9 of
      * extract-agent-round-runner). The question and the options leave their carriers through the
      * console exit, as the task goal does.
+     *
+     * <p>It takes the decisions of one stage only, never the task's raw list: which records a
+     * prompt carries — in scope, not superseded — is decided once, by {@link DecisionsInScope}
+     * (design D8 of add-decision-arbiter as amended 2026-12-07; FR9). Each kept record is rendered
+     * verbatim and uninterpreted, as one list item under the section's heading.
      */
-    public static void renderDecisions(StringBuilder out, List<Decision> decisions) {
+    public static void renderDecisions(StringBuilder out, DecisionsInScope decisions) {
         out.append("=== Decisions ===\n");
-        if (decisions.isEmpty()) {
+        if (decisions.records().isEmpty()) {
             out.append("(none)\n");
         } else {
-            for (Decision decision : decisions) {
+            for (Decision decision : decisions.records()) {
                 renderDecision(out, decision);
             }
         }

@@ -20,8 +20,10 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -103,9 +105,9 @@ class RoundTokenIdentitySpec extends Specification implements BareGitRepoFixture
 
         when: 'the operator answers — the stage restarts at attempt 0, the asking round\'s key'
         def repository = repositoryOver(clone)
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('build'),
+        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('build'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(result.answer().question(), result.answer().options())), TrackerWrite.OWED)
-        repository.appendDecision(TASK, new Decision('refactor', null, null, null), TaskState.atStageStart('build'))
+        repository.appendDecision(TASK, new Decision('refactor', null, null, null, DecisionScope.TASK), TaskState.atStageStart('build'))
         push(clone)
         String answered = tip(origin)
         def next = source.openRound(request)

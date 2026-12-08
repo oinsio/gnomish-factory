@@ -69,7 +69,9 @@ final class WireSamples {
             new ExecutorResult(Status.PENDING, null, new PendingKey('build-8812'), null, null, Usage.absent(), [],
             ExecutorResult.MAX_POLL_AFTER_MILLIS, PendingState.RUNNING, null),
             new ExecutorResult(Status.FAILED, FailureClass.QUALITY, null, t('timed out'), null, Usage.absent(), [],
-            null, null, t('the output tail'))
+            null, null, t('the output tail')),
+            new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, t('refused'), null, Usage.absent(), [],
+            null, null, null, InfrastructureReason.REFUSED)
         ]
     }
 

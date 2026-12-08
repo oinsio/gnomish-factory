@@ -101,8 +101,18 @@ public final class RoundOutcomeLedgerWriter implements EngineEventListener {
                         null,
                         finished.result().severity()));
             }
-            default -> {
-                // Not a round's outcome: nothing to write.
+            // Not a round's outcome: nothing to write. Named, not defaulted, so the sealed switch makes
+            //     the next event state what this ledger does with it (D17 of add-decision-arbiter).
+            case EngineEvent.CheckFinished _,
+                    EngineEvent.RunStarted _,
+                    EngineEvent.AttemptStarted _,
+                    EngineEvent.CheckStarted _,
+                    EngineEvent.PendingPolled _,
+                    EngineEvent.PendingTimedOut _,
+                    EngineEvent.AttemptFinished _,
+                    EngineEvent.ArbiterConsulted _,
+                    EngineEvent.TaskFinished _ -> {
+                // nothing to write
             }
         }
     }

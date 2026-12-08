@@ -84,7 +84,7 @@ class EnginePreflightGateSpec extends Specification {
         def outcome = new Engine().run(pipeline(), CONTEXT, state, new FakeWorkspace(), ports())
 
         then: 'the outcome is Paused naming the gate, carrying the recorded state unchanged'
-        outcome == new TaskOutcome.Paused(state, gate)
+        outcome == new TaskOutcome.Paused(state, CONTEXT, gate)
         outcome.finalState().is(state)
 
         and: 'no execution, verification, persistence or timing port was invoked'

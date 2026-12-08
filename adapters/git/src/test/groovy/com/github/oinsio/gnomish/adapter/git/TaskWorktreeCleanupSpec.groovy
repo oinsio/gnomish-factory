@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.RegisteredCloneFixture
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
@@ -57,7 +58,7 @@ class TaskWorktreeCleanupSpec extends Specification implements BareGitRepoFixtur
         assert path.toFile().isDirectory()
 
         when:
-        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Completed(sampleState()))
+        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Completed(sampleState(), FinalContextFixture.ANY))
 
         then: 'the worktree directory is gone'
         !path.toFile().exists()
@@ -79,7 +80,7 @@ class TaskWorktreeCleanupSpec extends Specification implements BareGitRepoFixtur
         marker.text = 'still here'
 
         when:
-        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Paused(sampleState(), 'build'))
+        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Paused(sampleState(), FinalContextFixture.ANY, 'build'))
 
         then:
         path.toFile().isDirectory()
@@ -96,7 +97,7 @@ class TaskWorktreeCleanupSpec extends Specification implements BareGitRepoFixtur
         def report = new EscalationReport.AttemptsExhausted(3)
 
         when:
-        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Escalated(sampleState(), report))
+        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Escalated(sampleState(), FinalContextFixture.ANY, report))
 
         then:
         path.toFile().isDirectory()
@@ -113,7 +114,7 @@ class TaskWorktreeCleanupSpec extends Specification implements BareGitRepoFixtur
         def failedAt = new AttemptKey('PROJ-4', 'build', 0)
 
         when:
-        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Aborted(sampleState(), failedAt, UntrustedText.subprocess('persist failed')))
+        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Aborted(sampleState(), FinalContextFixture.ANY, failedAt, UntrustedText.subprocess('persist failed')))
 
         then: 'the hard "always keep" rule holds — no path accidentally matches the removal branch'
         path.toFile().isDirectory()
@@ -125,14 +126,14 @@ class TaskWorktreeCleanupSpec extends Specification implements BareGitRepoFixtur
         given:
         def path = setUpWorktree('PROJ-5')
         def logs = LogCaptureSupport.attach(TaskWorktreeCleanup)
-        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Completed(sampleState()))
+        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Completed(sampleState(), FinalContextFixture.ANY))
         assert !path.toFile().exists()
 
         and: 'FR5 of harden-logging-observability: a removal that worked says nothing'
         assert logs.list.findAll { it.level == Level.WARN }.isEmpty()
 
         when: 'cleanup runs a second time for the same task, e.g. on a resumed run'
-        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Completed(sampleState()))
+        cleanup.cleanUp(cloneDir, path, new TaskOutcome.Completed(sampleState(), FinalContextFixture.ANY))
         def events = List.copyOf(logs.list)
 
         then:

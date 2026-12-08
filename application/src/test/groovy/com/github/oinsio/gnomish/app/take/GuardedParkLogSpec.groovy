@@ -46,7 +46,7 @@ class GuardedParkLogSpec extends Specification {
         GuardedPark.attempt(
                 TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE),
                 ParkReason.ESCALATION,
-                'parked for a human',
+                { String note -> 'parked for a human' + note } as ParkText,
                 VirtualTimeRetries.terminalWrite(),
                 new ParkTransition.Recovered(new ParkDeliveryVerdict.Delivered(), receipt),
                 LoggerFactory.getLogger(GuardedParkLogSpec),

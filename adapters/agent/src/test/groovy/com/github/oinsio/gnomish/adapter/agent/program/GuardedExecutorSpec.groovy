@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.executorcontract.Executor
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Usage
 import com.github.oinsio.gnomish.pendingkey.PendingKey
@@ -85,11 +86,14 @@ class GuardedExecutorSpec extends Specification {
         0 * delegate._
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.ENVIRONMENT
         result.reason().forLog().startsWith(
                 "program executor 'judge-bot': the egress guard of its environment was not running before the request: ")
         result.reason().contains('egress guard gnomish-guard-7 is not running (exited)')
         !result.reason().contains('\u001b')
         result.denials().isEmpty()
+        // FR12, D14 as amended 2026-12-07: no request was issued, so nothing was spent
+        result.usage() == Usage.knownZero()
         executor.foundGuardDead()
 
         where:

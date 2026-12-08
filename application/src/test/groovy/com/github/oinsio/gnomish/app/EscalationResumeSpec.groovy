@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.console.ConsoleIO
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -67,7 +68,7 @@ class EscalationResumeSpec extends Specification {
     // Scenario: cli/manual-run / Empty decision retries after an environment fix
     def "FR3, FR4: #report.class.simpleName with decision #decision resumes with attempts reset and the decision #appended"() {
         when:
-        def resumption = resume.decide(CONTEXT, new TaskOutcome.Escalated(BURNED, report), decision)
+        def resumption = resume.decide(new TaskOutcome.Escalated(BURNED, CONTEXT, report), decision)
 
         then: 'the state keeps its position, with the attempts reset'
         resumption.state() == BURNED.resetAttempts()
@@ -77,7 +78,7 @@ class EscalationResumeSpec extends Specification {
         and: 'the context carries the decision exactly when one was given'
         resumption.context().decisions().size() == (decision == null ? 0 : 1)
         decision == null || resumption.context().decisions().first() ==
-                new Decision(decision, 'build', 'operator', NOW, report == DECISION_NEEDED ? report : null)
+                new Decision(decision, 'build', 'operator', NOW, report == DECISION_NEEDED ? report : null, DecisionScope.TASK)
         resumption.context().taskId() == CONTEXT.taskId()
 
         and: 'nothing is printed on the way through'
@@ -100,7 +101,7 @@ class EscalationResumeSpec extends Specification {
     //     escalated report it consumes, as they were minted
     def "a decision answering a DecisionNeeded records its question and options"() {
         when:
-        def resumption = resume.decide(CONTEXT, new TaskOutcome.Escalated(BURNED, DECISION_NEEDED), 'use postgres')
+        def resumption = resume.decide(new TaskOutcome.Escalated(BURNED, CONTEXT, DECISION_NEEDED), 'use postgres')
 
         then:
         def answers = resumption.context().decisions().last().answers()
@@ -115,12 +116,12 @@ class EscalationResumeSpec extends Specification {
     //     at a gate the stage that passed — and to none past the pipeline's end
     def "the decision is scoped to the stage #position names"() {
         when:
-        def resumption = resume.decide(CONTEXT, new TaskOutcome.Escalated(
-                        new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), ATTEMPTS_EXHAUSTED), 'go on')
+        def resumption = resume.decide(new TaskOutcome.Escalated(
+                        new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, ATTEMPTS_EXHAUSTED), 'go on')
 
         then:
         resumption.context().decisions() == [
-            new Decision('go on', stage, 'operator', NOW)
+            new Decision('go on', stage, 'operator', NOW, DecisionScope.TASK)
         ]
 
         where:
@@ -132,10 +133,10 @@ class EscalationResumeSpec extends Specification {
 
     def "FR4: a DecisionNeeded without a decision restates the question with the return path and refuses"() {
         given:
-        def escalated = new TaskOutcome.Escalated(BURNED, DECISION_NEEDED)
+        def escalated = new TaskOutcome.Escalated(BURNED, CONTEXT, DECISION_NEEDED)
 
         when:
-        resume.decide(CONTEXT, escalated, null)
+        resume.decide(escalated, null)
 
         then: 'the refusal carries the recorded escalation for the exit boundary'
         def refused = thrown(DecisionRequiredException)
@@ -153,7 +154,7 @@ class EscalationResumeSpec extends Specification {
 
     def "a PipelineMismatch cannot be resumed by any decision (#decision): it is an internal error"() {
         when:
-        resume.decide(CONTEXT, new TaskOutcome.Escalated(BURNED, PIPELINE_MISMATCH), decision)
+        resume.decide(new TaskOutcome.Escalated(BURNED, CONTEXT, PIPELINE_MISMATCH), decision)
 
         then:
         def ex = thrown(InternalErrorException)
@@ -171,13 +172,13 @@ class EscalationResumeSpec extends Specification {
     def "FR7: land writes the #write commit for decision #decision, once"() {
         given:
         def repository = Mock(TaskRepository)
-        def resumption = resume.decide(CONTEXT, new TaskOutcome.Escalated(BURNED, ATTEMPTS_EXHAUSTED), decision)
+        def resumption = resume.decide(new TaskOutcome.Escalated(BURNED, CONTEXT, ATTEMPTS_EXHAUSTED), decision)
 
         when:
         EscalationResume.land(repository, 'manual-1', resumption, decision)
 
         then:
-        appends * repository.appendDecision('manual-1', new Decision('patch in place', 'build', 'operator', NOW), BURNED.resetAttempts())
+        appends * repository.appendDecision('manual-1', new Decision('patch in place', 'build', 'operator', NOW, DecisionScope.TASK), BURNED.resetAttempts())
         resumes * repository.resumeFrom('manual-1', BURNED.resetAttempts())
         0 * repository._
 

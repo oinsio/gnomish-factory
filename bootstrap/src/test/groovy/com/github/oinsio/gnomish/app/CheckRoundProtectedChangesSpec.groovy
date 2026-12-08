@@ -114,7 +114,7 @@ class CheckRoundProtectedChangesSpec extends Specification {
         def registry = ExecutorRegistry.of(DescribedLaws.none(), definition, LAW, equipment(),
                 BuiltInEntriesFixture.of(new VirtualClock()), null, recording)
         new CheckDispatch(registry, RunLaw.open(LawBinding.workingTree(root.resolve('law'))).pinCheck(),
-                VerdictInput.of(LAW, new ProtectedAttemptChanges(source, matcher)))
+                VerdictInput.of(LAW, new ProtectedAttemptChanges(source, matcher)), new InfrastructureRetry(VirtualTimeEquipment.create()))
     }
 
     ExecutionResult run(CheckDispatch dispatch, VerifyCheck.Executor check = CHECK) {
@@ -188,7 +188,7 @@ class CheckRoundProtectedChangesSpec extends Specification {
         bindings == 0
         def failed = result.status() as ExecutionResult.Failed
         failed.failureClass() == ExecutionResult.FailureClass.INFRASTRUCTURE
-        failed.reason().forLog().contains("check 'rec' sends no verdict request")
+        failed.reason().forLog().startsWith("refused: check 'rec' sends no verdict request")
         failed.reason().forLog().contains(why)
 
         where:

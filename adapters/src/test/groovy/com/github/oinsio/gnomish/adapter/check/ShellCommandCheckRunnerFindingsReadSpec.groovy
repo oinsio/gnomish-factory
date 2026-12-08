@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.check
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestLaws
@@ -105,6 +106,7 @@ class ShellCommandCheckRunnerFindingsReadSpec extends Specification implements S
         failure == null
         outcome instanceof ShellOutcome.Unanswerable
         (outcome as ShellOutcome.Unanswerable).reason().forLog().toLowerCase().contains('interrupted')
+        (outcome as ShellOutcome.Unanswerable).why() == InfrastructureReason.NO_RESULT
 
         and: 'no findings read was attempted at all'
         environments.every { it.reads.isEmpty() }

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.executorcontract.Answer;
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.SarifLevel;
 import com.github.oinsio.gnomish.executorcontract.SarifResult;
 import com.github.oinsio.gnomish.executorcontract.SarifRun;
@@ -72,7 +73,8 @@ final class HttpResults {
                 List.of(),
                 null,
                 null,
-                details == null || details.isBlank() ? null : details);
+                details == null || details.isBlank() ? null : details,
+                InfrastructureReason.NO_RESULT);
     }
 
     /** One failed response as an {@code error} result; its texts quote the endpoint's answer. */

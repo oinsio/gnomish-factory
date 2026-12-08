@@ -184,7 +184,7 @@ class EnginePreflightRecordedStopSpec extends Specification {
         def outcome = new Engine().run(pipeline(1), CONTEXT, state, new FakeWorkspace(), throwingPorts(new RecordingEventListener()))
 
         then: 'the stop is re-raised, not AttemptsExhausted'
-        outcome == new TaskOutcome.Escalated(state, new EscalationReport.DecisionNeeded(DECISION_STOP.question(), DECISION_STOP.options()))
+        outcome == new TaskOutcome.Escalated(state, CONTEXT, new EscalationReport.DecisionNeeded(DECISION_STOP.question(), DECISION_STOP.options()))
         0 * _
     }
 

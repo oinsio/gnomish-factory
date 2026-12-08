@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.tracker.HumanReply
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -24,7 +25,7 @@ class DecisionAckSpec extends Specification {
     private static TaskContext contextWith(String... decisions) {
         new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'),
                 decisions.collect {
-                    new Decision(it, 'build', 'tracker', Instant.parse('2026-07-18T09:00:00Z'))
+                    new Decision(it, 'build', 'tracker', Instant.parse('2026-07-18T09:00:00Z'), DecisionScope.TASK)
                 })
     }
 
