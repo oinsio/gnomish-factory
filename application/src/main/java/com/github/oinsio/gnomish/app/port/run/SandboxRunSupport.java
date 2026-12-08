@@ -118,8 +118,9 @@ public interface SandboxRunSupport {
      * it is the destructive last step, run through {@link #finishCleanup()} once the terminal
      * tracker write has landed (FR10 of harden-task-branch-contract). A run with no tracker to write
      * to calls the two back to back.
+     * @param completed the run's completion, recorded whole (D15 of add-decision-arbiter); never null
      */
-    void completeAndDispose(TaskState finalState);
+    void completeAndDispose(TaskOutcome.Completed completed);
 
     /**
      * The {@code Completed} cleanup commit, removing {@code .gnomish-task/} from the branch tip —

@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -334,7 +335,7 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
             UntrustedText.agent('no')
         ])
         def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, report), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
         tracker.claim(REF, INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
         tracker.collectDecisions(REF) >> []
         def disposition = newDisposition()
@@ -371,7 +372,7 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         def state = TaskState.atStageStart('build')
         persistOneRound(taskId, state)
-        repository().recordOutcome(taskId, new TaskOutcome.Completed(state), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Completed(state, FinalContextFixture.ANY), TrackerWrite.OWED)
         def tipBefore = gitOutput(cloneDir, 'rev-parse', 'gnomish/PROJ-4')
         tracker.claim(REF, INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
         def disposition = newDisposition()
@@ -405,7 +406,7 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
         def state = TaskState.atStageStart('build')
         persistOneRound(taskId, state)
         repository().recordOutcome(
-                taskId, new TaskOutcome.Aborted(state, new AttemptKey(taskId, 'build', 0), UntrustedText.subprocess('disk full')), TrackerWrite.OWED)
+                taskId, new TaskOutcome.Aborted(state, FinalContextFixture.ANY, new AttemptKey(taskId, 'build', 0), UntrustedText.subprocess('disk full')), TrackerWrite.OWED)
         tracker.claim(REF, INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
         def disposition = newDisposition()
 
@@ -702,7 +703,7 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         def state = TaskState.atStageStart('build')
         persistOneRound(taskId, state)
-        repository().recordOutcome(taskId, new TaskOutcome.Completed(state), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Completed(state, FinalContextFixture.ANY), TrackerWrite.OWED)
         def tipBefore = gitOutput(cloneDir, 'rev-parse', "gnomish/${taskId}")
         def disposition = newDisposition()
         def finished = trackerTask(new TrackerTaskState.Finished(), true, taskId)

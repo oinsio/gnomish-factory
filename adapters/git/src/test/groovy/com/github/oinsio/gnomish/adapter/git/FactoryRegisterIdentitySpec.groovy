@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -102,7 +103,7 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
         when: 'the lifecycle runs to delivery, the identity read after each closing push'
         createTask(store)
         after.started = registeredEverywhere()
-        store.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement')), TrackerWrite.OWED)
+        store.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         after.outcome = registeredEverywhere()
         store.confirmTerminalWrite(TASK_ID)
         after.receipt = registeredEverywhere()

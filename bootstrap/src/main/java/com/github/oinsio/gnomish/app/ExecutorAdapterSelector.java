@@ -41,7 +41,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Implements FR7, D6, D10 of add-agent-executor; FR2 of remove-interactive-console; FR6 of
  * make-run-headless; FR9, FR10, FR14, FR21 of define-executor-contract; FR8 of add-command-executor;
  * FR1, FR13, FR19 of migrate-verify-to-executor-contract; FR1, FR4, FR14, M3 of
- * extract-agent-round-runner; FR3, FR4 of harden-verification-integrity; FR7 of add-decision-arbiter.
+ * extract-agent-round-runner; FR3, FR4 of harden-verification-integrity; FR7, FR12 of add-decision-arbiter.
  */
 final class ExecutorAdapterSelector {
 
@@ -61,13 +61,12 @@ final class ExecutorAdapterSelector {
      * equipped from the run's one {@link ManualRunAssembly#timeEquipment()}, the clock the round
      * source and the {@code command} built-in measure on too (design D6 of add-command-executor).
      *
-     * <p>The run's {@link ExecutorRegistry} is built here once, at run assembly, from the described law
-     * and the built-ins the check equipment hands in typed ({@link CheckEquipment#builtIns}); the stage
-     * dispatch, the check dispatch and the arbiter's {@link ConsultRound} all resolve in it and bind at
-     * resolution (design D18 of migrate-verify-to-executor-contract, as amended 2026-11-10; D2 of
-     * add-decision-arbiter); the check dispatch guards every bound executor with the run's pin-check
-     * (D17), and {@link StageRounds#port()} routes the engine's check rounds to it outside the stage
-     * chain (D18 as amended 2026-11-12).
+     * <p>The run's {@link ExecutorRegistry} is built once, from the described law and the typed built-ins
+     * ({@link CheckEquipment#builtIns}); the stage dispatch, the check dispatch and the {@link ConsultRound}
+     * resolve in it (D18 of migrate-verify-to-executor-contract, as amended 2026-11-10; D2 of
+     * add-decision-arbiter), the last two binding per try under one {@link InfrastructureRetry} (D14); the
+     * check dispatch pins every bound executor (D17), and {@link StageRounds#port()} routes the engine's
+     * check rounds to it outside the stage chain (D18 as amended 2026-11-12).
      *
      * @param assembly the run's assembly; never null
      * @param childEnv the run's child-environment allowlist; never null
@@ -146,9 +145,10 @@ final class ExecutorAdapterSelector {
         } else {
             executor = dispatch;
         }
-        var checks = new CheckDispatch(registry, pins, VerdictInput.of(law, attempt));
-        var consults =
-                new ConsultRound(registry, new DecisionPromptBuilder(law), described.executors(), assembly.decisionLog);
+        var retry = new InfrastructureRetry(assembly.time);
+        var checks = new CheckDispatch(registry, pins, VerdictInput.of(law, attempt), retry);
+        var consults = new ConsultRound(
+                registry, new DecisionPromptBuilder(law), described.executors(), assembly.decisionLog, retry);
         return new StageRounds(executor, rounds.identity(), checks, changes, consults);
     }
 

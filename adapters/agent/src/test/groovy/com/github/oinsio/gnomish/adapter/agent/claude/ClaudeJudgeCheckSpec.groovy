@@ -140,6 +140,9 @@ class ClaudeJudgeCheckSpec extends Specification {
         outcome instanceof TaskOutcome.Escalated
         (outcome as TaskOutcome.Escalated).report() instanceof EscalationReport.CannotVerify
 
+        and: 'FR11, FR12 of add-decision-arbiter: its reason is no-result, which no retry repeats'
+        ((outcome as TaskOutcome.Escalated).report() as EscalationReport.CannotVerify).reason().forLog().startsWith('no-result: ')
+
         and: 'no stage attempt was consumed'
         def state = outcome.finalState()
         state.attemptsUsed() == 0

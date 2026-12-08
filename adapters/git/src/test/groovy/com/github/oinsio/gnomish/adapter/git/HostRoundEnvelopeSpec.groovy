@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.git
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
@@ -98,7 +99,7 @@ class HostRoundEnvelopeSpec extends Specification implements RegisteredRoundFixt
 
         when: 'the run aborts'
         store.taskRepository(registeredClone).recordOutcome(
-                TASK, new TaskOutcome.Aborted(TaskState.atStageStart('implement'), new AttemptKey(TASK, 'implement', 1), UntrustedText.factory('boundary violation')), TrackerWrite.OWED)
+                TASK, new TaskOutcome.Aborted(TaskState.atStageStart('implement'), FinalContextFixture.ANY, new AttemptKey(TASK, 'implement', 1), UntrustedText.factory('boundary violation')), TrackerWrite.OWED)
 
         then: 'the Aborted commit sits on the evidence, with the register\'s envelope plus the outcome'
         def tip = gitOutput(cloneDir, 'rev-parse', TIP_REF)
@@ -152,7 +153,7 @@ class HostRoundEnvelopeSpec extends Specification implements RegisteredRoundFixt
         def registered = registeredId(cloneDir, TASK)
 
         when:
-        repository.recordOutcome(TASK, new TaskOutcome.Paused(TaskState.atStageStart('implement'), 'implement'), TrackerWrite.OWED)
+        repository.recordOutcome(TASK, new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
 
         then:
         def failure = thrown(com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException)

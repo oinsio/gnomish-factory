@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -152,7 +153,7 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
         def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
         def report = new EscalationReport.CannotVerify(
                 new CheckRef(0, UntrustedText.manifest('tests')), UntrustedText.subprocess('down'), UntrustedText.subprocess(''))
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, report), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
         repository().confirmTerminalWrite(taskId)
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -184,7 +185,7 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
         given: 'a manual pass at the gate, its park recorded and delivered'
         def taskId = 'PROJ-6'
         def gated = gateRound(taskId)
-        repository().recordOutcome(taskId, new TaskOutcome.Paused(gated, 'build'), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Paused(gated, FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
         repository().confirmTerminalWrite(taskId)
 
         when:

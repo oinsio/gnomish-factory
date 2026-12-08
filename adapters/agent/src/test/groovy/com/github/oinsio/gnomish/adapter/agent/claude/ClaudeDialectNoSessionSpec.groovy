@@ -44,8 +44,8 @@ class ClaudeDialectNoSessionSpec extends Specification {
         Role.TRANSFORM | new Policy.WorkspaceWrite() | RoleInputs.transform('build it') | CONTINUED || 'build it'
         Role.VERDICT | new Policy.ReadOnly() | RoleInputs.verdict('is it built?') | null || 'is it built?'
         Role.VERDICT | new Policy.ReadOnly() | RoleInputs.verdict('is it built?') | CONTINUED || 'is it built?'
-        Role.DECISION | new Policy.ReadOnly() | RoleInputs.decision('which way?', ['left', 'right']) | null || 'which way?\n- left\n- right'
-        Role.DECISION | new Policy.ReadOnly() | RoleInputs.decision('which way?', ['left', 'right']) | CONTINUED || 'which way?\n- left\n- right'
+        Role.DECISION | new Policy.ReadOnly() | RoleInputs.decision('which way?', ['left', 'right']) | null || 'which way?\n- left\n- right\n\n' + ClaudeAnswerSchema.DECLINING
+        Role.DECISION | new Policy.ReadOnly() | RoleInputs.decision('which way?', ['left', 'right']) | CONTINUED || 'which way?\n- left\n- right\n\n' + ClaudeAnswerSchema.DECLINING
 
         having = continuation == null ? 'without' : 'with'
     }

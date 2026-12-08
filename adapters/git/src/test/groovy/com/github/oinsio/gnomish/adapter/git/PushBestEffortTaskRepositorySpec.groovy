@@ -4,7 +4,9 @@ import com.github.oinsio.gnomish.app.port.TaskRepository
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -60,7 +62,7 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         String recorded = null
 
         when:
-        repository.appendDecision(TASK_ID, new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z')), TaskState.atStageStart('work'))
+        repository.appendDecision(TASK_ID, new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK), TaskState.atStageStart('work'))
 
         then:
         1 * delegate.appendDecision(TASK_ID, _, _) >> {
@@ -113,7 +115,7 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         String recorded = null
 
         when:
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Paused(TaskState.atStageStart('work'), 'work'), TrackerWrite.OWED)
+        repository.recordOutcome(TASK_ID, new TaskOutcome.Paused(TaskState.atStageStart('work'), FinalContextFixture.ANY, 'work'), TrackerWrite.OWED)
 
         then:
         1 * delegate.recordOutcome(TASK_ID, _, TrackerWrite.OWED) >> {
@@ -130,7 +132,7 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         String recorded = null
 
         when:
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Escalated(TaskState.atStageStart('work'),
+        repository.recordOutcome(TASK_ID, new TaskOutcome.Escalated(TaskState.atStageStart('work'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
                     UntrustedText.agent('yes'),
                     UntrustedText.agent('no')

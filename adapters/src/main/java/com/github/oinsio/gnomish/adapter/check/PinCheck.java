@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.executorcontract.Executor;
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.SarifLevel;
 import com.github.oinsio.gnomish.executorcontract.SarifResult;
 import com.github.oinsio.gnomish.executorcontract.SarifRun;
@@ -189,6 +190,8 @@ public final class PinCheck {
                 null,
                 null,
                 // MANIFEST: the sentence interpolates the check id and the law's pin paths raw.
-                UntrustedText.manifest(details));
+                UntrustedText.manifest(details),
+                // A pin the law cannot evaluate is met again by a repeat (design D13).
+                InfrastructureReason.REFUSED);
     }
 }

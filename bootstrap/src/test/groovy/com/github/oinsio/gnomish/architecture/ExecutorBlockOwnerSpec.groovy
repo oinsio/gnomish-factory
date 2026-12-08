@@ -104,13 +104,13 @@ class ExecutorBlockOwnerSpec extends Specification {
     }
 
     // FR1 of add-decision-arbiter: the decisions section carries the block and nothing of its own
-    // beside the rules file and the cap, on the wire and typed
-    def "FR1: the decisions section's wire record and typed record each hold the block, the rules file and the cap only"() {
+    // beside the rules file, the cap and the scope of its decisions (FR9, D8), on the wire and typed
+    def "FR1: the decisions section's wire record and typed record each hold the block, the rules file, the cap and the scope only"() {
         expect:
         squeezed(DECISIONS_WIRE).contains(
-                'record DecisionsDto( @Nullable ExecutorDto executor, @Nullable String rulesFile, @Nullable Integer maxDecisions) {}')
+                'record DecisionsDto( @Nullable ExecutorDto executor, @Nullable String rulesFile, @Nullable Integer maxDecisions, @Nullable String scope) {}')
         squeezed(DECISIONS_TYPED).contains(
-                'record DecisionsSection(StageDefinition.Executor executor, String rulesFile, int maxDecisions)')
+                'record DecisionsSection( StageDefinition.Executor executor, String rulesFile, int maxDecisions, DecisionScope scope)')
     }
 
     // FR13, UX1: the judge carries the block and nothing of its own, on the wire and typed — beside

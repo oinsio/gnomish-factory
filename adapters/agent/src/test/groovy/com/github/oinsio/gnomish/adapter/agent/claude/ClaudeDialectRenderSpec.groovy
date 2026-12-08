@@ -55,9 +55,25 @@ class ClaudeDialectRenderSpec extends Specification {
         def rendered = dialect.render(request(Role.DECISION, new Policy.WriteExactly('/scratch/answer.json'),
                 RoleInputs.decision('which way?', ['left', 'right']), [model: 'opus']))
 
-        then: 'the decision prompt lists its options under the question'
+        then: 'the decision prompt lists its options under the question, then how a choice or a declining is written'
         rendered.argv().join(' ').startsWith('claude -p --model opus --allowedTools Write(/scratch/answer.json)' +
                 " --permission-mode acceptEdits ${TRANSPORT} --json-schema ")
+        rendered.stdin() == 'which way?\n- left\n- right\n\n' + ClaudeAnswerSchema.DECLINING
+    }
+
+    def "D18: the decision prompt says how a declining is written, by the fields of the decision schema"() {
+        expect:
+        ClaudeAnswerSchema.DECLINING.contains('"outcome" is "cannot_decide", with your analysis in "rationale"')
+        ClaudeAnswerSchema.DECLINING.contains('To choose, its "outcome" is "choice"')
+        ClaudeAnswerSchema.DECLINING.contains('"chosen" and "ranking" of a declining are ignored')
+    }
+
+    def "D18: a request of another role that carries a question is not told how to decline"() {
+        when:
+        def rendered = dialect.render(request(Role.EFFECT, new Policy.WorkspaceWrite(),
+                RoleInputs.decision('which way?', ['left', 'right']), [:]))
+
+        then:
         rendered.stdin() == 'which way?\n- left\n- right'
     }
 
@@ -116,7 +132,8 @@ class ClaudeDialectRenderSpec extends Specification {
         then:
         argv[-2] == '--json-schema'
         JSON.readTree(argv[-1]) == JSON.readTree('{"type":"object","additionalProperties":false,' +
-                '"required":["chosen","ranking","rationale"],"properties":{' +
+                '"required":["outcome","chosen","ranking","rationale"],"properties":{' +
+                '"outcome":{"type":"string","enum":["choice","cannot_decide"]},' +
                 '"chosen":{"type":"string","enum":["a","b"]},' +
                 '"ranking":{"type":"array","items":{"type":"string","enum":["a","b"]}},' +
                 '"rationale":{"type":"string"}}}')

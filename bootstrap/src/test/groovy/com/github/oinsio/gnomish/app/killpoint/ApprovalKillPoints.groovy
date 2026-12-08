@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app.killpoint
 import com.github.oinsio.gnomish.app.ParkPipelines
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 
@@ -54,7 +55,7 @@ final class ApprovalKillPoints {
     /** The premise: the gate's round, its park delivered and receipted, then the human's return. */
     private static TakeKillPointWorld returnedGate(TakeKillPointWorld world) {
         world.roundCommit(GateKillPoints.gated())
-        world.store.recordOutcome(world.taskId, new TaskOutcome.Paused(world.tipState(), GateKillPoints.GATE), TrackerWrite.OWED)
+        world.store.recordOutcome(world.taskId, new TaskOutcome.Paused(world.tipState(), FinalContextFixture.ANY, GateKillPoints.GATE), TrackerWrite.OWED)
         world.tracker.park(world.ref, ParkReason.CHECKPOINT, 'stopped for a human')
         world.store.confirmTerminalWrite(world.taskId)
         world.returnedAndReclaimed()

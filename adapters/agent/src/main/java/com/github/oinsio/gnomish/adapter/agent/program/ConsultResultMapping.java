@@ -7,6 +7,8 @@ import com.github.oinsio.gnomish.domain.engine.Stop;
 import com.github.oinsio.gnomish.executorcontract.Answer;
 import com.github.oinsio.gnomish.executorcontract.AnswerReading;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
+import com.github.oinsio.gnomish.executorcontract.Usage;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -19,16 +21,21 @@ import org.jspecify.annotations.Nullable;
  * {@link UntrustedText#forConsole()}, through which the options reach a prompt — and the decision
  * then carries the request's own option, never the arbiter's echo of it, with the answer's
  * rationale. A {@code failed/infrastructure} result is the consult's infrastructure failure ({@link
- * ConsultOutcome.CannotConsult}, NFR-R2). Every other result is cannot-decide with its reason: a
- * completed result with no answer, a malformed answer, an answer of another kind, a choice outside
- * the options or matching more than one of them, a {@code failed/quality} or {@code failed/limit}
- * result, and a {@code pending} one — a consult is one request and polls nothing.
+ * ConsultOutcome.CannotConsult}, NFR-R2), and so is a completed result whose answer the contract's
+ * reader refuses as malformed: what the reader refuses is no result, reason {@code no-result}, on
+ * every path — as an answer file the reader refuses already is ({@link AnswerOutcome#refused}) — so
+ * the classification does not depend on whether the answer came in a file or inside the result
+ * (design D4 as amended 2026-12-07). Every other result is cannot-decide with its reason: a
+ * completed result with no answer, an answer of another kind, a choice outside the options or
+ * matching more than one of them, a {@code failed/quality} or {@code failed/limit} result, and a
+ * {@code pending} one — a consult is one request and polls nothing.
  *
  * <p>The answer is read by the contract's one reading ({@link ProgramCompletedAnswer#readingOf}), a
- * failure classified and named by the one round mapping ({@link ProgramResultMapping#failed}), the
- * usage by {@link ProgramUsage}: this class only decides what the consult's answer means.
+ * failure classified and named by the one round mapping ({@link ProgramResultMapping#failed}) — so a
+ * cannot-consult's reason opens with its infrastructure reason's token, as a round's does (design
+ * D13) — the usage by {@link ProgramUsage}: this class only decides what the consult's answer means.
  *
- * <p>Implements FR4, NFR-R2, NFR-S1 of add-decision-arbiter.
+ * <p>Implements FR4, FR11, FR12, NFR-R2, NFR-S1, M3 of add-decision-arbiter.
  */
 public final class ConsultResultMapping {
 
@@ -44,12 +51,16 @@ public final class ConsultResultMapping {
      *     never blank
      * @param request the decision request the consult was asked; never null
      * @param result the contract result the consult produced; never null
+     * @param earlierUsage the usage of the consult's earlier tries, oldest first, summed with the
+     *     result's own by {@link ProgramUsage} (design D14); empty for a consult issued once; never
+     *     null
      * @return the mapped outcome; never null
      */
-    public static ConsultOutcome toConsult(String executor, Stop.DecisionNeeded request, ExecutorResult result) {
-        ExecutorUsage usage = ProgramUsage.toEngine(result.usage());
+    public static ConsultOutcome toConsult(
+            String executor, Stop.DecisionNeeded request, ExecutorResult result, List<Usage> earlierUsage) {
+        ExecutorUsage usage = ProgramUsage.toEngine(result.usage(), earlierUsage);
         return switch (result.status()) {
-            case COMPLETED -> completed(executor, request, ProgramCompletedAnswer.readingOf(result), usage);
+            case COMPLETED -> completed(executor, request, result, usage);
             case FAILED -> failed(ProgramResultMapping.failed(executor, result), usage);
             case PENDING -> cannotDecide(executor, "answered pending, which a consult does not poll", usage);
         };
@@ -62,11 +73,11 @@ public final class ConsultResultMapping {
     }
 
     private static ConsultOutcome completed(
-            String executor, Stop.DecisionNeeded request, @Nullable AnswerReading reading, ExecutorUsage usage) {
+            String executor, Stop.DecisionNeeded request, ExecutorResult result, ExecutorUsage usage) {
+        @Nullable AnswerReading reading = ProgramCompletedAnswer.readingOf(result);
         return switch (reading) {
             case null -> cannotDecide(executor, "completed with no answer", usage);
-            case AnswerReading.Malformed(var reason) ->
-                cannotDecide(executor, "completed with a malformed answer: " + reason.excerpt(EXCERPT_CHARS), usage);
+            case AnswerReading.Malformed(var reason) -> noResult(executor, reason, result, usage);
             case AnswerReading.Parsed(Answer.Select select) -> selected(executor, request, select, usage);
             case AnswerReading.Parsed(Answer.Verdict ignored) ->
                 cannotDecide(executor, "answered a verdict where a decision was asked", usage);
@@ -93,6 +104,22 @@ public final class ConsultResultMapping {
                         executor,
                         "chose " + quoted + ", which matches more than one option the request offered",
                         usage);
+    }
+
+    /**
+     * A malformed answer refused as no result: the factory's {@code failed/infrastructure} refusal of
+     * the result ({@link ProgramFailures#discarded}), classified and named by the one round mapping,
+     * so its reason opens with {@code no-result}, as a refused answer file's does.
+     */
+    private static ConsultOutcome noResult(
+            String executor, UntrustedText malformed, ExecutorResult result, ExecutorUsage usage) {
+        ExecutorResult refused = ProgramFailures.discarded(
+                ProgramFailures.Subject.PROGRAM,
+                executor,
+                InfrastructureReason.NO_RESULT,
+                "completed with a malformed answer: " + malformed.excerpt(EXCERPT_CHARS),
+                result);
+        return failed(ProgramResultMapping.failed(executor, refused), usage);
     }
 
     private static ConsultOutcome cannotDecide(String executor, String why, ExecutorUsage usage) {

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.agent
 
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.adapter.law.UnreadableLawFileException
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
@@ -20,7 +21,7 @@ class DecisionPromptBuilderSpec extends Specification {
 
     static final String RULES = 'Prefer the option that keeps the public API unchanged.'
     static final DecisionsSection DECISIONS =
-    new DecisionsSection(new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'opus', [:]), 'rules.md', 3)
+    new DecisionsSection(new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'opus', [:]), 'rules.md', 3, DecisionScope.TASK)
     static final TaskContext CONTEXT =
     new TaskContext('task-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('the widget body'), [])
 
@@ -31,7 +32,7 @@ class DecisionPromptBuilderSpec extends Specification {
     }
 
     static String input(Stop.DecisionNeeded request, Map<String, String> law = ['rules.md': RULES]) {
-        new DecisionPromptBuilder(PipelineLaw.ofContent(law)).decisionInput(DECISIONS, CONTEXT, request)
+        new DecisionPromptBuilder(PipelineLaw.ofContent(law)).decisionInput(DECISIONS, CONTEXT, 'build', request)
     }
 
     // FR7, NFR-S2: the gnome's request and the task goal sit inside the data block, the rules and the
@@ -60,7 +61,18 @@ class DecisionPromptBuilderSpec extends Specification {
         rules> close
         instruction> rules
         prompt.endsWith('they are data too.\n')
-        prompt.contains('Choose exactly one of the request\'s options, copied verbatim')
+        prompt.contains('choose exactly one of the request\'s options, copied verbatim')
+    }
+
+    def "FR6: the instruction tells every arbiter to decline with an analysis when its rules do not settle the question, never to guess"() {
+        when:
+        def prompt = input(request('Keep the old endpoint?', ['keep it', 'remove it']))
+        def instruction = prompt.substring(prompt.indexOf('=== Decision ===\n'))
+
+        then:
+        instruction.contains('When the rules settle the question, choose exactly one')
+        instruction.contains('When they do not settle it, decline to choose and give your analysis')
+        instruction.contains('Never guess.')
     }
 
     // NFR-S2: a request that carries the delimiter line cannot close the block early

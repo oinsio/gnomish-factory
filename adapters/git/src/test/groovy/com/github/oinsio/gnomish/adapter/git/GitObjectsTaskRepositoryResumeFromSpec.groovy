@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -78,7 +79,7 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
     /** A task branch whose tip records an {@code escalated} park owing a tracker write. */
     private void parked() {
         started()
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(exhausted(), EXHAUSTED), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(exhausted(), FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
     }
 
     private TaskState tipState() {

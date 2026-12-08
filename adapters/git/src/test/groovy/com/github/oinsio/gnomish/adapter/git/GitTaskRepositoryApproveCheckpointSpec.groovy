@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
@@ -71,8 +72,8 @@ class GitTaskRepositoryApproveCheckpointSpec extends Specification implements Ba
     private void parkedAt(TaskState state) {
         repository.createTask(new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), state)
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(state, EARLIER), TrackerWrite.NONE)
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(state, 'implement'), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(state, FinalContextFixture.ANY, EARLIER), TrackerWrite.NONE)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(state, FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
     }
 
     private Path worktree() {

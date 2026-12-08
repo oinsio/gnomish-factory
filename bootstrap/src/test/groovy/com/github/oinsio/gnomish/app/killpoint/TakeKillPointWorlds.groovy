@@ -60,11 +60,21 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
      * migrate-verify-to-executor-contract).
      */
     TakeKillPointWorld takeHostWorld(Path root, PipelineDefinition definition, List<String> inProcessEgress) {
-        Path clone = takeClone(root)
+        Path argv = Files.createDirectories(root).resolve('plain-round.log')
+        takeHostWorld(root, definition, inProcessEgress, FakeAgentSupport.propertiesCapturingArgv('plain-round', argv), argv, [:])
+    }
+
+    /**
+     * The host medium whose gnome is {@code binary}, its argv captured in {@code argv}, over a clone whose
+     * law also holds {@code lawFiles} (paths under {@code .gnomish/}) — the arbiter's rules of a stage
+     * that declares a {@code decisions} section (D15 of add-decision-arbiter).
+     */
+    TakeKillPointWorld takeHostWorld(
+            Path root, PipelineDefinition definition, List<String> inProcessEgress, FactoryProperties binary, Path argv,
+            Map<String, String> lawFiles) {
+        Path clone = takeClone(root, lawFiles)
         def registered = RegisteredCloneFixture.registered(root.resolve('home'), clone)
         def git = TaskGitFixture.real()
-        Path argv = root.resolve('plain-round.log')
-        def binary = FakeAgentSupport.propertiesCapturingArgv('plain-round', argv)
         def agent = new FactoryProperties(binary.instanceName(), binary.agentCliBinary(), null, null, null, null, null,
                 null, new EgressProperties([], inProcessEgress))
         // The second instance's git is the recording stand-in, so a row can bound what its pickup
@@ -138,10 +148,13 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
         createTask(world)
     }
 
-    private Path takeClone(Path root) {
+    private Path takeClone(Path root, Map<String, String> lawFiles = [:]) {
         Path clone = initWorkingRepo(root, 'my-project')
         Files.createDirectories(clone.resolve('.gnomish'))
         Files.writeString(clone.resolve('.gnomish/instructions.md'), 'build it\n')
+        lawFiles.each { String path, String content ->
+            Files.writeString(clone.resolve('.gnomish').resolve(path), content)
+        }
         commitAll(clone, 'init')
         addConvergedOrigin(clone, root)
         clone

@@ -48,7 +48,7 @@ public sealed interface ConsultOutcome {
 
     /**
      * The consult answered with no choice among the request's options: no answer, another answer
-     * kind, a malformed answer, a choice outside the options, or a non-infrastructure failure (D4).
+     * kind, a choice outside the options, or a non-infrastructure failure (D4).
      *
      * @param reason why no option was chosen; never blank
      * @param usage the consult's usage; never null
@@ -62,7 +62,8 @@ public sealed interface ConsultOutcome {
 
     /**
      * No answer could be obtained: the consult failed for infrastructure reasons — a timeout, a
-     * transport error, a process failure, or no arbiter bound to the run (NFR-R2).
+     * transport error, a process failure, an answer the contract's reader refused as malformed (no
+     * result, D4 as amended 2026-12-07), or no arbiter bound to the run (NFR-R2).
      *
      * @param reason what failed; never blank
      * @param usage the consult's usage; never null

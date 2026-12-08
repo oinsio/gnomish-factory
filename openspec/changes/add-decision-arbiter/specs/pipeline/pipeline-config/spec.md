@@ -31,6 +31,33 @@ load time.
 - **WHEN** rulesFile resolves outside `.gnomish/` (including via symlink)
 - **THEN** loading fails with a located ConfigError
 
+### Requirement: An executor may not take a human author's name
+The loader SHALL refuse an executor declared under `tracker` or `operator`, the names a human
+decision's author is recorded under, with a located configuration error.
+**Implements**: FR8, FR9 of add-decision-arbiter
+
+#### Scenario: An executor named after a human author is rejected
+- **WHEN** the law declares a `program` executor named `tracker`
+- **THEN** loading fails with a located configuration error naming the declaration and the reserved name
+
+### Requirement: The arbiter's section names the scope of its decisions
+A `decisions:` section MAY carry `scope`, one of `task` and `stage`; absent SHALL read as
+`task`. Every decision the stage's arbiter makes SHALL be recorded with that scope. Any other
+value SHALL be rejected as a located config error at load time.
+**Implements**: FR1, FR9 of add-decision-arbiter
+
+#### Scenario: A stage-scoped arbiter records stage-scoped decisions
+- **WHEN** a stage declares `decisions.scope: stage` and its arbiter decides
+- **THEN** the recorded decision carries scope stage and the stage's name
+
+#### Scenario: A section without a scope records task-scoped decisions
+- **WHEN** a stage's `decisions:` section names no `scope` and its arbiter decides
+- **THEN** the recorded decision carries scope task
+
+#### Scenario: An unknown scope value is rejected
+- **WHEN** a `decisions:` section declares `scope: item`
+- **THEN** loading fails with a located ConfigError naming the stage and the key
+
 ### Requirement: Decision rules join the law freeze
 The pipeline law freeze SHALL include every configured decision-rules file,
 read once at invocation start from the law source root, keyed like other

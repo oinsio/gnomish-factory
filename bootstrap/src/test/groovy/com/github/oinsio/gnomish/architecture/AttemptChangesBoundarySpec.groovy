@@ -108,7 +108,8 @@ class AttemptChangesBoundarySpec extends Specification {
                 ].sort()
     }
 
-    def "FR3, D8: the task base read has two callers, the usage walk and the attempt range"() {
+    // FR8, NFR-R1 of add-decision-arbiter (D12 step 5): the decision-commit walk reads its range through it too
+    def "FR3, D8: the task base read has three callers, the usage walk, the attempt range and the decision-commit walk"() {
         given:
         def sources = RepoSourceTree.productionSources()
 
@@ -116,6 +117,7 @@ class AttemptChangesBoundarySpec extends Specification {
         sources.any { RepoSourceTree.relative(it) == BASE_READ }
         spelling(sources, /TaskBase\s*\.\s*read\s*\(/) == [
             GIT + 'TaskHistory.java',
+            GIT + 'DecisionCommitWalk.java',
             SOURCE
         ].sort()
     }

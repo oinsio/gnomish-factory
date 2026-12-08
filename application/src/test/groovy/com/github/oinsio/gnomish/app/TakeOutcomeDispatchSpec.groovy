@@ -58,7 +58,7 @@ class TakeOutcomeDispatchSpec extends Specification {
         def dispatch = new TakeOutcomeDispatch(
                 VirtualTimeRetries.terminalWrite(), new AbortFuse(new AbortHandler(tracker, new VirtualClock()), 3),
                 RecordedHistoryFixtures.none())
-        dispatch.dispatch(outcome, CONTEXT, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), transitions())
+        dispatch.dispatch(outcome, BRANCH, TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), transitions())
     }
 
     private TerminalTransitions transitions() {
@@ -76,7 +76,7 @@ class TakeOutcomeDispatchSpec extends Specification {
 
     def "an Aborted outcome goes through the abort fuse and takes neither transition"() {
         when:
-        def result = dispatch(new TaskOutcome.Aborted(STATE, new AttemptKey('PROJ-1', 'build', 0), UntrustedText.subprocess('lost')))
+        def result = dispatch(new TaskOutcome.Aborted(STATE, CONTEXT, new AttemptKey('PROJ-1', 'build', 0), UntrustedText.subprocess('lost')))
 
         then: 'the abort facts come from one fresh fetch of the task'
         1 * tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
@@ -99,7 +99,7 @@ class TakeOutcomeDispatchSpec extends Specification {
     // Scenario: serve/factory-serve / Escalation parks without a prompt
     def "an Escalated outcome is parked for escalation through the park transition"() {
         when:
-        def result = dispatch(new TaskOutcome.Escalated(STATE, new EscalationReport.AttemptsExhausted(3)))
+        def result = dispatch(new TaskOutcome.Escalated(STATE, CONTEXT, new EscalationReport.AttemptsExhausted(3)))
 
         then:
         1 * tracker.park(REF, ParkReason.ESCALATION, _ as String)
@@ -120,7 +120,7 @@ class TakeOutcomeDispatchSpec extends Specification {
         def finalState = new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def result = dispatch(new TaskOutcome.Completed(finalState))
+        def result = dispatch(new TaskOutcome.Completed(finalState, CONTEXT))
 
         then:
         1 * tracker.finish(REF, { String summary -> summary.contains(BRANCH) })
@@ -138,7 +138,7 @@ class TakeOutcomeDispatchSpec extends Specification {
 
     def "a Paused outcome is parked at its checkpoint through the park transition"() {
         when:
-        def result = dispatch(new TaskOutcome.Paused(STATE, 'build'))
+        def result = dispatch(new TaskOutcome.Paused(STATE, CONTEXT, 'build'))
 
         then:
         1 * tracker.park(REF, ParkReason.CHECKPOINT, { String report ->

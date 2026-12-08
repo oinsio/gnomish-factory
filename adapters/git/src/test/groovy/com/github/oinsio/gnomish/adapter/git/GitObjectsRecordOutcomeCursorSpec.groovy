@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -64,7 +65,7 @@ class GitObjectsRecordOutcomeCursorSpec extends Specification implements BareGit
         })
         parking.createTask(new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(bareDir, 'refs/heads/base'), PIN, TaskState.atStageStart('implement'))
-        parking.recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), cannotExecute()),
+        parking.recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, cannotExecute()),
                 TrackerWrite.OWED)
 
         and: 'an environment that would answer a newer position, counting every ask'
@@ -94,9 +95,9 @@ class GitObjectsRecordOutcomeCursorSpec extends Specification implements BareGit
 
         where:
         kind | outcome
-        'Paused' | new TaskOutcome.Paused(TaskState.atStageStart('implement'), 'implement')
-        'Completed' | new TaskOutcome.Completed(TaskState.atStageStart('implement'))
-        'Aborted' | new TaskOutcome.Aborted(TaskState.atStageStart('implement'),
+        'Paused' | new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement')
+        'Completed' | new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY)
+        'Aborted' | new TaskOutcome.Aborted(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
                 new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.factory('guard violated'))
     }
 

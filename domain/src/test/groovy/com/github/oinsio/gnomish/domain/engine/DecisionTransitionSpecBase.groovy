@@ -37,7 +37,7 @@ abstract class DecisionTransitionSpecBase extends Specification {
     static final FakeWorkspace WORKSPACE = new FakeWorkspace()
     static final TaskContext CONTEXT = new TaskContext('TASK-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
     static final DecisionsSection DECISIONS =
-    new DecisionsSection(new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'opus', [:]), 'rules.md', 3)
+    new DecisionsSection(new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'opus', [:]), 'rules.md', 3, DecisionScope.TASK)
     static final ExecutorUsage CONSULT_USAGE = new ExecutorUsage(null, [],
     ['opus': new ModelUsage(new TokenUsage(120, 30, 0, 0), null)])
 
@@ -47,6 +47,39 @@ abstract class DecisionTransitionSpecBase extends Specification {
     def listener = new RecordingEventListener()
     def clock = new VirtualClock(Instant.parse('2026-12-06T10:00:00Z'))
     def arbiter = new ScriptedArbiter(persistence)
+
+    /** The process dying inside the decision append: nothing after it runs. */
+    static class Kill extends Error {}
+
+    /**
+     * The state the live run leaves when it dies at the decision append after the asking round's
+     * commit: the asking round committed with its consult outcome, the decision not.
+     */
+    TaskState killedAtDecisionCommit(StageDefinition stage, ConsultOutcome.Decided outcome) {
+        def killing = new ScriptedArbiter(persistence) {
+                    @Override
+                    void record(String taskId, Decision decision, TaskState reset) {
+                        throw new Kill()
+                    }
+                }
+        killing.outcomes << outcome
+        executor.scripted << asks()
+        try {
+            new Engine().run(pipeline(stage), CONTEXT, TaskState.atStageStart(stage.name()), WORKSPACE, portsWith(killing))
+            assert false: 'the live run was not killed at the decision append'
+        } catch (Kill ignored) {
+            // the kill: the asking round is committed, the decision is not
+        }
+        assert persistence.entries.size() == 1
+        persistence.entries.last().state
+    }
+
+    /** The run's ports with {@code other} as the decision-round port. */
+    EnginePorts portsWith(ScriptedArbiter other) {
+        def base = ports()
+        new EnginePorts(base.executor(), listener, persistence, base.time(), base.attemptDelivery(), base.describedExecutors(),
+                base.roundIdentity(), base.pendingBounds(), base.chainEnd(), base.diskProbe(), other)
+    }
 
     EnginePorts ports() {
         new EnginePorts(CheckRouting.of(executor, builtinRunner, new ScriptedCheckRounds(), new ScriptedCheckRounds()),

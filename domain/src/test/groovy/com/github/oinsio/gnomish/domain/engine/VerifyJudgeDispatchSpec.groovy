@@ -174,7 +174,7 @@ class VerifyJudgeDispatchSpec extends VerifyOrchestratorSpecBase {
     def "threads the task context through to the judge's request"() {
         given: 'a context carrying a decision and a passing judge'
         def context = new TaskContext('TASK-9', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [
-            new Decision('ship it', 'build', 'alice', java.time.Instant.EPOCH)
+            new Decision('ship it', 'build', 'alice', java.time.Instant.EPOCH, DecisionScope.TASK)
         ])
         def judges = new ScriptedCheckRounds([new Verdict.Pass(null, [])])
 

@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.agent.program.GuardedExecutor;
 import com.github.oinsio.gnomish.adapter.agent.program.ProgramFailures;
 import com.github.oinsio.gnomish.app.port.check.BoundCheck;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException;
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptCommitWorkspace;
@@ -13,6 +14,7 @@ import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.Executor;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.pendingkey.PendingKey;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
 import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
@@ -96,8 +98,10 @@ public final class AgentCheckBinding {
 
     private BoundCheck onHost(OnHost host, Workspace workspace) {
         if (!(workspace instanceof DirectoryWorkspace directory)) {
-            return refused("a check on the host runs over the working copy's directory, and the working"
-                    + " copy names none (" + workspace.getClass().getSimpleName() + ")");
+            return refused(
+                    InfrastructureReason.REFUSED,
+                    "a check on the host runs over the working copy's directory, and the working" + " copy names none ("
+                            + workspace.getClass().getSimpleName() + ")");
         }
         var environment = new HostTaskExecutionEnvironment(
                 directory.root(), runners.equipment().time().clock(), host.childEnv(), host.launch());
@@ -106,16 +110,21 @@ public final class AgentCheckBinding {
             host.law().seal(environment);
         } catch (RuntimeException e) {
             environment.dispose();
-            return refused("the run's law could not be sealed into its host environment: "
-                    + UntrustedText.factory(String.valueOf(e.getMessage())).excerpt(512));
+            return refused(
+                    InfrastructureReason.REFUSED,
+                    "the run's law could not be sealed into its host environment: "
+                            + UntrustedText.factory(String.valueOf(e.getMessage()))
+                                    .excerpt(512));
         }
         return guarded(environment, environment::dispose);
     }
 
     private BoundCheck inBox(FreshBoxSource source, Workspace workspace) {
         if (!(workspace instanceof AttemptCommitWorkspace attempt)) {
-            return refused("a check in a fresh box runs at the attempt commit, and the working copy names" + " none ("
-                    + workspace.getClass().getSimpleName() + ")");
+            return refused(
+                    InfrastructureReason.REFUSED,
+                    "a check in a fresh box runs at the attempt commit, and the working copy names" + " none ("
+                            + workspace.getClass().getSimpleName() + ")");
         }
         String commit = attempt.attemptCommitSha();
         CheckEnvironmentSource.Acquired box;
@@ -126,8 +135,14 @@ public final class AgentCheckBinding {
         } catch (RuntimeException e) {
             // The source disposed what it built; the failure is this request's answer, reported by the
             // check round's outcome — one failure, one log, at the engine's decision.
-            return refused("its fresh box at " + commit + " could not be materialized: "
-                    + UntrustedText.subprocess(String.valueOf(e.getMessage())).excerpt(512));
+            // Only a box the runtime could not create may be cured by a repeat (design D13 of
+            // add-decision-arbiter); the exception's owner names the reason.
+            // No request reached the executor, so the failure carries the reported zero (design D14).
+            return notIssued(
+                    CheckEnvironmentUnavailableException.reasonOf(e),
+                    "its fresh box at " + commit + " could not be materialized: "
+                            + UntrustedText.subprocess(String.valueOf(e.getMessage()))
+                                    .excerpt(512));
         }
         return guarded(box.environment(), box::close);
     }
@@ -142,11 +157,17 @@ public final class AgentCheckBinding {
                 release);
     }
 
-    private BoundCheck refused(String cause) {
+    private BoundCheck refused(InfrastructureReason why, String cause) {
         return BoundCheck.unboxed(new Refused(
                 runners.describe(),
                 ProgramFailures.infrastructure(
-                        ProgramFailures.Subject.AGENT, runners.name(), cause, UntrustedText.factory(""))));
+                        ProgramFailures.Subject.AGENT, runners.name(), why, cause, UntrustedText.factory(""))));
+    }
+
+    private BoundCheck notIssued(InfrastructureReason why, String cause) {
+        return BoundCheck.unboxed(new Refused(
+                runners.describe(),
+                ProgramFailures.notIssued(ProgramFailures.Subject.AGENT, runners.name(), why, cause)));
     }
 
     /** Where a check request's environment comes from. */

@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch;
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit;
+import com.github.oinsio.gnomish.app.port.git.TaskStoreGit;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.app.take.FinishTransition;
@@ -16,6 +17,7 @@ import com.github.oinsio.gnomish.app.take.RevocationDetectedException;
 import com.github.oinsio.gnomish.app.take.RevocationStopNote;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalTransitions;
+import com.github.oinsio.gnomish.app.take.TrackerAdvisoryNote;
 import com.github.oinsio.gnomish.domain.engine.Engine;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
@@ -45,20 +47,13 @@ import org.jspecify.annotations.Nullable;
  * D3 — no separate disposal here.
  *
  * <p>No sweep-lifecycle pass runs here, unlike {@link ContainerTerminalDrive}'s {@code run} path
- * (FR6, NFR-P1 of add-serve-sandbox-lifecycle). The tracked entry points own their own pass: {@code
- * take} sweeps once at startup with the ownership verdict of its tenure book and tracker ({@link
- * TakeCommandSupport#sweepSandboxLifecycle}), and {@code serve} sweeps on its periodic tick, off
- * the slot path by requirement. A pass here would be a third one — on the slot thread, and blind:
- * a claim-time pass carries no ownership verdict, and a no-verdict pass skips every {@code tracked}
- * object by construction, so the only objects it could ever act on are the {@code manual} ones of
- * somebody else's {@code gnomish run} session — acted on outside the daemon's ledger and vitals.
+ * (FR6, NFR-P1 of add-serve-sandbox-lifecycle). {@code take} sweeps once at startup with its verdict
+ * ({@link TakeCommandSupport#sweepSandboxLifecycle}), {@code serve} on its tick; a claim-time pass
+ * would carry no verdict, so it could act only on somebody else's {@code manual} objects.
  *
  * <p>A park here records its outcome on the branch and settles its marker exactly as host mode does
- * (FR10, design D12 of harden-task-branch-contract). Both halves used to be missing: the
- * factory-side bare-object repository implemented only the plain {@code TaskRepository}, so a
- * container park wrote nothing at all and every later resume re-parked the task against a branch
- * that had no park on it. The repository is a {@code TaskLifecycleStore} now, and this class drives
- * its {@code recordPark}/{@code confirmTerminalWrite} pair through the shared protocol.
+ * (FR10, design D12 of harden-task-branch-contract), through the repository's {@code
+ * recordPark}/{@code confirmTerminalWrite} pair and the shared protocol.
  *
  * <p>Kept in sync with {@link TakeEngineExecution}: both drive one engine run per claim through
  * the same {@code RunAssembly.assemble} contract, and in particular both hand it the task's
@@ -70,7 +65,8 @@ import org.jspecify.annotations.Nullable;
  * terminal-write retry derived from the slot's time equipment and the slot's abort fuse (design D22 of
  * supervise-daemon-loops-and-embed-dashboard); each twin only builds its {@link
  * TerminalTransitions} from its own park and finish closures, so neither can retry or abort a
- * terminal write differently from the other.
+ * terminal write differently from the other. Both announce an arbiter's decision through one {@link
+ * TrackerAdvisoryNote} over the claimed task and the factory clone (D9 of add-decision-arbiter).
  *
  * <p>Kept in sync with {@link com.github.oinsio.gnomish.app.take.RevocationHandler}: both must end
  * a revoked claim with the same two tracker writes — {@code postNote} of the one {@link
@@ -87,6 +83,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param assembly builds the {@code EnginePorts} bundle for the run; never null
  * @param branches the branch port the delivered cleanup classifies the tip through; never null
+ * @param store the task store an arbiter decision's advisory note is read through (D9 of
+ *     add-decision-arbiter); never null
  * @param dispatch the slot's outcome dispatch ({@link SlotWiring#outcomeDispatch()}); never null
  * @param credentialEnvVarsToScrub the declared credential variable names scrubbed from agent
  *     environments; never null
@@ -101,6 +99,7 @@ import org.jspecify.annotations.Nullable;
 record TakeContainerEngineExecution(
         RunAssembly assembly,
         TaskBranchGit branches,
+        TaskStoreGit store,
         TakeOutcomeDispatch dispatch,
         List<String> credentialEnvVarsToScrub,
         ClaimLossFlag claimLossFlag,
@@ -140,8 +139,10 @@ record TakeContainerEngineExecution(
             support.keepStopped();
             return TaskTierLaw.parkUndescribed(law.binding(), errors, order, state);
         }
+        var advisory = new TrackerAdvisoryNote(
+                order.tracker(), order.ref(), store, order.run().cloneDir());
         var assembled = assembly.withSandbox(support.pieces(pending, law.environmentLaw()))
-                .withDecisionLog(support.taskRepository())
+                .withDecisionLog(support.taskRepository(), advisory)
                 .assemble(order.run(), context, state, persistence, credentialEnvVarsToScrub, (DescribedLaw) described);
 
         TaskOutcome outcome = new Engine().run(definition, context, state, support.workspace(), assembled.ports());
@@ -176,7 +177,7 @@ record TakeContainerEngineExecution(
         var cleanup = DeliveredCleanup.container(branches, support);
         var finish = new FinishTransition.Fresh(
                 () -> {}, () -> cleanup.cleanUp(order.run().cloneDir(), branch));
-        return dispatch.dispatch(outcome, context, branchName, order, new TerminalTransitions(park, finish));
+        return dispatch.dispatch(outcome, branchName, order, new TerminalTransitions(park, finish));
     }
 
     /**
@@ -187,7 +188,7 @@ record TakeContainerEngineExecution(
      */
     private static void settleTerminalBoundary(SandboxRunSupport support, TaskOutcome outcome) {
         switch (outcome) {
-            case TaskOutcome.Completed completed -> support.completeAndDispose(completed.finalState());
+            case TaskOutcome.Completed completed -> support.completeAndDispose(completed);
             case TaskOutcome.Aborted aborted -> {
                 support.recordAborted(aborted);
                 support.keepStopped();

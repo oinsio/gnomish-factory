@@ -116,14 +116,16 @@ final class TakeReconcile {
         // before re-driving the write and adds no duplicate artifact (FR10).
         var transition = new ParkTransition.Recovered(parkDelivery, clearMarker);
         if (branch.outcome() instanceof RecordedOutcome.Paused(var passedStage)) {
-            var pausedOutcome = new TaskOutcome.Paused(finalState, passedStage);
-            return pauseExit.finish(pausedOutcome, branch.context(), branch.branchName(), order, retry, transition);
+            // A recovery path: the context is the branch's, read through the mapper (D15).
+            var pausedOutcome = new TaskOutcome.Paused(finalState, branch.context(), passedStage);
+            return pauseExit.finish(pausedOutcome, branch.branchName(), order, retry, transition);
         }
         // The only remaining park kind is Escalated: resumeExisting calls deliverPark solely for an
         // Escalated/Paused branch, and recordOutcome always records lastEscalation alongside an
         // Escalated outcome — so the report is present. The instanceof pattern above already handles
         // a null outcome (it simply doesn't match), so no explicit null case is needed here.
-        var escalated = new TaskOutcome.Escalated(finalState, requireEscalationReport(branch.lastEscalation()));
+        var escalated = new TaskOutcome.Escalated(
+                finalState, branch.context(), requireEscalationReport(branch.lastEscalation()));
         return TakeEscalationExit.exit(escalated, order, retry, transition);
     }
 

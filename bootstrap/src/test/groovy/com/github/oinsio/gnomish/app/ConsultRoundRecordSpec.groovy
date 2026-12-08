@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.agent.runner.FakeDialect
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.port.TaskRepository
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.TaskState
 
 /**
@@ -14,7 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
  */
 class ConsultRoundRecordSpec extends ConsultRoundSpecBase {
 
-    static final Decision DECISION = new Decision('keep it', 'plan', 'claude', null)
+    static final Decision DECISION = new Decision('keep it', 'plan', 'claude', null, DecisionScope.TASK)
     static final TaskState RESET = TaskState.atStageStart('plan')
 
     // FR5, D7, D12: the decision and its reset are one appendDecision of the attached repository

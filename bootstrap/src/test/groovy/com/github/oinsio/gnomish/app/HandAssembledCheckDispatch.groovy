@@ -41,7 +41,7 @@ final class HandAssembledCheckDispatch {
                 TestChildEnvironment.hostAllowlist().programGrant(), Path.of('/tmp'), LastRegisteredCommit.NONE)
         new CheckDispatch(ExecutorRegistry.of(DescribedLaws.none(), definition, PipelineLaw.ofContent([:]), equipment,
         builtIns ?: BuiltInEntriesFixture.of(clock), null, AgentEntryFixture.idle(equipment)), RunLaw.open(LawBinding.workingTree(lawRoot)).pinCheck(),
-        VerdictInput.IDENTIFIER_ONLY)
+        VerdictInput.IDENTIFIER_ONLY, new InfrastructureRetry(VirtualTimeEquipment.create()))
     }
 
     /**
@@ -54,7 +54,8 @@ final class HandAssembledCheckDispatch {
             Path lawRoot, BuiltInEntries builtIns, ProgramRoundEquipment equipment, FreshBoxSource freshBoxes) {
         new CheckRoundRoute(stages, new CheckDispatch(ExecutorRegistry.of(described, definition,
                 PipelineLaw.ofContent([:]), equipment, builtIns, freshBoxes, AgentEntryFixture.idle(equipment)),
-                RunLaw.open(LawBinding.workingTree(lawRoot)).pinCheck(), VerdictInput.IDENTIFIER_ONLY))
+                RunLaw.open(LawBinding.workingTree(lawRoot)).pinCheck(), VerdictInput.IDENTIFIER_ONLY,
+                new InfrastructureRetry(VirtualTimeEquipment.create())))
     }
 
     /**

@@ -37,6 +37,11 @@ public enum ReportPlane {
         }
 
         @Override
+        public String field(UntrustedText text) {
+            return text.forLog();
+        }
+
+        @Override
         String line(String text) {
             return LogText.forLog(text);
         }
@@ -56,6 +61,11 @@ public enum ReportPlane {
         @Override
         public String block(UntrustedText text) {
             return text.forComment();
+        }
+
+        @Override
+        public String field(UntrustedText text) {
+            return TextSafety.forCommentInline(text.forLog());
         }
 
         @Override
@@ -87,6 +97,18 @@ public enum ReportPlane {
      * @return the plane's rendering of a whole-capture block; never null
      */
     public abstract String block(UntrustedText text);
+
+    /**
+     * Renders one untrusted field that must stay on the line the factory opened for it — a list
+     * item's value: the log plane's one-line rendering (stripped, capped, line breaks shown as
+     * escapes), and on the comment plane mentions and issue references broken too — so a field
+     * cannot open a line of its own and forge one of the report's (FR8, NFR-S2 of
+     * add-decision-arbiter, the advisory note).
+     *
+     * @param text the carrier to render; never null
+     * @return the plane's one-line rendering; never null, never containing a line break
+     */
+    public abstract String field(UntrustedText text);
 
     /**
      * Renders one line of untrusted text that is not yet carried — a finding's message or locator,

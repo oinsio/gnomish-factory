@@ -31,7 +31,7 @@ class TaskOutcomeSpec extends Specification {
         def state = sampleState()
 
         when: 'a Completed outcome is created'
-        def outcome = new TaskOutcome.Completed(state)
+        def outcome = new TaskOutcome.Completed(state, FinalContextFixture.ANY)
 
         then: 'the final state is exposed exactly as constructed'
         outcome.finalState() == state
@@ -43,7 +43,7 @@ class TaskOutcomeSpec extends Specification {
         def state = sampleState()
 
         when: 'a Paused outcome is created'
-        def outcome = new TaskOutcome.Paused(state, 'build')
+        def outcome = new TaskOutcome.Paused(state, FinalContextFixture.ANY, 'build')
 
         then: 'both components are exposed exactly as constructed'
         outcome.finalState() == state
@@ -57,7 +57,7 @@ class TaskOutcomeSpec extends Specification {
         def report = sampleReport()
 
         when: 'an Escalated outcome is created'
-        def outcome = new TaskOutcome.Escalated(state, report)
+        def outcome = new TaskOutcome.Escalated(state, FinalContextFixture.ANY, report)
 
         then: 'both components are exposed exactly as constructed'
         outcome.finalState() == state
@@ -71,7 +71,7 @@ class TaskOutcomeSpec extends Specification {
         def key = sampleKey()
 
         when: 'an Aborted outcome is created'
-        def outcome = new TaskOutcome.Aborted(state, key, UntrustedText.subprocess('disk full: java.io.IOException ...'))
+        def outcome = new TaskOutcome.Aborted(state, FinalContextFixture.ANY, key, UntrustedText.subprocess('disk full: java.io.IOException ...'))
 
         then: 'each component is exposed exactly as constructed'
         outcome.finalState() == state
@@ -86,17 +86,17 @@ class TaskOutcomeSpec extends Specification {
 
         where:
         outcome << [
-            new TaskOutcome.Completed(sampleState()),
-            new TaskOutcome.Paused(sampleState(), 'build'),
-            new TaskOutcome.Escalated(sampleState(), sampleReport()),
-            new TaskOutcome.Aborted(sampleState(), sampleKey(), UntrustedText.subprocess('boom'))
+            new TaskOutcome.Completed(sampleState(), FinalContextFixture.ANY),
+            new TaskOutcome.Paused(sampleState(), FinalContextFixture.ANY, 'build'),
+            new TaskOutcome.Escalated(sampleState(), FinalContextFixture.ANY, sampleReport()),
+            new TaskOutcome.Aborted(sampleState(), FinalContextFixture.ANY, sampleKey(), UntrustedText.subprocess('boom'))
         ]
     }
 
     // FR10: Paused requires a non-blank passedStage — a pause names the stage that passed
     def "Paused rejects a blank passedStage with the component named"() {
         when: 'a Paused is created with a blank passedStage'
-        new TaskOutcome.Paused(sampleState(), passedStage)
+        new TaskOutcome.Paused(sampleState(), FinalContextFixture.ANY, passedStage)
 
         then: 'construction fails and the message names the blank component'
         def failure = thrown(IllegalArgumentException)
@@ -109,7 +109,7 @@ class TaskOutcomeSpec extends Specification {
     // FR10: Aborted requires a non-blank cause — a persistence failure must describe itself
     def "Aborted rejects a blank cause with the component named"() {
         when: 'an Aborted is created with a blank cause'
-        new TaskOutcome.Aborted(sampleState(), sampleKey(), UntrustedText.subprocess(cause))
+        new TaskOutcome.Aborted(sampleState(), FinalContextFixture.ANY, sampleKey(), UntrustedText.subprocess(cause))
 
         then: 'construction fails and the message names the blank component'
         def failure = thrown(IllegalArgumentException)
@@ -126,47 +126,47 @@ class TaskOutcomeSpec extends Specification {
 
         where:
         outcome | expected
-        new TaskOutcome.Completed(sampleState()) | 'completed'
-        new TaskOutcome.Paused(sampleState(), 'build') | 'paused: build'
-        new TaskOutcome.Escalated(sampleState(), sampleReport()) | 'escalated'
-        new TaskOutcome.Aborted(sampleState(), sampleKey(), UntrustedText.subprocess('boom')) | 'aborted: boom'
+        new TaskOutcome.Completed(sampleState(), FinalContextFixture.ANY) | 'completed'
+        new TaskOutcome.Paused(sampleState(), FinalContextFixture.ANY, 'build') | 'paused: build'
+        new TaskOutcome.Escalated(sampleState(), FinalContextFixture.ANY, sampleReport()) | 'escalated'
+        new TaskOutcome.Aborted(sampleState(), FinalContextFixture.ANY, sampleKey(), UntrustedText.subprocess('boom')) | 'aborted: boom'
     }
 
     // FR10: Completed outcomes are values — equal content means equal outcomes
     def "Completed outcomes with the same components are equal values"() {
         expect: 'two independently constructed Completed outcomes with equal content are equal'
-        new TaskOutcome.Completed(sampleState()) == new TaskOutcome.Completed(sampleState())
+        new TaskOutcome.Completed(sampleState(), FinalContextFixture.ANY) == new TaskOutcome.Completed(sampleState(), FinalContextFixture.ANY)
     }
 
     // FR10: Paused outcomes are values — equal content means equal outcomes
     def "Paused outcomes with the same components are equal values"() {
         expect: 'equal content is equal'
-        new TaskOutcome.Paused(sampleState(), 'build') == new TaskOutcome.Paused(sampleState(), 'build')
+        new TaskOutcome.Paused(sampleState(), FinalContextFixture.ANY, 'build') == new TaskOutcome.Paused(sampleState(), FinalContextFixture.ANY, 'build')
 
         and: 'a differing passedStage makes them unequal'
-        new TaskOutcome.Paused(sampleState(), 'build') != new TaskOutcome.Paused(sampleState(), 'test')
+        new TaskOutcome.Paused(sampleState(), FinalContextFixture.ANY, 'build') != new TaskOutcome.Paused(sampleState(), FinalContextFixture.ANY, 'test')
     }
 
     // FR10: Escalated outcomes are values — equal content means equal outcomes
     def "Escalated outcomes with the same components are equal values"() {
         expect: 'equal content is equal'
-        new TaskOutcome.Escalated(sampleState(), sampleReport()) ==
-                new TaskOutcome.Escalated(sampleState(), sampleReport())
+        new TaskOutcome.Escalated(sampleState(), FinalContextFixture.ANY, sampleReport()) ==
+                new TaskOutcome.Escalated(sampleState(), FinalContextFixture.ANY, sampleReport())
 
         and: 'a differing report makes them unequal'
-        new TaskOutcome.Escalated(sampleState(), new EscalationReport.AttemptsExhausted(1)) !=
-                new TaskOutcome.Escalated(sampleState(), new EscalationReport.AttemptsExhausted(2))
+        new TaskOutcome.Escalated(sampleState(), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)) !=
+                new TaskOutcome.Escalated(sampleState(), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(2))
     }
 
     // FR10: Aborted outcomes are values — equal content means equal outcomes
     def "Aborted outcomes with the same components are equal values"() {
         expect: 'equal content is equal'
-        new TaskOutcome.Aborted(sampleState(), sampleKey(), UntrustedText.subprocess('boom')) ==
-                new TaskOutcome.Aborted(sampleState(), sampleKey(), UntrustedText.subprocess('boom'))
+        new TaskOutcome.Aborted(sampleState(), FinalContextFixture.ANY, sampleKey(), UntrustedText.subprocess('boom')) ==
+                new TaskOutcome.Aborted(sampleState(), FinalContextFixture.ANY, sampleKey(), UntrustedText.subprocess('boom'))
 
         and: 'a differing cause makes them unequal'
-        new TaskOutcome.Aborted(sampleState(), sampleKey(), UntrustedText.subprocess('a')) !=
-                new TaskOutcome.Aborted(sampleState(), sampleKey(), UntrustedText.subprocess('b'))
+        new TaskOutcome.Aborted(sampleState(), FinalContextFixture.ANY, sampleKey(), UntrustedText.subprocess('a')) !=
+                new TaskOutcome.Aborted(sampleState(), FinalContextFixture.ANY, sampleKey(), UntrustedText.subprocess('b'))
     }
 
     private static String describe(TaskOutcome outcome) {

@@ -19,6 +19,21 @@ never a decision request, never a park.
 - **THEN** no consult happens and no task parks, and the round fails with one quality finding
   naming the validation error
 
+### Requirement: A stage round's instructions are the round prompt for every executor
+The `instructions` of a `transform` request SHALL be the round prompt (task goal, input
+artifacts, prior feedback, decisions in scope, control file, verify plan) built by one owner
+for the built-in agent and for a `program` executor alike; a `program` executor's request
+SHALL omit only the dialect's answer instruction.
+**Implements**: FR9 of add-decision-arbiter
+
+#### Scenario: A program executor is shown the decision it asked for
+- **WHEN** a `program` executor's stage round asked a decision request, the decision was recorded, and the next round's request is built
+- **THEN** the request's instructions carry the question, its options and the reply
+
+#### Scenario: A program executor's instructions carry the task goal and the control file
+- **WHEN** a `transform` request is built for a `program` executor
+- **THEN** its instructions carry the task goal and the stage's control file content
+
 ## MODIFIED Requirements
 
 ### Requirement: Decision request is the answer file

@@ -3,11 +3,13 @@ package com.github.oinsio.gnomish.adapter.agent.program;
 import com.github.oinsio.gnomish.app.describe.ExecutorEgress;
 import com.github.oinsio.gnomish.app.port.check.BoundCheck;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException;
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptCommitWorkspace;
 import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
 import java.util.function.BiFunction;
@@ -92,8 +94,11 @@ public final class ProgramCheckBinding {
             Workspace workspace,
             BiFunction<String, List<String>, CheckEnvironmentSource.Acquired> open) {
         if (!(workspace instanceof AttemptCommitWorkspace attempt)) {
-            return refused("a program verdict check runs in a fresh box at the attempt commit, and the"
-                    + " working copy names none (" + workspace.getClass().getSimpleName() + ")");
+            return refused(
+                    InfrastructureReason.REFUSED,
+                    "a program verdict check runs in a fresh box at the attempt commit, and the"
+                            + " working copy names none ("
+                            + workspace.getClass().getSimpleName() + ")");
         }
         String commit = attempt.attemptCommitSha();
         CheckEnvironmentSource.Acquired box;
@@ -104,8 +109,14 @@ public final class ProgramCheckBinding {
         } catch (RuntimeException e) {
             // The source disposed what it built; the failure is this request's answer, reported by
             // the check round's outcome — one failure, one log, at the engine's decision.
-            return refused("its fresh box at " + commit + " could not be materialized: "
-                    + UntrustedText.subprocess(String.valueOf(e.getMessage())).excerpt(512));
+            // Only a box the runtime could not create may be cured by a repeat (design D13 of
+            // add-decision-arbiter); the exception's owner names the reason.
+            // No request reached the executor, so the failure carries the reported zero (design D14).
+            return notIssued(
+                    CheckEnvironmentUnavailableException.reasonOf(e),
+                    "its fresh box at " + commit + " could not be materialized: "
+                            + UntrustedText.subprocess(String.valueOf(e.getMessage()))
+                                    .excerpt(512));
         }
         var executor = new ProgramExecutor(
                 program.declaration(),
@@ -124,11 +135,18 @@ public final class ProgramCheckBinding {
                 box::close);
     }
 
-    private BoundCheck refused(String cause) {
+    private BoundCheck refused(InfrastructureReason why, String cause) {
         return BoundCheck.unboxed(new UnboxedProgram(
                 program.describe(),
                 ProgramFailures.infrastructure(
-                        ProgramFailures.Subject.PROGRAM, program.declaration().name(), cause, emptyTail())));
+                        ProgramFailures.Subject.PROGRAM, program.declaration().name(), why, cause, emptyTail())));
+    }
+
+    private BoundCheck notIssued(InfrastructureReason why, String cause) {
+        return BoundCheck.unboxed(new UnboxedProgram(
+                program.describe(),
+                ProgramFailures.notIssued(
+                        ProgramFailures.Subject.PROGRAM, program.declaration().name(), why, cause)));
     }
 
     private static com.github.oinsio.gnomish.untrustedtext.UntrustedText emptyTail() {

@@ -1,6 +1,9 @@
 package com.github.oinsio.gnomish.app
 
+import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -8,6 +11,8 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.operatorevent.OperatorEvent
+import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -17,8 +22,12 @@ import spock.lang.Specification
  * stamped with the park's stage — the stage the recorded position names — and the author
  * {@code tracker}, and is appended to a copy of the context.
  *
+ * <p>A reply's {@code Supersedes: #<n>} line is judged against the decisions the resumed context
+ * records, and a line naming none of them is one WARN naming the task and the number (D8, second
+ * amendment of 2026-12-07, of add-decision-arbiter).
+ *
  * <p>D12 of add-tracker-port; FR1 of make-checkpoint-gate-durable; FR18 of
- * supervise-daemon-loops-and-embed-dashboard.
+ * supervise-daemon-loops-and-embed-dashboard; FR8, FR9 of add-decision-arbiter.
  */
 class ResumeDecisionCommitSpec extends Specification {
 
@@ -31,11 +40,19 @@ class ResumeDecisionCommitSpec extends Specification {
         UntrustedText.branchDocument('patch')
     ])
 
+    static final TaskContext CONTEXT = new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [])
+
+    private static TaskContext recording(int count) {
+        new TaskContext('PROJ-7', UntrustedText.tracker('t'), UntrustedText.tracker('b'), (1..<(count + 1)).collect {
+            new Decision("decision ${it}", 'build', 'claude@built-in', AT, DecisionScope.STAGE)
+        })
+    }
+
     // FR1 of make-checkpoint-gate-durable: at a gate the decision belongs to the stage that passed;
     //     past the pipeline's end to no stage
     def "a reply at #position is stamped with stage #stage and the tracker author"() {
         when:
-        def decision = ResumeDecisionCommit.decisionFor(new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), null, 'go on', AT)
+        def decision = ResumeDecisionCommit.decisionFor(new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), null, CONTEXT, 'go on', AT)
 
         then:
         decision.body() == 'go on'
@@ -54,7 +71,7 @@ class ResumeDecisionCommitSpec extends Specification {
     //     a decision request only
     def "a reply consuming #consumed records question #question"() {
         when:
-        def decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), consumed, 'refactor', AT)
+        def decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), consumed, CONTEXT, 'refactor', AT)
 
         then:
         decision.answers()?.question()?.forLog() == question
@@ -71,7 +88,7 @@ class ResumeDecisionCommitSpec extends Specification {
     def "appendTo returns a copy of the context with the decision last"() {
         given:
         def context = new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [])
-        def decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), null, 'go on', AT)
+        def decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), null, CONTEXT, 'go on', AT)
 
         when:
         def appended = ResumeDecisionCommit.appendTo(context, decision)
@@ -80,5 +97,69 @@ class ResumeDecisionCommitSpec extends Specification {
         appended.decisions() == [decision]
         appended.taskId() == 'PROJ-1'
         context.decisions().isEmpty()
+    }
+
+    // FR8, FR9 of add-decision-arbiter: the line is judged against the resumed context's decisions
+    def "a reply naming record 3 of the three the context records supersedes it, and nothing is reported"() {
+        given:
+        def reply = 'Supersedes: #3\nPatch it after all.'
+        Decision decision = null
+
+        when:
+        def logs = LogCaptureSupport.capture(ResumeDecisionCommit, Level.WARN) {
+            decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), null, recording(3), reply, AT)
+        }
+
+        then:
+        decision.supersedes() == 3
+        decision.body() == reply
+        logs.isEmpty()
+    }
+
+    // Scenario: pipeline/decision-arbiter / A line naming no earlier record is reported
+    // Scenario: pipeline/decision-arbiter / A mistyped line is reported
+    def "a reply opening with #firstLine over three records is recorded overruling none, with one WARN naming the task and the line"() {
+        given:
+        def reply = firstLine + '\nPatch it after all.'
+        Decision decision = null
+
+        when:
+        def logs = LogCaptureSupport.capture(ResumeDecisionCommit, Level.WARN) {
+            decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), null, recording(3), reply, AT)
+        }
+
+        then:
+        decision.supersedes() == null
+        decision.body() == reply
+        logs.size() == 1
+        logs[0].level == Level.WARN
+        logs[0].formattedMessage.startsWith(OperatorEvent.SUPERSEDE_LINE_MISTYPED.head())
+        logs[0].argumentArray.toList() == ['PROJ-7', logged]
+        !(logs[0].argumentArray[1] as String).contains('\u001b')
+
+        where:
+        firstLine || logged
+        'Supersedes: #7' || 'Supersedes: #7'
+        'supersedes:#3' || 'supersedes:#3'
+        'Supersedes:#1 \r' || 'Supersedes:#1'
+        'Supersedes: #3 \u001b[31mred' || UntrustedText.tracker('Supersedes: #3 \u001b[31mred').forLog()
+    }
+
+    // D8 as amended 2026-12-07, task 5.4a: the line is tracker text, bounded and flattened at the log exit
+    def "a mistyped line of any length leaves through the log exit, bounded as every tracker text"() {
+        given:
+        def line = 'supersedes ' + ('x' * 20_000)
+        Decision decision = null
+
+        when:
+        def logs = LogCaptureSupport.capture(ResumeDecisionCommit, Level.WARN) {
+            decision = ResumeDecisionCommit.decisionFor(TaskState.atStageStart('build'), null, recording(3), line, AT)
+        }
+
+        then:
+        decision.supersedes() == null
+        logs.size() == 1
+        logs[0].argumentArray[1] == UntrustedText.tracker(line).forLog()
+        (logs[0].argumentArray[1] as String).length() <line.length()
     }
 }

@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.Executor;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.pendingkey.PendingKey;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -19,10 +20,14 @@ import org.slf4j.LoggerFactory;
  * ProgramCheckBinding}, over the fresh box of one request). It probes the environment's guard before
  * each {@code start} and {@code poll} and again after each returns. A guard found dead, or a runtime
  * that cannot say, makes the request {@code failed/infrastructure} naming the guard, the probe's
- * message quoted as container text: before the request, no request is issued; after it, the
+ * message quoted as container text: before the request, no request is issued, and the failure carries
+ * the reported zero ({@link ProgramFailures#notIssued}), since nothing was spent; after it, the
  * executor's answer is replaced, its usage and denials kept, since they were spent. The engine reads
  * that as a cannot-verify for a check and an infrastructure failure for a stage round, so no attempt
- * is burned. An environment with no guard (the host) answers the probe by doing nothing.
+ * is burned. An environment with no guard (the host) answers the probe by doing nothing. The
+ * failure's reason is {@code environment}, except after an answer that was {@code pending}, whose
+ * discarded run the factory can no longer reach: that one is {@code no-result} (design D13 of
+ * add-decision-arbiter).
  *
  * <p>The decorator takes no {@code PendingAdoption} role and forwards none: the check round is the
  * one caller of an adoption (design D14 of migrate-verify-to-executor-contract), so the check binding
@@ -35,7 +40,7 @@ import org.slf4j.LoggerFactory;
  * tighten-spec-contract). One decorator serves one bound executor, used by one thread — the round's or
  * the check request's — so the observation is a plain field.
  *
- * <p>Implements FR15 of extract-agent-round-runner.
+ * <p>Implements FR15 of extract-agent-round-runner; FR11 of add-decision-arbiter.
  */
 public final class GuardedExecutor implements Executor {
 
@@ -102,12 +107,19 @@ public final class GuardedExecutor implements Executor {
         String message = deadGuard();
         return message == null
                 ? null
-                : ProgramFailures.infrastructure(subject, name, cause("before", message), UntrustedText.factory(""));
+                : ProgramFailures.notIssued(subject, name, InfrastructureReason.ENVIRONMENT, cause("before", message));
     }
 
     private ExecutorResult checkedAfter(ExecutorResult answered) {
         String message = deadGuard();
-        return message == null ? answered : ProgramFailures.discarded(subject, name, cause("after", message), answered);
+        if (message == null) {
+            return answered;
+        }
+        // A discarded pending answer leaves a run going that the box's guard no longer watches: a
+        // repeat would start a second one, so it is no result, never an environment failure (D13).
+        InfrastructureReason why =
+                answered.pendingKey() != null ? InfrastructureReason.NO_RESULT : InfrastructureReason.ENVIRONMENT;
+        return ProgramFailures.discarded(subject, name, why, cause("after", message), answered);
     }
 
     private static String cause(String when, String message) {

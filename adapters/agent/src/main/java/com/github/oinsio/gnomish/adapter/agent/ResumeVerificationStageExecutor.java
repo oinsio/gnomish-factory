@@ -110,7 +110,7 @@ public final class ResumeVerificationStageExecutor implements StageExecutor {
             String executor = request.stage().executor().registryName();
             var recovered =
                     AnswerOutcome.ofAgent(Role.TRANSFORM, executor, p.answer(), UntrustedText.factory(""), RECOVERED);
-            return ProgramResultMapping.toEngine(executor, Role.TRANSFORM, key, recovered, List.of());
+            return ProgramResultMapping.toEngine(executor, Role.TRANSFORM, key, recovered, List.of(), List.of());
         }
         return delegate.execute(request);
     }

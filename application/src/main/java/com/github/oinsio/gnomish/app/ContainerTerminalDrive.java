@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.PendingVerification;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport;
+import com.github.oinsio.gnomish.app.take.AdvisoryNote;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
@@ -82,7 +83,7 @@ final class ContainerTerminalDrive {
             throw undescribed;
         }
         var assembled = assembly.withSandbox(support.pieces(pending, law.environmentLaw()))
-                .withDecisionLog(support.taskRepository())
+                .withDecisionLog(support.taskRepository(), AdvisoryNote.NONE)
                 .assemble(order, context, state, support.persistence(), List.of(), described);
 
         var returnPath = new TerminalOutcomeRender.ReturnPath(order.cloneDir(), context.taskId());
@@ -111,7 +112,7 @@ final class ContainerTerminalDrive {
             parkAndKeep(support, outcome);
             throw new RunParkedException(outcome, returnPath);
         }
-        support.completeAndDispose(support.readFinalState());
+        support.completeAndDispose(new TaskOutcome.Completed(support.readFinalState(), outcome.finalContext()));
         // A manual run has no tracker to write to, so the completion's destructive last step follows
         // its intent immediately — there is no external effect between them to wait on (FR10 of
         // harden-task-branch-contract).

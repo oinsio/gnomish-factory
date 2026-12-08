@@ -85,7 +85,7 @@ class CommandRoundEngineSpec extends Specification {
         then:
         outcome instanceof TaskOutcome.Escalated
         def report = outcome.report() as EscalationReport.CannotExecute
-        report.cause().raw().startsWith("command './gradlew build' cannot execute: exit code ${code} (${meaning})".toString())
+        report.cause().raw().startsWith("no-result: command './gradlew build' cannot execute: exit code ${code} (${meaning})".toString())
         outcome.finalState().attemptsUsed() == 0
         harness.persisted.isEmpty()
         harness.builtinRunner.calls.isEmpty()
@@ -108,7 +108,7 @@ class CommandRoundEngineSpec extends Specification {
         then:
         outcome instanceof TaskOutcome.Escalated
         (outcome.report() as EscalationReport.CannotExecute).cause().raw() ==
-                "command './gradlew build' could not be started: could not start process: sh"
+                "no-result: command './gradlew build' could not be started: could not start process: sh"
         outcome.finalState().attemptsUsed() == 0
         harness.persisted.isEmpty()
         escalatedOnce()
@@ -129,7 +129,7 @@ class CommandRoundEngineSpec extends Specification {
         and:
         outcome instanceof TaskOutcome.Escalated
         (outcome.report() as EscalationReport.CannotExecute).cause().raw() ==
-                "command './gradlew build' outlived its roundTimeout of PT0.1S and its process tree was killed; it printed nothing"
+                "deadline: command './gradlew build' outlived its roundTimeout of PT0.1S and its process tree was killed; it printed nothing"
         outcome.finalState().attemptsUsed() == 0
         harness.persisted.isEmpty()
         harness.builtinRunner.calls.isEmpty()

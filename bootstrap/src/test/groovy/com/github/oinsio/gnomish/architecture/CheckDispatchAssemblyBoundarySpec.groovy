@@ -45,6 +45,7 @@ class CheckDispatchAssemblyBoundarySpec extends Specification {
         (APP + 'CheckRoundProtectedChangesSpec.groovy'): 'subject: the dispatch\'s read of a request\'s protected changes over a scripted attempt-changes source (task 7.4 of harden-verification-integrity)',
         (APP + 'JudgeDispatchSpecBase.groovy'): 'subject: a judge check through the dispatch to the claude entry\'s check half (task 4.1 of extract-agent-round-runner)',
         (APP + 'ConsultRoundSpecBase.groovy'): 'subject: an arbiter consult through the registry to the claude entry\'s check half (task 3.2 of add-decision-arbiter)',
+        (APP + 'PlantedInstructionConsultSpecBase.groovy'): 'subject: a planted instruction through a program arbiter\'s consult, the registry\'s program entry over a stand-in (M3, NFR-S1 of add-decision-arbiter)',
         (APP + 'ExecutorDispatchSpec.groovy'): 'subject: the stage dispatch over a registry',
         (APP + 'ExecutorRegistryCommandSpec.groovy'): 'subject: the registry\'s command entry',
         (APP + 'ExecutorRegistryEntrySpec.groovy'): 'subject: the registry\'s entries',

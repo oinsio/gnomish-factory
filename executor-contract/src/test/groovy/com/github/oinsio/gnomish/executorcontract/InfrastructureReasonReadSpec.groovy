@@ -22,6 +22,7 @@ class InfrastructureReasonReadSpec extends Specification {
         '{"status":"failed","failureClass":"infrastructure","reason":"r","usage":{"provenance":"ABSENT"},' + member + '}'
     }
 
+    // Scenario: executor/wire-contract / A reason an executor may name survives its result file
     def "FR11: a result carrying the reason #reason, written as a result file, reads back with it"() {
         given:
         def written = new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, t('r'), null,
@@ -92,13 +93,18 @@ class InfrastructureReasonReadSpec extends Specification {
         Status.PENDING | null | '{"status":"pending","pendingKey":"k","infrastructureReason":"deadline","reason":"r","usage":{"provenance":"ABSENT"}}'
     }
 
-    def "FR11: a failed/infrastructure the reading composes carries no reason"() {
+    // Design D13 (task 4.3b): a failure the reading composes itself — the factory, not the executor,
+    // names it — is no-result, whatever reason the unreadable document wrote.
+    def "FR11: a failed/infrastructure the reading composes is no-result, the written reason ignored"() {
         expect:
         read('{"status":"done","infrastructureReason":"deadline","usage":{"provenance":"ABSENT"}}').with {
-            failureClass() == FailureClass.INFRASTRUCTURE && infrastructureReason() == null
+            failureClass() == FailureClass.INFRASTRUCTURE && infrastructureReason() == InfrastructureReason.NO_RESULT
         }
-        read('{"status":"failed","failureClass":"oops","infrastructureReason":"refused","usage":{"provenance":"ABSENT"}}').with {
-            failureClass() == FailureClass.INFRASTRUCTURE && infrastructureReason() == null
+        read('{"status":"failed","failureClass":"oops","infrastructureReason":"environment","usage":{"provenance":"ABSENT"}}').with {
+            failureClass() == FailureClass.INFRASTRUCTURE && infrastructureReason() == InfrastructureReason.NO_RESULT
+        }
+        read('{"status":"pending","usage":{"provenance":"ABSENT"}}').with {
+            failureClass() == FailureClass.INFRASTRUCTURE && infrastructureReason() == InfrastructureReason.NO_RESULT
         }
     }
 

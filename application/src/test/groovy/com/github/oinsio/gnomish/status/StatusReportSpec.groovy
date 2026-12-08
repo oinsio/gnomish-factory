@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -91,7 +92,7 @@ class StatusReportSpec extends Specification {
         def round = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, STARTED, [failedCheck],
         new ExecutorUsage(Duration.ofSeconds(5), [], [:]), [], Stop.none())
         def state = TaskState.atStageStart('implement').recordQualityFailure(round, ExecutorVersions.none())
-        def decision = new Decision('patch in place', 'plan', 'operator', STARTED)
+        def decision = new Decision('patch in place', 'plan', 'operator', STARTED, DecisionScope.TASK)
         def ctx = context([decision])
 
         when: 'a report is built'
@@ -111,8 +112,8 @@ class StatusReportSpec extends Specification {
     // Scenario: observability/status-report / The last escalation and the last decision
     def "resolves lastDecision to the last recorded decision"() {
         given: 'a context with two chronological decisions'
-        def first = new Decision('first', null, null, null)
-        def second = new Decision('second', 'plan', 'operator', STARTED)
+        def first = new Decision('first', null, null, null, DecisionScope.TASK)
+        def second = new Decision('second', 'plan', 'operator', STARTED, DecisionScope.TASK)
         def ctx = context([first, second])
 
         when: 'a report is built'
@@ -207,7 +208,7 @@ class StatusReportSpec extends Specification {
     // FR11: decisions is defensively copied and unmodifiable
     def "exposes decisions as unmodifiable"() {
         given: 'a report'
-        def decision = new Decision('do it', null, null, null)
+        def decision = new Decision('do it', null, null, null, DecisionScope.TASK)
         def report = new StatusReport('t1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), new Position.AtStage('stage'), 0, [], [decision], decision,
         UsageSnapshot.EMPTY, null, null)
 

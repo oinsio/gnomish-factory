@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
+import java.time.Instant
 import spock.lang.Specification
 
 /**
@@ -10,7 +11,8 @@ import spock.lang.Specification
 class EscalationReportConsultsSpec extends Specification {
 
     static final UntrustedText QUESTION = UntrustedText.agent('Pick one?')
-    static final ConsultOutcome CANNOT = new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), ExecutorUsage.none())
+    static final RecordedConsult CANNOT = new RecordedConsult('claude', DecisionScope.TASK, Instant.parse('2026-12-07T10:00:00Z'),
+    new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')))
 
     // FR6: a request no arbiter was asked about carries no consult, and equals the history-less form
     def "FR6: the two-part form carries an empty consult history"() {

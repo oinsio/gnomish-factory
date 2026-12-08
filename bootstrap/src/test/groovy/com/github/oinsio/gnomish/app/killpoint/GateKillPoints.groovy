@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -163,8 +164,8 @@ final class GateKillPoints {
 
     private static TaskOutcome outcome(TakeKillPointWorld world, ParkReason reason) {
         reason == ParkReason.CHECKPOINT
-                ? new TaskOutcome.Paused(world.tipState(), GATE)
-                : new TaskOutcome.Escalated(world.tipState(), world.recordedStop())
+                ? new TaskOutcome.Paused(world.tipState(), FinalContextFixture.ANY, GATE)
+                : new TaskOutcome.Escalated(world.tipState(), FinalContextFixture.ANY, world.recordedStop())
     }
 
     /** The round commit of a {@code manual} pass: the pass recorded, the position at the gate. */

@@ -86,9 +86,9 @@ class DecisionCarryingResumeSpec extends Specification {
     // Scenario: pipeline/stage-engine / Decision-carrying resume
     def "the full decisions list reaches the executor request verbatim and from the recorded stage"() {
         given: 'a context whose decisions carry two prior answers plus one the caller just appended'
-        def older = new Decision('use postgres', 'design', 'alice', Instant.parse('2026-07-10T00:00:00Z'))
-        def middle = new Decision('single region', null, null, null)
-        def appended = new Decision('yes, add the migration', 'build', 'bob', Instant.parse('2026-07-16T00:00:00Z'))
+        def older = new Decision('use postgres', 'design', 'alice', Instant.parse('2026-07-10T00:00:00Z'), DecisionScope.TASK)
+        def middle = new Decision('single region', null, null, null, DecisionScope.TASK)
+        def appended = new Decision('yes, add the migration', 'build', 'bob', Instant.parse('2026-07-16T00:00:00Z'), DecisionScope.TASK)
         def decisions = [older, middle, appended]
         def context = new TaskContext('TASK-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), decisions)
         def stageDef = stage('build', 5, [builtin('files_exist')])
@@ -124,7 +124,7 @@ class DecisionCarryingResumeSpec extends Specification {
     // Scenario: pipeline/stage-engine / Decision-carrying resume
     def "a caller-reset counter is what lets the run proceed instead of escalating"() {
         given: 'a 2-attempt stage and a context carrying one decision'
-        def decision = new Decision('proceed', null, null, null)
+        def decision = new Decision('proceed', null, null, null, DecisionScope.TASK)
         def context = new TaskContext('TASK-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [decision])
         def stageDef = stage('build', 2, [builtin('files_exist')])
 
@@ -157,7 +157,7 @@ class DecisionCarryingResumeSpec extends Specification {
     //      this asserts it on the same decision-carrying resume).
     def "the same decisions reach the judge vote on the run"() {
         given: 'a context with a decision and a single-vote judge check that passes'
-        def decision = new Decision('accept the tradeoff', 'review', 'carol', null)
+        def decision = new Decision('accept the tradeoff', 'review', 'carol', null, DecisionScope.TASK)
         def context = new TaskContext('TASK-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [decision])
         def judge = JudgeChecks.agent('criteria.md', 'judge-model')
         def stageDef = stage('review', 5, [judge])

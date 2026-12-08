@@ -392,6 +392,53 @@ parked task back to `ready` without replying, and the parked reason was a
 pending question, the factory parks it again restating the question rather
 than guessing.
 
+The report comment of an escalation park — and of the re-park that restates an unanswered
+question — is the question (or the reason the stage stopped), then the task's decisions, then the
+return path. The decisions are the same `Decisions:` block the finish and checkpoint reports
+print: each one numbered (the number a `Supersedes: #<n>` line names), with its author and stage,
+its text fenced as machine output. A task with no decision has no such block. So a decision whose
+advisory note the tracker refused is still in front of you when you are asked to act:
+
+```text
+The gnome asked:
+Which approach?
+Options:
+A
+B
+
+Decisions:
+  - #1 (by claude@built-in) [stage: plan]
+    Untrusted machine output:
+    ~~~~
+    use postgres
+    ~~~~
+  - #2 (by tracker) [stage: build]
+    Untrusted machine output:
+    ~~~~
+    keep the schema
+    ~~~~
+
+Reply in the tracker and move the task back to ready to continue.
+```
+
+A tracker refuses a comment over its length limit on every retry, so no text the factory
+publishes is longer than the **comment budget** (28,000 characters, under Jira Cloud's 32,767).
+A report or a park comment that would be longer is shortened in a fixed order: the round list of
+a finish or checkpoint report collapses first (its oldest rounds by their summary line, then
+counted on one line naming `gnomish usage`); then the report's repeat of the last decision keeps
+its head line; then the decision list keeps its newest records under one line —
+``(N decisions not listed here; `gnomish status` lists every decision)`` — with the kept records'
+numbers unchanged; then the newest decision's text is cut head and tail. The question and its
+options are never shortened this way. Should a text still be over the budget — a question longer
+than the budget itself, or any other publication — it is posted with its head and its tail kept
+around one line `… [N characters omitted] …`, and the factory logs one `[GF204]` warning naming
+the tracker operation, the task and the lengths. `gnomish status` always shows the whole task.
+
+The parks that report a condition of the factory rather than ask about the task — an abort, a
+law that cannot be read, a base that cannot be resolved, a quarantined branch — carry no
+decisions; the task reaches an escalation park, a checkpoint or a finish afterwards, and that
+report lists them.
+
 Every escalation report names its own return path: reply and move to ready if
 a question is open; just move to ready if the fix was environmental (a
 `needs-human` from an infrastructure problem, or a manual pipeline checkpoint) —
@@ -400,6 +447,87 @@ without a question (an exhausted attempt limit, an infrastructure park) resets
 the stage's attempts and clears the recorded outcome in one branch commit
 (`gnomish: task resumed`) before any round runs, so a run killed after that
 point does not grant a second fresh attempt budget to the next claim.
+
+### Advisory notes: an arbiter's decision
+
+When a stage declares an arbiter and the arbiter decides a gnome's question, the task is not
+parked: the decision is committed to the task branch and the next round starts at once. The
+factory announces each such decision with one comment on the task, the **advisory note**:
+
+```text
+**Advisory decision #3** — decided by the arbiter; the stage continues without waiting.
+
+- Author: claude@built-in
+- Stage: plan
+- Scope: task (every later round of the task)
+- Decision commit: `<the commit that recorded it>`
+- Question: <the gnome's question>
+
+The decision and its rationale:
+<the chosen option and the arbiter's reasoning, fenced as machine output>
+
+To overrule it, park the task and reply with this as the reply's first line, followed by your decision:
+Supersedes: #3
+```
+
+`#3` is the decision's number, its position in the task's decision list (the same number
+`gnomish status` prints). The question, the chosen option and the rationale are model output, so
+they are shown as inert text — controls removed, mentions and issue references broken — and the
+chosen option with its rationale sits in a fenced block labeled as machine output.
+
+The note informs; it does not wait. To veto, use the existing escalation flow: park the task and
+reply with the `Supersedes: #<n>` line the note prints (next section). No new tracker status
+exists for an advisory decision.
+
+If the factory dies between the decision commit and the note, the next pickup posts the note
+before it runs a round. The tracker offers no read of comments to check against, so a kill after
+the note and before the next round's commit can leave the same note twice; both name the same
+decision commit and number, so they describe one decision. A note that cannot be posted (the
+tracker refuses it, or the branch cannot be read) logs one `[GF203]` warning naming the task and
+the decision's number (when the branch could be read), and the work continues; the decision is
+still on the branch, where `gnomish status` shows it, and the next report the task posts to the
+tracker lists it (below).
+`gnomish run` has no tracker and posts no note: its operator is at the terminal, where the
+consult's log line and `gnomish status` show the decision.
+
+A decision's author tells who made it. A human's reply is recorded under one of two reserved
+names: `tracker` for a reply posted on the tracker and picked up by `take` or `serve`, `operator`
+for a `gnomish run --resume --decision`. An arbiter's decision carries its executor's registry
+name. A decision is the arbiter's when its author is present and is neither reserved name, so a
+human's decision is never announced as an arbiter's, and an arbiter renamed between its decision
+and a pickup keeps its note. For the same reason `.gnomish/config.yaml` cannot declare an executor
+named `tracker` or `operator`: law load fails with a located error at `executors.<name>` naming
+the reserved name.
+
+### Overruling an earlier decision: `Supersedes: #<n>`
+
+A reply may overrule a decision the task already records — typically an
+arbiter's advisory decision — by opening with exactly one line naming it:
+
+```text
+Supersedes: #3
+Keep the postgres schema; the sqlite one cannot hold the audit table.
+```
+
+`<n>` is the decision's number: its position in the task's decision list,
+counted from one. `gnomish status` prints it at the head of each decision
+(`#1`, `#2`, …), the decision's text indented under that line, and marks a
+decision a later one overrules with that record's number
+(`#3 (superseded by #4) …`); when several later decisions
+overrule the same one, the mark names the earliest of them. The reply is
+recorded as a new decision that supersedes record `n`, its body the whole
+reply, line included; later rounds are briefed with it and no longer with
+record `n`, which stays on the branch. The line must be the reply's first
+non-blank line, spelled exactly so — capital `S`, one space, `#`, a number
+without a leading zero; blanks before or after it are ignored. A reply whose
+first non-blank line does not begin with the word `supersedes` is an ordinary
+decision, read as before. A line that begins
+with the word in any letter case but is not that line — `Supersedes:#3`,
+`supersedes: #3`, `Supersedes: #03`, text after the number, or a number that names no
+decision the task records (`Supersedes: #7` on a task with three) — is recorded
+as an ordinary decision and logs one `[GF202]` warning naming the task and the
+line, so a mistyped veto is seen. The same line works in
+`gnomish run --resume --decision`.
 
 ### Answering with edits: `gnomish admit`
 
@@ -535,6 +663,18 @@ checkpoint, and exits without running a stage — so the task is never
 delivered past a checkpoint its pipeline asked for, even when the `manual`
 stage is the last one. `gnomish status` shows the same
 `awaiting approval after '<stage>'` line whether or not the park was recorded.
+
+## The Decision Arbiter
+
+A stage may name an arbiter, which decides a gnome's question under a rules file you write
+instead of parking the task: an optional `decisions:` section of the stage's `stage.yaml`, with
+the arbiter's `executor` block, a `rulesFile` under `.gnomish/`, a `maxDecisions` cap (default
+3) and an optional `scope`. That section, at the task's law commit, is the one place that says
+which executor arbitrates the stage, under which rules and with which cap; a stage without it
+parks every question for a human, as before. How to configure it, how to write the rules, how a
+veto reaches the task, what consults cost and the operator lines they write are in
+[`operator-guide-arbiter.md`](operator-guide-arbiter.md). The advisory note and the
+`Supersedes: #<n>` reply are described above.
 
 ## Finished Tasks Are Terminal
 

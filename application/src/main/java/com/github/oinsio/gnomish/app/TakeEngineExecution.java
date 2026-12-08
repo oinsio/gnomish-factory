@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.app.take.RevocationDetectedException;
 import com.github.oinsio.gnomish.app.take.RevocationHandler;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalTransitions;
+import com.github.oinsio.gnomish.app.take.TrackerAdvisoryNote;
 import com.github.oinsio.gnomish.domain.engine.Engine;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
@@ -32,8 +33,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>{@link Engine#run} returns {@code Aborted} as a plain value, never as a thrown exception
  * ({@link AbortedException} is a {@link RunnerOutcomeLoop}-only wrapper decision; every arm of the
- * engine's exhaustive switch returns a value). So an {@code Aborted} return here is routed to {@link
- * com.github.oinsio.gnomish.app.take.AbortHandler} — task 5.3's infrastructure-abort protocol — with
+ * engine's exhaustive switch returns a value), routed to the infrastructure-abort protocol with
  * fresh {@link com.github.oinsio.gnomish.app.port.tracker.AbortFacts} for the K-fuse decision.
  *
  * <p>A revocation is detected by querying {@link RevocationCheckingAttemptPersistence#revocation()}
@@ -55,7 +55,8 @@ import org.jspecify.annotations.Nullable;
  * terminal-write retry derived from the slot's time equipment and the slot's abort fuse (design D22 of
  * supervise-daemon-loops-and-embed-dashboard); each twin only builds its {@link
  * TerminalTransitions} from its own park and finish closures, so neither can retry or abort a
- * terminal write differently from the other.
+ * terminal write differently from the other. Both announce an arbiter's decision through one {@link
+ * TrackerAdvisoryNote} over the claimed task and the factory clone (D9 of add-decision-arbiter).
  *
  * <p>Implements FR9, FR12, D2, D3 of add-tracker-port; FR9 of add-project-registry; FR18, FR22 of
  * supervise-daemon-loops-and-embed-dashboard.
@@ -123,8 +124,7 @@ record TakeEngineExecution(
         PipelineDefinition definition = order.run().definition();
         Path worktree = bootstrap.worktreePath();
         String taskId = bootstrap.taskId();
-        // The task's repository is the one its law is bound to (D12): the binding is the only
-        // owner of that root, so the clone dir is read from it rather than carried twice.
+        // The task's repository is the one its law is bound to (D12): the binding owns that root.
         Path cloneDir = lawBinding.repositoryRoot();
         var taskRepository = git.store().taskRepository(registeredClone);
         // The run's one round cell (design D22 of migrate-verify-to-executor-contract), built before
@@ -134,9 +134,8 @@ record TakeEngineExecution(
         var persistence = new RevocationCheckingAttemptPersistence(
                 delegate, order.tracker(), order.ref(), order.instanceId(), claimLossFlag, git.epochs());
         var workspace = assembly.workspaceAt(worktree);
-        // D5 of define-executor-contract: the describe preflight, on the host, over the worktree
-        // the rounds run in, after the law is bound and before the engine. Fresh and resume both
-        // funnel through here; every failure parks the task as an invalid law does. The law opens here, once (D8).
+        // D5 of define-executor-contract: the describe preflight over the rounds' worktree, before the
+        // engine; every failure parks the task as an invalid law does. The law opens here, once (D8).
         var law = assembly.openLaw(lawBinding);
         var described =
                 assembly.describe(order.run(), new DescribeMedium.Host(worktree), credentialEnvVarsToScrub, law);
@@ -144,9 +143,10 @@ record TakeEngineExecution(
             return TaskTierLaw.parkUndescribed(lawBinding, errors, order, state);
         }
         // The one take attachment point of the mid-round push (D3 of wire-host-mid-round-push) and the
-        // decision log (D7 of add-decision-arbiter): fresh (TakeFreshClaim) and resume both funnel here.
+        // decision log with its advisory note (D7, D9 of add-decision-arbiter): fresh and resume funnel here.
+        var note = new TrackerAdvisoryNote(order.tracker(), order.ref(), git.store(), cloneDir);
         var assembled = assembly.withHostGitPush(git.midRoundPush(), run)
-                .withDecisionLog(taskRepository)
+                .withDecisionLog(taskRepository, note)
                 .assemble(order.run(), context, state, persistence, credentialEnvVarsToScrub, (DescribedLaw) described);
 
         TaskOutcome outcome = new Engine().run(definition, context, state, workspace, assembled.ports());
@@ -194,7 +194,7 @@ record TakeEngineExecution(
                         git, taskRepository, cloneDir, taskId, outcome, TrackerWrite.OWED),
                 () -> DeliveredCleanup.host(git, registeredClone).cleanUp(cloneDir, bootstrap.branch()));
 
-        return dispatch.dispatch(
-                outcome, context, bootstrap.branchName(), order, new TerminalTransitions(park, finish));
+        // The exits read the context the run ended with off the outcome (D15 of add-decision-arbiter).
+        return dispatch.dispatch(outcome, bootstrap.branchName(), order, new TerminalTransitions(park, finish));
     }
 }

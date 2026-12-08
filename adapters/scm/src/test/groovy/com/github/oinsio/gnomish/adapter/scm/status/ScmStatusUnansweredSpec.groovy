@@ -9,6 +9,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.RoleInputs
 import com.github.oinsio.gnomish.executorcontract.Status
@@ -83,6 +84,7 @@ class ScmStatusUnansweredSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().contains(reason)
 
         where:

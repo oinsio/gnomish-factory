@@ -175,6 +175,7 @@ final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
                     named);
         }
 
+        /** The factory's own failure of a result it cannot read: {@code no-result} (design D13). */
         ExecutorResult infrastructure(String why) {
             UntrustedText named = UntrustedText.factory(reason == null ? why : why + ": " + reason.forLog());
             return new ExecutorResult(
@@ -187,7 +188,8 @@ final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
                     denials,
                     null,
                     null,
-                    details);
+                    details,
+                    InfrastructureReason.NO_RESULT);
         }
     }
 }

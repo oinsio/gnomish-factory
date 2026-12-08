@@ -3,7 +3,9 @@ package com.github.oinsio.gnomish.app.killpoint
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.take.DecisionAck
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -50,7 +52,7 @@ final class DecisionKillPoints {
     /** The state a decision is reached from: a settled escalation park with a reply waiting. */
     private static KillPointWorld escalated(KillPointWorld world) {
         world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(
-                        TaskState.atStageStart('build'), new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
+                        TaskState.atStageStart('build'), FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
                             UntrustedText.agent('a'),
                             UntrustedText.agent('b')
                         ])), TrackerWrite.OWED)
@@ -62,7 +64,7 @@ final class DecisionKillPoints {
     private static void step(KillPointWorld world, int index) {
         if (index == 0) {
             world.store.appendDecision(
-                    world.taskId, new Decision(REPLY, null, null, null), TaskState.atStageStart('build'))
+                    world.taskId, new Decision(REPLY, null, null, null, DecisionScope.TASK), TaskState.atStageStart('build'))
         } else {
             world.tracker.acknowledgeDecision(world.ref, REPLY)
         }
@@ -79,7 +81,7 @@ final class DecisionKillPoints {
         }
         def decided = new TaskContext(world.taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'),
                 tip.decisions().collect {
-                    new Decision(it.body(), null, null, null)
+                    new Decision(it.body(), null, null, null, DecisionScope.TASK)
                 })
         String owed = DecisionAck.unacknowledged(world.tracker.collectDecisions(world.ref), decided)
         if (owed != null) {

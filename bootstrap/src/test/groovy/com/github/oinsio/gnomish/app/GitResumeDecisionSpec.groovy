@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -45,7 +46,7 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(afterRound, report), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report), TrackerWrite.OWED)
         def parkTip = gitOutput(cloneDir, 'rev-parse', branch).trim()
         def out = new ByteArrayOutputStream()
 
@@ -90,7 +91,7 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         def spent = new TaskState(new Position.AtStage('build'), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         persistOneRound(taskId, spent)
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(spent, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(spent, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
         def parkedTaskJson = gitOutput(cloneDir, 'show', "${branch}:.gnomish-task/task.json")
 
         when:
@@ -126,7 +127,7 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         def afterRound = TaskState.atStageStart('build')
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [UntrustedText.agent('yes')])
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(afterRound, report), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report), TrackerWrite.OWED)
         def tipBefore = gitOutput(cloneDir, 'rev-parse', branch).trim()
         def out = new ByteArrayOutputStream()
 
@@ -154,7 +155,7 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         def gateState = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         persistOneRound(taskId, gateState)
-        repository().recordOutcome(taskId, new TaskOutcome.Paused(gateState, 'build'), TrackerWrite.OWED)
+        repository().recordOutcome(taskId, new TaskOutcome.Paused(gateState, FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
         def tipBefore = gitOutput(cloneDir, 'rev-parse', branch).trim()
 
         when:

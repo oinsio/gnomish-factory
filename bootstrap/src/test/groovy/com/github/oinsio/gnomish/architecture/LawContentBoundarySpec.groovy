@@ -66,8 +66,7 @@ class LawContentBoundarySpec extends Specification {
      * The consult's prompt builder (task 3.2 of add-decision-arbiter) is the one caller of {@code decisionRules(}.
      */
     static final Map<String, String> TEXT_READERS = [
-        (AGENT + 'ExecutorPromptBuilder.java'): 'a stage\'s instructions for the prompt, and the judge criteria in its verify plan',
-        (AGENT + 'program/ProgramRequests.java'): 'a stage\'s instructions for the program request',
+        (AGENT + 'ExecutorPromptBuilder.java'): 'a stage\'s instructions for the round prompt of every transform request, agent and program (D8 of add-decision-arbiter, as amended 2026-12-07), and the judge criteria in its verify plan',
         (AGENT + 'JudgePromptBuilder.java'): 'the criteria read for the judge',
         (AGENT + 'JudgeCriteriaPreflight.java'): 'the criteria read for the judge: its readability, ahead of the request',
         (AGENT + 'DecisionPromptBuilder.java'): 'the decision rules read for the consult (D5 of add-decision-arbiter)',

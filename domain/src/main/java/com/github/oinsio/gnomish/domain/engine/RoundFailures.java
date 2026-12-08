@@ -26,13 +26,16 @@ import org.slf4j.LoggerFactory;
  *   <li>A failed round whose free-space probe could not be read ({@link FailedRoundGate}) is a WARN
  *       under {@link OperatorEvent#FAILED_ROUND_DISK_PROBE_UNREAD} naming the round, the probe's
  *       failure as the throwable (FR15 of harden-verification-integrity).
+ *   <li>An arbiter's decision that could not be recorded ({@link DecisionTransition}) is an ERROR
+ *       under {@link OperatorEvent#DECISION_RECORD_FAILED} naming the asking round, the record's
+ *       failure as the throwable (FR5, NFR-R1 of add-decision-arbiter).
  * </ul>
  *
  * <p>Every other accounting — a completed round, a decision request, a quality failure the next
  * attempt answers — writes nothing here. Stateless (NFR-R1).
  *
  * <p>Implements FR10, NFR-O1 of add-stage-engine; FR7, NFR-O2 of define-executor-contract; FR15 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR5, NFR-R1 of add-decision-arbiter.
  */
 final class RoundFailures {
 
@@ -91,5 +94,19 @@ final class RoundFailures {
                         + " its class",
                 key,
                 unread);
+    }
+
+    /**
+     * Writes the one operator line of an arbiter's decision the branch could not record: the run
+     * ends aborted at the asking round (FR5, NFR-R1 of add-decision-arbiter, design D12).
+     *
+     * @param key the asking round's correlation key; never null
+     * @param failure what the decision append threw; never null
+     */
+    static void decisionRecordFailed(AttemptKey key, RuntimeException failure) {
+        log.error(
+                OperatorEvent.DECISION_RECORD_FAILED.head() + "recording the arbiter's decision failed for {}",
+                key,
+                failure);
     }
 }

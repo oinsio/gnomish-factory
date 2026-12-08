@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -29,7 +30,7 @@ class TakeOutcomeMapperSpec extends Specification {
     // FR18, D3: Completed maps to Delivered, carrying the final state through unchanged
     def "a Completed outcome maps to Delivered"() {
         given: 'a Completed outcome'
-        def outcome = new TaskOutcome.Completed(STATE)
+        def outcome = new TaskOutcome.Completed(STATE, FinalContextFixture.ANY)
 
         when: 'it is mapped'
         def result = TakeOutcomeMapper.map(outcome)
@@ -43,7 +44,7 @@ class TakeOutcomeMapperSpec extends Specification {
     // FR18, D3: Paused maps to AwaitingHuman(CHECKPOINT) — a manual pipeline pause
     def "a Paused outcome maps to AwaitingHuman with CHECKPOINT"() {
         given: 'a Paused outcome naming the stage that passed'
-        def outcome = new TaskOutcome.Paused(STATE, 'implement')
+        def outcome = new TaskOutcome.Paused(STATE, FinalContextFixture.ANY, 'implement')
 
         when: 'it is mapped'
         def result = TakeOutcomeMapper.map(outcome)
@@ -59,7 +60,7 @@ class TakeOutcomeMapperSpec extends Specification {
     // FR18, D3: the five EscalationReport kinds split exactly into ESCALATION vs INFRA
     def "an Escalated outcome maps its report kind to the design D3 park reason"() {
         given: 'an Escalated outcome for one report kind'
-        def outcome = new TaskOutcome.Escalated(STATE, report)
+        def outcome = new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, report)
 
         when: 'it is mapped'
         def result = TakeOutcomeMapper.map(outcome)
@@ -93,7 +94,7 @@ class TakeOutcomeMapperSpec extends Specification {
     def "an Aborted outcome is refused, never mapped to a TakeResult"() {
         given: 'an Aborted outcome for a persist failure'
         def outcome = new TaskOutcome.Aborted(
-                STATE, new AttemptKey('T-1', 'implement', 0), UntrustedText.subprocess('disk full'))
+                STATE, FinalContextFixture.ANY, new AttemptKey('T-1', 'implement', 0), UntrustedText.subprocess('disk full'))
 
         when: 'it is mapped'
         TakeOutcomeMapper.map(outcome)
@@ -113,7 +114,7 @@ class TakeOutcomeMapperSpec extends Specification {
     // Scenario: tracker/tracker-port / Adapter receives rendered text
     def "the park report carries no EscalationReport record toString shape — #kind"() {
         given:
-        def outcome = new TaskOutcome.Escalated(STATE, report)
+        def outcome = new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, report)
 
         when:
         def awaiting = TakeOutcomeMapper.map(outcome) as TakeResult.AwaitingHuman

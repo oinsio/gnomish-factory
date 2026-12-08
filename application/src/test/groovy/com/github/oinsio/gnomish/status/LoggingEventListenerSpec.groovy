@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
@@ -153,7 +154,7 @@ class LoggingEventListenerSpec extends Specification {
     def "TaskFinished logs one INFO line"() {
         given:
         def listener = new LoggingEventListener()
-        def outcome = new TaskOutcome.Completed(TaskState.atStageStart('implement'))
+        def outcome = new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY)
 
         when:
         def events = capture {

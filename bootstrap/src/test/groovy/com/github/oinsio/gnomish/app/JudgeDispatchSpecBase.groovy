@@ -63,6 +63,8 @@ abstract class JudgeDispatchSpecBase extends Specification {
     final List<ProcessBuilder> agentLaunches = []
     final List<String> stdins = []
     String verdict = '{"passed":false,"findings":["missing spec","wrong name"]}'
+    /** The bounds the agent rounds run under; a feature that waits a bound out shortens it. */
+    ProgramBounds bounds = ProgramBounds.DEFAULTS
 
     final ProcessLaunch launch = { ProcessBuilder builder, StdinSource stdin ->
         if (builder.command().first() == 'git') {
@@ -80,7 +82,7 @@ abstract class JudgeDispatchSpecBase extends Specification {
     }
 
     ProgramRoundEquipment equipment() {
-        new ProgramRoundEquipment(ProgramBounds.DEFAULTS, VirtualTimeEquipment.on(new VirtualClock()),
+        new ProgramRoundEquipment(bounds, VirtualTimeEquipment.on(new VirtualClock()),
                 ChildEnvAllowlist.none().programGrant(), Files.createDirectories(root.resolve('stderr')), LastRegisteredCommit.NONE)
     }
 
@@ -93,7 +95,8 @@ abstract class JudgeDispatchSpecBase extends Specification {
         def definition = new PipelineDefinition('1', new AutonomyLimits(1), [], null, [])
         def registry = ExecutorRegistry.of(DescribedLaws.none(), definition, law, equipment(),
                 BuiltInEntriesFixture.of(clock), null, RegistryEntry.agent(runners, law, checks))
-        new CheckDispatch(registry, RunLaw.open(LawBinding.workingTree(root.resolve('law'))).pinCheck(), VerdictInput.of(law, BuiltInEntriesFixture.NO_CHANGES))
+        new CheckDispatch(registry, RunLaw.open(LawBinding.workingTree(root.resolve('law'))).pinCheck(), VerdictInput.of(law, BuiltInEntriesFixture.NO_CHANGES),
+                new InfrastructureRetry(VirtualTimeEquipment.create()))
     }
 
     static StageExecutor.Request request(VerifyCheck.Judge judge, Workspace workspace, int index = 0) {

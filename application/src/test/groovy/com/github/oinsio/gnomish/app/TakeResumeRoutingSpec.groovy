@@ -265,7 +265,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         def result = resume(resumeChain(executor), false, heldByUs(), gatedPipeline())
 
         then:
-        1 * lifecycleStore.recordOutcome('PROJ-1', new TaskOutcome.Paused(recordedState, 'build'), TrackerWrite.OWED)
+        1 * lifecycleStore.recordOutcome('PROJ-1', new TaskOutcome.Paused(recordedState, recordWith(null, null, false).context(), 'build'), TrackerWrite.OWED)
         1 * tracker.park(REF, ParkReason.CHECKPOINT, _)
         1 * lifecycleStore.confirmTerminalWrite('PROJ-1')
         0 * lifecycleStore.approveCheckpoint(*_)

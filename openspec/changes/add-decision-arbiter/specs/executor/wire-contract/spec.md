@@ -39,8 +39,12 @@ alike, as no reason, and SHALL ignore the field on a result of any other status 
 - **WHEN** an agent round, which never returns `pending`, is polled
 - **THEN** the result is `failed/infrastructure` with the reason `refused`
 
-#### Scenario: Every reason survives the wire
-- **WHEN** a result carrying each reason in turn is written as a result file and read back
+#### Scenario: Reason tokens round-trip
+- **WHEN** every reason constant is written to its wire token and read back
+- **THEN** each reads back as itself, and the spec iterates the full constant set
+
+#### Scenario: A reason an executor may name survives its result file
+- **WHEN** a `failed/infrastructure` result carrying `no-result`, `deadline` and `refused` in turn is written as a result file and read back
 - **THEN** the read result carries the same reason
 
 #### Scenario: Unknown reason token reads as no reason

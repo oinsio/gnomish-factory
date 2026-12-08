@@ -6,23 +6,25 @@ import spock.lang.Specification
 
 /**
  * {@link DecisionCapReached}, the typed "decision cap exhausted" of a parked request (FR6, NFR-C1 of
- * add-decision-arbiter): its history is the stage arbiter's recorded decisions, in order; a cap below
+ * add-decision-arbiter): its history is the arbiter decisions recorded in the stage, in order; a cap below
  * one is refused; a report carries it only when the cap stopped the consult.
  */
 class DecisionCapReachedSpec extends Specification {
 
     static Decision decision(String body, String stage, String author) {
-        new Decision(body, stage, author, Instant.EPOCH)
+        new Decision(body, stage, author, Instant.EPOCH, DecisionScope.TASK)
     }
 
-    // FR6: the history is the decisions the stage's arbiter authored in that stage, in recorded order
-    def "FR6: of() keeps only the stage arbiter's decisions of the stage, in order"() {
+    // FR6, D9 as amended 2026-12-07: the history is the decisions an arbiter wrote in that stage, in
+    //     recorded order — an arbiter renamed since keeps its decisions in it; a human's never joins
+    def "FR6: of() keeps only the arbiter decisions of the stage, in order"() {
         given:
         def first = decision('a', 'plan', 'claude')
-        def second = decision('b', 'plan', 'claude')
+        def second = decision('b', 'plan', 'claude-renamed')
         def decisions = [
             first,
             decision('human', 'plan', 'operator'),
+            decision('tracker reply', 'plan', 'tracker'),
             decision('other stage', 'build', 'claude'),
             decision('no stage', null, 'claude'),
             decision('no author', 'plan', null),
@@ -30,7 +32,7 @@ class DecisionCapReachedSpec extends Specification {
         ]
 
         expect:
-        DecisionCapReached.of(3, decisions, 'plan', 'claude') == new DecisionCapReached(3, [first, second])
+        DecisionCapReached.of(3, decisions, 'plan') == new DecisionCapReached(3, [first, second])
     }
 
     // NFR-C1: a cap below one permits no consult and is no cap

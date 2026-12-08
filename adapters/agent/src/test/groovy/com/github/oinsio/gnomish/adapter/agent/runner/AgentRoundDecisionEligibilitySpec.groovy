@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.agent.runner
 import com.github.oinsio.gnomish.adapter.agent.program.ProgramResultMapping
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Engine
 import com.github.oinsio.gnomish.domain.engine.EnginePorts
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -163,7 +164,7 @@ class AgentRoundDecisionEligibilitySpec extends Specification {
     }
 
     private static ExecutionResult toEngine(def result, int round) {
-        ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.TRANSFORM, new AttemptKey('TASK-1', 'build', round), result, [])
+        ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.TRANSFORM, new AttemptKey('TASK-1', 'build', round), result, [], [])
     }
 
     private static ToolTrace trace(int round) {
@@ -178,7 +179,7 @@ class AgentRoundDecisionEligibilitySpec extends Specification {
             VerifyChecks.builtin('files_exist', [:])
         ], new AutonomyLimits(attemptLimit), AdvancementMode.AUTO, false,
         new DecisionsSection(new StageDefinition.Executor(ExecutorType.API, 'model', [:]), 'decision-rules.md',
-        DecisionsSection.DEFAULT_MAX_DECISIONS))
+        DecisionsSection.DEFAULT_MAX_DECISIONS, DecisionScope.TASK))
     }
 
     private TaskOutcome run(int attemptLimit) {

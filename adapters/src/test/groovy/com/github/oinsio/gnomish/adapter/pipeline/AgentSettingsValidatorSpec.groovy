@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.pipeline
 
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.ArtifactInput
 import com.github.oinsio.gnomish.domain.pipeline.ArtifactOutput
@@ -112,7 +113,7 @@ class AgentSettingsValidatorSpec extends Specification {
         def plan = stage('plan', ExecutorType.PROGRAM, [:], [])
         def arbitrated = new StageDefinition(plan.name(), plan.purpose(), plan.inputs(), plan.outputs(), plan.executor(),
                 plan.instructionsRef(), plan.verify(), plan.limits(), plan.advancement(), false,
-                new DecisionsSection(new StageDefinition.Executor(type, 'model', [maxTurns: 4]), 'rules.md', 3))
+                new DecisionsSection(new StageDefinition.Executor(type, 'model', [maxTurns: 4]), 'rules.md', 3, DecisionScope.TASK))
 
         expect:
         AgentSettingsValidator.validate(pipeline(arbitrated), judge)*.where() == expected

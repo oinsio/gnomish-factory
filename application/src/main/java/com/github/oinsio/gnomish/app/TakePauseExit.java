@@ -10,7 +10,6 @@ import com.github.oinsio.gnomish.app.take.ParkTransition;
 import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
-import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.status.TrackerReport;
 import org.slf4j.Logger;
@@ -65,9 +64,9 @@ final class TakePauseExit {
      *
      * <p>Implements FR13, FR18, D12 of add-tracker-port; FR7 of add-claim-heartbeat.
      *
-     * @param paused the fresh engine checkpoint pause to exit the run with; never null
-     * @param context the task's identity and decisions, reflecting all decisions up to this run;
-     *     never null
+     * @param paused the fresh engine checkpoint pause to exit the run with, whose final context —
+     *     every decision up to the end of this run, the run's own included — the report lists (D15 of
+     *     add-decision-arbiter); never null
      * @param branchName the task branch's short name, appended as a report line; never null
      * @param order the take order whose task is parked: its tracker, the task's identity, and this
      *     instance's identity for the pre-write claim check; never null
@@ -76,15 +75,9 @@ final class TakePauseExit {
      *     never null
      * @return the {@link TakeResult.AwaitingHuman} the park call was made with; never null
      */
-    TakeResult finish(
-            TaskOutcome.Paused paused,
-            TaskContext context,
-            String branchName,
-            TakeOrder order,
-            TerminalWriteRetry retry) {
+    TakeResult finish(TaskOutcome.Paused paused, String branchName, TakeOrder order, TerminalWriteRetry retry) {
         return finish(
                 paused,
-                context,
                 branchName,
                 order,
                 retry,
@@ -95,7 +88,7 @@ final class TakePauseExit {
     }
 
     /**
-     * As {@link #finish(TaskOutcome.Paused, TaskContext, String, TakeOrder, TerminalWriteRetry)}, but
+     * As {@link #finish(TaskOutcome.Paused, String, TakeOrder, TerminalWriteRetry)}, but
      * wraps the git-unfenced checkpoint {@code tracker.park} write in {@code retry} via {@link
      * GuardedPark#attempt} — a tracker outage is retried with backoff for the bounded hold-the-slot
      * period (FR10, D10, NFR-R3 of add-claim-heartbeat) — running {@code transition}'s receipt once
@@ -120,7 +113,6 @@ final class TakePauseExit {
      */
     TakeResult finish(
             TaskOutcome.Paused paused,
-            TaskContext context,
             String branchName,
             TakeOrder order,
             TerminalWriteRetry retry,
@@ -130,11 +122,18 @@ final class TakePauseExit {
         var state = paused.finalState();
         var recorded = rounds.read(order.run().cloneDir(), order.taskId());
         String checkpoint = TerminalOutcomeRender.checkpointLine(paused.passedStage());
-        String head = TrackerReport.of(context, state.position(), state.totals(), recorded)
-                .render("\nBranch: " + branchName + "\n\n" + checkpoint + "\n" + CHECKPOINT_RETURN_PATH);
-
-        String reportText =
-                GuardedPark.attempt(order, ParkReason.CHECKPOINT, head, retry, transition, log, "checkpoint park");
+        var report = TrackerReport.of(paused.finalContext(), state.position(), state.totals(), recorded);
+        String trailer = "\nBranch: " + branchName + "\n\n" + checkpoint + "\n" + CHECKPOINT_RETURN_PATH;
+        // The delivery note is a part of the fit, after the return path (D16 as amended 2026-12-07 of
+        // add-decision-arbiter).
+        String reportText = GuardedPark.attempt(
+                order,
+                ParkReason.CHECKPOINT,
+                note -> report.render(trailer, note),
+                retry,
+                transition,
+                log,
+                "checkpoint park");
         return new TakeResult.AwaitingHuman(paused.finalState(), ParkReason.CHECKPOINT, reportText);
     }
 }

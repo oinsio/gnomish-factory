@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.check
 
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestLaws
 import java.util.function.BiFunction
@@ -103,6 +104,7 @@ class SandboxProgramBoxSourceSpec extends Specification {
             throw new RuntimeException('docker died')
         }
         1 * fresh.dispose()
-        thrown(CheckEnvironmentUnavailableException)
+        def e = thrown(CheckEnvironmentUnavailableException)
+        e.unavailability() == CheckEnvironmentUnavailableException.Unavailability.BOX_NOT_CREATED
     }
 }

@@ -123,6 +123,22 @@ executors:
         'no argv' | '    type: program\n    credentials: [ACME_API_KEY]\n' || 'executors.acme.program' | "missing required field 'program'; a program declaration names its argv, the program first"
     }
 
+    // FR8, FR9 of add-decision-arbiter (D9 as amended 2026-12-07): a human author's token is reserved
+    // Scenario: pipeline/pipeline-config / An executor named after a human author is rejected
+    def "a program executor declared under the reserved name '#name' fails with a located error naming it"() {
+        given:
+        tree("executors:\n  ${name}:\n    type: program\n    program: [x]\n", "executor:\n  type: program\n  name: ${name}\n")
+
+        expect:
+        errors() == [
+            new ConfigError('config.yaml', "executors.${name}" as String,
+            "executor '${name}' takes a reserved name: a human's decision is recorded under it" as String)
+        ]
+
+        where:
+        name << ['tracker', 'operator']
+    }
+
     // FR9: a sound program declaration is inert data at load — its program never runs
     def "a sound program declaration is never run at load"() {
         given:

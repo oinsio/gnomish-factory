@@ -68,6 +68,13 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
     // Scenario: lifecycle/task-branch-contract / Kill mid-recovery converges on the next pickup
     // Scenario: lifecycle/task-branch-contract / The instance that froze the state converges it
     // Scenario: lifecycle/task-branch-contract / A transition is durable at its push
+    // Scenario: pipeline/decision-arbiter / Kill before the asking round is recorded
+    // Scenario: pipeline/decision-arbiter / Kill between the asking round and the decision commit
+    // Scenario: pipeline/decision-arbiter / A lost park after an undecided consult keeps the arbiter's reason
+    // Scenario: pipeline/decision-arbiter / Kill after commit
+    // Scenario: pipeline/decision-arbiter / Kill between the decision commit and the note
+    // Scenario: pipeline/decision-arbiter / Notify comment posted, work continues
+    // Scenario: executor/agent-executor / Pending decision survives factory death
     def "M1, NFR-R1: #transition.name converges from every kill window, twice over"() {
         expect:
         KillPointHarness.verify(transition)
@@ -158,6 +165,28 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
             ApprovalKillPoints.transition('container', { d ->
                 takeContainerWorld(nextRoot(), d)
             }),
+            // The arbiter's consult (NFR-R1 of add-decision-arbiter, design D12 as amended
+            // 2026-12-07), host medium: the asking round and the decision commit, and a lost park
+            // after a consult that could not decide; the pickup is the engine's resume from the tip.
+            ArbiterKillPoints.decided({ d ->
+                takeHostWorld(nextRoot(), d)
+            }),
+            ArbiterKillPoints.undecided({ d ->
+                takeHostWorld(nextRoot(), d)
+            }),
+            // D12 step 5 (task 6.1 of add-decision-arbiter): the advisory note, posted live after a
+            // roll-forward and re-posted by the pickup of an Answered tip, once, before the next round.
+            ArbiterNoteKillPoints.lostNote({ d ->
+                takeHostWorld(nextRoot(), d)
+            }),
+            // Step 1 of D12 (container only: the host takes no snapshot of an asking round): the
+            // in-box snapshot carrying the request, resumed with the stage's arbiter, or with none.
+            ArbiterSnapshotKillPoints.consulted({ Path root, d ->
+                takeContainerWorld(root, d)
+            }, { nextRoot() }),
+            ArbiterSnapshotKillPoints.unarbitrated({ Path root, d ->
+                takeContainerWorld(root, d)
+            }, { nextRoot() }),
             // Host only: its recovery runs a real round (see ResumedKillPoints).
             ResumedKillPoints.transition('host', { d ->
                 takeHostWorld(nextRoot(), d)

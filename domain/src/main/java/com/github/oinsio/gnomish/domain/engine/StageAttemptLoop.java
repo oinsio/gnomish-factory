@@ -109,7 +109,7 @@ final class StageAttemptLoop {
             switch (outcome) {
                 case RoundOutcome.Judged verified -> {
                     var newState = newState(current, verified, stage);
-                    var aborted = journal.commit(context.taskId(), newState, verified.key(), verified.trace());
+                    var aborted = journal.commit(context, newState, verified.key(), verified.trace());
                     if (aborted != null) {
                         return new StageResult.Terminal(aborted);
                     }
@@ -131,7 +131,7 @@ final class StageAttemptLoop {
                     // The round left no record, so its denials ride the classifier's report (FR1 of
                     // fix-denial-attribution-durability); the loop builds no report (FR7).
                     return new StageResult.Terminal(new TaskOutcome.Escalated(
-                            current, unrecorded.escalation().report()));
+                            current, context, unrecorded.escalation().report()));
                 }
             }
         }
@@ -166,8 +166,8 @@ final class StageAttemptLoop {
     private static StageResult route(
             TaskState newState, RoundOutcome.Judged verified, StageDefinition stage, TaskContext context) {
         return switch (verified.verdict()) {
-            case Verdict.Fail ignored -> exhausted(newState, stage) ? exhaust(newState, stage) : null;
-            case Verdict.CannotVerify ignored -> escalate(newState, verified);
+            case Verdict.Fail ignored -> exhausted(newState, stage) ? exhaust(newState, context, stage) : null;
+            case Verdict.CannotVerify ignored -> escalate(newState, context, verified);
             case Verdict.Pass ignored -> new StageResult.Passed(newState, context);
         };
     }
@@ -178,9 +178,9 @@ final class StageAttemptLoop {
      * (FR4), built from the round's recorded, persisted {@link Stop} by {@link StopEscalation} — the
      * mapping pre-flight re-escalation reads too (FR6 of make-checkpoint-gate-durable).
      */
-    private static StageResult escalate(TaskState newState, RoundOutcome.Judged verified) {
+    private static StageResult escalate(TaskState newState, TaskContext context, RoundOutcome.Judged verified) {
         return new StageResult.Terminal(new TaskOutcome.Escalated(
-                newState, StopEscalation.of(verified.record().stop()).orElseThrow()));
+                newState, context, StopEscalation.of(verified.record().stop()).orElseThrow()));
     }
 
     /** True when the just-burned round in {@code newState} reached the stage's attempt limit (FR5). */
@@ -193,8 +193,8 @@ final class StageAttemptLoop {
      * EscalationReport.AttemptsExhausted} with the stage's resolved limit (FR5); {@code newState}
      * already holds every failed round of the stage, so it alone renders the escalation (UX1).
      */
-    private static StageResult exhaust(TaskState newState, StageDefinition stage) {
-        return new StageResult.Terminal(new TaskOutcome.Escalated(
-                newState, new EscalationReport.AttemptsExhausted(stage.limits().attemptLimit())));
+    private static StageResult exhaust(TaskState newState, TaskContext context, StageDefinition stage) {
+        var report = new EscalationReport.AttemptsExhausted(stage.limits().attemptLimit());
+        return new StageResult.Terminal(new TaskOutcome.Escalated(newState, context, report));
     }
 }

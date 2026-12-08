@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.agent
 
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -29,11 +30,11 @@ class JudgePromptDecisionQuestionSpec extends Specification {
         ])
         def context = new TaskContext('task-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker(''),
                 [
-                    new Decision('refactor', 'build', 'operator', null, asked)
+                    new Decision('refactor', 'build', 'operator', null, asked, DecisionScope.TASK)
                 ])
 
         when:
-        def prompt = new JudgePromptBuilder(PipelineLaw.ofContent(['criteria.md': 'criteria'])).verdictInput(JudgeChecks.agent('criteria.md', 'claude-opus').criteriaFile(), context, new ProtectedChanges([]))
+        def prompt = new JudgePromptBuilder(PipelineLaw.ofContent(['criteria.md': 'criteria'])).verdictInput(JudgeChecks.agent('criteria.md', 'claude-opus').criteriaFile(), context, 'build', new ProtectedChanges([]))
 
         then:
         prompt.contains('''\

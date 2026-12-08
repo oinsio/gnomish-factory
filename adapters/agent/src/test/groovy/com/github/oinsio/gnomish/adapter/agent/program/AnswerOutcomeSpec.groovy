@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.agent.program
 import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.executorcontract.Answer
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Usage
@@ -30,6 +31,7 @@ class AnswerOutcomeSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw() == "${noun} 'x': wrote a malformed answer file: oops; its stderr ended with: boom".toString()
         result.answer() == null
 
@@ -37,6 +39,40 @@ class AnswerOutcomeSpec extends Specification {
         subject || noun
         ProgramFailures.Subject.AGENT || 'agent executor'
         ProgramFailures.Subject.PROGRAM || 'program executor'
+    }
+
+    def "D18: a decision round's declining is failed/quality whose reason is the analysis, its usage kept"() {
+        when:
+        def result = AnswerOutcome.declined(Role.DECISION, 'claude', UntrustedText.agent('no rule settles it'),
+                UntrustedText.subprocess('boom'), SPENT)
+
+        then:
+        result.status() == Status.FAILED
+        result.failureClass() == FailureClass.QUALITY
+        result.infrastructureReason() == null
+        result.reason().raw() == 'no rule settles it'
+        result.reason().provenance() == Provenance.AGENT
+        result.answer() == null
+        result.usage() == SPENT
+    }
+
+    def "D18: a #role round's declining is no result naming the role, its usage kept"() {
+        when:
+        def result = AnswerOutcome.declined(role, 'claude', UntrustedText.agent('no rule settles it'),
+                UntrustedText.subprocess('boom'), SPENT)
+
+        then:
+        result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
+        result.reason().raw() == "agent executor 'claude': declined to choose, which a ${role.wire()} request does not answer; its stderr ended with: boom".toString()
+        result.usage() == SPENT
+
+        where:
+        role << [
+            Role.TRANSFORM,
+            Role.VERDICT,
+            Role.EFFECT
+        ]
     }
 
     def "FR21: an agent round with no answer file completes with no answer, its usage kept"() {
@@ -75,6 +111,7 @@ class AnswerOutcomeSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw() == "agent executor 'claude': wrote a malformed answer file: oops; its stderr ended with: boom"
         result.details() == null
         result.usage() == SPENT

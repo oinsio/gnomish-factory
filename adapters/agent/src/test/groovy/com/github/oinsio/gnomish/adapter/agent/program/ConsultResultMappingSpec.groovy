@@ -19,8 +19,8 @@ import spock.lang.Specification
  * {@link ConsultResultMapping} (FR4, NFR-R2, NFR-S1 of add-decision-arbiter; design D4): a consult
  * decides only on a {@code completed} result whose {@code select} answer chooses exactly one of the
  * request's options, compared as the briefing renders them (the console exit); a {@code
- * failed/infrastructure} result is cannot-consult; every other result kind is cannot-decide with its
- * reason. Every outcome carries the consult's usage.
+ * failed/infrastructure} result and a malformed answer, no result on every path, are cannot-consult;
+ * every other result kind is cannot-decide with its reason. Every outcome carries the consult's usage.
  */
 class ConsultResultMappingSpec extends Specification {
 
@@ -39,7 +39,7 @@ class ConsultResultMappingSpec extends Specification {
     }
 
     private static ConsultOutcome map(ExecutorResult result, Stop.DecisionNeeded request = REQUEST) {
-        ConsultResultMapping.toConsult('claude@built-in', request, result)
+        ConsultResultMapping.toConsult('claude@built-in', request, result, [])
     }
 
     // FR4, D4: a select answer choosing one of the options decides, with the request's own option and the rationale
@@ -81,7 +81,8 @@ class ConsultResultMappingSpec extends Specification {
         (outcome as ConsultOutcome.Decided).chosen().is(bell)
     }
 
-    // FR4, NFR-R2, D4: every other result kind is cannot-decide with its reason, an infrastructure failure cannot-consult
+    // FR4, NFR-R2, NFR-S1, D4: every other result kind is cannot-decide with its reason; an infrastructure
+    // failure and a malformed answer the reader refuses are cannot-consult (D4 as amended 2026-12-07)
     def "FR4: #kind maps to #outcome with reason '#reason'"() {
         when:
         def mapped = map(contract)
@@ -93,7 +94,6 @@ class ConsultResultMappingSpec extends Specification {
         where:
         kind | contract || outcome | reason
         'no answer' | result(Status.COMPLETED) || 'CannotDecide' | "consult executor 'claude@built-in' completed with no answer"
-        'a malformed answer' | result(Status.COMPLETED, null, null, '{"kind":"vote"}') || 'CannotDecide' | "consult executor 'claude@built-in' completed with a malformed answer: " + malformedReason('{"kind":"vote"}')
         'a verdict answer' | result(Status.COMPLETED, null, null, '{"kind":"verdict","sarif":{"version":"2.1.0","runs":[]}}') || 'CannotDecide' | "consult executor 'claude@built-in' answered a verdict where a decision was asked"
         'a decision-request answer' | result(Status.COMPLETED, null, null, '{"kind":"decision-request","question":"q","options":["a","b"]}') || 'CannotDecide' | "consult executor 'claude@built-in' asked a question where a decision was asked"
         'a choice outside' | result(Status.COMPLETED, null, null, '{"kind":"select","chosen":"develop"}') || 'CannotDecide' | "consult executor 'claude@built-in' chose 'develop', which is none of the options the request offered"
@@ -103,6 +103,8 @@ class ConsultResultMappingSpec extends Specification {
         'failed/limit with no reason'| result(Status.FAILED, FailureClass.LIMIT) || 'CannotDecide' | "program executor 'claude@built-in' reported failed/limit with no reason"
         'pending' | result(Status.PENDING) || 'CannotDecide' | "consult executor 'claude@built-in' answered pending, which a consult does not poll"
         'failed/infrastructure' | result(Status.FAILED, FailureClass.INFRASTRUCTURE, 'transport error') || 'CannotConsult' | 'transport error'
+        'a malformed answer' | result(Status.COMPLETED, null, null, '{"kind":"vote"}') || 'CannotConsult' | "no-result: program executor 'claude@built-in': completed with a malformed answer: " + malformedReason('{"kind":"vote"}')
+        'a malformed select' | result(Status.COMPLETED, null, null, '{"kind":"select","chosen":["main"]}') || 'CannotConsult' | "no-result: program executor 'claude@built-in': completed with a malformed answer: " + malformedReason('{"kind":"select","chosen":["main"]}')
     }
 
     // FR4, NFR-S1, D4: a choice that renders like more than one distinct option fails closed
@@ -155,6 +157,7 @@ class ConsultResultMappingSpec extends Specification {
         status | failureClass | answer
         Status.COMPLETED | null | '{"kind":"select","chosen":"main"}'
         Status.COMPLETED | null | null
+        Status.COMPLETED | null | '{"kind":"vote"}'
         Status.FAILED | FailureClass.INFRASTRUCTURE | null
         Status.PENDING | null | null
     }

@@ -36,7 +36,7 @@ final class ShellCheckRounds {
                 new Policy.ReadOnly(), RoleInputs.verdict("check '" + check.checkId() + "'"),
                 ExecutorContractJson.settingsTree(check.settings()), Bounds.none(), [], null)
         ProgramResultMapping.toEngine(check.executorName(), Role.VERDICT, new AttemptKey('TASK-1', 'verify', 0),
-                new ShellExecutor(runner, check, workspace).start(request), [])
+                new ShellExecutor(runner, check, workspace).start(request), [], [])
     }
 
     /** The verdict answer of a round that completed; the round must have completed with one. */

@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableExcepti
 import com.github.oinsio.gnomish.app.port.run.ImageContractRefusedException
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageCost
@@ -212,7 +213,7 @@ class RunExceptionReportingSpec extends Specification implements StdoutCaptureFi
         def logs = LogCaptureSupport.attach(RunExceptionReportingSpec)
         def returnPath = new TerminalOutcomeRender.ReturnPath(Path.of('/work/clone'), 'manual-7')
         def stop = new RunParkedException(
-                new TaskOutcome.Escalated(TaskState.atStageStart('build'), new EscalationReport.AttemptsExhausted(3)), returnPath)
+                new TaskOutcome.Escalated(TaskState.atStageStart('build'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), returnPath)
 
         when:
         def output = reportOf({
@@ -241,7 +242,7 @@ class RunExceptionReportingSpec extends Specification implements StdoutCaptureFi
         def logs = LogCaptureSupport.attach(RunExceptionReportingSpec)
         def returnPath = new TerminalOutcomeRender.ReturnPath(Path.of('/work/clone'), 'manual-7')
         def refused = new DecisionRequiredException(
-                new TaskOutcome.Escalated(TaskState.atStageStart('build'),
+                new TaskOutcome.Escalated(TaskState.atStageStart('build'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [])), returnPath)
 
         when:

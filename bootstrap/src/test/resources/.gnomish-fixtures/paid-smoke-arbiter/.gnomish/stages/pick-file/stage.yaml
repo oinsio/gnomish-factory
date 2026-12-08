@@ -1,0 +1,33 @@
+purpose: one real gnome round that must ask about a fork the task names, then the round that follows the decision (task 8.2 of add-decision-arbiter)
+inputs:
+  - kind: source
+outputs:
+  - id: chosen-file
+executor:
+  type: agent-cli
+  model: haiku
+  settings:
+    allowedTools:
+      - Read
+      - Write
+    maxTurns: 5
+    roundTimeout: 50s
+instructions: stages/pick-file/instructions.md
+verify:
+  - type: builtin
+    name: files_exist
+    params:
+      files:
+        - beta.txt
+advancement: auto
+# The arbiter. Kept last: the no-arbiter control copy (PaidSmokeArbiterFixture.control) is this
+# file cut at the next line, so the two copies differ by this section alone.
+decisions:
+  executor:
+    type: agent-cli
+    model: haiku
+    settings:
+      maxTurns: 5
+      roundTimeout: 50s
+  rulesFile: stages/pick-file/decision-rules.md
+  maxDecisions: 1

@@ -1,10 +1,12 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
+import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -23,14 +25,29 @@ import java.util.Objects;
  * text verbatim into the branch document, and re-mints each one as branch text on the way back
  * (design D3 of type-untrusted-text).
  *
- * <p>Implements FR3, FR4 of add-git-workflow; FR7 of define-executor-contract.
+ * <p>A decision request is written whole (design D17 of add-decision-arbiter, as amended at task
+ * 7.1a): its consults through {@link StateConsultMapper}, the mapping a round's stop already writes
+ * them with, so the consult has one wire form; its spent cap through {@link SpentCapMapper}, which
+ * names the cap's decisions by their numbers in the same document's decision list rather than copying
+ * them (D17 as amended at task 7.1b) — so both directions take that list. A document written before
+ * either existed reads as a request with no consult and no spent cap.
+ *
+ * <p>Implements FR3, FR4 of add-git-workflow; FR7 of define-executor-contract; NFR-O1, UX2 of
+ * add-decision-arbiter.
  */
 @UntrustedExit
 final class TaskEscalationMapper {
 
     private TaskEscalationMapper() {}
 
-    static EscalationReportDto toDto(EscalationReport report) {
+    /**
+     * The report as the document carries it.
+     *
+     * @param report the report; never null
+     * @param decisions the decision list the same document writes, in order; never null
+     * @return the wire form; never null
+     */
+    static EscalationReportDto toDto(EscalationReport report, List<Decision> decisions) {
         return switch (report) {
             case EscalationReport.AttemptsExhausted exhausted ->
                 new EscalationReportDto.AttemptsExhausted("attemptsExhausted", exhausted.limit());
@@ -40,7 +57,11 @@ final class TaskEscalationMapper {
                         decisionNeeded.question().raw(),
                         decisionNeeded.options().stream()
                                 .map(UntrustedText::raw)
-                                .toList());
+                                .toList(),
+                        decisionNeeded.consults().stream()
+                                .map(StateConsultMapper::written)
+                                .toList(),
+                        SpentCapMapper.toDto(decisionNeeded.capReached(), decisions));
             case EscalationReport.CannotVerify cannotVerify ->
                 new EscalationReportDto.CannotVerify(
                         "cannotVerify",
@@ -72,18 +93,29 @@ final class TaskEscalationMapper {
         };
     }
 
-    static EscalationReport fromDto(EscalationReportDto dto) {
+    /**
+     * The report the document carries.
+     *
+     * @param dto the wire form; never null
+     * @param decisions the document's decision list, as its reader has already mapped it; never null
+     * @return the report; never null
+     */
+    static EscalationReport fromDto(EscalationReportDto dto, List<Decision> decisions) {
         return switch (dto) {
             case EscalationReportDto.AttemptsExhausted exhausted ->
                 new EscalationReport.AttemptsExhausted(exhausted.limit());
             case EscalationReportDto.DecisionNeeded decisionNeeded ->
-                // The branch-document re-mint (design D3): the question and its options come
-                // back as the branch's text, whatever medium first produced them.
+                // The branch-document re-mint (design D3): the question, its options and the
+                // consults' texts come back as the branch's text, whatever medium first produced them.
                 new EscalationReport.DecisionNeeded(
                         UntrustedText.branchDocument(decisionNeeded.question()),
                         decisionNeeded.options().stream()
                                 .map(UntrustedText::branchDocument)
-                                .toList());
+                                .toList(),
+                        decisionNeeded.consults().stream()
+                                .map(StateConsultMapper::read)
+                                .toList(),
+                        SpentCapMapper.fromDto(decisionNeeded.capReached(), decisions));
             case EscalationReportDto.CannotVerify cannotVerify ->
                 new EscalationReport.CannotVerify(
                         // The label alone cannot rebuild a full CheckRef (index is not

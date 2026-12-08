@@ -46,7 +46,7 @@ class DecisionConsultCountMediaSpec extends Specification implements BareGitRepo
     }
 
     private static Decision decision() {
-        new Decision('keep it', 'implement', 'claude@built-in', null)
+        new Decision('keep it', 'implement', 'claude@built-in', null, DecisionScope.TASK)
     }
 
     private static TaskState read(String json) {

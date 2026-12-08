@@ -63,6 +63,27 @@ fails. `--pending-settings` names the settings under which your program answers
 registration and no row in the community plugin registry to be used; the rest
 of this guide is about tracker adapters.
 
+<!-- implements FR9 of add-decision-arbiter -->
+
+**What a stage program reads.** A program a stage names as its executor gets a
+`transform` request, and its `roleInputs.instructions` are the factory's round
+prompt — the task goal, the input artifacts, the prior attempts' feedback, the
+decisions in scope (a decision request the program asked, with its options and
+the reply), the stage's control file and its verify plan — the same text the
+built-in agent is briefed with, without the agent dialect's answer instruction.
+A program asks for a decision through the contract's answer file
+(`GNOMISH_ANSWER_FILE`), never through prompt text; the request's `feedback`
+list carries the prior findings in structured form beside the prompt.
+
+**What an arbiter program answers.** A program a stage names as its arbiter gets a
+`decision` request whose `roleInputs.question` carries the stage's decision rules and
+the rule every arbiter follows: choose exactly one of the options when the rules settle
+the question, decline when they do not, never guess. It chooses with a `select` answer
+whose `chosen` is one of `roleInputs.options`, verbatim; it declines by answering
+`failed/quality` with its analysis as the reason, which the factory reads as "could not
+decide" and parks the task for a human with that analysis (D18 of
+`add-decision-arbiter`).
+
 <!-- implements FR17 of extract-agent-round-runner -->
 
 **Declaring `streams_progress`.** Among the capabilities a `describe` answer

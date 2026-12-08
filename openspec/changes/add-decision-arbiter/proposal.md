@@ -75,7 +75,8 @@ weakening any verification gate.
 - G3: every decision is attributable forever: who decided (worker request /
   arbiter model / human), under which rules, in which scope.
 - G4: the human keeps a veto: advisory decisions are visible in the tracker
-  before the task completes, and vetoing one is a normal tracker operation.
+  before the task completes, and vetoing one is a normal tracker operation at
+  the task's next park that reads a reply (NG8 names what that leaves out).
 
 ## Non-Goals
 
@@ -86,7 +87,9 @@ weakening any verification gate.
 - NG3: no automatic decision *discovery* — the arbiter only answers forks
   the gnome explicitly raised via the decision file.
 - NG4: no changes to the human escalation protocol itself (park, resume,
-  takeover stay as specified today).
+  takeover stay as specified today), but for one optional first line of a
+  reply, `Supersedes: #<n>`, which names the decision the reply overrules
+  (FR9); a reply without it is read as before.
 - NG5: no retry of a stage (`transform`) round. A stage round is durable — it
   holds a round token and may have committed — so issuing it again is a
   resume of the task, not a second request; an infrastructure failure of one
@@ -103,6 +106,11 @@ weakening any verification gate.
   record, and a poll whose box failed has adopted a recorded key the retry
   owner knows nothing of. Picked up by the first change that lets a poll
   round bind its box again under the same adoption.
+- NG8: no veto at a checkpoint or of a running stage. A return from a
+  checkpoint reads no reply today (NG4 keeps the protocol), and a running
+  stage is not interrupted, so a veto waits for the next park that reads a
+  reply. Picked up by the first change that makes a checkpoint return read
+  the human's reply.
 
 ## Users & Scenarios
 
@@ -113,16 +121,17 @@ weakening any verification gate.
 - U2: A gnome raises a fork the rules do not cover. The arbiter returns
   cannot-decide with its reasoning; the task parks for the human with both
   the gnome's question and the arbiter's analysis attached.
-- U3: A human reviews a finished task, sees an advisory decision comment
-  they disagree with, and reopens/supersedes it through the normal tracker
-  flow.
+- U3: A human sees an advisory decision comment they disagree with. While
+  the task is in work they overrule it in their reply at its next park for a
+  decision or for exhausted attempts (`Supersedes: #<n>`); after the task
+  finished they open a new task, as for any finished work they reject.
 
 ## Requirements
 
 ### Functional
 
 - FR1: `stage.yaml` MAY declare a `decisions:` section (the arbiter's
-  `executor:` block, `rulesFile`, `maxDecisions`). The block is the one a
+  `executor:` block, `rulesFile`, `maxDecisions`, an optional `scope`). The block is the one a
   stage and a `judge` check declare — same type, same parser, same
   validation, no default (FR13 and design D12 of
   `extract-agent-round-runner`, amended 2026-11-22); the section has no
@@ -156,11 +165,15 @@ weakening any verification gate.
   judge check is: the consult reads the working copy under the same
   read-only policy (D3).
 - FR8: Every decided verdict posts an advisory tracker note naming the
-  decision, its author, and its scope; work does not block. A human veto of an advisory decision is a defined transition:
+  decision, its number, its author, and its scope; work does not block
+  (a manual `run` has no tracker and posts none; a note the tracker
+  refuses is reported and does not stop the work). A human veto of an advisory decision is a defined transition:
   park-and-supersede through the existing escalation/resume protocol.
-- FR9: Decision records carry scope (item / stage / task) and author
-  additively; prompt injection of prior decisions includes only in-scope
-  records; a superseding decision references the superseded one.
+- FR9: Decision records carry scope (stage / task) and author
+  additively; an arbiter decision takes the scope its stage's `decisions`
+  section names (`task` when it names none), a human's is `task`; prompt injection of prior decisions includes only in-scope
+  records; a human's reply whose first line is `Supersedes: #<n>` is recorded
+  as superseding decision `n`, and a superseded record is not injected.
 - FR10: One builder builds every decision (tracker resume, escalation
   resume, arbiter) and one repository port appends it; the arbiter's
   decision takes both, beside today's callers.
@@ -182,14 +195,18 @@ weakening any verification gate.
 ### Non-Functional Reliability
 
 - NFR-R1: The consult follows intent → effect → receipt: the verdict is
-  durable on the task branch before the next round starts; a kill between
-  consult and commit re-consults on recovery, and a committed verdict makes
-  re-consult a no-op. New kill windows join the kill-point matrix per
+  durable on the task branch before the next round starts; a kill before
+  the asking round is recorded re-consults on recovery, and a recorded
+  verdict is rolled forward without a consult. New kill windows join the kill-point matrix per
   `.claude/rules/crash-consistency.md`.
 - NFR-R2: A consult that ends in an infrastructure failure burns no stage
   attempt and spends no `maxDecisions` budget. It is retried only as FR12
   states; when it still fails, the task parks for the human with a "cannot
   consult" report naming the reason.
+- NFR-R3: No tracker publication exceeds the comment budget, whatever a
+  task's decisions, rounds or question grew to: a publication the tracker
+  would refuse for its length is never sent, so no park, report or note
+  stalls on it.
 
 ### Non-Functional Security
 
@@ -203,8 +220,8 @@ weakening any verification gate.
 
 ### Non-Functional Observability
 
-- NFR-O1: Every consult leaves a structured log line (task, stage, request,
-  verdict kind, author) and the verdict lands in the escalation/status
+- NFR-O1: Every consult leaves a structured log line (task, stage, round,
+  request, verdict kind, author) and the verdict lands in the escalation/status
   surfaces; arbiter tokens and cost are reported per round as a `decision`
   participant entry (shape owned by `define-executor-contract`).
 
@@ -216,11 +233,13 @@ weakening any verification gate.
 
 - NFR-C1: `maxDecisions` is an engine wall, not a prompt suggestion; the
   default is small (single digits). At most one recorded consult per
-  request — a cascade never re-pays a tier; a kill before the decision
+  request — a cascade never re-pays a tier; a kill before the asking round's
   commit re-pays one unrecorded consult. A retry (FR12) can issue one
   request up to three times: the bound is the count, stated as a risk in
   the design. A consult that could not be consulted spends no budget even
   when it was paid for; each one parks for the human.
+  The cap counts one visit of a stage: a human's answer does not restore it,
+  moving to another stage does.
 
 ## Operator Experience Criteria
 
@@ -257,6 +276,11 @@ weakening any verification gate.
   two forbids a consult-only retry beside the check path; if the change
   overruns, the cut line is tasks 4.3a–4.3e as a change of their own,
   sequenced before task 4.4.
+- Scope: NFR-R3 and the outcome's final context (design D15, D16; decided
+  2026-12-07 on task 6.3) are here because arbiter decisions are what the
+  engine now adds to a context inside a run and what fills every later
+  report; if the change overruns, the cut line is task 6.4's fit (layer 2
+  of D16) as a change of its own, the backstop staying here.
 - Sequencing: after `define-executor-contract` (the participant usage shape and the
   usage snapshot this change renders are defined there).
 - Sequencing after `tighten-spec-contract`: that change's text is the base of every

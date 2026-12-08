@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.pipeline;
 
+import com.github.oinsio.gnomish.domain.engine.HumanAuthor;
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors;
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration;
@@ -25,10 +26,12 @@ import org.jspecify.annotations.Nullable;
  * egress grammar, since a law's {@code executors.<name>.egress} is a grant to the box guard, which
  * matches names only (design D16 of migrate-verify-to-executor-contract) — so a declaration the law
  * accepts is one the later readers accept, and a CIDR block or a class word the guard could not
- * apply is a located load error naming the scope.
+ * apply is a located load error naming the scope. A name a human's decision is recorded under
+ * ({@link HumanAuthor#isToken}) is refused too, so no arbiter's decision can read as a human's
+ * (design D9 as amended 2026-12-07 of add-decision-arbiter).
  *
  * <p>Implements FR9, FR10, UX1 of define-executor-contract; FR1, FR13, FR17 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR8, FR9 of add-decision-arbiter.
  */
 final class ExecutorDeclarations {
 
@@ -101,6 +104,11 @@ final class ExecutorDeclarations {
                     where,
                     "executor '%s' is a built-in's name, which a law cannot declare; built-in names are %s"
                             .formatted(name, String.join(", ", BuiltInExecutors.NAMES))));
+        } else if (HumanAuthor.isToken(name)) {
+            errors.add(new ConfigError(
+                    CONFIG,
+                    where,
+                    "executor '%s' takes a reserved name: a human's decision is recorded under it".formatted(name)));
         }
         String type = dto.type();
         if (type == null) {

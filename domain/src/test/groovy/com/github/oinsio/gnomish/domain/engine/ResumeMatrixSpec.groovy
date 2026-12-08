@@ -120,7 +120,7 @@ class ResumeMatrixSpec extends ResumeMatrixSpecBase {
                 gatePersistence, new RecordingEventListener()))
 
         then: 'it pauses again at the same gate, state unchanged, and invokes no port'
-        again == new TaskOutcome.Paused(paused.finalState(), 'build')
+        again == new TaskOutcome.Paused(paused.finalState(), CONTEXT, 'build')
         gateExecutor.requests.isEmpty()
         gatePersistence.entries.isEmpty()
 
@@ -166,7 +166,7 @@ class ResumeMatrixSpec extends ResumeMatrixSpecBase {
                 freshPorts(unresetExecutor, new ScriptedCheckRounds(), new InMemoryAttemptPersistence(), new RecordingEventListener()))
 
         then: 'it re-escalates the very CannotVerify report from the record, running no executor'
-        unreset == new TaskOutcome.Escalated(resumeState, prior.report())
+        unreset == new TaskOutcome.Escalated(resumeState, CONTEXT, prior.report())
         unresetExecutor.requests.isEmpty()
 
         when: 'a NEW run resumes from the history a continuation reset, and its check now passes'

@@ -4,8 +4,10 @@ import com.github.oinsio.gnomish.adapter.git.state.MalformedStateFileException;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
+import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * The task base read (design D8 of harden-verification-integrity, the single-owner row "Task base
@@ -16,9 +18,10 @@ import java.nio.file.Path;
  * squash merge — and it becomes a revision argument, so a value that is not an object id is never
  * handed to git.
  *
- * <p>Two callers: the usage walk ({@link TaskHistory}), which also reads {@code state.json} at the
- * same envelope revision through {@link #readEnvelope}, and the attempt range ({@link
- * GitAttemptChanges}). This file is the one production reader of {@code baseCommit()} for a range.
+ * <p>Three callers: the usage walk ({@link TaskHistory}), which also reads {@code state.json} at the
+ * same envelope revision through {@link #readEnvelope}, the attempt range ({@link
+ * GitAttemptChanges}), and the decision-commit walk ({@link DecisionCommitWalk}), which takes the
+ * decisions recorded at the same revision through {@link #decisions}. This file is the one production reader of {@code baseCommit()} for a range.
  *
  * <p>A class, not a record: its factory carries the decisions, and PIT cannot redefine a record's
  * methods reliably (hcoles/pitest#1285).
@@ -57,6 +60,11 @@ final class TaskBase {
     /** The task base: a full object id. */
     String commit() {
         return task.baseCommit();
+    }
+
+    /** The decisions {@code task.json} records at the envelope revision, in their recorded order. */
+    List<Decision> decisions() {
+        return TaskJsonMapper.fromDto(task).context().decisions();
     }
 
     /** The task id {@code task.json} records. */

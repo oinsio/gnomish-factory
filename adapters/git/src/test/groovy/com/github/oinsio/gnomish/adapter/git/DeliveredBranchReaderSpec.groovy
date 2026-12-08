@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -71,7 +72,7 @@ class DeliveredBranchReaderSpec extends Specification implements BareGitRepoFixt
         repository.createTask(context('PROJ-1'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
         def finalState = RoundStates.recorded('PROJ-1', 'implement', 0)
         persistOneRound('PROJ-1', finalState)
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(finalState), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(finalState, FinalContextFixture.ANY), TrackerWrite.OWED)
         repository.finishCleanup('PROJ-1')
         assert runner.run(cloneDir, 'show', 'gnomish/PROJ-1:.gnomish-task/task.json').exitCode() != 0
 
@@ -96,7 +97,7 @@ class DeliveredBranchReaderSpec extends Specification implements BareGitRepoFixt
         repository.createTask(context('PROJ-6'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
         def finalState = RoundStates.recorded('PROJ-6', 'implement', 0)
         persistOneRound('PROJ-6', finalState)
-        repository.recordOutcome('PROJ-6', new TaskOutcome.Completed(finalState), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-6', new TaskOutcome.Completed(finalState, FinalContextFixture.ANY), TrackerWrite.OWED)
         repository.finishCleanup('PROJ-6')
         registerTip(registeredClone.worktrees().resolve('PROJ-6'), 'PROJ-6')
         runner.run(registeredClone.worktrees().resolve('PROJ-6'), 'push', 'origin', 'gnomish/PROJ-6', 'refs/gnomish-factory/PROJ-6')
@@ -143,7 +144,7 @@ class DeliveredBranchReaderSpec extends Specification implements BareGitRepoFixt
     def "throws BranchStateFileMissingException when the task has no factory register"() {
         given: 'a Completed branch the register never named'
         repository.createTask(context('PROJ-5'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        repository.recordOutcome('PROJ-5', new TaskOutcome.Completed(TaskState.atStageStart('implement')), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-5', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         assert runner.run(cloneDir, 'update-ref', '-d', 'refs/gnomish-factory/PROJ-5').exitCode() == 0
 
         when:
@@ -164,7 +165,7 @@ class DeliveredBranchReaderSpec extends Specification implements BareGitRepoFixt
         repository.createTask(context('PROJ-3'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
         def finalState = RoundStates.recorded('PROJ-3', 'implement', 0)
         persistOneRound('PROJ-3', finalState)
-        repository.recordOutcome('PROJ-3', new TaskOutcome.Completed(finalState), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-3', new TaskOutcome.Completed(finalState, FinalContextFixture.ANY), TrackerWrite.OWED)
         repository.finishCleanup('PROJ-3')
         registerTip(cloneDir, 'PROJ-3')
         commit(registeredClone.worktrees().resolve('PROJ-3'), 'later.txt', 'work landed after the cleanup')
@@ -186,7 +187,7 @@ class DeliveredBranchReaderSpec extends Specification implements BareGitRepoFixt
         repository.createTask(context('PROJ-4'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
         persistOneRound('PROJ-4', TaskState.atStageStart('implement'))
         def deliveredState = TaskState.atStageStart('review')
-        repository.recordOutcome('PROJ-4', new TaskOutcome.Completed(deliveredState), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-4', new TaskOutcome.Completed(deliveredState, FinalContextFixture.ANY), TrackerWrite.OWED)
         // A registered Completed tip whose state its parent lacks: written and registered by hand,
         // since every factory writer restores the state file from the register before it stages.
         StateFileWrite.write(runner, registeredClone.worktrees().resolve('PROJ-4'), 'PROJ-4', deliveredState, TaskLifecycleEvent.COMPLETED)

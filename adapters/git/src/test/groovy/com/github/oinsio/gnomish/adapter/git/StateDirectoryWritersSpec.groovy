@@ -10,7 +10,9 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -91,16 +93,16 @@ class StateDirectoryWritersSpec extends Specification implements BareGitRepoFixt
 
         when: 'a round, a park answered by a decision, a round at the gate approved, a park continued without a reply'
         round(TaskState.atStageStart('review'), 0, 1)
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'),
+        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
                     UntrustedText.agent('a'),
                     UntrustedText.agent('b')
                 ])), TrackerWrite.OWED)
-        repository.appendDecision(TASK, new Decision('a', 'implement', 'operator', null), reset)
+        repository.appendDecision(TASK, new Decision('a', 'implement', 'operator', null, DecisionScope.TASK), reset)
         round(gate, 1, 1)
-        repository.recordOutcome(TASK, new TaskOutcome.Paused(gate, 'implement'), TrackerWrite.OWED)
+        repository.recordOutcome(TASK, new TaskOutcome.Paused(gate, FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
         repository.approveCheckpoint(TASK, new Position.AwaitingApproval('implement'), approved)
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(approved, new EscalationReport.AttemptsExhausted(3)), TrackerWrite.OWED)
+        repository.recordOutcome(TASK, new TaskOutcome.Escalated(approved, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), TrackerWrite.OWED)
         repository.resumeFrom(TASK, continued)
         def writes = stateWritesAfterStart()
 

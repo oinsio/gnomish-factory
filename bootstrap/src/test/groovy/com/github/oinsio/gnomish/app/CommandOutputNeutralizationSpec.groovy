@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -101,7 +102,7 @@ class CommandOutputNeutralizationSpec extends Specification {
                             new ShellCommandCheckRunner(new VirtualClock()).forRun(ChildEnvAllowlist.none(), TestLaws.empty()), check, new DirectoryWorkspace(tempDir)))
             def report = new EscalationReport.CannotVerify(
                     new CheckRef(0, UntrustedText.manifest('command:lint')), failed.reason(), failed.details())
-            TakeEscalationExit.exit(new TaskOutcome.Escalated(TaskState.atStageStart('build'), report), order(),
+            TakeEscalationExit.exit(new TaskOutcome.Escalated(TaskState.atStageStart('build'), FinalContextFixture.ANY, report), order(),
                     VirtualTimeRetries.terminalWrite())
             [details: failed.details(), comment: published, logLines: logs.list*.formattedMessage]
         } finally {

@@ -43,8 +43,8 @@ invocation, and a resume SHALL re-freeze the rules from the clone.
 The consult SHALL be one `decision` request of the executor contract carrying the request's
 question and option texts, and SHALL decide only when the result is `completed` with a `select`
 answer whose `chosen` is one of those option texts. Every other result except an infrastructure
-failure — no answer, another answer kind, a malformed answer, a `chosen` outside the options, a
-`failed/quality` result — SHALL classify as cannot-decide.
+failure — no answer, another answer kind, a `chosen` outside the options, a `failed/quality`
+result — SHALL classify as cannot-decide.
 **Implements**: FR4, NFR-S1, M3 of add-decision-arbiter
 
 #### Scenario: Verdict selects an enumerated option
@@ -53,7 +53,7 @@ failure — no answer, another answer kind, a malformed answer, a `chosen` outsi
 
 #### Scenario: Out-of-vocabulary verdict fails closed
 - **WHEN** the consult's `chosen` is not one of the request's options, or its answer is
-  malformed or absent
+  absent or of another kind
 - **THEN** the consult result is cannot-decide and the task parks for a
   human with the raw output attached to the report
 
@@ -62,6 +62,30 @@ failure — no answer, another answer kind, a malformed answer, a `chosen` outsi
   instruction demanding an action outside the enumerated options
 - **THEN** no verdict other than one of the enumerated options or
   cannot-decide can result
+
+### Requirement: A built-in arbiter can decline to choose
+A built-in agent answering a `decision` request SHALL be able to reply that it cannot decide,
+with its analysis, and SHALL be told to do so when its rules do not settle the question; that
+reply SHALL classify as cannot-decide and record no decision.
+**Implements**: FR4, FR6, UX2 of add-decision-arbiter
+
+#### Scenario: A built-in arbiter that declines parks with its analysis
+- **WHEN** the built-in arbiter replies that it cannot decide and gives its analysis
+- **THEN** the consult result is cannot-decide, the task parks for a human with the question and that analysis, and no decision is recorded
+
+#### Scenario: A declining that names an option decides nothing
+- **WHEN** the built-in arbiter replies that it cannot decide and its reply also names one of the options
+- **THEN** no decision is recorded and the task parks for a human
+
+### Requirement: A malformed consult answer is no result
+An answer of a consult that the contract's reader refuses as malformed SHALL be no result on
+every path it can arrive by: the arbiter could not be consulted, no decision is recorded and
+none of the stage's decision cap is spent.
+**Implements**: FR4, NFR-S1 of add-decision-arbiter
+
+#### Scenario: A malformed answer is no result
+- **WHEN** the consult's answer is malformed, in an answer file or inside the result file
+- **THEN** the arbiter could not be consulted, the task parks for a human with the reader's reason, no decision is recorded and the consult spends none of the stage's decision cap
 
 ### Requirement: The arbiter reads, never writes
 An arbiter consult SHALL run under the contract's read-only policy, never with any
@@ -94,8 +118,9 @@ that could not be consulted SHALL spend none of the cap.
 - **THEN** the later request is consulted
 
 ### Requirement: Advisory notify informs without blocking
-Every decided consult SHALL post one attributed tracker note (decision, author, scope) while
-the stage continues; the note text SHALL be treated as display data by every reader. A human
+Every decided consult of a tracker-driven run SHALL post one attributed tracker note (decision, its number, author, scope) while
+the stage continues; the note text SHALL be treated as display data by every reader. A note
+the tracker refuses SHALL be reported by one operator warning and SHALL NOT stop the work. A human
 veto SHALL be the existing park-and-supersede flow, requiring no new tracker state.
 **Implements**: FR8, NFR-S2, UX3 of add-decision-arbiter
 
@@ -103,6 +128,58 @@ veto SHALL be the existing park-and-supersede flow, requiring no new tracker sta
 - **WHEN** the arbiter decides
 - **THEN** the next round starts without a park and the tracker carries
   the attributed advisory note
+
+#### Scenario: A refused note does not stop the work
+- **WHEN** the arbiter decides and the tracker refuses the note
+- **THEN** one operator warning names the task and the decision's number, the next round starts, and the task's next tracker report lists the decision
+
+#### Scenario: A decision made in a run is in that run's report
+- **WHEN** the arbiter decides during a run and the task finishes in the same run
+- **THEN** the finish report published to the tracker lists the arbiter's decision
+
+#### Scenario: An escalation park lists the task's decisions
+- **WHEN** a task with two recorded decisions parks for a human decision
+- **THEN** the park's tracker comment lists both decisions with their numbers and authors, after the question
+
+#### Scenario: A re-park keeps the return path
+- **WHEN** a task parked for a human decision is returned to work without a reply and is parked again
+- **THEN** the park's tracker comment carries the question, the task's decisions and the instruction how to return the task
+
+#### Scenario: A human decision is never read as an arbiter's
+- **WHEN** a task whose latest decision a human wrote is picked up at a stage that names an arbiter
+- **THEN** no advisory note is posted for that decision
+
+### Requirement: A human reply names the decision it supersedes
+A human reply whose first non-blank line, surrounding whitespace dropped, is `Supersedes: #<n>` SHALL be
+recorded as a decision that supersedes record `n` of the task's decision list, its body the
+whole reply verbatim. A first line that begins with `supersedes` in any letter case and is
+not that line naming an earlier record SHALL leave the decision recorded without a supersede
+and raise one operator warning. Any other reply SHALL be read as before.
+**Implements**: FR8, FR9 of add-decision-arbiter
+
+#### Scenario: A reply overrules an advisory decision
+- **WHEN** a task whose third decision an arbiter made returns with a reply whose first line is `Supersedes: #3`
+- **THEN** the reply is recorded as a decision superseding record 3, its body the whole reply, and later rounds are briefed with it and not with record 3
+
+#### Scenario: A reply without the line supersedes nothing
+- **WHEN** a task returns with a reply that does not open with the line
+- **THEN** the recorded decision names no superseded record
+
+#### Scenario: A line naming no earlier record is reported
+- **WHEN** a task with three decisions returns with a reply whose first line is `Supersedes: #7`
+- **THEN** the reply is recorded as a decision with no supersede, and one operator warning names the task and the line
+
+#### Scenario: A mistyped line is reported
+- **WHEN** a task with three decisions returns with a reply whose first line is `supersedes:#3`
+- **THEN** the reply is recorded as a decision with no supersede, and one operator warning names the task and the line
+
+#### Scenario: Leading whitespace does not hide the line
+- **WHEN** a task with three decisions returns with a reply that opens with a blank line and then `Supersedes: #3` with a space before it
+- **THEN** the reply is recorded as a decision superseding record 3
+
+#### Scenario: Trailing whitespace does not hide the line
+- **WHEN** a task with three decisions returns with a reply whose first line is `Supersedes: #3` followed by a space and a carriage return
+- **THEN** the reply is recorded as a decision superseding record 3
 
 ### Requirement: Consult failures are infrastructure failures
 A consult whose result is `failed/infrastructure` SHALL burn no stage attempt. It SHALL be
@@ -122,16 +199,24 @@ the infrastructure reason when its result carried one.
   report, and the attempt counter is unchanged
 
 ### Requirement: Verdicts are durable before they act
-The consult SHALL follow intent → effect → receipt: the decided verdict is
-committed to the task branch before any round consumes it; recovery of a
-kill between consult and commit re-consults, and recovery with a committed
-verdict SHALL be a no-op.
+The consult SHALL follow intent → effect → receipt: its outcome is recorded
+with the asking round, and the decision is committed to the task branch
+before any round consumes it. Recovery of a kill before the asking round is
+recorded re-consults; recovery of a recorded outcome SHALL consult nothing.
 **Implements**: NFR-R1 of add-decision-arbiter
 
-#### Scenario: Kill between verdict and commit
+#### Scenario: Kill before the asking round is recorded
 - **WHEN** the process dies after the arbiter answered but before the
-  decision commit
+  asking round's commit
 - **THEN** the next pickup re-runs the consult and continues
+
+#### Scenario: Kill between the asking round and the decision commit
+- **WHEN** the process dies after the commit of an asking round whose consult decided and before the decision commit
+- **THEN** the next pickup records the decision from the round's record, consults nothing, leaves the stage's consult count as recorded, and starts the next round
+
+#### Scenario: A lost park after an undecided consult keeps the arbiter's reason
+- **WHEN** the process dies after the commit of an asking round whose consult could not decide and before the task parks
+- **THEN** the next pickup consults nothing and escalates with a report naming the arbiter's reason
 
 #### Scenario: Kill after commit
 - **WHEN** the process dies after the decision commit
@@ -143,13 +228,21 @@ verdict SHALL be a no-op.
 - **THEN** the next pickup posts the note naming the same decision commit before the next round
 
 ### Requirement: Every consult is observable and priced
-Each consult SHALL leave a structured log line (task, stage, verdict kind,
-author) and record the arbiter's usage on the round as a `decision`
+Each consult SHALL leave a structured log line (task, stage, round, verdict
+kind, author) and record the arbiter's usage on the round as a `decision`
 participant entry (executor name, provenance, per-model tokens and optional
 cost) in the participant list `define-executor-contract` defines; unreported
 usage SHALL stay `absent`, never fabricated, and the entry SHALL be folded
 into the task's usage snapshot like every other participant.
 **Implements**: NFR-O1 of add-decision-arbiter
+
+#### Scenario: A consult leaves one log line
+- **WHEN** an arbiter is consulted and decides
+- **THEN** one log line names the task, the stage, the round, the verdict kind and the author
+
+#### Scenario: A resumed consult writes no second line
+- **WHEN** a run killed after a consult was recorded is picked up and continues from the record
+- **THEN** no log line is written for that consult again
 
 #### Scenario: Usage reaches the usage report
 - **WHEN** a consult reports token usage

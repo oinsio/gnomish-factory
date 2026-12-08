@@ -28,9 +28,8 @@ public interface CheckEnvironmentSource extends VerifyChainEnd {
      * @param check the command check about to run
      * @param workspace the engine's workspace for the round under verification
      * @return the acquired environment and its release action; never null
-     * @throws RuntimeException the adapter's {@code CheckEnvironmentUnavailableException} if no
-     *     environment can serve the check — an infrastructure failure the runner maps to
-     *     {@code CannotVerify}
+     * @throws CheckEnvironmentUnavailableException if no environment can serve the check, typed by
+     *     its unavailability — an infrastructure failure the runner maps to {@code CannotVerify}
      */
     Acquired acquire(VerifyCheck.Executor check, Workspace workspace);
 

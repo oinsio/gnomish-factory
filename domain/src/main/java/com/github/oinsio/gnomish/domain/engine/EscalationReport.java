@@ -70,11 +70,13 @@ public sealed interface EscalationReport
      * question offers no fixed choices). {@code consults} is the consult history the
      * escalation carries beside the question (FR6 of add-decision-arbiter): the stage's
      * arbiter was asked and could not decide, or could not be consulted — empty when no
-     * arbiter was asked. {@code capReached} is set when no arbiter was asked because the
+     * arbiter was asked; each entry is the consult as the asking round recorded it, so a
+     * report re-raised from the record names the same consult (D12, as amended 2026-12-07).
+     * {@code capReached} is set when no arbiter was asked because the
      * stage's decision cap was spent (NFR-C1). Both are the escalation's, never the
      * request's: a decision that answers the request records the question and options only.
      *
-     * <p>Implements FR10 of add-stage-engine; FR6, NFR-C1 of add-decision-arbiter.
+     * <p>Implements FR10 of add-stage-engine; FR6, NFR-C1, NFR-R1 of add-decision-arbiter.
      *
      * @param question what the human must decide; never blank
      * @param options the candidate answers, free text; defensively copied,
@@ -86,7 +88,7 @@ public sealed interface EscalationReport
     record DecisionNeeded(
             UntrustedText question,
             List<UntrustedText> options,
-            List<ConsultOutcome> consults,
+            List<RecordedConsult> consults,
             @Nullable DecisionCapReached capReached)
             implements EscalationReport {
 
@@ -97,7 +99,7 @@ public sealed interface EscalationReport
         }
 
         /** A request with {@code consults} and no spent cap: what the arbiter answered, if asked. */
-        public DecisionNeeded(UntrustedText question, List<UntrustedText> options, List<ConsultOutcome> consults) {
+        public DecisionNeeded(UntrustedText question, List<UntrustedText> options, List<RecordedConsult> consults) {
             this(question, options, consults, null);
         }
 

@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.status;
 
+import com.github.oinsio.gnomish.app.DecisionNeededRender;
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.Denial;
@@ -24,7 +25,7 @@ import org.jspecify.annotations.Nullable;
  * renders live beside it. Line formatting is delegated to {@link StatusLineFormatter}.
  *
  * <p>Implements FR10, UX2, D7 of add-manual-run; UX1 of make-checkpoint-gate-durable; UX4 of
- * define-executor-contract.
+ * define-executor-contract; NFR-O1, UX2 of add-decision-arbiter.
  */
 public final class StatusTextRenderer {
 
@@ -59,6 +60,14 @@ public final class StatusTextRenderer {
      * @return the rendered text block, ready to print verbatim
      */
     public String renderFull(StatusReport report) {
+        return opening(report)
+                + DecisionLines.block(report.decisions(), plane)
+                + closing(report)
+                + lastDecision(report, true);
+    }
+
+    /** The lines before the decisions: the task, its stage, the state's attempts. */
+    String opening(StatusReport report) {
         StringBuilder out = new StringBuilder();
         out.append("Task: ")
                 .append(report.taskId())
@@ -67,11 +76,31 @@ public final class StatusTextRenderer {
                 .append('\n');
         appendStage(out, report);
         appendAttempts(out, report);
-        appendDecisions(out, report);
+        return out.toString();
+    }
+
+    /** The lines between the decisions and the last decision: the totals, the last escalation. */
+    String closing(StatusReport report) {
+        StringBuilder out = new StringBuilder();
         appendTotals(out, report.totals());
         appendEscalation(out, report.lastEscalation());
-        appendLastDecision(out, report.lastDecision());
         return out.toString();
+    }
+
+    /**
+     * The last decision's line, its text under it when {@code withText}; without, its head names
+     * where the text is read — the short form a tracker publication falls back to, the decision
+     * being listed above it in full or by number (design D16 of add-decision-arbiter).
+     */
+    String lastDecision(StatusReport report, boolean withText) {
+        Decision decision = report.lastDecision();
+        if (decision == null) {
+            return "";
+        }
+        int number = report.decisions().size();
+        return withText
+                ? "Last decision: " + DecisionLines.last(number, decision, plane) + "\n"
+                : "Last decision: #" + number + " (its text: `gnomish status`)\n";
     }
 
     /**
@@ -130,18 +159,6 @@ public final class StatusTextRenderer {
         }
     }
 
-    private void appendDecisions(StringBuilder out, StatusReport report) {
-        if (report.decisions().isEmpty()) {
-            return;
-        }
-        out.append("Decisions:\n");
-        for (Decision decision : report.decisions()) {
-            out.append("  - ")
-                    .append(StatusLineFormatter.decisionLine(decision))
-                    .append('\n');
-        }
-    }
-
     /** The snapshot's tokens per model by the one fold, then its rounds and cost in {@link UsageCostWords}' words (UX4). */
     private void appendTotals(StringBuilder out, UsageSnapshot totals) {
         Map<String, TokenUsage> byModel = new TreeMap<>(UsageFold.byModel(totals));
@@ -168,14 +185,12 @@ public final class StatusTextRenderer {
             // render they can appear (FR2, UX1 of fix-denial-attribution-durability).
             appendDenials(out, Denial.findings(cannotExecute.denials()));
         }
-    }
-
-    private void appendLastDecision(StringBuilder out, @Nullable Decision decision) {
-        if (decision == null) {
-            return;
+        if (escalation instanceof EscalationReport.DecisionNeeded asked) {
+            // Which case parked the request, from the escalation render's one owner, without the
+            // analysis and the history (NFR-O1, UX2 of add-decision-arbiter; design D17).
+            DecisionNeededRender.caseSentence(asked, plane)
+                    .lines()
+                    .forEach(line -> out.append("  ").append(line).append('\n'));
         }
-        out.append("Last decision: ")
-                .append(StatusLineFormatter.decisionLine(decision))
-                .append('\n');
     }
 }

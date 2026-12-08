@@ -1,17 +1,23 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
  * The one mapping from a recorded round's {@link Stop} to the {@link EscalationReport} it raises
  * (design D3). Both escalation paths read it: the live one — {@link DecisionTransition} for a stopped
  * round, {@link StageAttemptLoop} for a {@code CANNOT_VERIFY} round — just after the round is
- * recorded, and the {@link Engine}'s
- * pre-flight, re-escalating from the last recorded round after a lost park. Because both build the
+ * recorded, and the engine's pre-flight ({@link EnginePreflight}, and {@link
+ * DecisionTransition#resumed} for a recorded {@code DecisionNeeded}), re-escalating from the last
+ * recorded round after a lost park. Because both build the
  * report from the same record through the same mapping, the re-raised escalation is identical to
- * the live one by construction — never re-derived from the verdict or the executor's result.
+ * the live one by construction — never re-derived from the verdict or the executor's result. A
+ * {@link Stop.DecisionNeeded} that carries the arbiter's recorded consult raises the report with
+ * that consult as its history (design D12 of add-decision-arbiter, as amended 2026-12-07), so a
+ * lost park after a consult that could not decide re-raises the arbiter's reason with the question.
  *
- * <p>Implements FR5, FR6 of make-checkpoint-gate-durable; FR7 of define-executor-contract.
+ * <p>Implements FR5, FR6 of make-checkpoint-gate-durable; FR7 of define-executor-contract; FR6, NFR-R1
+ * of add-decision-arbiter.
  */
 final class StopEscalation {
 
@@ -44,8 +50,9 @@ final class StopEscalation {
     static Optional<EscalationReport> of(Stop stop) {
         return switch (stop) {
             case Stop.None ignored -> Optional.empty();
-            case Stop.DecisionNeeded(var question, var options) ->
-                Optional.of(new EscalationReport.DecisionNeeded(question, options));
+            case Stop.DecisionNeeded(var question, var options, var consult) ->
+                Optional.of(new EscalationReport.DecisionNeeded(
+                        question, options, consult == null ? List.of() : List.of(consult)));
             case Stop.CannotVerify(var check, var reason, var details) ->
                 Optional.of(new EscalationReport.CannotVerify(check, reason, details));
             case Stop.BudgetExhausted(var bound) -> Optional.of(new EscalationReport.BudgetExhausted(bound));

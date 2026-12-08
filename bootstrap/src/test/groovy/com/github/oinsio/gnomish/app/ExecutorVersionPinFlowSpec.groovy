@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
@@ -83,7 +84,7 @@ class ExecutorVersionPinFlowSpec extends TakeResumeSpecBase {
         start('PROJ-1', TaskState.atStageStart('build'))
         persistOneRound('PROJ-1', pinned)
         def escalated = new TaskState(pinned.position(), 1, pinned.attempts(), pinned.totals(), pinned.executorVersions())
-        repository().recordOutcome('PROJ-1', new TaskOutcome.Escalated(escalated, new EscalationReport.DecisionNeeded(
+        repository().recordOutcome('PROJ-1', new TaskOutcome.Escalated(escalated, FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(
                         UntrustedText.agent('continue?'), [
                             UntrustedText.agent('yes'),
                             UntrustedText.agent('no')

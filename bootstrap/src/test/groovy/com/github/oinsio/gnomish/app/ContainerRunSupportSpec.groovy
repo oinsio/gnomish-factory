@@ -27,11 +27,13 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
@@ -127,7 +129,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when:
         support.recordAborted(new TaskOutcome.Aborted(
-                        TaskState.atStageStart('build'), new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
+                        TaskState.atStageStart('build'), FinalContextFixture.ANY, new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
 
         then: 'the branch tip carries the aborted outcome'
         gitOutput(cloneDir, 'show', 'gnomish/T-1:.gnomish-task/task.json').contains('"aborted"')
@@ -156,7 +158,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when: 'the whole boundary runs, as both drives run it: record, then keep the box stopped'
         support.recordAborted(new TaskOutcome.Aborted(
-                        TaskState.atStageStart('build'), new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
+                        TaskState.atStageStart('build'), FinalContextFixture.ANY, new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
         support.keepStopped()
 
         then: 'origin still ends at the local tip — delivered by the reconciliation, not the push'
@@ -214,7 +216,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         rejectFirstPush()
 
         when:
-        support.completeAndDispose(TaskState.atStageStart('build'))
+        support.completeAndDispose(new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY))
 
         then: 'the cleanup tip reached origin through the reconciliation'
         gitOutput(origin, 'rev-parse', 'refs/heads/gnomish/T-1') == gitOutput(cloneDir, 'rev-parse', 'gnomish/T-1')
@@ -231,7 +233,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         createTask(support)
 
         when: 'the park\'s durable intent lands'
-        support.recordPark(new TaskOutcome.Paused(TaskState.atStageStart('build'), 'build'), TrackerWrite.OWED)
+        support.recordPark(new TaskOutcome.Paused(TaskState.atStageStart('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
 
         then: 'the branch records the outcome and says the tracker write is still owed'
         def parked = support.readTaskJson()
@@ -312,7 +314,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         def beforePark = tipOfTaskBranch()
 
         when: 'the park lands its durable intent, then its receipt, and the box is kept'
-        support.recordPark(new TaskOutcome.Paused(TaskState.atStageStart('build'), 'build'), TrackerWrite.OWED)
+        support.recordPark(new TaskOutcome.Paused(TaskState.atStageStart('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
         def afterIntent = tipOfTaskBranch()
         support.confirmTerminalWrite()
         def afterReceipt = tipOfTaskBranch()
@@ -490,7 +492,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when: 'the round dies before its close and the park records the escalation it earned'
         support.recordPark(new TaskOutcome.Escalated(
-                        TaskState.atStageStart('build'),
+                        TaskState.atStageStart('build'), FinalContextFixture.ANY,
                         new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [
                             Denial.unidentified(new Finding('egress denied: paste.example.com:443', null, null))
                         ])), TrackerWrite.OWED)
@@ -513,7 +515,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when:
         support.recordPark(new TaskOutcome.Escalated(
-                        TaskState.atStageStart('build'),
+                        TaskState.atStageStart('build'), FinalContextFixture.ANY,
                         new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [
                             Denial.unidentified(new Finding('egress denied: paste.example.com:443', null, null))
                         ])), TrackerWrite.OWED)
@@ -758,7 +760,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
                         new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')))
         commitTaskCursor(new EgressCursorDto('sha256:guard-container', '2026-08-19T10:05:00.000000001Z'))
         support.taskRepository().appendDecision(
-                'T-1', new Decision('proceed', 'build', 'operator', null), TaskState.atStageStart('build'))
+                'T-1', new Decision('proceed', 'build', 'operator', null, DecisionScope.TASK), TaskState.atStageStart('build'))
 
         when:
         support.roundBox().first(TestLaws.empty()).readDenials()
@@ -840,7 +842,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         support.roundBox().first(TestLaws.empty())
 
         when:
-        support.completeAndDispose(TaskState.atStageStart('build'))
+        support.completeAndDispose(new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY))
 
         then: 'the round box was force-removed too — disposed, not merely stopped (RoundBox::dispose)'
         docker.runs.contains([

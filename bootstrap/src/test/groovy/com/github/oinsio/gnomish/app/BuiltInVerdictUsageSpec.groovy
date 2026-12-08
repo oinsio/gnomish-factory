@@ -156,7 +156,7 @@ class BuiltInVerdictUsageSpec extends Specification {
             def result = entry.executor(check, CheckRef.of(0, check), workspaceOf(check), VerifyingStages.of([])).start(verdict(check))
             outcomes[check.executorName()] = [status: result.status(), usage: result.usage(), reports: entry.describe().reportsUsage()]
             def usage = ProgramResultMapping.toEngine(check.executorName(), Role.VERDICT,
-                    new AttemptKey('TASK-1', 'build', 0), result, []).usage()
+                    new AttemptKey('TASK-1', 'build', 0), result, [], []).usage()
             entries << new ParticipantUsage(ExecutorRole.VERDICT, check.executorName(), vote, usage.provenance(),
                     usage.wallTime(), usage.tools(), usage.byModel())
         }

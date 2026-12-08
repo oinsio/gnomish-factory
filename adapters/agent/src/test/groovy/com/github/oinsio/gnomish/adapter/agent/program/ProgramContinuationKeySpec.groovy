@@ -1,11 +1,13 @@
 package com.github.oinsio.gnomish.adapter.agent.program
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.github.oinsio.gnomish.adapter.agent.ExecutorPromptBuilder
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.describe.ProgramBounds
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
@@ -35,7 +37,7 @@ class ProgramContinuationKeySpec extends Specification {
         def answer = new ObjectMapper().valueToTree([kind: 'decision-request', question: 'Which?', options: ['a', 'b'],
             continuationKey: 'session-9'])
         def asked = ProgramResultMapping.toEngine('acme', Role.TRANSFORM, KEY,
-                new ExecutorResult(Status.COMPLETED, null, null, null, answer, Usage.absent(), []), [])
+                new ExecutorResult(Status.COMPLETED, null, null, null, answer, Usage.absent(), []), [], [])
 
         expect: 'the engine sees the question and its options alone'
         asked.answer() == new ExecutionResult.DecisionRequest(UntrustedText.subprocess('Which?'),
@@ -47,11 +49,11 @@ class ProgramContinuationKeySpec extends Specification {
         when: 'the decision is answered and the next round is started'
         def answered = new TaskContext('TASK-7', UntrustedText.tracker('title'), UntrustedText.tracker('body'),
                 [
-                    new Decision('a', 'build', 'operator', Instant.EPOCH)
+                    new Decision('a', 'build', 'operator', Instant.EPOCH, DecisionScope.TASK)
                 ])
         def next = ProgramRequests.of(
                 new StageExecutor.Request(answered, ProgramFixtures.stage(), new DirectoryWorkspace(Path.of('.')), 1, []),
-                PipelineLaw.ofContent(['instructions.md': 'build it\n']), ProgramFixtures.declaration(['unused']),
+                new ExecutorPromptBuilder(PipelineLaw.ofContent(['instructions.md': 'build it\n'])), ProgramFixtures.declaration(['unused']),
                 ProgramBounds.DEFAULTS)
 
         then:

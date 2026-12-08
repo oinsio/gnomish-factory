@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
+import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
@@ -92,7 +93,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
 
         and:
         1 * support.sweepOrphans()
-        1 * support.completeAndDispose(_ as TaskState)
+        1 * support.completeAndDispose(_ as TaskOutcome.Completed)
         executor.requests.size() == 1
     }
 

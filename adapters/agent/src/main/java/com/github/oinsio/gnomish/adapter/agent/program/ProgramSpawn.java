@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration;
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Status;
 import com.github.oinsio.gnomish.pendingkey.PendingKey;
 import com.github.oinsio.gnomish.sandbox.ExecCommand;
@@ -91,19 +92,25 @@ final class ProgramSpawn {
                                 new ExecCommand(argv, variables, rendered(request), stderr.stderr()),
                                 streamsProgress);
             } catch (ProcessStartException refused) {
-                return context.failure("the environment refused to start the program: "
-                        + UntrustedText.subprocess(String.valueOf(refused.getMessage()))
-                                .excerpt(512));
+                return context.failure(
+                        InfrastructureReason.NO_RESULT,
+                        "the environment refused to start the program: "
+                                + UntrustedText.subprocess(String.valueOf(refused.getMessage()))
+                                        .excerpt(512));
             }
             ExecutorResult result =
                     switch (end) {
                         case ProgramEnd.Exited exited ->
                             ProgramResultRead.read(environment, resultFile, answerFile, exited, context);
                         case ProgramEnd.BoundExpired expired ->
-                            context.failure("the " + expired.bound() + " bound of " + expired.value()
-                                    + " expired and its process tree was killed");
+                            context.failure(
+                                    InfrastructureReason.DEADLINE,
+                                    "the " + expired.bound() + " bound of " + expired.value()
+                                            + " expired and its process tree was killed");
                         case ProgramEnd.Interrupted ignored ->
-                            context.failure("the run was interrupted and its process tree killed");
+                            context.failure(
+                                    InfrastructureReason.NO_RESULT,
+                                    "the run was interrupted and its process tree killed");
                     };
             if (result.status() == Status.COMPLETED) {
                 stderr.logTailOnSuccess();

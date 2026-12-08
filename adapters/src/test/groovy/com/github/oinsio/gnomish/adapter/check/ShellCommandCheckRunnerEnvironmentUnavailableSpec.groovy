@@ -1,7 +1,9 @@
 package com.github.oinsio.gnomish.adapter.check
 
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -22,7 +24,9 @@ class ShellCommandCheckRunnerEnvironmentUnavailableSpec extends Specification im
     def "an unavailable check environment maps to CannotVerify carrying the exception message verbatim"() {
         given: 'an environment source that refuses with a distinctive message'
         def source = { check, workspace ->
-            throw new CheckEnvironmentUnavailableException('fresh-box environment could not be materialized: boom')
+            throw new CheckEnvironmentUnavailableException(
+            CheckEnvironmentUnavailableException.Unavailability.BOX_NOT_CREATED,
+            'fresh-box environment could not be materialized: boom')
         } as CheckEnvironmentSource
         def runner = new ShellCommandCheckRunner(new VirtualClock()).withEnvironments(source)
 
@@ -32,5 +36,6 @@ class ShellCommandCheckRunnerEnvironmentUnavailableSpec extends Specification im
         then:
         outcome instanceof ShellOutcome.Unanswerable
         (outcome as ShellOutcome.Unanswerable).reason().forLog() == 'fresh-box environment could not be materialized: boom'
+        (outcome as ShellOutcome.Unanswerable).why() == InfrastructureReason.ENVIRONMENT
     }
 }

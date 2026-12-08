@@ -116,7 +116,7 @@ class ReferenceE2ESessionSpec extends AbstractE2eProcessSpec {
         !third.stdout().contains(returnPath.line(false))
 
         and: 'FR3: the operator decision is on the task record'
-        third.stdout().contains('use approach A (by operator) [stage: work]')
+        third.stdout().contains('(by operator) [stage: work]\n    use approach A\n')
 
         and: 'FR5 (make-run-headless), FR4 (make-checkpoint-gate-durable): no round ran past the checkpoint — the approval moved the task past it, then it completed and cleaned up'
         pushedSubjects(clone).drop(9) == [

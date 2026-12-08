@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.pipeline
 
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import spock.lang.Specification
 
 /**
@@ -19,7 +20,7 @@ class DecisionsSectionRuleSpec extends Specification {
     }
 
     private static DecisionsSection section(StageDefinition.Executor block, int cap = 3) {
-        new DecisionsSection(block, 'decision-rules.md', cap)
+        new DecisionsSection(block, 'decision-rules.md', cap, DecisionScope.TASK)
     }
 
     private static StageDefinition.Executor block(ExecutorType type, String model, String name = null, String command = null) {

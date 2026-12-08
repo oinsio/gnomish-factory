@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.Position
@@ -109,7 +110,7 @@ class HeartbeatProgressSpec extends Specification {
         progress.onEvent(new EngineEvent.AttemptStarted(key('implement', 5)))
 
         when:
-        progress.onEvent(new EngineEvent.TaskFinished(TASK, new TaskOutcome.Completed(TaskState.atStageStart('implement'))))
+        progress.onEvent(new EngineEvent.TaskFinished(TASK, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY)))
 
         then:
         progress.progressFor(TASK) == new HeartbeatProgress.Progress('implement', 5)

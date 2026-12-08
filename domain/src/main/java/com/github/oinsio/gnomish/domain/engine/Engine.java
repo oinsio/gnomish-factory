@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 
 /**
  * The pure orchestrator that drives one task from its recorded {@link TaskState} to a terminal
@@ -23,10 +22,12 @@ public final class Engine {
     /**
      * Runs the task from its recorded {@code state} through {@code definition} to a terminal {@link
      * TaskOutcome}, between {@link EngineEvent.RunStarted} and {@link EngineEvent.TaskFinished} on every
-     * path (FR12): the pre-flight terminals that reach no port ({@link #preflight}, {@link #atStage})
-     * first, otherwise the stage attempt loop. Implements FR1, FR5, FR8, FR9, FR12 of add-stage-engine;
+     * path (FR12): the pre-flight terminals that reach no round ({@link EnginePreflight}) first,
+     * otherwise the stage attempt loop from the stage it admits. Every outcome carries the context the
+     * run ended with — {@code context} plus every arbiter decision of the run — produced here once
+     * (D15 of add-decision-arbiter). Implements FR1, FR5, FR8, FR9, FR12 of add-stage-engine;
      * FR2, FR6 of make-checkpoint-gate-durable; FR13 of define-executor-contract; FR20 of
-     * migrate-verify-to-executor-contract.
+     * migrate-verify-to-executor-contract; FR8, FR9 of add-decision-arbiter.
      *
      * @param definition the pipeline whose stages the run advances through; never null
      * @param context the task's identity and human decisions; never null
@@ -44,7 +45,12 @@ public final class Engine {
         var listener = ports.listener();
         var resumed = resumedFrom(state);
         Events.emit(listener, new EngineEvent.RunStarted(context.taskId(), resumed.position(), resumed.attemptsUsed()));
-        var outcome = preflight(definition, context, state, workspace, ports);
+        var outcome =
+                switch (new EnginePreflight(definition, ports).admit(context, state)) {
+                    case EnginePreflight.Admission.Ended(var ended) -> ended;
+                    case EnginePreflight.Admission.Admitted(var admitted, var recorded, var stage) ->
+                        runStages(definition, admitted, recorded, workspace, ports, stage);
+                };
         Events.emit(listener, new EngineEvent.TaskFinished(context.taskId(), outcome));
         return outcome;
     }
@@ -60,83 +66,6 @@ public final class Engine {
         TaskState normalized = recorded.startOfStage();
         var entries = recorded.pendingPolls();
         return normalized.pendingPolls().equals(entries) ? normalized : normalized.withPendingPolls(entries);
-    }
-
-    /**
-     * Resolves the run against its {@link Position} with an exhaustive switch (no {@code default}):
-     * {@link Position.PipelineEnd} completes (FR8); {@link Position.AwaitingApproval} is a {@link
-     * EscalationReport.PipelineMismatch} for a stage the pipeline no longer declares (FR9), else it
-     * pauses at the gate again (FR2 of make-checkpoint-gate-durable); {@link Position.AtStage} goes to
-     * {@link #atStage}. Every outcome carries the {@link #resumedFrom} view of {@code recorded}.
-     */
-    private TaskOutcome preflight(
-            PipelineDefinition definition,
-            TaskContext context,
-            TaskState recorded,
-            Workspace workspace,
-            EnginePorts ports) {
-        var state = resumedFrom(recorded);
-        return switch (state.position()) {
-            case Position.PipelineEnd ignored -> new TaskOutcome.Completed(state);
-            case Position.AtStage atStage -> atStage(definition, context, recorded, workspace, ports, atStage.name());
-            // FR2 of make-checkpoint-gate-durable: the position is the gate — the run pauses
-            // again, invoking no port, until the approval write moves the position past it. A
-            // stale gate name is a PipelineMismatch first (FR9), as for AtStage.
-            case Position.AwaitingApproval gate ->
-                definition.findStage(gate.stage()) == null
-                        ? mismatch(state, gate.stage())
-                        : new TaskOutcome.Paused(state, gate.stage());
-        };
-    }
-
-    /**
-     * Resolves an {@link Position.AtStage} run before any port, on the {@link #resumedFrom} view: a
-     * stage absent from the pipeline is a {@link EscalationReport.PipelineMismatch} (FR9), a recorded
-     * stop re-escalates through {@link StopEscalation} (FR6 of make-checkpoint-gate-durable), an {@code
-     * attemptsUsed} at the limit is {@link EscalationReport.AttemptsExhausted} (FR5), an executor
-     * version differing from the task's pin is a {@code PipelineMismatch} naming both (FR13 of
-     * define-executor-contract); otherwise {@link #runStages} runs from {@code recorded} itself.
-     */
-    private TaskOutcome atStage(
-            PipelineDefinition definition,
-            TaskContext context,
-            TaskState recorded,
-            Workspace workspace,
-            EnginePorts ports,
-            String stageName) {
-        var state = resumedFrom(recorded);
-        var stage = definition.findStage(stageName);
-        if (stage == null) {
-            return mismatch(state, stageName);
-        }
-        // FR6 of make-checkpoint-gate-durable: a stop whose park was lost re-raises from the record.
-        var stop = StopEscalation.recorded(state);
-        if (stop.isPresent()) {
-            return new TaskOutcome.Escalated(state, stop.get());
-        }
-        int limit = stage.limits().attemptLimit();
-        if (state.attemptsUsed() >= limit) {
-            return new TaskOutcome.Escalated(state, new EscalationReport.AttemptsExhausted(limit));
-        }
-        // FR13 of define-executor-contract: an executor whose describe changed since the pin escalates first.
-        var changed = ExecutorVersionCheck.compare(
-                state.executorVersions(), ports.describedExecutors().all());
-        if (changed.isPresent()) {
-            return new TaskOutcome.Escalated(state, changed.get());
-        }
-        return runStages(definition, context, recorded, workspace, ports, stage);
-    }
-
-    /**
-     * The {@link EscalationReport.PipelineMismatch} for a recorded position naming {@code stageName},
-     * a stage the pipeline no longer declares (FR9). The branch-document mint (design D3): the name
-     * came off a recorded position some instance wrote, and no stage of the pipeline vouches for it.
-     */
-    private static TaskOutcome mismatch(TaskState state, String stageName) {
-        return new TaskOutcome.Escalated(
-                state,
-                new EscalationReport.PipelineMismatch(
-                        new MismatchCause.StaleStage(UntrustedText.branchDocument(stageName))));
     }
 
     /**
@@ -182,7 +111,8 @@ public final class Engine {
             switch (currentStage.advancement()) {
                 case AUTO -> {
                     if (next == null) {
-                        return new TaskOutcome.Completed(passed.state().advanceTo(new Position.PipelineEnd()));
+                        return new TaskOutcome.Completed(
+                                passed.state().advanceTo(new Position.PipelineEnd()), passed.context());
                     }
                     currentState = passed.state();
                     currentContext = passed.context();
@@ -192,7 +122,7 @@ public final class Engine {
                     // FR1 of make-checkpoint-gate-durable: the round commit already recorded the
                     // gate, AwaitingApproval(stage); the outcome carries exactly that persisted
                     // state — no in-memory advance past a gate no approval has opened.
-                    return new TaskOutcome.Paused(passed.state(), currentStage.name());
+                    return new TaskOutcome.Paused(passed.state(), passed.context(), currentStage.name());
                 }
             }
         }

@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.law.PipelineLaw;
 import com.github.oinsio.gnomish.adapter.law.UnreadableLawFileException;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Status;
 import com.github.oinsio.gnomish.executorcontract.Usage;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -61,7 +62,9 @@ public final class JudgeCriteriaPreflight {
                     List.of(),
                     null,
                     null,
-                    UntrustedText.manifest(message)));
+                    UntrustedText.manifest(message),
+                    // An unreadable criteria file is met again by a repeat (design D13).
+                    InfrastructureReason.REFUSED));
         }
     }
 }

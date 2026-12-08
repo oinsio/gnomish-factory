@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.engine.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -109,7 +110,7 @@ class AgentDecisionRoundTripSpec extends Specification implements AppAssemblyFix
         when: 'the run continues with the answer appended and attempts reset, as a decision resume does'
         def answered = new TaskContext(context.taskId(), context.title(), context.body(),
                 [
-                    new Decision(ANSWER, 'build', 'operator', Instant.parse('2026-10-06T10:00:00Z'))
+                    new Decision(ANSWER, 'build', 'operator', Instant.parse('2026-10-06T10:00:00Z'), DecisionScope.TASK)
                 ])
         def resetState = stop.finalState().resetAttempts()
         def resumed = assembly.assemble(new RunOrder(workspaceDir, null, pipeline(), false),

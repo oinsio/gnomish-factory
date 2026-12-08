@@ -27,7 +27,7 @@ cap exhausted — it SHALL escalate at once, with any consult history in the rep
 ### Requirement: Human decisions as pass-through context
 `TaskContext.decisions` SHALL be a chronological list of decisions (optional stage/author/time)
 passed verbatim to executor and judge requests, filtered to the records whose scope covers the
-current work (task-scoped always; stage- or item-scoped only within their stage or item), with
+current work (task-scoped always; stage-scoped only within their stage), with
 superseded records excluded; the engine SHALL never interpret them. Resume adjustments (attempt
 reset, position moves) are the caller's state manipulation.
 **Implements**: FR7 of add-stage-engine; FR4 of harden-task-branch-contract; FR9 of add-decision-arbiter

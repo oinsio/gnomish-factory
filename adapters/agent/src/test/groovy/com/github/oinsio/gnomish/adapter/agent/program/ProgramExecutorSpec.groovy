@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.agent.RoundScratchDirectory
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.UsageProvenance
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment
@@ -112,6 +113,7 @@ class ProgramExecutorSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().contains('done')
     }
 
@@ -123,6 +125,7 @@ class ProgramExecutorSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().contains(says)
 
         where:
@@ -155,7 +158,8 @@ class ProgramExecutorSpec extends Specification {
         and: 'the request it read is the whole request, and holds no credential value'
         def request = new String(environment.readFile(answerPath + '.request', 1 << 20).get(), StandardCharsets.UTF_8)
         request.contains('"role":"transform"')
-        request.contains('"instructions":"build it\\n"')
+        request.contains('"instructions":"=== Task goal ===')
+        request.contains('build it\\n')
         request.contains('"policy":{"kind":"workspaceWrite"}')
         !request.contains(ProgramFixtures.KEY_VALUE)
 

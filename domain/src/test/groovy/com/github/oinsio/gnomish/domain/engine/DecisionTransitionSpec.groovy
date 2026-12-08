@@ -12,6 +12,8 @@ import java.time.Instant
  */
 class DecisionTransitionSpec extends DecisionTransitionSpecBase {
 
+    static final Instant AT = Instant.parse('2026-12-06T10:00:00Z')
+
     // FR4, FR5, D1, D12: decided → the round committed, then the decision with its reset, then the next round
     // Scenario: pipeline/stage-engine / Decided verdict continues the stage
     // Scenario: pipeline/decision-arbiter / Verdict selects an enumerated option
@@ -49,6 +51,11 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
         decision.time() == Instant.parse('2026-12-06T10:00:00Z')
         decision.answers() == new EscalationReport.DecisionNeeded(request.question(), request.options())
 
+        and: 'the asking round was committed with the consult on its stop, the decision built from that record'
+        persistence.entries[0].state.attempts()[0].stop() == request.consulted(new RecordedConsult('claude', DecisionScope.TASK, AT,
+                new RecordedConsult.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'))))
+        decision == DecisionBuilder.consulted('plan', persistence.entries[0].state.attempts()[0].stop() as Stop.DecisionNeeded).get()
+
         and: 'the next round is briefed with the decision and numbered from the reset'
         executor.requests.size() == 2
         executor.requests[1].context().decisions() == [decision]
@@ -76,7 +83,14 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
         def report = outcome.report() as EscalationReport.DecisionNeeded
         report.question().forLog() == 'Keep the old endpoint?'
         report.options()*.forLog() == ['keep it', 'remove it']
-        report.consults() == [cannot]
+        report.consults() == [
+            new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(cannot.reason()))
+        ]
+
+        and: 'the report is the one the committed stop raises, the consult recorded on it (D12)'
+        def committed = persistence.entries[0].state.attempts()[0].stop() as Stop.DecisionNeeded
+        committed.consult() == report.consults()[0]
+        StopEscalation.of(committed).get() == report
 
         and: 'the round is recorded unburned, no decision is recorded and no next round runs'
         outcome.finalState().attemptsUsed() == 0
@@ -97,7 +111,11 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
         def outcome = run(pipeline(stage('plan')))
 
         then:
-        (outcome.report() as EscalationReport.DecisionNeeded).consults() == [failed]
+        (outcome.report() as EscalationReport.DecisionNeeded).consults() == [
+            new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotConsult(failed.reason()))
+        ]
+        (persistence.entries[0].state.attempts()[0].stop() as Stop.DecisionNeeded).consult() ==
+                (outcome.report() as EscalationReport.DecisionNeeded).consults()[0]
         arbiter.recorded.isEmpty()
     }
 
@@ -113,9 +131,9 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
         then:
         def report = outcome.report() as EscalationReport.DecisionNeeded
         report.consults().size() == 1
-        def failed = report.consults()[0] as ConsultOutcome.CannotConsult
+        def failed = report.consults()[0].outcome() as RecordedConsult.CannotConsult
         failed.reason().contains('registry has no such entry')
-        failed.usage() == ExecutorUsage.none()
+        outcome.finalState().attempts()[0].usage()[1] == Participants.decision('claude', ExecutorUsage.none())
         persistence.entries.size() == 1
         outcome.finalState().attempts()[0].usage()*.role() == [
             ExecutorRole.TRANSFORM,

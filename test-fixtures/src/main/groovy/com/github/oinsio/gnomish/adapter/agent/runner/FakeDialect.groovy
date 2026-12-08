@@ -23,7 +23,8 @@ import java.time.Instant
  * for {@code transform}, schema-enforced for {@code verdict} and {@code decision}, so both forms stay
  * under spec), states for a schema-enforced role the answer an {@code answer} event carries (the word
  * {@code malformed} is an answer that does not match its schema, the word {@code exhausted} a CLI
- * that reports its structured-output retries exhausted), stops on a bound when a {@code stop}
+ * that reports its structured-output retries exhausted, and {@code declined <analysis>} a reply that
+ * declines to choose with that analysis — design D18 of add-decision-arbiter), stops on a bound when a {@code stop}
  * event came, completes when a {@code done} event came, and is broken otherwise. It records what the
  * runner handed it, so a spec sees what the runner's path did without reaching into it.
  *
@@ -36,6 +37,9 @@ final class FakeDialect implements AgentDialect<FakeEvent> {
 
     /** The reason of an {@code answer exhausted} event's malformed answer. */
     static final String RETRIES_EXHAUSTED = 'the CLI exhausted its structured-output retries'
+
+    /** The word of an {@code answer} event that declines, its analysis the rest of the line. */
+    static final String DECLINED = 'declined '
 
     /** The credential names its describe declares. */
     List<String> credentials = []
@@ -146,6 +150,9 @@ final class FakeDialect implements AgentDialect<FakeEvent> {
         }
         if (answer.payload == 'exhausted') {
             return new DialectAnswer.Malformed(UntrustedText.factory(RETRIES_EXHAUSTED))
+        }
+        if (answer.payload.startsWith(DECLINED)) {
+            return new DialectAnswer.Declined(UntrustedText.agent(answer.payload.substring(DECLINED.length())))
         }
         new DialectAnswer.Replied(new ObjectMapper().readTree(answer.payload))
     }

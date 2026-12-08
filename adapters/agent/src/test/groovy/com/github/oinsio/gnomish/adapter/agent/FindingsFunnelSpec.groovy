@@ -151,7 +151,7 @@ class FindingsFunnelSpec extends Specification {
                 RoleInputs.verdict("check '" + check.checkId() + "'"), ExecutorContractJson.settingsTree(check.settings()),
                 Bounds.none(), [], null)
         def result = ProgramResultMapping.toEngine(check.executorName(), Role.VERDICT,
-                new AttemptKey('TASK-1', 'build', 0), bound.start(request), [])
+                new AttemptKey('TASK-1', 'build', 0), bound.start(request), [], [])
         def answer = result.answer() instanceof ExecutionResult.VerdictReply
                 ? (result.answer() as ExecutionResult.VerdictReply).answer()
                 : new VerdictAnswer.QualityFailure((result.status() as ExecutionResult.Failed).findings())

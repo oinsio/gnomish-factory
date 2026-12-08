@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.git.RunRound;
 import com.github.oinsio.gnomish.app.port.pipeline.BoundTaskTier;
 import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource;
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces;
+import com.github.oinsio.gnomish.app.take.AdvisoryNote;
 import com.github.oinsio.gnomish.domain.engine.EnginePorts;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
@@ -182,14 +183,17 @@ public interface RunAssembly {
     /**
      * Returns a copy of this assembly whose runs record an arbiter's decision through {@code
      * repository}'s one decision append, with the attempt-counter reset in the same write, as a
-     * human decision is recorded (FR5, design D7, D12 of add-decision-arbiter). Every run on a task
-     * branch attaches the repository its outcome is recorded through; the in-place run attaches
-     * none, and keeps a decision in memory as it keeps its rounds.
+     * human decision is recorded (FR5, design D7, D12 of add-decision-arbiter), then announce it
+     * through {@code note} (FR8, D9): the claimed task's advisory note on {@code take}, {@link
+     * AdvisoryNote#NONE} on a {@code run}, which has no tracker. Every run on a task branch attaches
+     * the repository its outcome is recorded through; the in-place run attaches none, and keeps a
+     * decision in memory as it keeps its rounds.
      *
      * @param repository the task's repository, the medium the run's rounds are committed to; never null
-     * @return a new assembly identical but for the attached repository; never null
+     * @param note the announcement of a recorded decision; never null
+     * @return a new assembly identical but for the attached decision log; never null
      */
-    RunAssembly withDecisionLog(TaskRepository repository);
+    RunAssembly withDecisionLog(TaskRepository repository, AdvisoryNote note);
 
     /**
      * Returns a copy of this assembly whose runs read their task tier through {@code

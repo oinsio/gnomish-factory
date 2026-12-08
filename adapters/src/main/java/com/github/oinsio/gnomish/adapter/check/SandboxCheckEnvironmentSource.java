@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.adapter.check;
 
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException;
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException.Unavailability;
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
@@ -27,13 +29,12 @@ import org.jspecify.annotations.Nullable;
  * chain — the next attempt, or a resumed verification — gets a new box. One chain runs at a time per
  * run, on the engine's thread; the hold is an atomic reference so the end is seen wherever it runs.
  *
- * <p>A failed materialization (guard, runtime, self-check) surfaces as {@link
- * CheckEnvironmentUnavailableException} → {@code CannotVerify}: an infrastructure failure, no stage
- * attempt burned (NFR-R1 of add-sandbox-core), and nothing is held. A box whose <em>self-check</em>
- * failed is the one materialize failure that is not disposed (FR3 of polish-sandbox-forensics): the
- * container adapter has already stopped and kept it as evidence, and the sweep bounds its retention.
- * The runtime's too little free space is the one failure that leaves unwrapped: it is the run's
- * operator precondition, never a check's (design D17 as amended of harden-verification-integrity).
+ * <p>A failed materialization surfaces as {@link CheckEnvironmentUnavailableException} typed by
+ * its {@link Unavailability} — the runtime, the self-check, the law seal (design D13 of
+ * add-decision-arbiter) — an infrastructure failure, no stage attempt burned (NFR-R1 of
+ * add-sandbox-core), nothing held. A box whose self-check failed is not disposed: the adapter kept
+ * it as evidence (FR3 of polish-sandbox-forensics). The runtime's too little free space leaves
+ * unwrapped, the run's operator precondition (design D17 as amended of harden-verification-integrity).
  *
  * <p>It is also the {@link FreshBoxSource} of a {@code program} or {@code judge} verdict check
  * (design D6, D11 as amended 2026-11-14 of migrate-verify-to-executor-contract): one box per
@@ -69,14 +70,7 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
                 law);
     }
 
-    /**
-     * Testing seam (package-private): the same source over boxes the caller supplies, since {@link
-     * ContainerEnvironments} is a final Docker-backed class. Production goes through the public one.
-     *
-     * @param verificationBoxes the verification box of an attempt's command checks, by the attempt
-     *     commit it serves
-     * @param requestBoxes the box of one verdict request, by its requester's role
-     */
+    /** Testing seam: the same source over boxes the caller supplies ({@link ContainerEnvironments} is final). */
     SandboxCheckEnvironmentSource(
             Function<String, TaskExecutionEnvironment> verificationBoxes,
             RequestBoxes requestBoxes,
@@ -100,8 +94,10 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
     @Override
     public Acquired acquire(VerifyCheck.Executor check, Workspace workspace) {
         if (!(workspace instanceof RecordedAttemptCommitWorkspace attemptWorkspace)) {
-            throw new CheckEnvironmentUnavailableException("a command check in a box requires an attempt-commit"
-                    + " workspace, got " + workspace.getClass().getName());
+            throw new CheckEnvironmentUnavailableException(
+                    Unavailability.UNSERVABLE,
+                    "a command check in a box" + " requires an attempt-commit workspace, got "
+                            + workspace.getClass().getName());
         }
         String attemptCommit = attemptWorkspace.attemptCommitSha();
         HeldBox current = held.get();
@@ -163,23 +159,32 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
         };
     }
 
+    /** Materializes and seals {@code fresh}; each failure is typed apart (D13 of add-decision-arbiter). */
     private TaskExecutionEnvironment materialized(TaskExecutionEnvironment fresh, String attemptCommit) {
         try {
             fresh.materialize(branch, attemptCommit);
-            law.seal(fresh);
         } catch (SelfCheckFailedException e) {
-            // FR3 of polish-sandbox-forensics: the box the self-check rejected IS the evidence —
-            // the adapter already stopped and kept it, so disposing it here would destroy exactly
-            // what the operator needs. Every other materialize failure still disposes below.
-            throw new CheckEnvironmentUnavailableException("check box could not be materialized: " + e, e);
+            throw unavailable(Unavailability.SELF_CHECK_FAILED, e);
         } catch (RuntimeException e) {
-            fresh.dispose();
-            if (e instanceof RuntimeDiskRefusedException refused) {
-                throw refused; // the run's operator precondition, never the check's (D17 as amended)
-            }
-            throw new CheckEnvironmentUnavailableException("check box could not be materialized: " + e, e);
+            throw disposed(fresh, Unavailability.BOX_NOT_CREATED, e);
+        }
+        try {
+            law.seal(fresh);
+        } catch (RuntimeException e) {
+            throw disposed(fresh, Unavailability.LAW_NOT_SEALED, e);
         }
         return fresh;
+    }
+
+    private static RuntimeException disposed(
+            TaskExecutionEnvironment fresh, Unavailability unavailability, RuntimeException e) {
+        fresh.dispose();
+        // The runtime's too little free space is the run's operator precondition (D17 as amended).
+        return e instanceof RuntimeDiskRefusedException refused ? refused : unavailable(unavailability, e);
+    }
+
+    private static CheckEnvironmentUnavailableException unavailable(Unavailability unavailability, Exception e) {
+        return new CheckEnvironmentUnavailableException(unavailability, "check box could not be materialized: " + e, e);
     }
 
     /** The verification box the source holds across a chain, with the attempt commit it serves. */

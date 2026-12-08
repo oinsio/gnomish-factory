@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -25,7 +26,7 @@ class ContainerResumeEscalationSpec extends ContainerResumeSpecBase {
 
     private void recordEscalated(String taskId, EscalationReport report = QUESTION) {
         repository.createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        repository.recordOutcome(taskId, new TaskOutcome.Escalated(pipelineEndState(), report), TrackerWrite.OWED)
+        repository.recordOutcome(taskId, new TaskOutcome.Escalated(pipelineEndState(), FinalContextFixture.ANY, report), TrackerWrite.OWED)
         commitStateAtPipelineEnd(taskId)
     }
 
@@ -92,7 +93,7 @@ class ContainerResumeEscalationSpec extends ContainerResumeSpecBase {
         given:
         repository.createTask(context('T-PAUSED-D'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         commitStateAtGate('T-PAUSED-D')
-        repository.recordOutcome('T-PAUSED-D', new TaskOutcome.Paused(gateState(), 'build'), TrackerWrite.OWED)
+        repository.recordOutcome('T-PAUSED-D', new TaskOutcome.Paused(gateState(), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
         def tipBefore = tipOf('T-PAUSED-D')
 
         when:
@@ -114,7 +115,7 @@ class ContainerResumeEscalationSpec extends ContainerResumeSpecBase {
     def "an escalated outcome without a recorded escalation is an internal error"() {
         given:
         repository.createTask(context('T-NOREP'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        commitTaskJson('T-NOREP', new TaskOutcome.Escalated(pipelineEndState(), QUESTION), null)
+        commitTaskJson('T-NOREP', new TaskOutcome.Escalated(pipelineEndState(), FinalContextFixture.ANY, QUESTION), null)
 
         when:
         resume('T-NOREP', null, sink())

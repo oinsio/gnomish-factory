@@ -276,8 +276,8 @@ final class ContainerRunSupport implements SandboxRunSupport {
 
     /** Completed terminal boundary (D19). Delegated to {@link ContainerRunTermination}. */
     @Override
-    public void completeAndDispose(TaskState finalState) {
-        ContainerRunTermination.completeAndDispose(this, finalState);
+    public void completeAndDispose(TaskOutcome.Completed completed) {
+        ContainerRunTermination.completeAndDispose(this, completed);
     }
 
     /** The completion's destructive last step (FR10). Delegated to {@link ContainerRunTermination}. */

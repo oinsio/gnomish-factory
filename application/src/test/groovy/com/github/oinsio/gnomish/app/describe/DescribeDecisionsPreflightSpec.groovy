@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app.describe
 
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.ArtifactInput
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -65,6 +66,6 @@ class DescribeDecisionsPreflightSpec extends DescribePreflightSpecBase {
         new StageDefinition('build', 'Purpose of build', [new ArtifactInput.Source()], [],
         new StageDefinition.Executor(ExecutorType.AGENT_CLI, '', [:], Sandbox.none(), null),
         'stages/build/instructions.md', [], new AutonomyLimits(2), AdvancementMode.AUTO, false,
-        new DecisionsSection(block, 'stages/build/decision-rules.md', 3))
+        new DecisionsSection(block, 'stages/build/decision-rules.md', 3, DecisionScope.TASK))
     }
 }

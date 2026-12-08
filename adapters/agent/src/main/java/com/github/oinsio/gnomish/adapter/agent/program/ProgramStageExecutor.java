@@ -125,7 +125,7 @@ public final class ProgramStageExecutor implements StageExecutor {
                 // tighten-spec-contract). It is discarded exactly once, after its denials were drained.
                 var denials = RoundDenialRead.onFailure(round);
                 round.discard();
-                return ProgramResultMapping.toEngine(name, contractRequest.role(), key, result, denials);
+                return ProgramResultMapping.toEngine(name, contractRequest.role(), key, result, denials, List.of());
             }
             if (ProgramResultMapping.goesPending(contractRequest.role(), result)) {
                 // A pending round stays open (D11 as amended 2026-11-25): a start registers the
@@ -133,7 +133,7 @@ public final class ProgramStageExecutor implements StageExecutor {
                 if (turn == null) {
                     round.goPending();
                 }
-                return ProgramResultMapping.toEngine(name, contractRequest.role(), key, result, List.of());
+                return ProgramResultMapping.toEngine(name, contractRequest.role(), key, result, List.of(), List.of());
             }
             // The close names its outcome by the one mapping's own judgement, made before it (design
             // D22 of migrate-verify-to-executor-contract): a round its program did not complete is
@@ -141,7 +141,7 @@ public final class ProgramStageExecutor implements StageExecutor {
             // and still join the mapped result.
             round.closeRound(ProgramResultMapping.closeOf(contractRequest.role(), result));
             var denials = RoundDenialRead.onFinish(round);
-            return ProgramResultMapping.toEngine(name, contractRequest.role(), key, result, denials);
+            return ProgramResultMapping.toEngine(name, contractRequest.role(), key, result, denials, List.of());
         } catch (RuntimeException e) {
             // throwable-not-subject: the round's failed/infrastructure carries the cause's class and
             //     message; the engine writes the one operator line for it.

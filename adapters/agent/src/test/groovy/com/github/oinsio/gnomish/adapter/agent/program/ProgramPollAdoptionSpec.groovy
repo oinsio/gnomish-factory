@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent.program
 
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.pendingkey.PendingKey
@@ -28,6 +29,7 @@ class ProgramPollAdoptionSpec extends ProgramPollSpecBase {
 
         then:
         polled.failureClass() == FailureClass.INFRASTRUCTURE
+        polled.infrastructureReason() == InfrastructureReason.REFUSED
         polled.reason().contains('its describe declares no poll capability')
         launches.get() == before
     }
@@ -46,6 +48,7 @@ class ProgramPollAdoptionSpec extends ProgramPollSpecBase {
 
         then: 'the answer is judged against the start, not refused as an adoption'
         polled.failureClass() == FailureClass.INFRASTRUCTURE
+        polled.infrastructureReason() == InfrastructureReason.REFUSED
         polled.reason().contains('the run changed leftover.txt')
         !polled.reason().contains('cannot be adopted')
     }
@@ -66,6 +69,7 @@ class ProgramPollAdoptionSpec extends ProgramPollSpecBase {
 
         then:
         polled.failureClass() == FailureClass.INFRASTRUCTURE
+        polled.infrastructureReason() == InfrastructureReason.REFUSED
         polled.reason().contains("the pending key 'reference-deferred' recorded for this check cannot be adopted: "
                 + "the working copy's state could not be taken: git status exited")
         launches.get() == before + 1

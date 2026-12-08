@@ -70,7 +70,7 @@ class DecisionTransitionEdgeSpec extends DecisionTransitionSpecBase {
         executor.scripted << asks()
         arbiter.outcomes << decided()
         arbiter.recordFailure = new IllegalStateException('push refused')
-        def logs = LogCaptureSupport.attach(DecisionTransition, Level.WARN)
+        def logs = LogCaptureSupport.attach(RoundFailures, Level.WARN)
 
         when:
         def outcome = run(pipeline(stage('plan')))
@@ -103,7 +103,7 @@ class DecisionTransitionEdgeSpec extends DecisionTransitionSpecBase {
                 ports().diskProbe(), DecisionRound.none()))
 
         then:
-        def consult = (outcome.report() as EscalationReport.DecisionNeeded).consults()[0] as ConsultOutcome.CannotConsult
+        def consult = (outcome.report() as EscalationReport.DecisionNeeded).consults()[0].outcome() as RecordedConsult.CannotConsult
         consult.reason().forLog() == DecisionRound.NO_ARBITER
     }
 }

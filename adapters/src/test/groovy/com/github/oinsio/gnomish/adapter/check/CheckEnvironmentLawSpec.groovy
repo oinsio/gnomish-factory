@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.check
 
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
@@ -90,6 +91,7 @@ class CheckEnvironmentLawSpec extends Specification {
         then:
         def e = thrown(CheckEnvironmentUnavailableException)
         e.message.contains('law unreadable')
+        e.unavailability() == CheckEnvironmentUnavailableException.Unavailability.LAW_NOT_SEALED
         1 * box.dispose()
     }
 
@@ -127,6 +129,7 @@ class CheckEnvironmentLawSpec extends Specification {
         then:
         def e = thrown(CheckEnvironmentUnavailableException)
         e.message.contains('law unreadable')
+        e.unavailability() == CheckEnvironmentUnavailableException.Unavailability.LAW_NOT_SEALED
         scratch != null
         !Files.exists(scratch)
     }
@@ -141,6 +144,7 @@ class CheckEnvironmentLawSpec extends Specification {
         then:
         def e = thrown(CheckEnvironmentUnavailableException)
         e.message.contains("no run's law")
+        e.unavailability() == CheckEnvironmentUnavailableException.Unavailability.UNSERVABLE
 
         when: 'the end of a chain it never served'
         runless.chainEnded(new AttemptKey('T-1', 'build', 0))

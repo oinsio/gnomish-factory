@@ -46,15 +46,18 @@ import org.jspecify.annotations.Nullable;
  * executor reports arrives as its result and is classified by the mapping. The environment is the
  * one a judge check gets (D3): in a run with boxes, a judge box of the consult's own at the round's
  * snapshot commit, which the round's working copy names; on the host, the host environment over the
- * working copy. It is released when the request ends, whatever it answered or threw.
+ * working copy. It is bound per try and released when the try ends, whatever it answered or threw:
+ * the request is handed to the run's {@link InfrastructureRetry}, which issues it again in a new
+ * environment only after an {@code environment} failure (D14), and the earlier tries' usage reaches
+ * the consult mapping beside the last result.
  *
  * <p>A decided consult is recorded through the task's one decision append, {@link
- * TaskRepository#appendDecision}, with the attempt-counter reset in the same write (D7, D12): the
- * repository the run's assembly was attached on a task branch. The in-place run has none and no
- * durable medium at all — its rounds are kept in memory too — so its decision lives in the engine's
- * context only.
+ * TaskRepository#appendDecision}, with the attempt-counter reset in the same write (D7, D12), and then
+ * announced by its advisory note (D9): the {@link DecisionLog} the run's assembly was attached on a
+ * task branch. The in-place run has none and no durable medium at all — its rounds are kept in memory
+ * too — so its decision lives in the engine's context only.
  *
- * <p>Implements FR5, FR7, NFR-S2, NFR-R2 of add-decision-arbiter.
+ * <p>Implements FR5, FR7, FR12, NFR-S2, NFR-R2 of add-decision-arbiter.
  */
 final class ConsultRound implements DecisionRound {
 
@@ -67,31 +70,35 @@ final class ConsultRound implements DecisionRound {
     private final ExecutorRegistry registry;
     private final DecisionPromptBuilder prompts;
     private final DescribedExecutors described;
-    private final @Nullable TaskRepository decisions;
+    private final @Nullable DecisionLog decisions;
+    private final InfrastructureRetry retry;
 
     /**
      * @param registry the run's executors by name, the same the check dispatch resolves in; never null
      * @param prompts the consult's prompt builder over the run's frozen law; never null
      * @param described what the describe preflight obtained for the run, the consult executor's namer;
      *     never null
-     * @param decisions the task's repository a decided consult is recorded through; {@code null} for
-     *     the in-place run, which has no durable medium
+     * @param decisions the task's decision log a decided consult is recorded and announced through;
+     *     {@code null} for the in-place run, which has no durable medium
+     * @param retry the run's one owner of issuing a request again (D14); never null
      */
     ConsultRound(
             ExecutorRegistry registry,
             DecisionPromptBuilder prompts,
             DescribedExecutors described,
-            @Nullable TaskRepository decisions) {
+            @Nullable DecisionLog decisions,
+            InfrastructureRetry retry) {
         this.registry = registry;
         this.prompts = prompts;
         this.described = described;
         this.decisions = decisions;
+        this.retry = retry;
     }
 
     @Override
     public void record(String taskId, Decision decision, TaskState reset) {
         if (decisions != null) {
-            decisions.appendDecision(taskId, decision, reset);
+            decisions.record(taskId, decision, reset);
         }
     }
 
@@ -104,7 +111,8 @@ final class ConsultRound implements DecisionRound {
         String executor = described.executorOf(decisions).name();
         String question;
         try {
-            question = prompts.decisionInput(decisions, round.context(), request);
+            question = prompts.decisionInput(
+                    decisions, round.context(), round.stage().name(), request);
         } catch (UnreadableLawFileException e) {
             return cannotConsult("the decision rules of stage '" + round.stage().name() + "' cannot be read: "
                     + UntrustedText.factory(String.valueOf(e.getMessage())).excerpt(EXCERPT_CHARS));
@@ -123,15 +131,30 @@ final class ConsultRound implements DecisionRound {
                 Bounds.none(),
                 List.of(),
                 null);
-        var bound = registry.resolve(new ExecutorName(executor)).consulted(round.workspace());
-        ExecutorResult result;
-        try {
-            result = bound.executor().start(consult);
-        } finally {
-            // An environment lives for this one request.
-            bound.release().run();
-        }
-        return ConsultResultMapping.toConsult(executor, request, result);
+        var entry = registry.resolve(new ExecutorName(executor));
+        var retried = retry.issue(new IssuedRequest() {
+            @Override
+            public String executor() {
+                return executor;
+            }
+
+            @Override
+            public Role role() {
+                return Role.DECISION;
+            }
+
+            @Override
+            public ExecutorResult issue() {
+                var bound = entry.consulted(round.workspace());
+                try {
+                    return bound.executor().start(consult);
+                } finally {
+                    // An environment lives for this one try: a retry binds a new one (D14).
+                    bound.release().run();
+                }
+            }
+        });
+        return ConsultResultMapping.toConsult(executor, request, retried.result(), retried.earlierUsage());
     }
 
     private static ConsultOutcome cannotConsult(String why) {

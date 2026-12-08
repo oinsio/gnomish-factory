@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.law
 
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
@@ -57,6 +58,6 @@ final class PipelineDefinitionFixtures {
         new DecisionsSection(
                 new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'claude-opus', [:]),
                 rulesFile,
-                DecisionsSection.DEFAULT_MAX_DECISIONS)
+                DecisionsSection.DEFAULT_MAX_DECISIONS, DecisionScope.TASK)
     }
 }

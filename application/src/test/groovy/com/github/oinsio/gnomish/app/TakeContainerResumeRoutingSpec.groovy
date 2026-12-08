@@ -243,7 +243,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
                 takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.AwaitingApproval())
 
         then:
-        1 * builtSupport.recordPark(new TaskOutcome.Paused(gated, 'build'), TrackerWrite.OWED)
+        1 * builtSupport.recordPark(new TaskOutcome.Paused(gated, taskContext(), 'build'), TrackerWrite.OWED)
         1 * tracker.park(REF, ParkReason.CHECKPOINT, _)
         1 * builtSupport.confirmTerminalWrite()
         0 * builtSupport.firstBox(_)

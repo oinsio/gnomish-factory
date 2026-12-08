@@ -7,11 +7,13 @@ import com.github.oinsio.gnomish.app.port.tracker.fake.TrackerFixtureText
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
@@ -37,7 +39,7 @@ class TaskJsonMapperSpec extends Specification {
     def someContext = new TaskContext(
     "task-1", UntrustedText.tracker("Fix flaky test"), UntrustedText.tracker("body text"),
     [
-        new Decision("patch in place", "plan", "operator", Instant.parse("2026-07-16T14:21:30Z"))
+        new Decision("patch in place", "plan", "operator", Instant.parse("2026-07-16T14:21:30Z"), DecisionScope.TASK)
     ])
     def createdAt = Instant.parse("2026-07-18T09:00:00Z")
     def baseCommit = "abc123"
@@ -62,14 +64,14 @@ class TaskJsonMapperSpec extends Specification {
 
         then:
         dto.decisions() == [
-            new TaskDecisionDto("patch in place", "operator", "plan", "2026-07-16T14:21:30Z", null, null)
+            new TaskDecisionDto("patch in place", "operator", "plan", "2026-07-16T14:21:30Z", null, null, null, null)
         ]
     }
 
     def "toDto maps a decision with null author/stage/at"() {
         given:
         def context = new TaskContext("task-1", UntrustedText.tracker("t"), UntrustedText.tracker("b"), [
-            new Decision("just a note", null, null, null)
+            new Decision("just a note", null, null, null, DecisionScope.TASK)
         ])
 
         when:
@@ -77,7 +79,7 @@ class TaskJsonMapperSpec extends Specification {
 
         then:
         dto.decisions() == [
-            new TaskDecisionDto("just a note", null, null, null, null, null)
+            new TaskDecisionDto("just a note", null, null, null, null, null, null, null)
         ]
     }
 
@@ -92,7 +94,7 @@ class TaskJsonMapperSpec extends Specification {
 
     def "toDto renders outcome completed"() {
         given:
-        def outcome = new TaskOutcome.Completed(someState())
+        def outcome = new TaskOutcome.Completed(someState(), FinalContextFixture.ANY)
 
         when:
         def dto = TaskJsonMapper.toDto(someContext, baseCommit, createdAt, outcome, null, false, BasePin.UNPINNED)
@@ -103,7 +105,7 @@ class TaskJsonMapperSpec extends Specification {
 
     def "toDto renders outcome paused with passedStage"() {
         given:
-        def outcome = new TaskOutcome.Paused(someState(), "implement")
+        def outcome = new TaskOutcome.Paused(someState(), FinalContextFixture.ANY, "implement")
 
         when:
         def dto = TaskJsonMapper.toDto(someContext, baseCommit, createdAt, outcome, null, false, BasePin.UNPINNED)
@@ -114,7 +116,7 @@ class TaskJsonMapperSpec extends Specification {
 
     def "toDto renders outcome escalated with nested report"() {
         given:
-        def outcome = new TaskOutcome.Escalated(someState(), new EscalationReport.AttemptsExhausted(3))
+        def outcome = new TaskOutcome.Escalated(someState(), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3))
 
         when:
         def dto = TaskJsonMapper.toDto(someContext, baseCommit, createdAt, outcome, null, false, BasePin.UNPINNED)
@@ -127,7 +129,7 @@ class TaskJsonMapperSpec extends Specification {
     def "toDto renders outcome aborted with failedAt and cause"() {
         given:
         def failedAt = new AttemptKey("task-1", "implement", 2)
-        def outcome = new TaskOutcome.Aborted(someState(), failedAt, UntrustedText.subprocess("disk full"))
+        def outcome = new TaskOutcome.Aborted(someState(), FinalContextFixture.ANY, failedAt, UntrustedText.subprocess("disk full"))
 
         when:
         def dto = TaskJsonMapper.toDto(someContext, baseCommit, createdAt, outcome, null, false, BasePin.UNPINNED)
@@ -149,7 +151,7 @@ class TaskJsonMapperSpec extends Specification {
         then:
         dto.outcome() == null
         dto.lastEscalation() ==
-                new EscalationReportDto.DecisionNeeded("decisionNeeded", "Refactor or patch?", ["refactor", "patch"])
+                new EscalationReportDto.DecisionNeeded("decisionNeeded", "Refactor or patch?", ["refactor", "patch"], [], null)
     }
 
     def "toDto maps every EscalationReport kind"() {
@@ -162,7 +164,7 @@ class TaskJsonMapperSpec extends Specification {
         new EscalationReport.DecisionNeeded(UntrustedText.agent("Q?"), [
             UntrustedText.agent("a"),
             UntrustedText.agent("b")
-        ]) | new EscalationReportDto.DecisionNeeded("decisionNeeded", "Q?", ["a", "b"])
+        ]) | new EscalationReportDto.DecisionNeeded("decisionNeeded", "Q?", ["a", "b"], [], null)
         new EscalationReport.CannotVerify(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), UntrustedText.subprocess("timeout"), UntrustedText.subprocess("detail")) | new EscalationReportDto.CannotVerify("cannotVerify", "command:./gradlew test", "timeout", "detail")
         new EscalationReport.PipelineMismatch(new MismatchCause.StaleStage(UntrustedText.branchDocument("removed-stage"))) | new EscalationReportDto.PipelineMismatch("pipelineMismatch", "removed-stage", null)
         new EscalationReport.CannotExecute(UntrustedText.subprocess("adapter crashed"), []) | new EscalationReportDto.CannotExecute("cannotExecute", "adapter crashed", [])
@@ -180,12 +182,12 @@ class TaskJsonMapperSpec extends Specification {
                 "2026-07-18T09:00:00Z",
                 "abc123",
                 [
-                    new TaskDecisionDto("patch in place", "operator", "plan", "2026-07-16T14:21:30Z", null, null)
+                    new TaskDecisionDto("patch in place", "operator", "plan", "2026-07-16T14:21:30Z", null, null, null, null)
                 ],
                 new TaskOutcomeDto.Escalated(
                         "escalated",
                         new EscalationReportDto.CannotVerify("cannotVerify", "external:ci", "timeout", "poll exceeded")),
-                new EscalationReportDto.DecisionNeeded("decisionNeeded", "Refactor or patch?", ["refactor", "patch"]),
+                new EscalationReportDto.DecisionNeeded("decisionNeeded", "Refactor or patch?", ["refactor", "patch"], [], null),
                 null,
                 new EgressCursorDto("sha256:guard-container", "2026-07-18T09:00:00.000000001Z"), null, null, null)
 
@@ -249,7 +251,7 @@ class TaskJsonMapperSpec extends Specification {
         where:
         escalation << [
             new EscalationReportDto.AttemptsExhausted("attemptsExhausted", 3),
-            new EscalationReportDto.DecisionNeeded("decisionNeeded", "Q?", ["a", "b"]),
+            new EscalationReportDto.DecisionNeeded("decisionNeeded", "Q?", ["a", "b"], [], null),
             new EscalationReportDto.CannotVerify("cannotVerify", "command:./gradlew test", "timeout", "detail"),
             new EscalationReportDto.PipelineMismatch("pipelineMismatch", "removed-stage", null),
             new EscalationReportDto.BudgetExhausted("budgetExhausted", "token bound 1000"),
@@ -360,7 +362,7 @@ class TaskJsonMapperSpec extends Specification {
         given: 'an abort cause captured from a subprocess, with hostile bytes in it'
         def written = UntrustedText.subprocess('fatal: \u001B[2K refused\nCaused by: boom')
         def outcome = new TaskOutcome.Aborted(
-                TaskState.atStageStart('implement'), new AttemptKey('task-1', 'implement', 0), written)
+                TaskState.atStageStart('implement'), FinalContextFixture.ANY, new AttemptKey('task-1', 'implement', 0), written)
 
         when: 'it is serialized and read back the way the branch does it'
         def json = TaskStateJson.mapper().writeValueAsString(
@@ -623,10 +625,10 @@ class TaskJsonMapperSpec extends Specification {
 
         where:
         outcome | expectedOutcome
-        new TaskOutcome.Completed(someState()) | new RecordedOutcome.Completed()
-        new TaskOutcome.Paused(someState(), "implement") | new RecordedOutcome.Paused("implement")
-        new TaskOutcome.Escalated(someState(), new EscalationReport.AttemptsExhausted(3)) | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3))
-        new TaskOutcome.Aborted(someState(), new AttemptKey("task-1", "implement", 2), UntrustedText.subprocess("disk full")) | new RecordedOutcome.Aborted(new AttemptKey("task-1", "implement", 2).toString(), UntrustedText.branchDocument("disk full"))
+        new TaskOutcome.Completed(someState(), FinalContextFixture.ANY) | new RecordedOutcome.Completed()
+        new TaskOutcome.Paused(someState(), FinalContextFixture.ANY, "implement") | new RecordedOutcome.Paused("implement")
+        new TaskOutcome.Escalated(someState(), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)) | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3))
+        new TaskOutcome.Aborted(someState(), FinalContextFixture.ANY, new AttemptKey("task-1", "implement", 2), UntrustedText.subprocess("disk full")) | new RecordedOutcome.Aborted(new AttemptKey("task-1", "implement", 2).toString(), UntrustedText.branchDocument("disk full"))
     }
 
     private static TaskState someState() {

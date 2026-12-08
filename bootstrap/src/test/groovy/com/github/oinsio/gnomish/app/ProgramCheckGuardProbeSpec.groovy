@@ -54,7 +54,9 @@ import spock.lang.TempDir
  * FR15 of extract-agent-round-runner (design D13): a {@code program} verdict check bound in a fresh box
  * is probed around its request by the one owner of the guard probe, so a box whose guard is dead
  * before the request, or after it, makes the check cannot-verify whatever the program answered, and
- * the stage's attempt counter is unchanged. The engine runs one stage over a stage chain that
+ * the stage's attempt counter is unchanged. A dead guard is an {@code environment} failure, so the run's
+ * retry owner issues the request in a new box twice more (design D14 of add-decision-arbiter); a
+ * guard that stays dead makes the check cannot-verify once no retry remains. The engine runs one stage over a stage chain that
  * completes, its check routed through the production registry entry of the law's program ({@code
  * HandAssembledCheckDispatch.routedBoxed}); each fresh box is a host environment over a clone of the
  * spec's repository whose guard probe the spec scripts. Before this task the check round probed
@@ -99,15 +101,19 @@ class ProgramCheckGuardProbeSpec extends Specification implements LocalGitRepoFi
 
         then: 'the program was asked #asked time(s); its passing verdict counts for nothing'
         requestCount() == asked
-        probes == 2 - (from == 1 ? 1 : 0)
-        released == 1
+        probes == probed
+
+        and: 'the request was issued in three boxes, each released, and no fourth (D14 of add-decision-arbiter)'
+        released == 3
 
         and: 'the check is cannot-verify naming the guard, and the task escalates as such'
         def verdict = outcome.finalState().attempts().last().checkResults().last().verdict()
         verdict instanceof Verdict.CannotVerify
+        // The reason is the last try's, whose box's guard was already dead before its request.
         (verdict as Verdict.CannotVerify).reason().contains(
-                "program executor '${NAME}': the egress guard of its environment was not running ${when} the request")
+                "program executor '${NAME}': the egress guard of its environment was not running before the request")
         (verdict as Verdict.CannotVerify).reason().contains('egress guard gnomish-guard-fresh is not running')
+        (verdict as Verdict.CannotVerify).reason().contains('environment: after 3 tries: ')
         outcome instanceof TaskOutcome.Escalated
         (outcome as TaskOutcome.Escalated).report() instanceof EscalationReport.CannotVerify
 
@@ -115,9 +121,33 @@ class ProgramCheckGuardProbeSpec extends Specification implements LocalGitRepoFi
         outcome.finalState().attemptsUsed() == 0
 
         where:
-        when | from || asked
-        'before' | 1 || 0
-        'after' | 2 || 1
+        // Each later box is probed once, before its request, and found dead there.
+        when | from || asked | probed
+        'before' | 1 || 0 | 3
+        'after' | 2 || 1 | 4
+    }
+
+    // FR12 of add-decision-arbiter (D14): a discarded pending answer is no-result, so no second start
+    //     launches a second external run and orphans the first
+    // Scenario: executor/infrastructure-retry / A discarded pending answer is not started again
+    def "FR12: a program check whose start answered pending in a box whose guard is then dead is started once and is cannot-verify"() {
+        given:
+        Files.writeString(StandIn.beside(link, 'script'), StandIn.data('executor-result#pending').trim() + '\n')
+        deadFrom = 2
+
+        when:
+        def outcome = run()
+
+        then: 'one start, in one box'
+        requestCount() == 1
+        released == 1
+
+        and: 'the check is cannot-verify with the reason no-result, and the task escalates as such'
+        def verdict = outcome.finalState().attempts().last().checkResults().last().verdict()
+        verdict instanceof Verdict.CannotVerify
+        (verdict as Verdict.CannotVerify).reason().forLog().startsWith('no-result: ')
+        (outcome as TaskOutcome.Escalated).report() instanceof EscalationReport.CannotVerify
+        outcome.finalState().attemptsUsed() == 0
     }
 
     def "FR15: a program verdict check in a box whose guard runs passes on the program's verdict, and the task completes"() {

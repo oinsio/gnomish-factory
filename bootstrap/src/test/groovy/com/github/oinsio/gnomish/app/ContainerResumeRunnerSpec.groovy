@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 
@@ -21,7 +22,7 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
     def "resuming a completed task prints the final status summary"() {
         given:
         repository.createTask(context('T-COMPLETED'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        commitTaskJson('T-COMPLETED', new TaskOutcome.Completed(pipelineEndState()), null)
+        commitTaskJson('T-COMPLETED', new TaskOutcome.Completed(pipelineEndState(), FinalContextFixture.ANY), null)
         def originalOut = System.out
         def captured = new ByteArrayOutputStream()
         System.out = new PrintStream(captured, true, 'UTF-8')
@@ -43,7 +44,7 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
         given:
         repository.createTask(context('T-PAUSED'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
         commitStateAtGate('T-PAUSED')
-        repository.recordOutcome('T-PAUSED', new TaskOutcome.Paused(gateState(), 'build'), TrackerWrite.OWED)
+        repository.recordOutcome('T-PAUSED', new TaskOutcome.Paused(gateState(), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
         def consoleOut = new ByteArrayOutputStream()
 
         when:

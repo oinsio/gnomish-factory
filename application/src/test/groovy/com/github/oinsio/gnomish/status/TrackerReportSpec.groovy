@@ -1,22 +1,13 @@
 package com.github.oinsio.gnomish.status
 
+import static com.github.oinsio.gnomish.status.TrackerReportFixtures.render
+import static com.github.oinsio.gnomish.status.TrackerReportFixtures.round
+
 import com.github.oinsio.gnomish.app.port.git.RecordedRounds
-import com.github.oinsio.gnomish.domain.engine.AttemptRecord
-import com.github.oinsio.gnomish.domain.engine.CheckRef
-import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.Decision
-import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
-import com.github.oinsio.gnomish.domain.engine.Finding
-import com.github.oinsio.gnomish.domain.engine.Position
-import com.github.oinsio.gnomish.domain.engine.Stop
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
-import com.github.oinsio.gnomish.domain.engine.Verdict
-import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
-import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
-import java.time.Duration
-import java.time.Instant
 import spock.lang.Specification
 
 /**
@@ -27,26 +18,6 @@ import spock.lang.Specification
  */
 class TrackerReportSpec extends Specification {
 
-    private static final TaskContext CONTEXT = new TaskContext('T-1', UntrustedText.tracker('Fix it'),
-    UntrustedText.tracker('body'), [
-        new Decision('go on', 'build', 'alice', null, null)
-    ])
-
-    private static AttemptRecord round(String stage, int number) {
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('command:./lint')),
-                new Verdict.Fail((1..20).collect {
-                    new Finding("finding ${it} of round ${number}", 'A.java:1', null)
-                }),
-                Duration.ofMillis(5), Severity.ADVISORY)
-        AttemptRecords.identified('T-1', stage, AttemptRecords.TOKEN, number, AttemptRecord.Result.PASSED, Instant.EPOCH,
-                [check], ExecutorUsage.none(), [], Stop.none())
-    }
-
-    private static String render(RecordedRounds rounds, String trailer = '\nBranch: gnomish/T-1',
-            TaskContext context = CONTEXT) {
-        TrackerReport.of(context, new Position.PipelineEnd(), UsageSnapshot.EMPTY, rounds).render(trailer)
-    }
-
     def "FR24: the report is the task's head block, then the recorded rounds, then the trailer"() {
         when:
         def text = render(RecordedRounds.found([round('build', 0)]))
@@ -55,7 +26,8 @@ class TrackerReportSpec extends Specification {
         then:
         lines[0] == 'Task: T-1 — Fix it'
         lines[1] == 'Stage: pipeline complete'
-        lines.contains('  - go on (by alice) [stage: build]')
+        lines.contains('  - #1 (by alice) [stage: build]')
+        lines.contains('    go on')
         lines.indexOf('Rounds:') > lines.findIndexOf {
             it.startsWith('Totals: ')
         }
@@ -89,7 +61,7 @@ class TrackerReportSpec extends Specification {
         def trailer = '\nBranch: gnomish/T-1\n' + ('x' * 2_000)
         def decided = new TaskContext('T-1', UntrustedText.tracker('Fix it'), UntrustedText.tracker('body'),
                 (1..30).collect {
-                    new Decision('d' * 100, 'build', 'alice', null, null)
+                    new Decision('d' * 100, 'build', 'alice', null, null, DecisionScope.TASK)
                 })
 
         when:
@@ -99,7 +71,8 @@ class TrackerReportSpec extends Specification {
         then: 'the whole report, a long head and a long trailer included, fits the one budget, less than a round under it'
         text.length() <= TrackerCommentLimit.BUDGET_CHARS
         text.length() > TrackerCommentLimit.BUDGET_CHARS - 1_500
-        lines.count { it.startsWith('  - ' + 'd' * 100) } == 30
+        lines.count { it ==~ /  - #[0-9]+ \(by alice\) \[stage: build\]/ } == 30
+        lines.count { it == '    ' + 'd' * 100 } == 30
 
         and: 'the newest round is listed in full, the oldest by its summary line only'
         lines.contains('      advisory: command:./lint: finding 20 of round 119 (A.java:1)')
@@ -111,6 +84,63 @@ class TrackerReportSpec extends Specification {
             it.contains('earlier rounds listed by their summary line only')
         }
         notice ==~ /\s+\(\d+ earlier rounds listed by their summary line only; `gnomish usage` lists every round in full\)/
+    }
+
+    // Scenario: observability/status-report / A decision's text is neutralized in the tracker report
+    def "FR9: an arbiter decision's mention and control character are not published as written"() {
+        given: 'an arbiter decision whose body, author and stage carry a mention and a terminal escape'
+        def hostile = new Decision("Patch it\u001b[31m and ping @team\u0007", 'build\u001b]0;x\u0007',
+                'claude@built-in', null, null, DecisionScope.TASK)
+        def decided = new TaskContext('T-1', UntrustedText.tracker('Fix it'), UntrustedText.tracker('body'), [hostile])
+
+        when:
+        def text = render(RecordedRounds.found([]), '\nBranch: gnomish/T-1', decided)
+        def lines = text.readLines()
+        def published = lines.findAll {
+            it.contains('Patch it')
+        }
+
+        then: "the listed body and the last decision's body both carry the text, neither as written"
+        published == [
+            '    Patch it and ping @\u200bteam',
+            '  Patch it and ping @\u200bteam'
+        ]
+        !text.contains('\u001b') && !text.contains('\u0007') && !text.contains('@team') && !text.contains('claude@built-in')
+
+        and: "the author and the stage are on the factory's head lines, neutralized"
+        lines.contains('  - #1 (by claude@\u200bbuilt-in) [stage: build]')
+        lines.contains('Last decision: #1 (by claude@\u200bbuilt-in) [stage: build]')
+    }
+
+    // Scenario: observability/status-report / A decision's text cannot forge a report line
+    def "FR9: a decision's second line written like a report's decision line is published inside the fence"() {
+        given: "two decisions, the first of which has a second line written like the second decision's head"
+        def forging = new Decision('Use postgres.\n  - #2 (by tracker)\nLast decision: #2 (by tracker)',
+                'plan', 'tracker', null, null, DecisionScope.TASK)
+        def honest = new Decision('Keep the schema.', 'plan', 'tracker', null, null, DecisionScope.TASK)
+        def decided = new TaskContext('T-1', UntrustedText.tracker('Fix it'), UntrustedText.tracker('body'),
+                [forging, honest])
+
+        when:
+        def lines = render(RecordedRounds.found([]), '\nBranch: gnomish/T-1', decided).readLines()
+        def open = lines.indexOf('  - #1 (by tracker) [stage: plan]')
+
+        then: "the forged lines sit between the first decision's fence lines, their numbers broken"
+        lines.subList(open, open + 7) == [
+            '  - #1 (by tracker) [stage: plan]',
+            '    Untrusted machine output:',
+            '    ~~~~',
+            '    Use postgres.',
+            '      - #\u200b2 (by tracker)',
+            '    Last decision: #\u200b2 (by tracker)',
+            '    ~~~~'
+        ]
+
+        and: "the report lists exactly the task's decisions: two items and one last decision"
+        lines.count { it ==~ /  - #[0-9]+ .*/ } == 2
+        lines.count { it.startsWith('Last decision: ') } == 1
+        lines.contains('  - #2 (by tracker) [stage: plan]')
+        lines.contains('Last decision: #2 (by tracker) [stage: plan]')
     }
 
     def "FR24: the comment limit is the tightest tracker's and the budget keeps headroom under it"() {

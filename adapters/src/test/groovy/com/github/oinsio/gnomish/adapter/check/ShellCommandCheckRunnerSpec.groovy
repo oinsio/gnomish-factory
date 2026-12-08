@@ -1,10 +1,12 @@
 package com.github.oinsio.gnomish.adapter.check
 
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
@@ -74,6 +76,7 @@ class ShellCommandCheckRunnerSpec extends Specification implements ShellCommandC
         then:
         outcome instanceof ShellOutcome.Unanswerable
         def cannotVerify = outcome as ShellOutcome.Unanswerable
+        cannotVerify.why() == InfrastructureReason.NO_RESULT
         cannotVerify.reason().forLog() == 'command not executable (exit 126)'
         cannotVerify.details().forLog().contains('tail-126-output')
 
@@ -92,12 +95,14 @@ class ShellCommandCheckRunnerSpec extends Specification implements ShellCommandC
         then:
         outcome instanceof ShellOutcome.Unanswerable
         def cannotVerify = outcome as ShellOutcome.Unanswerable
+        cannotVerify.why() == InfrastructureReason.NO_RESULT
         cannotVerify.reason().forLog() == 'command not found (exit 127)'
 
         and: 'the executor contract result the mapping turns into CannotVerify (ShellExecutorVerdictContractSpec)'
         def result = new ShellExecutor(runner, check, workspace()).start(ShellExecutorDescribeSpec.verdict())
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
 
         and: 'the sentence is the factory\'s own — what the command printed is nowhere in it (design D3)'
         !cannotVerify.reason().forLog().contains('tail-127-output')
@@ -129,6 +134,7 @@ class ShellCommandCheckRunnerSpec extends Specification implements ShellCommandC
 
         then:
         outcome == new ShellOutcome.Unanswerable(
+                InfrastructureReason.NO_RESULT,
                 UntrustedText.manifest('failed to start command: pwd'),
                 NoCheckDetails.NO_DETAILS)
 
@@ -146,7 +152,8 @@ class ShellCommandCheckRunnerSpec extends Specification implements ShellCommandC
     def "an unavailable check environment is warned about, naming the check"() {
         given:
         def unavailable = { c, w ->
-            throw new CheckEnvironmentUnavailableException('fresh box could not be materialized')
+            throw new CheckEnvironmentUnavailableException(
+            CheckEnvironmentUnavailableException.Unavailability.BOX_NOT_CREATED, 'fresh box could not be materialized')
         } as CheckEnvironmentSource
         def check = command('pwd')
 

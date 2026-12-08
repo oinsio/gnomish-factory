@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.describe.ProgramBounds
 import com.github.oinsio.gnomish.app.port.agent.AgentProgressListener
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
@@ -108,6 +109,7 @@ class AgentRoundDrainSpec extends Specification {
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
         result.reason().raw() == "agent executor 'fake': its stdout did not end within the post-exit bound of PT0.3S"
+        result.infrastructureReason() == InfrastructureReason.DEADLINE
 
         and: 'the reader thread ended though the holder is alive and no pipe was closed'
         reader.get().join(Duration.ofSeconds(5))
@@ -129,6 +131,7 @@ class AgentRoundDrainSpec extends Specification {
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
         result.reason().raw() == "agent executor 'fake': the round was interrupted while its stdout was still being read"
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         Thread.interrupted()
 
         cleanup:

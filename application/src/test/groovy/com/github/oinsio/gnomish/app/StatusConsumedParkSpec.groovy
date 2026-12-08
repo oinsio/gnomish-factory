@@ -10,9 +10,11 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -73,36 +75,36 @@ class StatusConsumedParkSpec extends Specification implements SeededCloneFixture
                 break
             case 'decision':
                 create(implement)
-                repository.recordOutcome(TASK, new TaskOutcome.Escalated(implement, EXHAUSTED), TrackerWrite.OWED)
-                repository.appendDecision(TASK, new Decision('patch it', 'implement', 'operator', Instant.EPOCH),
+                repository.recordOutcome(TASK, new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
+                repository.appendDecision(TASK, new Decision('patch it', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK),
                         implement.resetAttempts())
                 break
             case 'approval':
                 create(gated())
-                repository.recordOutcome(TASK, new TaskOutcome.Paused(gated(), 'implement'), TrackerWrite.OWED)
+                repository.recordOutcome(TASK, new TaskOutcome.Paused(gated(), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
                 def approved = new TaskState(new Position.AtStage('verify'), 0, gated().attempts(), UsageSnapshot.EMPTY, ExecutorVersions.none())
                 repository.approveCheckpoint(TASK, GATE, approved)
                 break
             case 'resumed write':
                 create(implement)
-                repository.recordOutcome(TASK, new TaskOutcome.Escalated(implement, EXHAUSTED), TrackerWrite.OWED)
+                repository.recordOutcome(TASK, new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
                 repository.resumeFrom(TASK, implement.resetAttempts())
                 break
             case 'completed':
                 create(implement)
-                repository.recordOutcome(TASK, new TaskOutcome.Completed(implement), TrackerWrite.OWED)
+                repository.recordOutcome(TASK, new TaskOutcome.Completed(implement, FinalContextFixture.ANY), TrackerWrite.OWED)
                 break
             case 'paused':
                 create(gated())
-                repository.recordOutcome(TASK, new TaskOutcome.Paused(gated(), 'implement'), TrackerWrite.OWED)
+                repository.recordOutcome(TASK, new TaskOutcome.Paused(gated(), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
                 break
             case 'escalated':
                 create(implement)
-                repository.recordOutcome(TASK, new TaskOutcome.Escalated(implement, EXHAUSTED), TrackerWrite.OWED)
+                repository.recordOutcome(TASK, new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
                 break
             case 'aborted':
                 create(implement)
-                repository.recordOutcome(TASK, new TaskOutcome.Aborted(implement, new AttemptKey(TASK, 'implement', 0),
+                repository.recordOutcome(TASK, new TaskOutcome.Aborted(implement, FinalContextFixture.ANY, new AttemptKey(TASK, 'implement', 0),
                         UntrustedText.subprocess('fetch failed')), TrackerWrite.OWED)
                 break
             default:

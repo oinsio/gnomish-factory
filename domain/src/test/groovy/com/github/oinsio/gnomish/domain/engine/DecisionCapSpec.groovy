@@ -9,17 +9,18 @@ import java.time.Instant
 /**
  * The consult budget is an engine wall (FR6, NFR-C1 of add-decision-arbiter; design D12): a stage whose
  * state records {@code maxDecisions} consults is not consulted again, and the request parks with the
- * spent cap and the stage arbiter's recorded decisions; every recorded consult — decided or not —
- * spends the budget in the state its asking round commits, and the decision's reset carries the count.
+ * spent cap and the stage arbiter's recorded decisions; every consult that answered — decided or not —
+ * spends the budget in the state its asking round commits, and the decision's reset carries the count;
+ * a consult that could not be consulted spends none of it (NFR-R2, D14).
  */
 class DecisionCapSpec extends DecisionTransitionSpecBase {
 
     static DecisionsSection cap(int max) {
-        new DecisionsSection(new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'opus', [:]), 'rules.md', max)
+        new DecisionsSection(new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'opus', [:]), 'rules.md', max, DecisionScope.TASK)
     }
 
     static Decision decision(String body, String stage, String author) {
-        new Decision(body, stage, author, Instant.EPOCH)
+        new Decision(body, stage, author, Instant.EPOCH, DecisionScope.TASK)
     }
 
     static TaskState consultedAlready(int consults) {
@@ -75,8 +76,23 @@ class DecisionCapSpec extends DecisionTransitionSpecBase {
         outcome.finalState().consultsUsed() == 2
     }
 
-    // NFR-C1, D12: a recorded consult spends the budget whatever it answered, in the asking round's commit
-    def "NFR-C1: a consult that #answered is counted in the state its asking round commits"() {
+    // NFR-C1, D12: a consult that answered spends the budget, in the asking round's commit
+    def "NFR-C1: a consult that could not decide is counted in the state its asking round commits"() {
+        given:
+        executor.scripted << asks()
+        arbiter.outcomes << new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE)
+
+        when:
+        def outcome = run(pipeline(stage('plan')))
+
+        then:
+        persistence.entries.size() == 1
+        persistence.entries[0].state.consultsUsed() == 1
+        outcome.finalState().consultsUsed() == 1
+    }
+
+    // NFR-R2, D14: a consult that could not be consulted is recorded unburned and uncounted, its usage kept
+    def "NFR-R2: a consult that #failed spends no budget, its asking round recorded with the decision participant"() {
         given:
         executor.scripted << asks()
         arbiter.outcomes << answer
@@ -86,14 +102,50 @@ class DecisionCapSpec extends DecisionTransitionSpecBase {
 
         then:
         persistence.entries.size() == 1
-        persistence.entries[0].state.consultsUsed() == 1
-        outcome.finalState().consultsUsed() == 1
+        persistence.entries[0].state.consultsUsed() == 0
+        outcome.finalState().consultsUsed() == 0
+        outcome.finalState().attemptsUsed() == 0
+        outcome.finalState().attempts()[0].usage()*.role() == [
+            ExecutorRole.TRANSFORM,
+            ExecutorRole.DECISION
+        ]
+        outcome.finalState().attempts()[0].usage()[1].byModel() == usage.byModel()
+        (outcome.report() as EscalationReport.DecisionNeeded).consults()[0].outcome() instanceof RecordedConsult.CannotConsult
 
         where:
-        answered | answer
-        'could not decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE)
-        'could not consult'| new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), ExecutorUsage.none())
-        'threw' | new IllegalStateException('registry has no such entry')
+        failed | answer || usage
+        'could not be consulted' | new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), CONSULT_USAGE) || CONSULT_USAGE
+        'threw' | new IllegalStateException('registry has no such entry') || ExecutorUsage.none()
+    }
+
+    // NFR-R2, D14: the budget a failed consult left whole is spent by the next request of the stage
+    // Scenario: pipeline/decision-arbiter / A consult that could not be consulted spends no budget
+    def "NFR-R2: a consult that could not be consulted leaves a cap of 1 whole: the stage's later request is consulted"() {
+        given: 'a stage of cap 1 whose first consult fails on its infrastructure'
+        executor.scripted << asks() << asks() << completed()
+        builtinRunner.scripted << new Verdict.Pass(null, [])
+        def failed = new ConsultOutcome.CannotConsult(UntrustedText.factory('environment: after 3 tries: box not created'),
+                ExecutorUsage.none())
+        arbiter.outcomes << failed << decided()
+        def definition = pipeline(stage('plan', cap(1)))
+
+        when: 'the task parks, a human answers and the stage resumes from the reset state'
+        def parked = run(definition)
+        def resumed = new Engine().run(definition, CONTEXT, parked.finalState().resetAttempts(), WORKSPACE, ports())
+
+        then: 'the park is the cannot-consult report, with no budget spent'
+        parked instanceof TaskOutcome.Escalated
+        (parked.report() as EscalationReport.DecisionNeeded).consults()*.outcome() == [
+            new RecordedConsult.CannotConsult(failed.reason())
+        ]
+        (parked.report() as EscalationReport.DecisionNeeded).capReached() == null
+        parked.finalState().consultsUsed() == 0
+
+        and: 'the later request is consulted and decided, spending the cap'
+        arbiter.consults.size() == 2
+        arbiter.recorded.size() == 1
+        (arbiter.recorded[0].reset as TaskState).consultsUsed() == 1
+        resumed instanceof TaskOutcome.Completed
     }
 
     // D12, NFR-C1: the decision's reset carries the count, so the cap still bounds the resets

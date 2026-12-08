@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.pipeline;
 
+import com.github.oinsio.gnomish.domain.engine.DecisionScope;
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode;
 import com.github.oinsio.gnomish.domain.pipeline.ArtifactInput;
 import com.github.oinsio.gnomish.domain.pipeline.ArtifactOutput;
@@ -26,7 +27,8 @@ import org.jspecify.annotations.Nullable;
  * {@code program} type and the executor {@code name}); FR1, FR2 of add-command-executor (the
  * {@code command} type and the executor {@code command}); FR13 of extract-agent-round-runner (the
  * one block mapping, for a stage and a {@code judge} check); FR1 of add-decision-arbiter (the {@code
- * decisions:} section, whose block goes through the same mapping).
+ * decisions:} section, whose block goes through the same mapping); FR9 of add-decision-arbiter (the
+ * section's {@code scope}, parsed and judged here as its one owner).
  */
 final class StageDefinitionMapper {
 
@@ -106,8 +108,8 @@ final class StageDefinitionMapper {
     /**
      * A stage's {@code decisions:} section (FR1 of add-decision-arbiter): its block through {@link
      * #mapExecutor} at {@code decisions.executor}, the one mapping a stage's and a judge's go through;
-     * an absent block or {@code rulesFile} is a located error, since no arbiter is defaulted, and an
-     * absent {@code maxDecisions} takes {@link DecisionsSection#DEFAULT_MAX_DECISIONS}.
+     * an absent block or {@code rulesFile} is a located error, since no arbiter is defaulted; an absent
+     * {@code maxDecisions} or {@code scope} takes its default, an unknown scope is a located error (D8).
      *
      * @return the typed section, or {@code null} when the stage declares none
      */
@@ -130,7 +132,18 @@ final class StageDefinitionMapper {
         return new DecisionsSection(
                 mapExecutor(manifest, DecisionsSection.EXECUTOR, decisions.executor(), errors),
                 PipelineMapper.orEmpty(rulesFile),
-                cap == null ? DecisionsSection.DEFAULT_MAX_DECISIONS : cap);
+                cap == null ? DecisionsSection.DEFAULT_MAX_DECISIONS : cap,
+                mapScope(manifest, decisions.scope(), errors));
+    }
+
+    /** {@code decisions.scope} through its one reader, {@link DecisionScope#fromWire}; absent is the default. */
+    private static DecisionScope mapScope(String manifest, @Nullable String raw, List<ConfigError> errors) {
+        var scope = DecisionScope.fromWire(raw == null ? DecisionScope.DEFAULT.wire() : raw);
+        if (scope.isEmpty()) {
+            errors.add(new ConfigError(
+                    manifest, DecisionsSection.SCOPE, "unknown scope '%s'; use 'task' or 'stage'".formatted(raw)));
+        }
+        return scope.orElse(DecisionScope.DEFAULT);
     }
 
     private static ConfigError missing(String manifest, String where, String why) {

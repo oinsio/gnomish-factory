@@ -7,6 +7,7 @@ import static com.github.oinsio.gnomish.adapter.check.FilesExistRequests.verdict
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.SarifLevel
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.gitobjects.CommitRequest
@@ -88,6 +89,7 @@ class FilesExistExecutorSandboxedSpec extends Specification implements GitObject
 
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw().contains(path)
 
         where:
@@ -107,6 +109,7 @@ class FilesExistExecutorSandboxedSpec extends Specification implements GitObject
 
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw().contains('no factory-clone reader')
     }
 

@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorRole
@@ -61,7 +62,7 @@ final class StatusReportReferenceFixture {
 
     /** The one decision the sample task carries, answered before the attempt ran. */
     static Decision referenceDecision() {
-        new Decision('patch in place', 'plan', 'operator', Instant.parse('2026-07-16T14:21:30Z'))
+        new Decision('patch in place', 'plan', 'operator', Instant.parse('2026-07-16T14:21:30Z'), DecisionScope.TASK)
     }
 
     /** The sample task's identity and its single answered decision. */

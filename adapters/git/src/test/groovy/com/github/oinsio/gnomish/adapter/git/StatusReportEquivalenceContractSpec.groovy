@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.Stop
@@ -89,7 +90,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         def worktree = registeredClone.worktrees().resolve(taskId)
 
         and: 'the task escalated (recording lastEscalation durably, FR5) and was then resumed with the decision — outcome resets to null while lastEscalation is retained, exactly like the reference fixture (outcome: null, lastEscalation populated)'
-        taskRepository.recordOutcome(taskId, new TaskOutcome.Escalated(state, escalation), TrackerWrite.OWED)
+        taskRepository.recordOutcome(taskId, new TaskOutcome.Escalated(state, FinalContextFixture.ANY, escalation), TrackerWrite.OWED)
         // FR4 of harden-task-branch-contract: the decision's own commit carries the attempt-counter
         // reset, so the round the answered stage then runs is what puts the reference state back on
         // the branch — the same order a real resume writes these commits in.
@@ -171,7 +172,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         and: 'the park committed to the task branch exactly as the git adapters would'
         def taskRepository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
         taskRepository.createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), state)
-        taskRepository.recordOutcome(taskId, new TaskOutcome.Escalated(state, escalation), TrackerWrite.OWED)
+        taskRepository.recordOutcome(taskId, new TaskOutcome.Escalated(state, FinalContextFixture.ANY, escalation), TrackerWrite.OWED)
 
         when: 'the branch is read back and both renderings go through the same mapper'
         registerTip(cloneDir, taskId)

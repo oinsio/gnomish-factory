@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.executorcontract.Capability
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Policy
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.RoleInputs
@@ -136,6 +137,7 @@ class DiffScopeExecutorSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw() == reason
         result.details()?.raw() == details
         result.answer() == null
@@ -156,6 +158,7 @@ class DiffScopeExecutorSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw() == 'diff-scope settings break its settings schema'
         0 * source.current()
 
@@ -167,16 +170,24 @@ class DiffScopeExecutorSpec extends Specification {
         ]
     }
 
-    def "FR3: a run of any role but verdict is refused, and a poll has nothing to poll"() {
+    def "FR3, FR11 of add-decision-arbiter: a run of any role but verdict is refused, and a poll has nothing to poll"() {
         given:
         def source = Mock(AttemptChangesSource)
         def transform = new ExecutorRequest(Role.TRANSFORM, new Workspace('.'), new Policy.ReadOnly(),
                 RoleInputs.transform('x'), ExecutorContractJson.settingsTree([:]), Bounds.none(), [], null)
 
-        expect:
-        executor(source).start(transform).reason().raw() == 'diff-scope answers verdict runs only, and was asked for a transform run'
-        executor(source).poll(verdict([:]), new PendingKey('k')).reason().raw() == 'diff-scope is never pending, so there is nothing to poll'
-        executor(source).poll(verdict([:]), new PendingKey('k')).failureClass() == FailureClass.INFRASTRUCTURE
+        when:
+        def wrongRole = executor(source).start(transform)
+        def poll = executor(source).poll(verdict([:]), new PendingKey('k'))
+
+        then: 'both are a request a repeat would meet again: refused, as the command built-in names it (D13)'
+        wrongRole.reason().raw() == 'diff-scope answers verdict runs only, and was asked for a transform run'
+        wrongRole.failureClass() == FailureClass.INFRASTRUCTURE
+        wrongRole.infrastructureReason() == InfrastructureReason.REFUSED
+        poll.reason().raw() == 'diff-scope is never pending, so there is nothing to poll'
+        poll.failureClass() == FailureClass.INFRASTRUCTURE
+        poll.infrastructureReason() == InfrastructureReason.REFUSED
+        0 * source._
     }
 
     def "NFR-R2: the describe declares role verdict alone, the settings schema, no credential, no egress, no poll"() {

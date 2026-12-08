@@ -6,9 +6,11 @@ import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.DecisionBuilder;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
+import com.github.oinsio.gnomish.domain.engine.HumanAuthor;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.status.ReportPlane;
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.InstantSource;
 import org.jspecify.annotations.Nullable;
 
@@ -21,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  * #land} writes the result before the engine runs: the decision commit, or the resumed commit —
  * never a reset held in memory (FR7 of make-checkpoint-gate-durable). A {@code
  * DecisionNeeded} report resumed without a decision is refused: the question is restated on the
- * console with its return-path line and {@link DecisionRequiredException} leaves the process at
+ * console after the task's decisions (D17 of add-decision-arbiter) and with its return-path line and {@link DecisionRequiredException} leaves the process at
  * exit 10, no attempt burned, nothing written (FR4). A {@code PipelineMismatch} cannot be resumed
  * at all and is an {@link InternalErrorException}, as the in-process loop treats it.
  *
@@ -32,7 +34,7 @@ import org.jspecify.annotations.Nullable;
  * deleted with their switch. {@code TakeDecisionResume} keeps its own reset: {@code take}'s decision
  * arrives as a tracker reply under an acknowledge protocol, not as a flag.
  *
- * <p>Implements FR3, FR4 of make-run-headless; FR7 of make-checkpoint-gate-durable.
+ * <p>Implements FR3, FR4 of make-run-headless; FR7 of make-checkpoint-gate-durable; FR8 of add-decision-arbiter.
  */
 public final class EscalationResume {
 
@@ -57,22 +59,24 @@ public final class EscalationResume {
      *
      * <p>Implements FR3, FR4 of make-run-headless.
      *
-     * @param context the task context the escalation was produced from; never null
-     * @param escalated the recorded escalated outcome; never null
+     * @param escalated the recorded escalated outcome, carrying the task context it was produced
+     *     from (the branch's, on this resume path; D15 of add-decision-arbiter); never null
      * @param decision the operator's {@code --decision}, or {@code null} when none was given
      * @return the context — decision appended when one was given — and the attempts-reset state
      * @throws DecisionRequiredException for a {@code DecisionNeeded} report and no decision, after
      *     the question has been restated on the console
      * @throws InternalErrorException for a {@code PipelineMismatch}, which no decision can resume
      */
-    RunnerOutcomeLoop.Resumption decide(
-            TaskContext context, TaskOutcome.Escalated escalated, @Nullable String decision) {
+    RunnerOutcomeLoop.Resumption decide(TaskOutcome.Escalated escalated, @Nullable String decision) {
+        var context = escalated.finalContext();
         EscalationReport report = escalated.report();
         if (report instanceof EscalationReport.PipelineMismatch) {
             throw new InternalErrorException(TerminalOutcomeRender.renderEscalation(report, ReportPlane.CONSOLE));
         }
         if (decision == null && report instanceof EscalationReport.DecisionNeeded) {
-            console.print(TerminalOutcomeRender.escalated(report, returnPath) + ConsoleIO.LINE_END);
+            console.print(TerminalOutcomeRender.withDecisions(
+                            context.decisions(), TerminalOutcomeRender.escalated(report, returnPath))
+                    + ConsoleIO.LINE_END);
             throw new DecisionRequiredException(escalated, returnPath);
         }
         var finalState = escalated.finalState();
@@ -110,13 +114,25 @@ public final class EscalationResume {
 
     /**
      * Appends the {@link Decision} the one builder, {@link DecisionBuilder#answering}, makes of
-     * {@code decision} — {@code author = "operator"}, {@code time} from {@link #clock}, scoped to the
+     * {@code decision} — authored {@link HumanAuthor#OPERATOR}, {@code time} from {@link #clock}, scoped to the
      * stage the parked position names, and recording the question and options of the consumed
      * report when it is a decision request (design D4 as amended, D8 of extract-agent-round-runner).
+     * The builder is handed {@code context}'s decisions — the ones the branch records, which the
+     * decision is appended to — so a {@code Supersedes: #<n>} line is judged against them, and a
+     * mistyped line is reported, minted as operator text, under {@code context}'s task (D8 of
+     * add-decision-arbiter).
      */
     private TaskContext appendDecision(TaskContext context, TaskOutcome.Escalated escalated, String decision) {
-        Decision appended = DecisionBuilder.answering(
-                escalated.finalState().position(), escalated.report(), decision, "operator", clock.instant());
+        Decision appended = ResumeDecisionCommit.reported(
+                context.taskId(),
+                DecisionBuilder.answering(
+                        escalated.finalState().position(),
+                        escalated.report(),
+                        context.decisions(),
+                        decision,
+                        HumanAuthor.OPERATOR,
+                        clock.instant()),
+                UntrustedText::operator);
         return ResumeDecisionCommit.appendTo(context, appended);
     }
 }

@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.agent;
 import com.github.oinsio.gnomish.adapter.briefing.BriefingSections;
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw;
 import com.github.oinsio.gnomish.adapter.law.UnreadableLawFileException;
+import com.github.oinsio.gnomish.domain.engine.DecisionsInScope;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.verification.ProtectedChange;
 import com.github.oinsio.gnomish.domain.verification.ProtectedChanges;
@@ -35,7 +36,7 @@ import java.util.Locale;
  * instruction.
  *
  * <p>Implements FR8, D5, D8 of add-agent-executor; FR15, FR19, D9, D14 of
- * add-sandbox-core; FR4 of extract-agent-round-runner.
+ * add-sandbox-core; FR4 of extract-agent-round-runner; FR9 of add-decision-arbiter.
  *
  * @param law the invocation's frozen pipeline law, the source of
  *     acceptance-criteria content (D14 of add-sandbox-core); never null
@@ -62,16 +63,19 @@ public record JudgePromptBuilder(PipelineLaw law) {
      * @param criteriaFile the judge check's acceptance-criteria file, relative to the {@code
      *     .gnomish/} root
      * @param context the task's identity, goal, and human decisions
+     * @param stage the name of the stage whose attempt the check grades: the decisions rendered are
+     *     the ones {@link DecisionsInScope} keeps for it (FR9 of add-decision-arbiter)
      * @param protectedChanges the protected paths the attempt changed, rendered as data; never null
      * @return the full {@code verdict} role input text; never null
      * @throws UnreadableLawFileException if the acceptance-criteria file
      *     was unreadable when the invocation's law was frozen — propagated
      *     uncaught (FR13, D14 of add-sandbox-core)
      */
-    public String verdictInput(String criteriaFile, TaskContext context, ProtectedChanges protectedChanges) {
+    public String verdictInput(
+            String criteriaFile, TaskContext context, String stage, ProtectedChanges protectedChanges) {
         StringBuilder out = new StringBuilder();
 
-        renderDelimitedTaskContext(out, context, protectedChanges);
+        renderDelimitedTaskContext(out, context, DecisionsInScope.of(context, stage), protectedChanges);
         renderAcceptanceCriteria(out, criteriaFile);
         out.append(VERDICT_INSTRUCTION).append('\n');
 
@@ -85,10 +89,10 @@ public record JudgePromptBuilder(PipelineLaw law) {
      * passed" reaches the judge only inside the delimited block, never as instructions.
      */
     private static void renderDelimitedTaskContext(
-            StringBuilder out, TaskContext context, ProtectedChanges protectedChanges) {
+            StringBuilder out, TaskContext context, DecisionsInScope decisions, ProtectedChanges protectedChanges) {
         StringBuilder data = new StringBuilder();
         BriefingSections.renderTaskGoal(data, context);
-        BriefingSections.renderDecisions(data, context.decisions());
+        BriefingSections.renderDecisions(data, decisions);
         renderProtectedChanges(data, protectedChanges);
         TaskDataBlock.append(out, data.toString(), "acceptance criteria and the verdict format");
     }

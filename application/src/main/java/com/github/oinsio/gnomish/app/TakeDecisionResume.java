@@ -10,7 +10,6 @@ import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
-import com.github.oinsio.gnomish.status.ReportPlane;
 import java.util.List;
 
 /**
@@ -74,7 +73,8 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
 
         return switch (branch.lastEscalation()) {
             case EscalationReport.DecisionNeeded decisionNeeded
-            when latest == null -> reparkRestatingQuestion(decisionNeeded, finalState, order.tracker(), order.ref());
+            when latest == null ->
+                reparkRestatingQuestion(decisionNeeded, branch, finalState, order.tracker(), order.ref());
             case EscalationReport.DecisionNeeded _ -> ackAndResume(order, branch, finalState, latest);
             case EscalationReport.AttemptsExhausted _
             when latest == null -> resumeOnReturnAlone(order, branch, finalState.resetAttempts());
@@ -125,9 +125,21 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
         return mechanics.resumeDecided(order, branch, branch.context(), reset);
     }
 
+    /**
+     * Re-parks a returned task whose question has no answer yet with the same comment a fresh
+     * escalation park posts — the question, the task's decisions, the return path — composed by
+     * {@link EscalationParkComment}; the decisions are the branch's, read through the mapper (D9 as
+     * amended 2026-12-07, D15 of add-decision-arbiter).
+     */
     private TakeResult reparkRestatingQuestion(
-            EscalationReport.DecisionNeeded decisionNeeded, TaskState finalState, Tracker tracker, TaskRef ref) {
-        String report = TerminalOutcomeRender.renderEscalation(decisionNeeded, ReportPlane.COMMENT);
+            EscalationReport.DecisionNeeded decisionNeeded,
+            B branch,
+            TaskState finalState,
+            Tracker tracker,
+            TaskRef ref) {
+        // No delivery fence precedes the re-park, so it carries no delivery note.
+        String report =
+                EscalationParkComment.compose(decisionNeeded, branch.context().decisions(), "");
         tracker.park(ref, ParkReason.ESCALATION, report);
         return new TakeResult.AwaitingHuman(finalState, ParkReason.ESCALATION, report);
     }

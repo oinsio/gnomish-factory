@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.git.DivergedBranchException
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableException
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -42,9 +43,9 @@ class RunExitCodeMapperSpec extends Specification {
         new BranchShapeRefusedException('PROJ-1', new BranchShape.Corrupt('state.json: truncated')) | 7
         // FR23 of harden-verification-integrity: a foreign range met by run --resume after its reconcile
         new BranchQuarantineException('PROJ-1', new BranchShape.ForeignRange('a' * 40, 'b' * 40)) | 9
-        new RunParkedException(new TaskOutcome.Escalated(STATE, new EscalationReport.AttemptsExhausted(3)), null) | 10
-        new DecisionRequiredException(new TaskOutcome.Escalated(STATE, new EscalationReport.AttemptsExhausted(3)), RETURN_PATH) | 10
-        new RunParkedException(new TaskOutcome.Paused(STATE, 'build'), null) | 11
+        new RunParkedException(new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), null) | 10
+        new DecisionRequiredException(new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), RETURN_PATH) | 10
+        new RunParkedException(new TaskOutcome.Paused(STATE, FinalContextFixture.ANY, 'build'), null) | 11
         new AbortedException('persist failed') | 12
         // FR22 of harden-verification-integrity: a refused admission and an undelivered one
         AdmissionStoppedException.refused('PROJ-1') | 15

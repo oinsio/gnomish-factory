@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -32,6 +33,19 @@ public record TaskContext(String taskId, UntrustedText title, UntrustedText body
     public TaskContext {
         taskId = requireNonBlank(taskId, "taskId");
         decisions = List.copyOf(decisions);
+    }
+
+    /**
+     * This context with {@code decision} appended to its chronological decisions: the context a
+     * stage continues in once an arbiter decision is durable (FR5 of add-decision-arbiter).
+     *
+     * @param decision the decision to append; never null
+     * @return the context with the decision last; never null
+     */
+    public TaskContext withDecision(Decision decision) {
+        var appended = new ArrayList<>(decisions);
+        appended.add(decision);
+        return new TaskContext(taskId, title, body, appended);
     }
 
     /**

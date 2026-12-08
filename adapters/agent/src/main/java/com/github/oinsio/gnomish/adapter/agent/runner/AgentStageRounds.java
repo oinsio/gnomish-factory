@@ -26,7 +26,7 @@ import java.util.Map;
  * which resolves it under the reserved name {@code claude}. A round's request is a {@code transform}
  * whose instructions are the round prompt {@link ExecutorPromptBuilder} composes from the frozen law —
  * the briefing with its decisions, the verify plan, the answer instruction of the dialect's declared
- * answer form ({@link AnswerForm#instruction}) and, on a retry, the rework preamble, which already
+ * answer form ({@link AnswerForm#instruction}) and, on a later attempt, the rework preamble, which already
  * carries the prior attempts' findings, so the request sends no feedback list of its own; its settings
  * are the stage block's {@code model} and {@code settings}; its time hints the factory's, which the
  * runner replaces with the round's own resolution ({@link RoundBounds}). No request carries a

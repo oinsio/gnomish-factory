@@ -1,7 +1,9 @@
 package com.github.oinsio.gnomish.adapter.agent.program;
 
+import com.github.oinsio.gnomish.executorcontract.Denial;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Status;
 import com.github.oinsio.gnomish.executorcontract.Usage;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -16,9 +18,13 @@ import java.util.List;
  * run could not deliver one; the engine's classifier does the rest. The reason is the factory's
  * sentence, naming the executor by its {@link Subject}, the cause and, where the process wrote one,
  * quoting the tail of its stderr through the log exit. A {@code program} run and an agent round are
- * reported alike, by this one class.
+ * reported alike, by this one class. Every result carries its {@link InfrastructureReason}, a
+ * required parameter here (design D13 of add-decision-arbiter), so no producer can leave it out. A
+ * request refused before it reached its executor is {@link #notIssued}, with the reported zero as its
+ * usage (design D14 of add-decision-arbiter).
  *
- * <p>Implements FR2, FR6, NFR-R2 of define-executor-contract; FR1, FR8 of extract-agent-round-runner.
+ * <p>Implements FR2, FR6, NFR-R2 of define-executor-contract; FR1, FR8 of extract-agent-round-runner;
+ * FR11 of add-decision-arbiter.
  */
 public final class ProgramFailures {
 
@@ -51,24 +57,36 @@ public final class ProgramFailures {
      *
      * @param subject what kind of executor ran; never null
      * @param executor the executor's name; never blank
+     * @param why the reason, named by the component that observed the failure; never null
      * @param cause what went wrong, the factory's own words; never blank
      * @param stderrTail the tail of the process's stderr, possibly empty; never null
      * @return the result; never null
      */
     public static ExecutorResult infrastructure(
-            Subject subject, String executor, String cause, UntrustedText stderrTail) {
+            Subject subject, String executor, InfrastructureReason why, String cause, UntrustedText stderrTail) {
         String reason = subject.named(executor) + cause;
         if (!stderrTail.isBlank()) {
             reason += "; its stderr ended with: " + stderrTail.excerpt(TAIL_QUOTE_CHARS);
         }
-        return new ExecutorResult(
-                Status.FAILED,
-                FailureClass.INFRASTRUCTURE,
-                null,
-                UntrustedText.factory(reason),
-                null,
-                Usage.absent(),
-                List.of());
+        return failed(reason, Usage.absent(), List.of(), why);
+    }
+
+    /**
+     * A request the factory refused before it reached its executor — a box that could not be
+     * materialized, a guard found dead before the request: {@code failed/infrastructure} in the
+     * factory's words, with the reported zero ({@link Usage#knownZero()}) as its usage, since nothing
+     * was spent. The zero is a fact, not an unknown: summed with a later try of the same request it
+     * leaves that try's usage as it is, where an {@code ABSENT} one would make the request's usage
+     * unreported (design D14 of add-decision-arbiter, as amended 2026-12-07).
+     *
+     * @param subject what kind of executor the request was for; never null
+     * @param executor the executor's name; never blank
+     * @param why the reason, named by the component that refused the request; never null
+     * @param cause why the request was not issued, the factory's own words; never blank
+     * @return the result; never null
+     */
+    public static ExecutorResult notIssued(Subject subject, String executor, InfrastructureReason why, String cause) {
+        return failed(subject.named(executor) + cause, Usage.knownZero(), List.of(), why);
     }
 
     /**
@@ -78,18 +96,28 @@ public final class ProgramFailures {
      *
      * @param subject what kind of executor ran; never null
      * @param executor the executor's name; never blank
+     * @param why the reason, named by the component that refused the result; never null
      * @param cause why the result is refused, the factory's own words; never blank
      * @param discarded the result refused; never null
      * @return the refusal; never null
      */
-    public static ExecutorResult discarded(Subject subject, String executor, String cause, ExecutorResult discarded) {
+    public static ExecutorResult discarded(
+            Subject subject, String executor, InfrastructureReason why, String cause, ExecutorResult discarded) {
+        return failed(subject.named(executor) + cause, discarded.usage(), discarded.denials(), why);
+    }
+
+    private static ExecutorResult failed(String reason, Usage usage, List<Denial> denials, InfrastructureReason why) {
         return new ExecutorResult(
                 Status.FAILED,
                 FailureClass.INFRASTRUCTURE,
                 null,
-                UntrustedText.factory(subject.named(executor) + cause),
+                UntrustedText.factory(reason),
                 null,
-                discarded.usage(),
-                discarded.denials());
+                usage,
+                denials,
+                null,
+                null,
+                null,
+                why);
     }
 }

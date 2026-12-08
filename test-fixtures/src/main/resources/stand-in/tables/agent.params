@@ -41,6 +41,28 @@
 * export GNOMISH_FAKE_CAPTURE_ARGV @log
 * exec-sh ../fake-agent/fake-agent.sh
 
+[agent-arbitered]
+# The fake agent CLI as gnome and arbiter: an invocation whose --model is arbiter-model plays
+# arbiter-select-first, the arbiter's consult choosing the first option; every other one the
+# scenario its link is named after; every argv is captured in the per-run log
+# (DecisionInRunReportSpec).
+* export-name GNOMISH_FAKE_SCENARIO
+* export GNOMISH_FAKE_JUDGE_MODEL arbiter-model
+* export GNOMISH_FAKE_JUDGE_SCENARIO arbiter-select-first
+* export GNOMISH_FAKE_CAPTURE_ARGV @log
+* exec-sh ../fake-agent/fake-agent.sh
+
+[agent-arbiter-declining]
+# The fake agent CLI as gnome and arbiter, its arbiter declining: an invocation whose --model is
+# arbiter-model plays arbiter-decline, a declining that also names an option; every other one the
+# scenario its link is named after; every argv is captured in the per-run log
+# (DeclinedConsultParkSpec).
+* export-name GNOMISH_FAKE_SCENARIO
+* export GNOMISH_FAKE_JUDGE_MODEL arbiter-model
+* export GNOMISH_FAKE_JUDGE_SCENARIO arbiter-decline
+* export GNOMISH_FAKE_CAPTURE_ARGV @log
+* exec-sh ../fake-agent/fake-agent.sh
+
 [agent-judged-capturing-round]
 # The two-role fake agent CLI of [agent-judged] whose every prompt (its stdin) is captured in the
 # per-run log and every argv in the per-run argv file (ClaudeRoundJarE2eSpec).

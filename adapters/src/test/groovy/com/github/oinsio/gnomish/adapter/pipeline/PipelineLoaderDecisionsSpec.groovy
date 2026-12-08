@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.pipeline
 
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -44,7 +45,7 @@ class PipelineLoaderDecisionsSpec extends Specification implements DecisionsFixt
         then:
         stage.decisions() == new DecisionsSection(
                 new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'arbiter-model', [maxTurns: 10]),
-                'stages/plan/decision-rules.md', 3)
+                'stages/plan/decision-rules.md', 3, DecisionScope.TASK)
 
         and: 'the same executor type the stage block of the same spelling maps to'
         stage.decisions().executor().type() == stage.executor().type()

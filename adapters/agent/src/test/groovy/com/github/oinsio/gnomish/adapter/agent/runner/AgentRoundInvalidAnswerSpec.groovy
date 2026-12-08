@@ -110,7 +110,7 @@ class AgentRoundInvalidAnswerSpec extends Specification {
         result.answer() == null
 
         and: 'the engine raises no question: the round is a quality failure, not a decision request'
-        def mapped = ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.TRANSFORM, KEY, result, [])
+        def mapped = ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.TRANSFORM, KEY, result, [], [])
         mapped.answer() == null
         (mapped.status() as ExecutionResult.Failed).failureClass() == ExecutionResult.FailureClass.QUALITY
 
@@ -155,6 +155,6 @@ class AgentRoundInvalidAnswerSpec extends Specification {
     }
 
     private static ExecutionResult.Failed engine(ExecutorResult result) {
-        ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.TRANSFORM, KEY, result, []).status() as ExecutionResult.Failed
+        ProgramResultMapping.toEngine(RunnerFixture.NAME, Role.TRANSFORM, KEY, result, [], []).status() as ExecutionResult.Failed
     }
 }

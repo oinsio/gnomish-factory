@@ -1,7 +1,10 @@
 package com.github.oinsio.gnomish.adapter.briefing
 
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.DecisionsInScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -17,7 +20,8 @@ class BriefingDecisionsSpec extends Specification {
 
     private static String rendered(List<Decision> decisions) {
         def out = new StringBuilder()
-        BriefingSections.renderDecisions(out, decisions)
+        BriefingSections.renderDecisions(out, DecisionsInScope.of(
+                        new TaskContext('task-1', UntrustedText.tracker(''), UntrustedText.tracker(''), decisions), 'build'))
         out.toString()
     }
 
@@ -31,7 +35,7 @@ class BriefingDecisionsSpec extends Specification {
 
         expect:
         rendered([
-            new Decision('refactor', 'build', 'operator', null, asked)
+            new Decision('refactor', 'build', 'operator', null, asked, DecisionScope.TASK)
         ]) == '''\
 === Decisions ===
 - question: Refactor or patch?
@@ -50,7 +54,7 @@ class BriefingDecisionsSpec extends Specification {
 
         expect:
         rendered([
-            new Decision('use X', null, null, null, asked)
+            new Decision('use X', null, null, null, asked, DecisionScope.TASK)
         ]) == '''\
 === Decisions ===
 - question: Which library?
@@ -70,7 +74,7 @@ class BriefingDecisionsSpec extends Specification {
 
         when:
         def text = rendered([
-            new Decision('a', null, 'tracker', null, asked)
+            new Decision('a', null, 'tracker', null, asked, DecisionScope.TASK)
         ])
 
         then:
@@ -88,8 +92,8 @@ class BriefingDecisionsSpec extends Specification {
 
         expect:
         rendered([
-            new Decision('retry after the fix', 'build', 'tracker', null),
-            new Decision('ok', 'build', 'operator', null, asked)
+            new Decision('retry after the fix', 'build', 'tracker', null, DecisionScope.TASK),
+            new Decision('ok', 'build', 'operator', null, asked, DecisionScope.TASK)
         ]) == '''\
 === Decisions ===
 - tracker: retry after the fix

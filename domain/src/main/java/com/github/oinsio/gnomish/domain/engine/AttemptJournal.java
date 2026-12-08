@@ -50,19 +50,20 @@ record AttemptJournal(EngineEventListener listener, AttemptPersistence persisten
      *
      * <p>Implements FR11, NFR-O1 of add-stage-engine.
      *
-     * @param taskId the task whose round is being committed; never null
+     * @param context the task context the round ran in, whose task is committed and which an abort
+     *     carries as its final context (D15 of add-decision-arbiter); never null
      * @param newState the state recorded for the round; never null
      * @param key the round's correlation key; never null
      * @param trace the executor's raw tool trace persisted with the round; never null
      * @return {@code null} on success; a {@link TaskOutcome.Aborted} when persist threw
      */
     @Nullable
-    TaskOutcome commit(String taskId, TaskState newState, AttemptKey key, ToolTrace trace) {
+    TaskOutcome commit(TaskContext context, TaskState newState, AttemptKey key, ToolTrace trace) {
         try {
-            persistence.persist(taskId, newState, trace);
+            persistence.persist(context.taskId(), newState, trace);
         } catch (RuntimeException ex) {
             log.error(OperatorEvent.ATTEMPT_PERSIST_FAILED.head() + "persist failed for {}", key, ex);
-            return new TaskOutcome.Aborted(newState, key, StackTraces.render(ex));
+            return new TaskOutcome.Aborted(newState, context, key, StackTraces.render(ex));
         }
         Events.emit(listener, new EngineEvent.AttemptFinished(key, newState, trace));
         return null;

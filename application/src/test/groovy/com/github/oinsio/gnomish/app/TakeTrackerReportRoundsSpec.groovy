@@ -99,7 +99,7 @@ class TakeTrackerReportRoundsSpec extends Specification {
         String published = null
 
         when:
-        new TakeFinishReport(RecordedHistoryFixtures.recordedBy(persistence)).finish(completed, CONTEXT, 'gnomish/PROJ-2',
+        new TakeFinishReport(RecordedHistoryFixtures.recordedBy(persistence)).finish(completed, 'gnomish/PROJ-2',
                 TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then:
@@ -123,7 +123,7 @@ class TakeTrackerReportRoundsSpec extends Specification {
         String published = null
 
         when:
-        new TakePauseExit(RecordedHistoryFixtures.recordedBy(persistence)).finish(paused, CONTEXT, 'gnomish/PROJ-2',
+        new TakePauseExit(RecordedHistoryFixtures.recordedBy(persistence)).finish(paused, 'gnomish/PROJ-2',
                 TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then:
@@ -147,7 +147,7 @@ class TakeTrackerReportRoundsSpec extends Specification {
         String published = null
 
         when:
-        def result = new TakeFinishReport(read).finish(completed, CONTEXT, 'gnomish/PROJ-2',
+        def result = new TakeFinishReport(read).finish(completed, 'gnomish/PROJ-2',
                 TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
 
         then:

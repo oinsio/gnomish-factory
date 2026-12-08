@@ -32,8 +32,12 @@ import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.fake.*
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
+import com.github.oinsio.gnomish.domain.engine.port.DecisionRound
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
+import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
@@ -81,6 +85,9 @@ final class ContainerPendingKill {
 
     /** When set, the law's program checks, bound through a fresh box per request (task 5.3). */
     ContainerProgramChecks programs
+
+    /** The run's decision-round port: the Local Default unless a row binds an arbiter (D12 of add-decision-arbiter). */
+    DecisionRound arbiter = DecisionRound.none()
 
     ContainerPendingKill(TakeKillPointWorld world, Path root) {
         this.world = world
@@ -155,7 +162,8 @@ final class ContainerPendingKill {
         def workspace = programs != null ? new RecordedAttemptCommitWorkspace(cell)
                 : new DirectoryWorkspace(Files.createTempDirectory(root, 'workspace'))
         def ports = new EnginePorts(port, new RecordingEventListener(), persistence(roundBox, cell), VirtualTimeEquipment.on(clock),
-                source.identity())
+                AttemptDelivery.assumedDelivered(), DescribedExecutors.none(), source.identity(), PendingBounds.DEFAULTS,
+                VerifyChainEnd.unscoped(), RuntimeDiskProbe.noRuntime(), arbiter)
         new Engine().run(world.definition, new TaskContext(world.taskId, UntrustedText.tracker('title'),
                 UntrustedText.tracker('body'), []), recorded, workspace, ports)
     }

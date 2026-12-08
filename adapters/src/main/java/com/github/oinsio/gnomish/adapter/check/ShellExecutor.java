@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Role;
 import com.github.oinsio.gnomish.executorcontract.SarifRun;
 import com.github.oinsio.gnomish.executorcontract.Status;
@@ -101,15 +102,15 @@ public final class ShellExecutor implements Executor {
     @Override
     public ExecutorResult start(ExecutorRequest request) {
         if (request.role() != Role.VERDICT) {
-            return failed(
-                    FailureClass.INFRASTRUCTURE,
+            return infrastructure(
+                    InfrastructureReason.REFUSED,
                     UntrustedText.factory(NAME + " answers verdict runs only, and was asked for a "
                             + request.role().wire() + " run"),
                     null);
         }
         if (!request.settings().isEmpty()) {
-            return failed(
-                    FailureClass.INFRASTRUCTURE,
+            return infrastructure(
+                    InfrastructureReason.REFUSED,
                     UntrustedText.factory(NAME + " takes no settings, and was given "
                             + request.settings().size()),
                     null);
@@ -119,17 +120,21 @@ public final class ShellExecutor implements Executor {
             case ShellOutcome.TimedOut timedOut ->
                 failed(
                         FailureClass.QUALITY,
+                        null,
                         UntrustedText.factory(ShellOutcome.TIMED_OUT),
                         UntrustedText.subprocess(timedOut.outputTail()));
+            // An environment that could not be had ran no command: the failure carries the
+            // reported zero like every result of this built-in, never ABSENT (design D14 of
+            // add-decision-arbiter, as amended 2026-12-07).
             case ShellOutcome.Unanswerable unanswerable ->
-                failed(FailureClass.INFRASTRUCTURE, unanswerable.reason(), unanswerable.details());
+                infrastructure(unanswerable.why(), unanswerable.reason(), unanswerable.details());
         };
     }
 
     @Override
     public ExecutorResult poll(ExecutorRequest request, PendingKey key) {
-        return failed(
-                FailureClass.INFRASTRUCTURE,
+        return infrastructure(
+                InfrastructureReason.REFUSED,
                 UntrustedText.factory(NAME + " is never pending, so there is nothing to poll"),
                 null);
     }
@@ -148,8 +153,16 @@ public final class ShellExecutor implements Executor {
                 Status.COMPLETED, null, null, null, ExecutorContractJson.answerTree(verdict), usage(), List.of());
     }
 
+    private static ExecutorResult infrastructure(
+            InfrastructureReason why, UntrustedText reason, @Nullable UntrustedText details) {
+        return failed(FailureClass.INFRASTRUCTURE, why, reason, details);
+    }
+
     private static ExecutorResult failed(
-            FailureClass failureClass, UntrustedText reason, @Nullable UntrustedText details) {
+            FailureClass failureClass,
+            @Nullable InfrastructureReason why,
+            UntrustedText reason,
+            @Nullable UntrustedText details) {
         return new ExecutorResult(
                 Status.FAILED,
                 failureClass,
@@ -160,7 +173,8 @@ public final class ShellExecutor implements Executor {
                 List.of(),
                 null,
                 null,
-                details == null || details.isBlank() ? null : details);
+                details == null || details.isBlank() ? null : details,
+                why);
     }
 
     private static Usage usage() {

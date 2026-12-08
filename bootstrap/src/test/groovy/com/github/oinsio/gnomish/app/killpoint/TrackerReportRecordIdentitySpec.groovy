@@ -158,7 +158,7 @@ class TrackerReportRecordIdentitySpec extends Specification implements TakeKillP
                 new FinishTransition.Fresh({}, {
                     world.store.finishCleanup(world.taskId)
                 }))
-        dispatch.dispatch(completed, writer.context(), TaskIdSanitizer.branchName(world.taskId), world.takeOrder(),
+        dispatch.dispatch(completed, TaskIdSanitizer.branchName(world.taskId), world.takeOrder(),
                 transitions)
     }
 }

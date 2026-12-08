@@ -25,12 +25,14 @@ import java.util.List;
  * outcome: only {@link #withPendingPolls} sets it; every other writer builds an empty list, so no
  * entry outlives its round ({@link #startOfStage} with nothing to normalize returns {@code this}).
  *
- * <p>{@code consultsUsed}, the stage's recorded arbiter consults the {@code maxDecisions} wall reads, is
- * raised only by {@link #recordConsultedRound}, zeroed only by a move to another stage, and carried by
- * the attempt reset (FR6, NFR-C1, D12 of add-decision-arbiter).
+ * <p>{@code consultsUsed}, the stage's recorded arbiter consults that answered — decided or could not
+ * decide — which the {@code maxDecisions} wall reads, is raised only by {@link #recordConsultedRound},
+ * zeroed only by a move to another stage, and carried by the attempt reset (FR6, NFR-C1, D12 of
+ * add-decision-arbiter). A consult that could not be consulted is not counted: its asking round is
+ * recorded by {@link #recordUnburnedRound} (NFR-R2, D14).
  *
  * <p>Implements FR8, FR13, FR14, NFR-C1 of add-stage-engine; FR13, FR17 of define-executor-contract;
- * FR2, FR20 of migrate-verify-to-executor-contract; FR6, NFR-C1 of add-decision-arbiter.
+ * FR2, FR20 of migrate-verify-to-executor-contract; FR6, NFR-C1, NFR-R2 of add-decision-arbiter.
  *
  * @param position     where the task sits in its pipeline; never null
  * @param attemptsUsed quality failures burned in the current stage; never negative
@@ -39,7 +41,7 @@ import java.util.List;
  * @param totals       the usage snapshot of the whole task; never null
  * @param executorVersions the executor version pin; never null (FR13 of define-executor-contract)
  * @param pendingPolls the open round's pending polls; copied, unmodifiable, possibly empty (D21)
- * @param consultsUsed the current stage's recorded arbiter consults; never negative
+ * @param consultsUsed the current stage's recorded arbiter consults that answered; never negative
  */
 public record TaskState(
         Position position,
@@ -100,8 +102,10 @@ public record TaskState(
     }
 
     /**
-     * {@link #recordUnburnedRound} of an asking round the arbiter was consulted on, counting the consult in
-     * the same value: the round carrying its usage and the count are true only together (NFR-C1, D12).
+     * {@link #recordUnburnedRound} of an asking round the arbiter answered — decided or could not decide —
+     * counting the consult in the same value: the round carrying its usage and the count are true only
+     * together (NFR-C1, D12). A consult that could not be consulted spends no budget and is recorded by
+     * {@link #recordUnburnedRound} instead (NFR-R2, D14).
      */
     public TaskState recordConsultedRound(AttemptRecord round, ExecutorVersions ran) {
         return recorded(position, attemptsUsed, round, ran, consultsUsed + 1);

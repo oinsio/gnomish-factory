@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Policy
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.RoleInputs
@@ -92,6 +93,7 @@ class ProgramWorkingCopyCheckSpec extends Specification implements LocalGitRepoF
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.REFUSED
         result.answer() == null
         result.reason().contains("program executor 'acme': a verdict run must leave the working copy unchanged "
                 + '(policy readOnly); the run changed tracked.txt')
@@ -110,6 +112,7 @@ class ProgramWorkingCopyCheckSpec extends Specification implements LocalGitRepoF
 
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.REFUSED
         result.reason().contains('the run changed ' + named)
 
         where:
@@ -169,6 +172,7 @@ class ProgramWorkingCopyCheckSpec extends Specification implements LocalGitRepoF
 
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().contains('(policy readOnly), and it could not be verified after the run: git status exited ')
         result.usage().provenance() == UsageProvenance.REPORTED
     }
@@ -183,6 +187,7 @@ class ProgramWorkingCopyCheckSpec extends Specification implements LocalGitRepoF
 
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().contains('(policy readOnly), and its state could not be taken before the run: git status exited ')
         repo.resolve('tracked.txt').toFile().text == 'tracked\n'
     }

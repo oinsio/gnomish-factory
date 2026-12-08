@@ -131,27 +131,62 @@ terms) live in `.claude/rules/process-invariants.md`.
   consult ran on (`claude@built-in`), never the word "arbiter" — a report
   that prints "arbiter" derives it from the participant's role `decision`.
   Every decision carries a **decision scope** and may name the earlier
-  decision it supersedes; a superseded decision stays on the record and is
-  no longer rendered. Arbiter authorship, scope and supersede introduced by
+  decision it supersedes by its *number*: its position in the task's
+  append-only decision list, counted from one, which the text of `gnomish
+  status` prints at the head of each decision's line. A human's reply whose
+  first non-blank line, the whitespace around it dropped, is `Supersedes:
+  #<n>` is recorded superseding record `n` (the body stays the whole reply,
+  the line included); any other such line beginning with `supersedes`, letter case ignored — a
+  number naming no earlier record, `#0`, `Supersedes:#3`, text after the
+  number — is recorded superseding nothing, with one `[GF202]` warning naming
+  the task and the line. An arbiter's decision supersedes nothing. A
+  superseded decision stays on the record, is no longer rendered into
+  briefings, and is marked `superseded by #<m>` in the status text, `m` the
+  earliest record that names it.
+  Arbiter authorship, scope and supersede introduced by
   `add-decision-arbiter` (design D7, D8; FR9). *Not:* an **approval**, which
   consumes a gate; nor a command to the gnome — decisions are context.
 - **Decision scope** — how far a **decision** reaches into later rounds'
-  briefings: `item` (only the work item it was made for), `stage` (only
-  rounds of the stage it pertains to) or `task` (every later round of the
-  task). A record with no scope reads as `task`, so decisions recorded before
-  the field existed keep their meaning. The briefing renders only in-scope,
-  not superseded decisions. Introduced by `add-decision-arbiter` (design D8;
+  briefings: `stage` (only the rounds, checks and consults of the stage it
+  was made in) or `task` (every later round of the task). An **arbiter**
+  decision takes the scope its stage's `decisions.scope` key names (`task`
+  when the key is absent), read when the consult is issued; a human's
+  decision is always `task`. A record with no scope, or with a scope token
+  the reader does not know, reads as `task`, so decisions recorded before the
+  field existed keep their meaning and a decision is shown too widely before
+  it is lost. The briefing renders only in-scope, not superseded decisions.
+  Introduced by `add-decision-arbiter` (design D8 as amended 2026-12-07;
   FR9). *Not:* a permission scope or a tool policy — it bounds where a
   decision is shown, never what an executor may do.
 - **Advisory decision** — a **decision** the **arbiter** authored: work
   continues on it at once, without a park or a tracker status change, and
-  one attributed tracker note announces it (the decision, its author, its
-  scope, its rationale and the decision commit that recorded it). The
-  human's veto is the existing escalation flow: park the task and record a
-  decision that supersedes the advisory one. Every arbiter decision is
+  one attributed tracker note, the **advisory note**, announces it (the
+  decision, its number, its author, its stage and scope, its rationale, the
+  decision commit that recorded it, and the `Supersedes: #<n>` line that
+  overrules it); a pickup that finds the note lost to a kill posts it again
+  before the next round. The
+  human's veto is the existing escalation flow: park the task and reply with
+  a first non-blank line `Supersedes: #<n>`, where `n` is the advisory decision's
+  number (its position in the task's decision list, counted from one); the
+  reply is recorded as a decision that supersedes it. Every arbiter decision is
   advisory; a human's decision never is. Introduced by `add-decision-arbiter`
   (design D9; FR8). *Not:* a pending state — nothing waits for the human's
   acknowledgement, and no tracker status names it.
+- **Recorded consult** — the outcome of one **arbiter** consult as the asking
+  round's record carries it, on the round's decision-request stop: who
+  answered (the registry name of the consult executor), when, and the
+  outcome's kind with its texts — decided (the chosen option and the
+  rationale), could not decide (the reason) or could not be consulted (the
+  reason). It lands in the asking round's commit together with the round's
+  `decision` participant entry and the stage's consult count, so the verdict
+  is durable with the budget it spent. Recovery reads it — a pickup that finds
+  a decided one records that **decision** without consulting again — and so
+  does the escalation report, which lists it as the request's consult
+  history. Absent when no consult was issued (no arbiter, or the cap was
+  reached). Type: `RecordedConsult`. Introduced by `add-decision-arbiter`
+  (design D12 as amended 2026-12-07; FR5, FR6, NFR-R1). *Not:* the consult's
+  usage — the `decision` participant entry is its one carrier; nor a
+  **decision**, which only a decided consult produces.
 - **Abort fuse** — the bound on infrastructure aborts a task may accumulate
   before it is quarantined: the abort protocol (the handler that releases or
   parks an aborted task) together with its threshold *K*, carried as one
@@ -715,11 +750,25 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
 - **Attempt** — one counted try of a stage; only quality failures burn
   attempts, and every attempt is committed to the task branch. Its number
   counts within one visit of a stage and restarts at zero on every reset (an
-  answer, an advancement, a retry of a killed round), so the same stage and
+  answer, an advancement, the resume of a killed round), so the same stage and
   attempt number repeat across visits — it identifies no round; the **round
   token** does. *Never:* retry
-  for this counted unit (a retry is the uncounted repeat of an infrastructure-
-  failed check).
+  for this counted unit (a **retry** is the uncounted repeat of one request;
+  see **Retry**).
+- **Retry** — the uncounted repeat of a `verdict` or `decision` request whose
+  box the factory saw fail: the request's result is `failed/infrastructure`
+  with the **infrastructure reason** `environment`, and one owner,
+  `InfrastructureRetry` (`:bootstrap`), binds a new box and issues the request
+  again — at most twice, after waits of 2 s and then 10 s. It burns no attempt,
+  spends no `maxDecisions` budget, and the request reports as one: the last
+  try's result, every try's denials, a reason reading "after `<n>` tries: …",
+  and the tries' usage summed by `UsageFold.sameRequest`. Each retry writes one
+  INFO line. A stage (`transform`) round, a `poll`, a `start` that answered
+  `pending`, a throw and every other reason are never retried. Type:
+  `RetriedResult`. Introduced by `add-decision-arbiter` (design D14); ADR 0022.
+  *Not:* the resume of a killed round, nor the retries an executor makes inside
+  its own run (an agent CLI's transport retries, an HTTP client's), nor git's
+  lock retries. *Never:* attempt for a retry — it is not counted.
 - **Verify check** — one entry of a stage's ordered verification list. Every
   check names a **verdict executor** and is run through the executor contract
   as a check round; the checks run in declaration order and stop at the first
@@ -1070,6 +1119,22 @@ external; the decisions are ADR 0020.
   `PendingState`, the contract's and the engine's (`domain.engine`), one to
   one. Introduced by `migrate-verify-to-executor-contract` (design D19).
   *Not:* a **status** — it qualifies `pending`, never replaces it.
+- **Infrastructure reason** — the optional `infrastructureReason` of a
+  `failed/infrastructure` result, named by the component that observed the
+  failure: `environment` (the container runtime could not create the
+  request's box, or the box's guard was not running around the request),
+  `no-result` (no result the factory could read or verify), `deadline` (a time
+  bound the factory enforces ended the run) or `refused` (a rule or a failed
+  protection check a repeat would meet again or a human must inspect).
+  `environment` is the one reason anything acts on — the **retry** — so only
+  factory code names it: read from an executor's own result file it is no
+  reason, and a site in doubt names another. An unknown token reads as no
+  reason; on any other status the field is ignored. The reason is no field of
+  the engine's result: it reaches reports as the token opening the failure's
+  reason ("environment: …"). Type: `InfrastructureReason` (`:executor-contract`).
+  Introduced by `add-decision-arbiter` (design D13); ADR 0022. *Not:* a
+  **status** or a failure class — it qualifies `infrastructure` and changes no
+  attempt accounting; nor the free-text `reason`, which it heads.
 - **Pending turn** — what a check round's request on the engine port carries
   when it continues a pending run: the **pending key** and where the engine
   took it from — `ISSUED` (this run's own `start` or `poll` returned it) or
@@ -1937,6 +2002,21 @@ ADR 0013.
   their own anchors at their own choke points under the same policy
   (`docs/adr/0004-logging-policy.md`). *Not:* an event — the ledgers and
   snapshots are the machine plane; an anchor is a text line for a human.
+- **Comment budget** — the most characters the factory publishes in one
+  tracker text: `TrackerCommentLimit.BUDGET_CHARS`, the tightest supported
+  tracker's comment limit less headroom for an adapter's framing. A tracker
+  refuses an over-limit comment on every retry, so no publication exceeds the
+  budget. Two owners keep it: the *fit* (`TrackerCommentFit`) composes a
+  growing publication — the finish and checkpoint report, the escalation park —
+  from named parts and shortens them by one drop order (rounds collapse first,
+  then the decision list keeps its newest records under a line naming how many
+  are not listed and `gnomish status`, then a long decision text is cut; the
+  question and its options are never shortened there), and the *backstop*
+  (`CommentBudgetTracker`, wrapped around every claiming command's tracker
+  adapter) cuts any text still over it head and tail around a line naming the
+  removed length, with one `[GF204]` warning. The abort cause keeps its own fit
+  (`AbortCauseBudget`). *Not:* the tracker's limit itself, which the budget sits
+  under. *Never:* comment cap, size limit.
 - **Canonical task summary** — the single log line every task produces when it
   leaves the factory, carrying outcome, stage, attempts used, wall time and
   token usage by model. One renderer serves all modes; the facts are assembled

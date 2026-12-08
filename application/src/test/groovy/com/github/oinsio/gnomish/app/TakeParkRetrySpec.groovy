@@ -69,7 +69,7 @@ class TakeParkRetrySpec extends Specification {
     }
 
     private static TaskOutcome.Escalated escalated() {
-        new TaskOutcome.Escalated(STATE, new EscalationReport.AttemptsExhausted(3))
+        new TaskOutcome.Escalated(STATE, CONTEXT, new EscalationReport.AttemptsExhausted(3))
     }
 
     /**
@@ -243,11 +243,11 @@ class TakeParkRetrySpec extends Specification {
     def "checkpoint park that lands runs the marker-clear callback once"() {
         given:
         tracker.fetchTask(REF) >> TrackerTaskFixtures.taskWith(REF, new TrackerTaskState.Working(INSTANCE.value()))
-        def paused = new TaskOutcome.Paused(STATE, 'build')
+        def paused = new TaskOutcome.Paused(STATE, CONTEXT, 'build')
 
         when:
         def result = new TakePauseExit(RecordedHistoryFixtures.none()).finish(
-                paused, CONTEXT, 'gnomish/PROJ-1', TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), retry, freshPark {
+                paused, 'gnomish/PROJ-1', TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), retry, freshPark {
                     confirmed.incrementAndGet()
                 })
 
@@ -266,13 +266,13 @@ class TakeParkRetrySpec extends Specification {
         tracker.park(REF, ParkReason.CHECKPOINT, _ as String) >> {
             throw new TrackerUnavailableException('down')
         }
-        def paused = new TaskOutcome.Paused(STATE, 'build')
+        def paused = new TaskOutcome.Paused(STATE, CONTEXT, 'build')
         def result = null
 
         when:
         def events = capture(TakePauseExit) {
             result = new TakePauseExit(RecordedHistoryFixtures.none()).finish(
-            paused, CONTEXT, 'gnomish/PROJ-1', TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), RetryFixtures.givingUpRetry(), freshPark {
+            paused, 'gnomish/PROJ-1', TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), RetryFixtures.givingUpRetry(), freshPark {
                 confirmed.incrementAndGet()
             })
         }

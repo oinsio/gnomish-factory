@@ -289,6 +289,20 @@ public final class UntrustedText {
     }
 
     /**
+     * The same text with a head the factory wrote before it, the provenance kept — the rule {@link
+     * #factory} states the other way round: text the factory only passed along keeps the family it
+     * was captured in, whatever the factory puts in front of it. Like {@link #cappedTo} it is a
+     * transformation, not a way out (design D13 of add-decision-arbiter, where a failure's reason is
+     * opened with its infrastructure reason's token).
+     *
+     * @param head the factory's own words, written as given; never null
+     * @return a carrier of the same provenance holding {@code head} and then this text; never null
+     */
+    public UntrustedText headedBy(String head) {
+        return new UntrustedText(head + raw, provenance);
+    }
+
+    /**
      * The console exit: what the log exit removes is shown instead, in caret and backslash-u
      * notation, with the line structure and the length kept — an operator being attacked must see
      * the attempt, and their report is long by design.

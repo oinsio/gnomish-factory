@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.command.CommandRunOutcome;
 import com.github.oinsio.gnomish.app.findings.FindingsSanitizer;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.executorcontract.Status;
 import com.github.oinsio.gnomish.executorcontract.Usage;
 import com.github.oinsio.gnomish.executorcontract.UsageProvenance;
@@ -74,20 +75,20 @@ final class CommandRoundReport {
                 new ExecutorResult(Status.COMPLETED, null, null, null, null, usage(exited.wallTime()), List.of());
             case CommandRunOutcome.Exited exited -> exited(named, exited);
             case CommandRunOutcome.TimedOut timedOut ->
-                failed(
-                        FailureClass.INFRASTRUCTURE,
+                infrastructure(
+                        InfrastructureReason.DEADLINE,
                         quoting(
                                 named + " outlived its roundTimeout of " + timeout + " and its process tree was killed",
                                 timedOut.outputTail()),
                         timedOut.elapsed());
             case CommandRunOutcome.Interrupted interrupted ->
-                failed(
-                        FailureClass.INFRASTRUCTURE,
+                infrastructure(
+                        InfrastructureReason.NO_RESULT,
                         quoting(named + " was interrupted and its process tree was killed", interrupted.outputTail()),
                         interrupted.elapsed());
             case CommandRunOutcome.NotStarted notStarted ->
-                failed(
-                        FailureClass.INFRASTRUCTURE,
+                infrastructure(
+                        InfrastructureReason.NO_RESULT,
                         UntrustedText.manifest(named + " could not be started: "
                                 + UntrustedText.subprocess(String.valueOf(
                                                 notStarted.cause().getMessage()))
@@ -104,22 +105,26 @@ final class CommandRoundReport {
      * @return the result; never null
      */
     static ExecutorResult refused(String reason) {
-        return failed(FailureClass.INFRASTRUCTURE, UntrustedText.manifest(reason), null);
+        return infrastructure(InfrastructureReason.REFUSED, UntrustedText.manifest(reason), null);
     }
 
     private static ExecutorResult exited(String named, CommandRunOutcome.Exited exited) {
         int code = exited.exitCode();
         if (code == NOT_EXECUTABLE || code == NOT_FOUND) {
             String meaning = code == NOT_EXECUTABLE ? "not executable" : "not found";
-            return failed(
-                    FailureClass.INFRASTRUCTURE,
+            return infrastructure(
+                    InfrastructureReason.NO_RESULT,
                     quoting(named + " cannot execute: exit code " + code + " (" + meaning + ")", exited.outputTail()),
                     exited.wallTime());
         }
-        return failed(
+        return new ExecutorResult(
+                Status.FAILED,
                 FailureClass.QUALITY,
+                null,
                 quoting(named + " failed with exit code " + code, exited.outputTail()),
-                exited.wallTime());
+                null,
+                usage(exited.wallTime()),
+                List.of());
     }
 
     /** The sentence, and the sanitized, bounded tail when the command printed anything. */
@@ -131,8 +136,21 @@ final class CommandRoundReport {
         return UntrustedText.subprocess(sentence + "; its output ended with:\n" + tail);
     }
 
-    private static ExecutorResult failed(FailureClass failureClass, UntrustedText reason, @Nullable Duration wall) {
-        return new ExecutorResult(Status.FAILED, failureClass, null, reason, null, usage(wall), List.of());
+    /** A {@code failed/infrastructure} result naming {@code why} (design D13 of add-decision-arbiter). */
+    private static ExecutorResult infrastructure(
+            InfrastructureReason why, UntrustedText reason, @Nullable Duration wall) {
+        return new ExecutorResult(
+                Status.FAILED,
+                FailureClass.INFRASTRUCTURE,
+                null,
+                reason,
+                null,
+                usage(wall),
+                List.of(),
+                null,
+                null,
+                null,
+                why);
     }
 
     private static Usage usage(@Nullable Duration wall) {

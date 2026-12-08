@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.describe.ProgramBounds
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.UsageProvenance
 import com.github.oinsio.gnomish.sandbox.ExecHandle
@@ -125,6 +126,7 @@ class CommandExitCodeSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw() == "command 'make build' cannot execute: exit code ${code} (${meaning}); its output ended with:\n" +
                 "sh: 1: make: ${meaning}"
         result.usage().wallMillis() == 4000L
@@ -150,6 +152,7 @@ class CommandExitCodeSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw() == "command 'make build' could not be started: could not start process: sh"
         result.reason().provenance() == Provenance.MANIFEST
         result.usage().wallMillis() == null
@@ -162,6 +165,7 @@ class CommandExitCodeSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.DEADLINE
         result.reason().raw() == "command 'make build' outlived its roundTimeout of PT10M and its process tree was killed; " +
                 "its output ended with:\nstill compiling"
         result.usage().wallMillis() != null
@@ -174,6 +178,7 @@ class CommandExitCodeSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().raw() == "command 'make build' was interrupted and its process tree was killed; it printed nothing"
         !result.reason().contains('roundTimeout')
     }

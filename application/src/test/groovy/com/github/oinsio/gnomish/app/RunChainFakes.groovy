@@ -207,7 +207,7 @@ trait RunChainFakes implements TaskRecordFakes, FactoryPropertiesFixture {
                 assemblyRunning(executor, verdict, hostGitPushAttached)
             },
             // FR5 of add-decision-arbiter: the branch-mode runs attach their decision log beside the medium.
-            withDecisionLog: { repository ->
+            withDecisionLog: { repository, note ->
                 assemblyRunning(executor, verdict, hostGitPushAttached)
             },
             // FR13 of add-base-ref-resolution: the task tier a fresh claim binds is the completing
@@ -259,7 +259,7 @@ trait RunChainFakes implements TaskRecordFakes, FactoryPropertiesFixture {
                 self
             },
             withPipelineSource: { source -> self },
-            withDecisionLog: { repository -> self },
+            withDecisionLog: { repository, note -> self },
             bindTaskTier: { binding ->
                 new BoundTaskTier(new LoadOutcome.Loaded(completingPipeline()), LAW_COMMIT)
             },

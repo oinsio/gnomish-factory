@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent.program;
 
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.pendingkey.PendingKey;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
@@ -60,7 +61,11 @@ final class RecordedKeyAdoption {
 
     private static PendingRuns.Entry refusal(String executor, String cause) {
         ExecutorResult refusal = ProgramFailures.infrastructure(
-                ProgramFailures.Subject.PROGRAM, executor, cause, UntrustedText.factory(""));
+                ProgramFailures.Subject.PROGRAM,
+                executor,
+                InfrastructureReason.REFUSED,
+                cause,
+                UntrustedText.factory(""));
         return new PendingRuns.Entry(null, refusal);
     }
 }

@@ -94,7 +94,7 @@ class DescribedExecutorsSpec extends Specification {
     //     section's block resolves to, with that entry's version
     def "a consult whose decisions block is #type #name is named #expected"() {
         given:
-        def decisions = new DecisionsSection(new StageDefinition.Executor(type, 'm', [:], Sandbox.none(), name), 'rules.md', 3)
+        def decisions = new DecisionsSection(new StageDefinition.Executor(type, 'm', [:], Sandbox.none(), name), 'rules.md', 3, DecisionScope.TASK)
 
         expect:
         DESCRIBED.executorOf(decisions) == expected

@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.executorcontract.EnforcementLevel
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Policy
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.RoleInputs
@@ -95,6 +96,7 @@ class ShellExecutorDescribeSpec extends Specification {
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
         result.reason().raw() == 'shell takes no settings, and was given 2'
+        result.infrastructureReason() == InfrastructureReason.REFUSED
     }
 
     def "FR5: every describe hands out a schema of its own"() {
@@ -117,6 +119,7 @@ class ShellExecutorDescribeSpec extends Specification {
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
         result.reason().raw() == 'shell answers verdict runs only, and was asked for a transform run'
+        result.infrastructureReason() == InfrastructureReason.REFUSED
         result.usage().provenance() == UsageProvenance.REPORTED
         !Files.exists(tempDir.resolve('ran'))
     }
@@ -129,6 +132,7 @@ class ShellExecutorDescribeSpec extends Specification {
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
         result.reason().raw() == 'shell is never pending, so there is nothing to poll'
+        result.infrastructureReason() == InfrastructureReason.REFUSED
         result.usage().provenance() == UsageProvenance.REPORTED
         !Files.exists(tempDir.resolve('ran'))
     }

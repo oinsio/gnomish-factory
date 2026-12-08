@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.check
 
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
@@ -137,6 +138,7 @@ class SandboxCheckEnvironmentSourceSpec extends Specification {
         then:
         def e = thrown(CheckEnvironmentUnavailableException)
         e.message.contains(DirectoryWorkspace.name)
+        e.unavailability() == CheckEnvironmentUnavailableException.Unavailability.UNSERVABLE
         createdFor.isEmpty()
     }
 }

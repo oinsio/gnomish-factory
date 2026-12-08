@@ -4,7 +4,9 @@ import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.briefing.BriefingSections
 import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionsInScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -74,7 +76,8 @@ class DecisionQuestionIdentitySpec extends Specification implements AppAssemblyF
             def record = history.record(decided)
             (parking as ContainerContinuationMedium).drive(TASK, definition, agent, record.context(), history.state(decided))
         }
-        def decisions = history.record(decided).context().decisions()
+        def decidedContext = history.record(decided).context()
+        def decisions = decidedContext.decisions()
         Decision decision = decisions.last()
         String nextPrompt = Files.readString(prompts).split('\n---\n').first()
 
@@ -93,7 +96,7 @@ class DecisionQuestionIdentitySpec extends Specification implements AppAssemblyF
         decision.answers().options() == asked.options()
 
         and: "the next round's prompt renders the decision the record holds, question, options and reply"
-        nextPrompt.contains(rendered(decisions))
+        nextPrompt.contains(rendered(decidedContext, decision.stage()))
         nextPrompt.contains("- question: ${asked.question().forConsole()}\n")
         asked.options().every {
             nextPrompt.contains("    * ${it.forConsole()}\n")
@@ -138,9 +141,9 @@ class DecisionQuestionIdentitySpec extends Specification implements AppAssemblyF
         medium << ['host', 'container']
     }
 
-    private static String rendered(List<Decision> decisions) {
+    private static String rendered(TaskContext context, String stage) {
         def out = new StringBuilder()
-        BriefingSections.renderDecisions(out, decisions)
+        BriefingSections.renderDecisions(out, DecisionsInScope.of(context, stage))
         out.toString()
     }
 }

@@ -87,7 +87,7 @@ class CommandStatusEngineContractSpec extends Specification {
     static ExecutionResult round(int attempt, Status status, FailureClass failureClass = null, String reason = null) {
         def contract = new ExecutorResult(status, failureClass, null,
                 reason == null ? null : UntrustedText.subprocess(reason), null, Usage.absent(), [])
-        ProgramResultMapping.toEngine('command', com.github.oinsio.gnomish.executorcontract.Role.TRANSFORM, new AttemptKey('TASK-1', 'build', attempt), contract, [])
+        ProgramResultMapping.toEngine('command', com.github.oinsio.gnomish.executorcontract.Role.TRANSFORM, new AttemptKey('TASK-1', 'build', attempt), contract, [], [])
     }
 
     TaskOutcome run(int attemptLimit) {

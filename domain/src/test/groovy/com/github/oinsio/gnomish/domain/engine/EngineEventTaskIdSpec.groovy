@@ -8,9 +8,9 @@ import spock.lang.Specification
 
 /**
  * EngineEvent cross-cutting supertype behaviour: {@code taskId()} is reachable
- * for every one of the nine sealed variants (key-carrying events delegate to
+ * for every one of the ten sealed variants (key-carrying events delegate to
  * {@code key.taskId()}), letting a consumer filter the whole stream by task
- * (UX2), and an exhaustive switch resolves all nine variants (design D7).
+ * (UX2), and an exhaustive switch resolves all ten variants (design D7).
  * Implements FR12 of add-stage-engine.
  */
 class EngineEventTaskIdSpec extends Specification {
@@ -38,6 +38,11 @@ class EngineEventTaskIdSpec extends Specification {
                 UntrustedText.factory('timed out'), [], null))
     }
 
+    private static EngineEvent.ArbiterConsulted sampleConsulted(AttemptKey key = sampleKey()) {
+        new EngineEvent.ArbiterConsulted(key, new RecordedConsult('claude', DecisionScope.TASK, java.time.Instant.EPOCH,
+                new RecordedConsult.CannotDecide(UntrustedText.agent('no rule'))), UntrustedText.agent('Keep it?'))
+    }
+
     private static TaskState sampleState() {
         TaskState.atStageStart('build')
     }
@@ -47,10 +52,10 @@ class EngineEventTaskIdSpec extends Specification {
     }
 
     private static TaskOutcome sampleOutcome() {
-        new TaskOutcome.Completed(sampleState())
+        new TaskOutcome.Completed(sampleState(), FinalContextFixture.ANY)
     }
 
-    // FR12: taskId() is reachable via the EngineEvent supertype for all nine variants (UX2)
+    // FR12: taskId() is reachable via the EngineEvent supertype for all ten variants (UX2)
     def "taskId() is reachable via the EngineEvent supertype for #description"() {
         expect: 'the shared accessor returns the run-correlating task id'
         (event as EngineEvent).taskId() == 't1'
@@ -65,6 +70,7 @@ class EngineEventTaskIdSpec extends Specification {
         'PendingTimedOut' | sampleTimedOut()
         'CheckFinished' | new EngineEvent.CheckFinished(sampleKey(), sampleCheckResult(), null)
         'AttemptFinished' | new EngineEvent.AttemptFinished(sampleKey(), sampleState(), sampleTrace())
+        'ArbiterConsulted' | sampleConsulted()
         'TaskFinished' | new EngineEvent.TaskFinished('t1', sampleOutcome())
     }
 
@@ -85,10 +91,11 @@ class EngineEventTaskIdSpec extends Specification {
         'PendingTimedOut' | sampleTimedOut(new AttemptKey('t1', 'build', 0))
         'CheckFinished' | new EngineEvent.CheckFinished(new AttemptKey('t1', 'build', 0), sampleCheckResult(), null)
         'AttemptFinished' | new EngineEvent.AttemptFinished(new AttemptKey('t1', 'build', 0), sampleState(), sampleTrace())
+        'ArbiterConsulted' | sampleConsulted(new AttemptKey('t1', 'build', 0))
     }
 
-    // FR12: an exhaustive switch over EngineEvent handles all nine variants
-    def "an exhaustive switch over EngineEvent handles all nine variants for #description"() {
+    // FR12: an exhaustive switch over EngineEvent handles all ten variants
+    def "an exhaustive switch over EngineEvent handles all ten variants for #description"() {
         expect: 'the switch resolves each variant to its label'
         label(event as EngineEvent) == description
 
@@ -102,6 +109,7 @@ class EngineEventTaskIdSpec extends Specification {
         'PendingTimedOut' | sampleTimedOut()
         'CheckFinished' | new EngineEvent.CheckFinished(sampleKey(), sampleCheckResult(), null)
         'AttemptFinished' | new EngineEvent.AttemptFinished(sampleKey(), sampleState(), sampleTrace())
+        'ArbiterConsulted' | sampleConsulted()
         'TaskFinished' | new EngineEvent.TaskFinished('t1', sampleOutcome())
     }
 
@@ -115,6 +123,7 @@ class EngineEventTaskIdSpec extends Specification {
             case EngineEvent.PendingTimedOut: return 'PendingTimedOut'
             case EngineEvent.CheckFinished: return 'CheckFinished'
             case EngineEvent.AttemptFinished: return 'AttemptFinished'
+            case EngineEvent.ArbiterConsulted: return 'ArbiterConsulted'
             case EngineEvent.TaskFinished: return 'TaskFinished'
             default: throw new AssertionError((Object) 'non-exhaustive switch')
         }

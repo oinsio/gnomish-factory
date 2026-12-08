@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.executorcontract.Capability
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.sandbox.environment.FakeProcess
@@ -39,6 +40,7 @@ class AgentRoundBoundsSpec extends Specification {
     }
 
     // Scenario: executor/agent-round-runner / Silence bound on virtual time
+    // Scenario: executor/wire-contract / An expired bound is reported as a deadline
     def "NFR-R1: a CLI that wrote #wrote and then went quiet is killed by the #bound bound, the result naming it"() {
         given:
         def process = FakeProcess.running()
@@ -51,6 +53,7 @@ class AgentRoundBoundsSpec extends Specification {
         then: 'the tree is killed and the result names the bound'
         !process.alive
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.DEADLINE
         result.reason().raw() == "agent executor 'fake': the ${bound} bound of PT0.35S expired and its process tree was killed"
 
         where:
@@ -106,6 +109,7 @@ class AgentRoundBoundsSpec extends Specification {
         then:
         !process.alive
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.DEADLINE
         result.reason().raw() == "agent executor 'fake': the overall bound of PT0.35S expired and its process tree was killed"
     }
 
@@ -126,6 +130,7 @@ class AgentRoundBoundsSpec extends Specification {
 
         then:
         result.reason().raw().startsWith("agent executor 'fake': the round was interrupted and its process tree killed")
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         Thread.interrupted()
         !process.alive
     }

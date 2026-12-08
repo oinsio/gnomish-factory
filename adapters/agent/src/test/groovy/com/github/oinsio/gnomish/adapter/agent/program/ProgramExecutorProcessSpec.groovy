@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.executorcontract.Capability
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
 import com.github.oinsio.gnomish.sandbox.environment.FakeProcess
@@ -77,6 +78,7 @@ class ProgramExecutorProcessSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.NO_RESULT
         result.reason().contains('wrote a malformed result')
     }
 
@@ -124,6 +126,7 @@ class ProgramExecutorProcessSpec extends Specification {
     }
 
     // Scenario: executor/wire-contract / Silence bound expires
+    // Scenario: executor/wire-contract / An expired bound is reported as a deadline
     // NFR-R2: a streams_progress run that says nothing past the silence bound is killed and failed/infrastructure naming it
     def "NFR-R2: a progress-streaming run silent past its silence bound is killed, failed/infrastructure naming the bound"() {
         given: 'a live process that writes nothing and never exits on its own'
@@ -136,6 +139,7 @@ class ProgramExecutorProcessSpec extends Specification {
         then:
         result.status() == Status.FAILED
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.DEADLINE
         result.reason().contains('the silence bound of PT1S expired and its process tree was killed')
 
         and: 'the tree was killed: the fake took the polite signal'
@@ -154,6 +158,7 @@ class ProgramExecutorProcessSpec extends Specification {
 
         then:
         result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.infrastructureReason() == InfrastructureReason.DEADLINE
         result.reason().contains('the overall bound of PT0.05S expired')
         !process.alive
     }

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
@@ -89,7 +90,7 @@ class CloneMutationConcurrencySpec extends Specification implements BareGitRepoF
                     push.push(worktree, taskId)
 
                     def cleanup = new TaskWorktreeCleanup(runner)
-                    def outcome = new TaskOutcome.Completed(TaskState.atStageStart('build'))
+                    def outcome = new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY)
                     cleanup.cleanUp(cloneDir, worktree, outcome)
                 } catch (Throwable t) {
                     failures << t

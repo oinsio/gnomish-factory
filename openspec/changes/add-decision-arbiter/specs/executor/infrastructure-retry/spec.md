@@ -69,16 +69,35 @@ or engine transition SHALL repeat a `start` of its own.
 - **WHEN** the production sources are scanned for a repeated `start` of one executor request
 - **THEN** the retry owner is the only file that holds one, and every allowlisted file was reached
 
-### Requirement: A retry is reported and accounted
+### Requirement: A retry is reported
 Each retry SHALL write one operator line naming the task, the stage, the executor, the role,
-the reason, the number of the try and the wait before it. The result returned after retries
-SHALL carry the usage and the denials of every try.
-**Implements**: NFR-O2, FR12 of add-decision-arbiter
+the reason, the number of the try and the wait before it.
+**Implements**: NFR-O2 of add-decision-arbiter
 
 #### Scenario: A retry writes one operator line
 - **WHEN** a check's request is issued a second time
 - **THEN** exactly one operator line, at INFO, names the check's executor, the role `verdict`, the reason `environment`, try 2 and the 2 s wait
 
+### Requirement: A request issued again is accounted as one request
+What is recorded for a request issued again SHALL count the usage and the denials of every
+try, the usage summed by the owner of the usage fold. A model's cost SHALL be absent in the
+sum when any try that reported the model gave no cost for it. The usage SHALL be unreported
+when any try that reached its executor reported none, and a try that did not reach its
+executor SHALL count as a reported zero.
+**Implements**: FR12 of add-decision-arbiter
+
 #### Scenario: Usage of a discarded try is kept
 - **WHEN** a judge reports usage, its guard is found dead after the request, and the retry completes
 - **THEN** the check's recorded usage is the sum of both tries
+
+#### Scenario: A try that never reached its executor costs nothing
+- **WHEN** a check's box cannot be created on the first try and the retry completes with reported usage
+- **THEN** the check's recorded usage is the retry's, reported
+
+#### Scenario: A try that ran unreported leaves the usage unreported
+- **WHEN** a try runs and reports no usage, its guard is found dead after the request, and the retry reports usage
+- **THEN** the check's recorded usage is unreported and names no model
+
+#### Scenario: A try without a cost leaves the summed cost absent
+- **WHEN** two tries of one request report the same model, one with a cost and one without
+- **THEN** the recorded usage of the request counts the tokens of both tries and carries no cost for that model

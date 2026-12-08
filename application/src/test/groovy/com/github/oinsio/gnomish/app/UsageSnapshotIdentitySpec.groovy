@@ -16,9 +16,11 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.ModelUsage
 import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.Position
@@ -102,7 +104,7 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
         def failed = escalatedAfterFailure()
 
         when: 'the decision resets the stage, and the stage restarts at round 0 under a new token'
-        git.store().taskRepository(registered).appendDecision(TASK, new Decision('go on', null, null, null),
+        git.store().taskRepository(registered).appendDecision(TASK, new Decision('go on', null, null, null, DecisionScope.TASK),
                 failed.resetAttempts())
         persist(registered, failed.resetAttempts()
                 .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), review(), ExecutorVersions.none()))
@@ -137,7 +139,7 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
 
         when: 'a second instance picks it up, records the human decision, resets the stage and passes it'
         TaskState reset = pickedUpByOther().resetAttempts()
-        git.store().taskRepository(other).appendDecision(TASK, new Decision('go on', null, null, null), reset)
+        git.store().taskRepository(other).appendDecision(TASK, new Decision('go on', null, null, null, DecisionScope.TASK), reset)
         persist(other, reset.recordPassAndAdvance(round('review', 0, AttemptRecord.Result.PASSED), new Position.PipelineEnd(), ExecutorVersions.none()))
 
         then: 'the fold of every round the second instance walks is the totals at its tip'
@@ -157,7 +159,7 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
         def failed = state.recordQualityFailure(round(stage, 0, AttemptRecord.Result.QUALITY_FAILURE), ExecutorVersions.none())
         persist(registered, failed)
         git.store().taskRepository(registered).recordOutcome(TASK,
-                new TaskOutcome.Escalated(failed, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
+                new TaskOutcome.Escalated(failed, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
         failed
     }
 

@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.adapter.check;
 
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException;
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException.Unavailability;
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
@@ -36,8 +38,10 @@ record HostCheckEnvironmentSource(InstantSource clock, ChildEnvAllowlist childEn
     @Override
     public Acquired acquire(VerifyCheck.Executor check, Workspace workspace) {
         if (!(workspace instanceof DirectoryWorkspace directoryWorkspace)) {
-            throw new CheckEnvironmentUnavailableException("command check requires a DirectoryWorkspace, got "
-                    + workspace.getClass().getName());
+            throw new CheckEnvironmentUnavailableException(
+                    Unavailability.UNSERVABLE,
+                    "command check requires a DirectoryWorkspace, got "
+                            + workspace.getClass().getName());
         }
         var environment =
                 new HostTaskExecutionEnvironment(directoryWorkspace.root(), clock, childEnv, ProcessLaunch.grouped());
@@ -46,7 +50,8 @@ record HostCheckEnvironmentSource(InstantSource clock, ChildEnvAllowlist childEn
             law.seal(environment);
         } catch (RuntimeException e) {
             environment.dispose();
-            throw new CheckEnvironmentUnavailableException("the run's law could not be sealed: " + e, e);
+            throw new CheckEnvironmentUnavailableException(
+                    Unavailability.LAW_NOT_SEALED, "the run's law could not be sealed: " + e, e);
         }
         return new Acquired() {
 

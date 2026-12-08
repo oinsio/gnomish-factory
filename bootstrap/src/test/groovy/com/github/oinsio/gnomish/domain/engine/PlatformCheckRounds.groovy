@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.app.CheckRoundRoute
 import com.github.oinsio.gnomish.app.ConnectionProfiles
 import com.github.oinsio.gnomish.app.DescribedLaws
 import com.github.oinsio.gnomish.app.ExecutorRegistry
+import com.github.oinsio.gnomish.app.InfrastructureRetry
 import com.github.oinsio.gnomish.app.VerdictInput
 import com.github.oinsio.gnomish.app.describe.ProgramBounds
 import com.github.oinsio.gnomish.app.port.git.LastRegisteredCommit
@@ -81,7 +82,8 @@ class PlatformCheckRounds implements GitObjectsFixture {
         def stages = { request ->
             throw new IllegalStateException('a verify chain runs no stage round')
         } as StageExecutor
-        new CheckRoundRoute(stages, new CheckDispatch(registry, new PinCheck(objects, law), VerdictInput.IDENTIFIER_ONLY))
+        new CheckRoundRoute(stages, new CheckDispatch(registry, new PinCheck(objects, law), VerdictInput.IDENTIFIER_ONLY,
+                new InfrastructureRetry(VirtualTimeEquipment.create())))
     }
 
     /** Seeds the law commit carrying the workflow file {@code workflow}. */

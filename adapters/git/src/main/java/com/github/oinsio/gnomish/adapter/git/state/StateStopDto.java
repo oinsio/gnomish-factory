@@ -1,12 +1,14 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The {@code state.json} contract's per-attempt {@code stop} object: {@code none}, {@code
- * decisionNeeded(question, options)}, {@code cannotVerify(check, reason, details)} or {@code
+ * decisionNeeded(question, options, consult)}, {@code cannotVerify(check, reason, details)} or {@code
  * budgetExhausted(bound)}, mirroring the
  * domain's {@link com.github.oinsio.gnomish.domain.engine.Stop} sealed type. The {@code check} of
  * {@code cannotVerify} is the check's label — the same wire form a {@code StateCheckDto}'s {@code
@@ -41,8 +43,18 @@ public sealed interface StateStopDto {
      * @param type the discriminator, always {@code "decisionNeeded"}
      * @param question the question the executor asked
      * @param options the answer options offered, free text
+     * @param consult the stage arbiter's recorded consult of the request, or null when none was
+     *     issued; omitted when null, so a request no arbiter was asked about keeps its bytes (design
+     *     D12 of add-decision-arbiter, as amended 2026-12-07)
      */
-    record DecisionNeeded(String type, String question, List<String> options) implements StateStopDto {}
+    record DecisionNeeded(
+            String type,
+            String question,
+            List<String> options,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            StateConsultDto consult)
+            implements StateStopDto {}
 
     /**
      * The verify chain could not reach a verdict.

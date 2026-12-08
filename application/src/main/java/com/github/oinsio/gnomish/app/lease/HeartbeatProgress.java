@@ -20,7 +20,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * attempt} are recorded verbatim; {@code RunStarted} carries a {@link Position} (its
  * resolved stage) and the attempts already burned, giving a meaningful line before the
  * first attempt event; {@code TaskFinished} carries no {@code (stage, attempt)} and is a
- * no-op — the last snapshot stands until the task is unregistered.
+ * no-op — the last snapshot stands until the task is unregistered. {@code ArbiterConsulted}
+ * is a no-op too: a consult answers the asking round, whose key is already recorded (NFR-O1 of
+ * add-decision-arbiter).
  *
  * <p><b>Thread-safety.</b> The engine thread writes through {@link #onEvent} while the
  * heartbeat thread reads through {@link #progressFor}. The store is a {@link
@@ -76,6 +78,9 @@ public final class HeartbeatProgress implements EngineEventListener {
             case EngineEvent.PendingTimedOut e -> record(e.key());
             case EngineEvent.CheckFinished e -> record(e.key());
             case EngineEvent.AttemptFinished e -> record(e.key());
+            case EngineEvent.ArbiterConsulted ignored -> {
+                // A consult answers the asking round, whose key is already recorded; nothing moves.
+            }
             case EngineEvent.TaskFinished ignored -> {
                 // The terminal bookend carries no (stage, attempt); the last snapshot stands.
             }

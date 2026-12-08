@@ -29,7 +29,12 @@ import java.util.Optional;
  * PendingPoll}'s from the start, so only the terminal result is classified (design D11 of
  * extract-agent-round-runner). A thrown executor failure reaches this class
  * as the {@code failed/infrastructure} result {@link RoundExecution} builds from it, so it takes
- * the same row. The executor's {@code infrastructure} retries are the adapter's own and are
+ * the same row. The engine issues no request again: {@code infrastructure} escalates. The one
+ * repeat the factory makes happens above the binding, before a check's result reaches this table — a
+ * {@code verdict} or {@code decision} request whose box the factory saw fail (the infrastructure
+ * reason {@code environment}) is issued again, at most twice, by the one retry owner in
+ * {@code :bootstrap} (design D13, D14 of add-decision-arbiter); retries an executor makes
+ * inside its own run (an agent CLI's transport retries, an HTTP client's) are its own and are
  * already spent when its result arrives. No adapter decides a class: this is the only switch over
  * an {@link ExecutionResult}'s status, and the only constructor of {@link
  * EscalationReport.CannotExecute} outside the state mappers that rebuild one from the wire.

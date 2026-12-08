@@ -10,7 +10,6 @@ import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
-import com.github.oinsio.gnomish.status.ReportPlane;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,7 +29,9 @@ import org.slf4j.LoggerFactory;
  * ParkReason#INFRA}) — no reply is expected or consumed on that path (design D3's
  * one-bypass-attempt protocol). The two reasons get distinct return-path sentences (UX3):
  * {@code ESCALATION} asks the operator to reply and move the task back to ready; {@code
- * INFRA} asks them to fix the issue and move the task back to ready.
+ * INFRA} asks them to fix the issue and move the task back to ready. The comment — the question,
+ * the task's decisions, the return path — is composed by {@link EscalationParkComment}, the one
+ * function the re-park of {@link TakeDecisionResume} calls too (D9 of add-decision-arbiter).
  *
  * <p>Scope note: only the {@code Escalated} case is closed here. {@code Completed} → {@code
  * finish} is closed by {@link TakeFinishReport} (task 5.11); {@code Paused} → {@code
@@ -41,11 +42,6 @@ import org.slf4j.LoggerFactory;
 final class TakeEscalationExit {
 
     private static final Logger log = LoggerFactory.getLogger(TakeEscalationExit.class);
-
-    private static final String ESCALATION_RETURN_PATH =
-            "Reply in the tracker and move the task back to ready to continue.";
-    private static final String INFRA_RETURN_PATH =
-            "Fix the environment or pipeline issue, then move the task back to ready to retry.";
 
     private TakeEscalationExit() {}
 
@@ -83,7 +79,7 @@ final class TakeEscalationExit {
     }
 
     /**
-     * As {@link #exit(TaskOutcome.Escalated, TakeOrder)}, but wraps the
+     * As {@link #exit(TaskOutcome.Escalated, TakeOrder, TerminalWriteRetry)}, but wraps the
      * git-unfenced {@code tracker.park} write in {@code retry} via {@link GuardedPark#attempt} — a
      * tracker outage at the park line is retried with backoff for the bounded hold-the-slot period
      * (FR10, D10, NFR-R3 of add-claim-heartbeat) — running {@code transition}'s receipt once (and
@@ -110,12 +106,19 @@ final class TakeEscalationExit {
             TaskOutcome.Escalated escalated, TakeOrder order, TerminalWriteRetry retry, ParkTransition transition) {
         var escalation = escalated.report();
         ParkReason reason = TakeOutcomeMapper.parkReason(escalation);
-
-        String rendered = TerminalOutcomeRender.renderEscalation(escalation, ReportPlane.COMMENT);
-        String returnPath = reason == ParkReason.ESCALATION ? ESCALATION_RETURN_PATH : INFRA_RETURN_PATH;
-
-        String report =
-                GuardedPark.attempt(order, reason, rendered + "\n\n" + returnPath, retry, transition, log, "park");
+        // The decisions are the outcome's: the context the run ended with, a decision made in this
+        // run included (D15 of add-decision-arbiter); a recovered park hands in the branch's.
+        // The delivery note is a part of the fit, known once the park's fence has run (D16 as amended
+        // 2026-12-07 of add-decision-arbiter).
+        var decisions = escalated.finalContext().decisions();
+        String report = GuardedPark.attempt(
+                order,
+                reason,
+                note -> EscalationParkComment.compose(escalation, decisions, note),
+                retry,
+                transition,
+                log,
+                "park");
         return new TakeResult.AwaitingHuman(escalated.finalState(), reason, report);
     }
 }

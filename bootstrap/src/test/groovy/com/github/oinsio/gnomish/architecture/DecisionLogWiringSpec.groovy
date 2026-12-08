@@ -14,7 +14,8 @@ import spock.lang.Specification
  * in a box — so a production file that attaches a medium attaches the decision log too.
  *
  * <p>A whole-tree text scan of the production Java, comments stripped, that asserts it reached the
- * five branch-mode run assemblies of today.
+ * five branch-mode run assemblies of today. The two take runs announce a decision through the claimed
+ * task's advisory note (FR8, D9); the three others have no tracker and announce nothing.
  */
 class DecisionLogWiringSpec extends Specification {
 
@@ -23,6 +24,12 @@ class DecisionLogWiringSpec extends Specification {
         APP + 'ContainerTerminalDrive.java',
         APP + 'GitModeRunner.java',
         APP + 'GitResumeContinuation.java',
+        APP + 'TakeContainerEngineExecution.java',
+        APP + 'TakeEngineExecution.java',
+    ]
+
+    /** The tracker-driven runs: each announces an arbiter's decision on the claimed task (D9). */
+    private static final List<String> TAKE_RUNS = [
         APP + 'TakeContainerEngineExecution.java',
         APP + 'TakeEngineExecution.java',
     ]
@@ -49,5 +56,39 @@ class DecisionLogWiringSpec extends Specification {
             def code = RepoSourceTree.code(it)
             code.count('.withDecisionLog(') == code.count('.withHostGitPush(') + code.count('.withSandbox(')
         }
+    }
+
+    // FR8, D9: a take run announces through the claimed task's advisory note; a run has no tracker and announces nothing
+    def "FR8: the take runs attach the tracker's advisory note, the other branch-mode runs announce nothing"() {
+        when:
+        def code = BRANCH_RUNS.collectEntries { path ->
+            [(path): RepoSourceTree.code(sources.find {
+                    RepoSourceTree.relative(it) == path
+                })]
+        }
+
+        then: 'every branch-mode run was reached'
+        code.size() == BRANCH_RUNS.size()
+        code.values().every { it != null }
+
+        and: 'each take run builds the advisory note over the claimed task, and no other run does'
+        code.findAll { path, text ->
+            text.contains('new TrackerAdvisoryNote(')
+        }.keySet().sort() == TAKE_RUNS
+
+        and: 'every other branch-mode run attaches the run\'s announcement, which posts nothing'
+        (BRANCH_RUNS - TAKE_RUNS).every {
+            code[it].contains('AdvisoryNote.NONE')
+        }
+
+        and: 'the advisory note is built nowhere else in production but by the take\'s pickup re-drive'
+        sources.findAll {
+            it.name.endsWith('.java') && RepoSourceTree.code(it).contains('new TrackerAdvisoryNote(')
+        }
+        .collect {
+            RepoSourceTree.relative(it)
+        }.sort() == (TAKE_RUNS + [
+            APP + 'AnsweredTipRedrive.java'
+        ]).sort()
     }
 }

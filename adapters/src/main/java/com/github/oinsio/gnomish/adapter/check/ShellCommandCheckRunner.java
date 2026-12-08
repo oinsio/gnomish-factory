@@ -2,8 +2,10 @@ package com.github.oinsio.gnomish.adapter.check;
 
 import com.github.oinsio.gnomish.adapter.command.CommandRun;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
+import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.logtext.LogText;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
@@ -156,7 +158,9 @@ public record ShellCommandCheckRunner(
                             + "command check '{}' cannot be verified: no environment to run it in",
                     identityOf(check),
                     e);
+            // Only a box the runtime could not create may be cured by a repeat (design D13).
             return new ShellOutcome.Unanswerable(
+                    CheckEnvironmentUnavailableException.reasonOf(e),
                     UntrustedText.subprocess(e.getMessage() != null ? e.getMessage() : e.toString()),
                     NoCheckDetails.NO_DETAILS);
         }
@@ -173,6 +177,7 @@ public record ShellCommandCheckRunner(
                                 + "command check '{}' cannot be verified: the process failed to start",
                         identityOf(check));
                 return new ShellOutcome.Unanswerable(
+                        InfrastructureReason.NO_RESULT,
                         UntrustedText.manifest("failed to start command: " + check.checkId()),
                         NoCheckDetails.NO_DETAILS);
             }

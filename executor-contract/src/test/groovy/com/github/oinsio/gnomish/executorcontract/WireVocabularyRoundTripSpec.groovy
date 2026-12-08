@@ -52,6 +52,7 @@ class WireVocabularyRoundTripSpec extends Specification {
     }
 
     // Scenario: executor/wire-contract / Status tokens round-trip
+    // Scenario: executor/wire-contract / Reason tokens round-trip
     def "FR2: #constant.declaringClass.simpleName #constant reads back as itself from its token '#constant.wire()'"() {
         expect:
         constant.declaringClass.fromWire(constant.wire()) == Optional.of(constant)

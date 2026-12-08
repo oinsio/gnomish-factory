@@ -41,7 +41,7 @@ class ProgramResultMappingSpec extends Specification {
     }
 
     private static ExecutionResult map(ExecutorResult result, List<Denial> denials = []) {
-        ProgramResultMapping.toEngine('acme', Role.TRANSFORM, KEY, result, denials)
+        ProgramResultMapping.toEngine('acme', Role.TRANSFORM, KEY, result, denials, [])
     }
 
     // FR2, D4: every contract failure class maps to the engine class of its name, and the two sets are one
@@ -118,7 +118,7 @@ class ProgramResultMappingSpec extends Specification {
 
         expect:
         (ProgramResultMapping.closeOf(role, contract) == TerminalClose.VERIFIABLE) ==
-                (ProgramResultMapping.toEngine('acme', role, KEY, contract, []).status() instanceof ExecutionResult.Completed)
+                (ProgramResultMapping.toEngine('acme', role, KEY, contract, [], []).status() instanceof ExecutionResult.Completed)
 
         where:
         [role, what, answer] << [
