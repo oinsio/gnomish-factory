@@ -24,7 +24,7 @@ class ConformanceKitPendingSpec extends Specification {
             r.workspace().path().endsWith('/pending-poll') ? queue.poll().call(k) : conforming(r)
         })
         last = subject
-        new ConformanceKit([defer: true], { Duration d ->
+        new ConformanceKit([defer: true], [:], { Duration d ->
             slept << d
         } as Sleeper).run(subject).verdicts()[KitCase.PENDING_POLL]
     }
@@ -87,7 +87,7 @@ class ConformanceKitPendingSpec extends Specification {
         subject.breaches[KitCase.PENDING_POLL] = [planted]
 
         when:
-        def verdict = new ConformanceKit([defer: true], { Duration d -> } as Sleeper).run(subject)
+        def verdict = new ConformanceKit([defer: true], [:], { Duration d -> } as Sleeper).run(subject)
         .verdicts()[KitCase.PENDING_POLL]
 
         then:

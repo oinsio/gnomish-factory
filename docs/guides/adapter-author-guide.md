@@ -59,7 +59,11 @@ gnomish executor verify ./sample-verdict.sh --pending-settings='{"defer":true}'
 
 The command runs the conformance kit, one line per case, and exits 1 when a case
 fails. `--pending-settings` names the settings under which your program answers
-`pending`, so the kit can drive the poll cases. A verdict program needs no Java
+`pending`, so the kit can drive the poll cases. `--hold-settings` names the
+settings under which your program reports that its provider's account is out of
+a quota — `failed/infrastructure` with the reason `quota`, a `resumeAt` and a
+`modelScope` — so the kit can drive the `quota-hold` case; without it that case
+is not applicable. A verdict program needs no Java
 registration and no row in the community plugin registry to be used; the rest
 of this guide is about tracker adapters.
 

@@ -67,6 +67,27 @@ class StandInExecutorSpec extends Specification {
         foreign.exit == 2 && foreign.result == null && foreign.stderr.contains("no pending run has the key 'another-key'")
     }
 
+    // FR3 of add-subscription-limit-gate: the reference reports a quota hold whole under its hold settings
+    def "FR3: the reference reports a quota hold with a resumeAt and a scope when its settings ask hold, in role #role"() {
+        when:
+        def held = run(StandIn.executor('reference'), request(role, 'quota-hold', [hold: true]), 'start')
+
+        then:
+        held.exit == 0
+        held.result == StandIn.data('executor-result#quota-hold')
+        def written = ExecutorContractJson.reader().readTree(held.result)
+        written.path('infrastructureReason').asText() == 'quota'
+        written.path('resumeAt').asLong() == 1_800_000_000L
+        written.path('modelScope')*.asText() == ['opus']
+
+        where:
+        role << [
+            Role.TRANSFORM,
+            Role.VERDICT,
+            Role.DECISION
+        ]
+    }
+
     def "FR12: the reference describes three roles, poll as its one capability and a settings schema, and refuses another role"() {
         when:
         def described = run(StandIn.executor('reference'), null, 'describe')
@@ -85,7 +106,7 @@ class StandInExecutorSpec extends Specification {
     def "FR12: break-#kase breaks its case's #operation in its own workspace and answers as the reference in another"() {
         given:
         def fake = StandIn.executor("break-${kase}")
-        Map<String, Object> settings = operation == 'poll' ? [defer: true] : [:]
+        Map<String, Object> settings = operation == 'poll' ? [defer: true] : kase == 'quota-hold' ? [hold: true] : [:]
 
         when:
         def broken = run(fake, request(role, kase, settings, extra), operation)
@@ -107,6 +128,7 @@ class StandInExecutorSpec extends Specification {
         'stderr-noise' | 'start' | Role.TRANSFORM | false
         'non-json-stdout' | 'start' | Role.TRANSFORM | false
         'pending-poll' | 'poll' | Role.DECISION | false
+        'quota-hold' | 'start' | Role.TRANSFORM | false
         'unknown-request-fields' | 'start' | Role.TRANSFORM | true
         'malformed-answer' | 'start' | Role.DECISION | false
     }
@@ -177,6 +199,9 @@ class StandInExecutorSpec extends Specification {
             case 'unknown-request-fields':
                 return run.exit == 2 && run.result == null && run.stderr != StandIn.data('stderr-executor#start-noise')
             case 'malformed-answer': return result(run).answer().path('options').size() == 1
+            case 'quota-hold':
+                return run.result == StandIn.data('executor-result#quota-hold-dated')
+                && ExecutorContractJson.reader().readTree(run.result as String).path('resumeAt').isTextual()
             default: throw new IllegalArgumentException("no conformance case '${kase}'")
         }
     }

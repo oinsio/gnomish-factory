@@ -50,7 +50,7 @@ class ScriptedIssuedRequest implements IssuedRequest {
                 why == null ? null : UntrustedText.container(why), null, usage(tokens),
                 [
                     new Denial(UntrustedText.container(denied), null, null)
-                ], null, null, null, reason)
+                ], null, null, null, reason, null)
     }
 
     static ExecutorResult completed(long tokens = 9) {

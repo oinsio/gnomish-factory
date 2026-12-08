@@ -5,8 +5,9 @@ import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The thirteen cases of the conformance kit (FR12, M4 of define-executor-contract; design D18, D19;
- * the re-poll case FR12 of migrate-verify-to-executor-contract, design D11), in the order the kit runs
+ * The fourteen cases of the conformance kit (FR12, M4 of define-executor-contract; design D18, D19;
+ * the re-poll case FR12 of migrate-verify-to-executor-contract, design D11; the quota-hold case FR3
+ * of add-subscription-limit-gate, design D2), in the order the kit runs
  * and reports them. Each case's name is the word its report line and its
  * scratch working copy carry: the misbehaving fake breaks a case by the request's workspace path
  * ending in {@code /<name>}.
@@ -16,7 +17,8 @@ import org.jspecify.annotations.Nullable;
  * these, the kit owning them ({@code KitCaseScriptIdentitySpec} reads both). No shared classpath: the
  * script is a POSIX stand-in of the test library.
  *
- * <p>Implements FR12, M4 of define-executor-contract; FR11, FR12 of migrate-verify-to-executor-contract.
+ * <p>Implements FR12, M4 of define-executor-contract; FR11, FR12 of migrate-verify-to-executor-contract;
+ * FR3 of add-subscription-limit-gate.
  */
 @NullMarked
 public enum KitCase {
@@ -45,6 +47,11 @@ public enum KitCase {
      * status, and a re-poll of the key that ended the run answers that run again, alike.
      */
     PENDING_REPOLL("pending-repoll", null),
+    /**
+     * A start under the hold settings reports a quota hold the factory reads whole: {@code
+     * failed/infrastructure} with the reason {@code quota}, a {@code resumeAt} and a {@code modelScope}.
+     */
+    QUOTA_HOLD("quota-hold", null),
     /** A request carrying a field the contract does not define is answered as without it. */
     UNKNOWN_REQUEST_FIELDS("unknown-request-fields", null),
     /** A {@code decision} start's answer is well-formed. */

@@ -31,7 +31,7 @@ class InfrastructureReasonMappingSpec extends Specification {
 
     private static ExecutorResult failed(String reason, InfrastructureReason named) {
         new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null,
-                reason == null ? null : UntrustedText.subprocess(reason), null, Usage.absent(), [], null, null, null, named)
+                reason == null ? null : UntrustedText.subprocess(reason), null, Usage.absent(), [], null, null, null, named, null)
     }
 
     private static UntrustedText round(ExecutorResult result) {

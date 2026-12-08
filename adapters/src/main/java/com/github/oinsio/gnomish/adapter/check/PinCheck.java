@@ -192,6 +192,7 @@ public final class PinCheck {
                 // MANIFEST: the sentence interpolates the check id and the law's pin paths raw.
                 UntrustedText.manifest(details),
                 // A pin the law cannot evaluate is met again by a repeat (design D13).
-                InfrastructureReason.REFUSED);
+                InfrastructureReason.REFUSED,
+                null);
     }
 }

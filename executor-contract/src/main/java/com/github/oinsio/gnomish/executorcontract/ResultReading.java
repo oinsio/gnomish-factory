@@ -19,27 +19,27 @@ import org.jspecify.annotations.Nullable;
  * answer as no answer. The answer and the {@code details} are carried unread.
  *
  * <p>The pending facts fail closed, as a key does (design D19 of
- * migrate-verify-to-executor-contract): a {@code pollAfterMillis} or a {@code pendingState} on a
- * status other than {@code pending}, and a {@code pollAfterMillis} that is no integer from 0 to
- * {@link ExecutorResult#MAX_POLL_AFTER_MILLIS}, read as {@code failed/infrastructure} naming the
- * field. A {@code pendingState} token outside {@link PendingState} — or no string at all — reads as
- * an absent state.
+ * migrate-verify-to-executor-contract): either one off {@code pending}, and a {@code
+ * pollAfterMillis} that is no integer from 0 to {@link ExecutorResult#MAX_POLL_AFTER_MILLIS}, read as
+ * {@code failed/infrastructure} naming the field; an unknown or non-string {@code pendingState} reads
+ * as absent.
  *
- * <p>The infrastructure reason never fails a read (design D13 of add-decision-arbiter): it is
- * ignored on a result that is not {@code failed/infrastructure}, and a token outside {@link
- * InfrastructureReason}, a value that is no string and {@link InfrastructureReason#ENVIRONMENT} each
- * read as no reason — every file this reading reads is an executor's own, and only factory code
- * names {@code environment}. A {@code failed/infrastructure} this reading composes — an unknown
+ * <p>The infrastructure reason never fails a read (design D13 of add-decision-arbiter): ignored
+ * off {@code failed/infrastructure}; an unknown token, a non-string and {@link
+ * InfrastructureReason#ENVIRONMENT} read as none, since only factory code names {@code
+ * environment}. Every other reason is kept, the provider holds {@code quota} and {@code credit}
+ * among them, with the hold's time and scope read by {@link ProviderHoldReading} (design D2 of
+ * add-subscription-limit-gate). A {@code failed/infrastructure} this reading composes — an unknown
  * status or class, a pending result without a usable key, a misplaced pending fact — carries {@link
  * InfrastructureReason#NO_RESULT} (D13).
  *
- * <p>A reason this reading composes is the factory's sentence: an unread token it names is quoted
- * through the log exit's rendering ({@link TextSafety#forLog}), and the executor's own reason is
- * appended through its carrier's log exit, so the composed reason is a factory carrier holding no
- * raw executor text (NFR-S2).
+ * <p>A reason this reading composes is the factory's sentence: a token it names is quoted through
+ * {@link TextSafety#forLog}, the executor's own reason appended through its carrier's log exit, so
+ * it holds no raw executor text (NFR-S2).
  *
  * <p>Implements FR2, NFR-R3, NFR-S2 of define-executor-contract; FR2, NFR-R2 of
- * migrate-verify-to-executor-contract; FR11 of add-decision-arbiter.
+ * migrate-verify-to-executor-contract; FR11 of add-decision-arbiter; FR3 of
+ * add-subscription-limit-gate.
  */
 final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
 
@@ -132,8 +132,7 @@ final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
     }
 
     /** What every status reading carries over from the written document unchanged. */
-    // A class, not a record: the mutation engine cannot redefine a record's methods (testing.md,
-    // JVMTI limit), and this is where the reading decides.
+    // A class, not a record, where the reading decides: PIT cannot redefine a record (testing.md).
     private static final class Carried {
 
         private final @Nullable UntrustedText reason;
@@ -141,6 +140,7 @@ final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
         private final Usage usage;
         private final List<Denial> denials;
         private final @Nullable UntrustedText details;
+        private final @Nullable ProviderHold hold;
 
         Carried(WrittenResult written) {
             JsonNode writtenAnswer = written.answer();
@@ -151,6 +151,7 @@ final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
             this.usage = writtenUsage == null ? Usage.absent() : writtenUsage;
             this.denials = writtenDenials == null ? List.of() : writtenDenials;
             this.details = written.details();
+            this.hold = ProviderHoldReading.read(written.resumeAt(), written.modelScope());
         }
 
         ExecutorResult as(Status status, @Nullable FailureClass failureClass) {
@@ -174,7 +175,8 @@ final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
                     null,
                     null,
                     details,
-                    named);
+                    named,
+                    ProviderHoldReading.isHold(named) ? hold : null);
         }
 
         /** The factory's own failure of a result it cannot read: {@code no-result} (design D13). */
@@ -191,7 +193,8 @@ final class ResultReading extends StdConverter<WrittenResult, ExecutorResult> {
                     null,
                     null,
                     details,
-                    InfrastructureReason.NO_RESULT);
+                    InfrastructureReason.NO_RESULT,
+                    null);
         }
     }
 }

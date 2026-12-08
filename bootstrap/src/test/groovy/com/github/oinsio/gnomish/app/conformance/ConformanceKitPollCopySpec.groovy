@@ -105,9 +105,9 @@ class ConformanceKitPollCopySpec extends ConformanceKitProgramSpecBase {
         Files.exists(kitScratch.resolve('pending-poll').resolve('.git').resolve('gnomish-pending-run'))
         !Files.exists(kitScratch.resolve('poll').resolve('pending-poll').resolve('.git'))
 
-        and: 'every case that polls nothing passes'
+        and: 'every case that polls nothing passes, but the quota-hold case, which no hold settings reach'
         report.verdicts().findAll { !(it.key in PENDING) }.every {
-            it.value instanceof CaseVerdict.Passed
+            it.value instanceof CaseVerdict.Passed || (it.key == KitCase.QUOTA_HOLD && it.value instanceof CaseVerdict.NotApplicable)
         }
     }
 

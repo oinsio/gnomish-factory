@@ -8,7 +8,7 @@ exercises it.
 
 ## 1. Reference streams and the fake agent
 
-- [ ] 1.1 Add fake-agent scenarios under `test-fixtures/.../fake-agent/scenarios/`:
+- [x] 1.1 Add fake-agent scenarios under `test-fixtures/.../fake-agent/scenarios/`:
   `quota-all-models` (a rejected `rate_limit_event` with `resetsAt` and `five_hour`, the
   synthetic assistant line, a result line `subtype: success`, `is_error: true` with a `result`
   text), `quota-no-result-text` (the same, the result line without a `result` key),
@@ -28,20 +28,20 @@ exercises it.
 
 ## 2. Executor contract
 
-- [ ] 2.1 `InfrastructureReason` gains `QUOTA("quota")` and `CREDIT("credit")`;
+- [x] 2.1 `InfrastructureReason` gains `QUOTA("quota")` and `CREDIT("credit")`;
   `ResultReading.executorReason` keeps both from an executor's own file and still drops
   `environment`. Verified by `WireVocabularyRoundTripSpec` over `values()` (scenario "Reason
   tokens round-trip"), `InfrastructureReasonReadSpec` extended to `quota` and `credit` (scenario
   "A reason an executor may name survives its result file") and the scenario "An executor's own
   quota claim is kept" (FR3, D2)
-- [ ] 2.2 `ExecutorResult` gains the optional `resumeAt` (epoch seconds) and `modelScope`, read
+- [x] 2.2 `ExecutorResult` gains the optional `resumeAt` (epoch seconds) and `modelScope`, read
   only beside `quota` and `credit`; an unusable `resumeAt` reads as absent. Verified by the five
   scenarios of "A provider hold carries its time and its scope" (FR3, D2)
-- [ ] 2.3 `ModelScope` in `:domain`: the one owner of "does this scope cover this model id"
+- [x] 2.3 `ModelScope` in `:domain`: the one owner of "does this scope cover this model id"
   (equality or a `-`-delimited segment; empty covers all). Verified by its data-driven spec and
   the scenario "A scope entry covers a model by its family segment" (FR3, D2, single-owner row
   "The model-scope match")
-- [ ] 2.4 Conformance kit: one case for a result carrying `quota`, `resumeAt` and a scope —
+- [x] 2.4 Conformance kit: one case for a result carrying `quota`, `resumeAt` and a scope —
   `KitCase` and the case list of `stand-in/steps/executor-run.sh` change together (declared
   pair). Verified by `KitCaseScriptIdentitySpec` (FR3)
 

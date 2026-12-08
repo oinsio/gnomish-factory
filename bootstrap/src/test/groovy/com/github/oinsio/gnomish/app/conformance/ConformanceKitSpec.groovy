@@ -17,9 +17,10 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
 
     // Scenario: executor/conformance-kit / Reference executor passes every case
     // Scenario: executor/wire-contract / Older executor survives a new optional field
-    def "FR12, M4: the reference executor passes all thirteen cases under its pending settings"() {
+    // FR3 of add-subscription-limit-gate: the quota-hold case passes under the hold settings
+    def "FR12, M4, FR3: the reference executor passes all fourteen cases under its pending and hold settings"() {
         when:
-        def report = verify(StandIn.executor('reference'), DEFER)
+        def report = verify(StandIn.executor('reference'), DEFER, HOLD)
 
         then:
         report.verdicts().keySet().toList() == KitCase.values().toList()
@@ -40,7 +41,7 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
     // Scenario: executor/conformance-kit / Misbehaving fake fails each case it is told to break
     def "FR12, M4: the fake told to break #kase.word fails exactly that case, naming the violation"() {
         when:
-        def report = verify(StandIn.executor("break-${kase.word()}"), DEFER)
+        def report = verify(StandIn.executor("break-${kase.word()}"), DEFER, HOLD)
 
         then:
         failed(report) == [kase]
@@ -65,6 +66,7 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
         KitCase.NON_JSON_STDOUT | 'wrote no result'
         KitCase.PENDING_POLL | 'wrote no result'
         KitCase.PENDING_REPOLL | "a re-poll of the ended run's key 'reference-deferred' answered failed/infrastructure"
+        KitCase.QUOTA_HOLD | 'the result document breaks its schema at resumeAt (type)'
         KitCase.UNKNOWN_REQUEST_FIELDS | 'answered failed/infrastructure'
         KitCase.MALFORMED_ANSWER | 'the result document breaks its schema at answer (oneOf)'
     }
@@ -89,8 +91,8 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
         def inProcess = preset == 'reference' ? new InProcessExecutorDouble() : InProcessExecutorDouble.breaking(preset - 'break-')
 
         when:
-        def onWire = verify(StandIn.executor(preset), DEFER)
-        def offWire = new ConformanceKit([:], { d -> } as Sleeper)
+        def onWire = verify(StandIn.executor(preset), DEFER, HOLD)
+        def offWire = new ConformanceKit([:], HOLD, { d -> } as Sleeper)
         .run(new BuiltInCandidate(inProcess.describe(), { KitCase kase, Path workingCopy ->
             inProcess
         } as CaseBinding, [:], Files.createTempDirectory(tempDir, 'built-in-')))

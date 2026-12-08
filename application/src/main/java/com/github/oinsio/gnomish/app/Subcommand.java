@@ -50,8 +50,9 @@ enum Subcommand {
      */
     DOCTOR,
     /**
-     * {@code gnomish executor verify <program> [--pending-settings=<json>]} — the conformance kit
-     * against a candidate program (FR12, UX2 of define-executor-contract).
+     * {@code gnomish executor verify <program> [--pending-settings=<json>] [--hold-settings=<json>]} —
+     * the conformance kit against a candidate program (FR12, UX2 of define-executor-contract; FR3 of
+     * add-subscription-limit-gate).
      */
     EXECUTOR;
 

@@ -16,8 +16,9 @@ import spock.lang.Specification
 
 /**
  * FR12, UX2 of define-executor-contract: {@code gnomish executor verify <program>
- * [--pending-settings=<json>]} prints one line per case on the human path, ends with exit code 1
- * when a case failed and 0 otherwise, and leaves no scratch directory behind. The candidate's child
+ * [--pending-settings=<json>] [--hold-settings=<json>]} (the hold settings FR3 of
+ * add-subscription-limit-gate) prints one line per case on the human path, ends with exit code 1 when
+ * a case failed and 0 otherwise, and leaves no scratch directory behind. The candidate's child
  * environment is composed from the secrets port, here the test JVM's own base set.
  */
 class ExecutorVerifyCommandSpec extends Specification {
@@ -38,13 +39,14 @@ class ExecutorVerifyCommandSpec extends Specification {
     }
 
     // Scenario: executor/conformance-kit / Reference executor passes every case
-    def "UX2: the reference executor gets thirteen pass lines and the command returns, exit code zero"() {
+    // FR3 of add-subscription-limit-gate: the hold settings reach the quota-hold case
+    def "UX2, FR3: the reference executor gets fourteen pass lines and the command returns, exit code zero"() {
         given:
         def before = scratchDirectories()
 
         when:
         command.run(new DefaultApplicationArguments('executor', 'verify', StandIn.executor('reference').toString(),
-                '--pending-settings={"defer":true}'))
+                '--pending-settings={"defer":true}', '--hold-settings={"hold":true}'))
 
         then:
         noExceptionThrown()
@@ -67,11 +69,12 @@ class ExecutorVerifyCommandSpec extends Specification {
         def failed = thrown(ExecutorVerifyFailedException)
         failed.message == 'the candidate failed 1 conformance case'
         new RunExitCodeMapper().getExitCode(failed) == 1
-        console.printed.size() == 13
+        console.printed.size() == 14
         console.printed.find {
             it.startsWith('FAIL transform: ')
         }.contains('wrote no result')
         console.printed.findAll { it.startsWith('pass ') }.size() == 12
+        console.printed.contains('n/a  quota-hold: no hold settings were given\n')
         scratchDirectories() == before
     }
 

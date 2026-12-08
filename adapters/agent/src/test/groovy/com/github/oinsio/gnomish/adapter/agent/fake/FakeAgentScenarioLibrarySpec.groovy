@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.agent.fake
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import java.nio.file.Files
 import java.nio.file.Path
 import spock.lang.Specification
@@ -192,5 +193,71 @@ class FakeAgentScenarioLibrarySpec extends Specification {
         result.stdoutLines().any { it.contains('tool_use') }
         !result.stdoutLines().any { it.contains('tool_result') }
         !result.stdoutLines().any { it.contains('"type":"result"') }
+    }
+
+    // FR1, FR2, D1 of add-subscription-limit-gate: the provider-hold library — a rejected
+    // rate-limit event (or a billing error category) and a result line of subtype success flagged
+    // as an error, exit 0, played back faithfully for the dialect (group 3) to read.
+    def "#scenario plays back its provider-hold stream"() {
+        given:
+        def invocation = new FakeAgentInvocation(scenario: scenario, workingDirectory: workDir)
+
+        when:
+        def result = invocation.run()
+        def lines = result.stdoutLines().collect {
+            new ObjectMapper().readValue(it, Map)
+        }
+        def rateLimit = lines.find { it.type == 'rate_limit_event' }
+        def assistant = lines.find { it.type == 'assistant' }
+        def last = lines.last()
+
+        then: 'the CLI exits 0 and ends with a success-subtyped result flagged as an error'
+        result.exitCode() == 0
+        lines.first().subtype == 'init'
+        last.type == 'result'
+        last.subtype == 'success'
+        last.is_error == true
+        last.containsKey('result') == hasResultText
+
+        and: 'the rate-limit event, when present, is rejected with the scripted type and reset'
+        (rateLimit == null) == (limitType == null)
+        rateLimit == null || rateLimit.rate_limit_info.status == 'rejected'
+        rateLimit == null || rateLimit.rate_limit_info.rateLimitType == limitType
+        rateLimit == null || (rateLimit.rate_limit_info.resetsAt as Long) == resetsAt
+
+        and: 'the synthetic assistant line carries the top-level error category'
+        assistant.message.model == '<synthetic>'
+        assistant.error == errorCategory
+
+        where:
+        scenario | limitType | resetsAt | errorCategory | hasResultText
+        'quota-all-models' | 'five_hour' | 1796990400L | 'rate_limit' | true
+        'quota-no-result-text' | 'five_hour' | 1796990400L | 'rate_limit' | false
+        'quota-family' | 'seven_day_opus' | 1797465600L | 'rate_limit' | true
+        'quota-no-reset' | 'five_hour' | null | 'rate_limit' | true
+        'credit-billing' | null | null | 'billing_error' | true
+        'error-flagged-success' | null | null | 'server_error' | true
+    }
+
+    // FR1, FR2 of add-subscription-limit-gate: a held first attempt, then a clean round in the
+    // same cwd — the stand-in for a task resumed after its provider limit reset.
+    def "quota-then-plain plays a quota hold first and plain-round on the next invocation"() {
+        when:
+        def first = new FakeAgentInvocation(scenario: 'quota-then-plain', workingDirectory: workDir).run()
+        def second = new FakeAgentInvocation(scenario: 'quota-then-plain', workingDirectory: workDir).run()
+
+        then:
+        first.exitCode() == 0
+        first.stdoutLines().any {
+            it.contains('"type":"rate_limit_event"') && it.contains('"rejected"')
+        }
+        first.stdoutLines().last().contains('"is_error":true')
+
+        and:
+        second.exitCode() == 0
+        !second.stdoutLines().any { it.contains('rate_limit_event') }
+        second.stdoutLines().last().contains('"type":"result"')
+        !second.stdoutLines().last().contains('is_error')
+        Files.readString(workDir.resolve('output.txt')).trim() == 'done'
     }
 }

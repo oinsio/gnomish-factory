@@ -65,7 +65,7 @@ class CommandBuiltInConformanceSpec extends Specification {
         when:
         def report
         try {
-            report = new ConformanceKit([:], { Duration d ->
+            report = new ConformanceKit([:], [:], { Duration d ->
                 waits << d
             } as Sleeper).run(new BuiltInCandidate(entry.describe(), binding, [:], scratch))
         } finally {

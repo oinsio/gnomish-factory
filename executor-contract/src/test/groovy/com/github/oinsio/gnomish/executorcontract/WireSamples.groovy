@@ -71,7 +71,11 @@ final class WireSamples {
             new ExecutorResult(Status.FAILED, FailureClass.QUALITY, null, t('timed out'), null, Usage.absent(), [],
             null, null, t('the output tail')),
             new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, t('refused'), null, Usage.absent(), [],
-            null, null, null, InfrastructureReason.REFUSED)
+            null, null, null, InfrastructureReason.REFUSED, null),
+            new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, t('weekly limit'), null, Usage.absent(), [],
+            null, null, null, InfrastructureReason.QUOTA, new ProviderHold(1_800_000_000L, ['opus'])),
+            new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, null, null, Usage.absent(), [],
+            null, null, null, InfrastructureReason.CREDIT, new ProviderHold(null, ['opus', 'sonnet']))
         ]
     }
 

@@ -1256,28 +1256,36 @@ external; the decisions are ADR 0020.
   conformance case — `describe`, `settings-schema`, `transform`, `verdict`,
   `decision` (each declared role; an undeclared one is not applicable),
   `unknown-role`, `oversized-output`, `stderr-noise`, `non-json-stdout`,
-  `pending-poll`, `pending-repoll`, `unknown-request-fields`,
-  `malformed-answer` — thirteen cases, one line per case. The `pending-poll`
+  `pending-poll`, `pending-repoll`, `quota-hold`, `unknown-request-fields`,
+  `malformed-answer` — fourteen cases, one line per case. The `pending-poll`
   and `pending-repoll` cases run only against a candidate whose describe
   declares `poll`, under the settings the command's `--pending-settings` option
   carries (a JSON object; the reference executor's is `{"defer":true}`), and are
   not applicable otherwise; `pending-repoll` polls the key that ended the run
   once more and passes only when the run's terminal status and answer come back
-  unchanged (the idempotent re-poll). There is no `cancel` case: `cancel` is a declared
-  capability without an operation (ADR 0020, decision 5). Its core drives the
+  unchanged (the idempotent re-poll). The `quota-hold` case runs only under the
+  settings the command's `--hold-settings` option carries (a JSON object; the
+  reference executor's is `{"hold":true}`), and is not applicable without them:
+  a start under them passes only when it answers a provider hold the factory
+  reads whole — `failed/infrastructure` with the reason `quota`, a `resumeAt`
+  and a non-empty `modelScope`, the result schema accepting the document.
+  There is no `cancel` case: `cancel` is a declared capability without an
+  operation (ADR 0020, decision 5). Its core drives the
   **mirror interface**, so a built-in executor runs the same cases in process.
   Type of the case list: `KitCase`. Introduced by `define-executor-contract`
   (design D2, D18, D19); the re-poll case by `migrate-verify-to-executor-contract`
-  (design D11); ADR 0020, decisions 2 and 5.
+  (design D11); the quota-hold case by `add-subscription-limit-gate` (design
+  D2); ADR 0020, decisions 2 and 5.
 - **Reference executor / misbehaving fake** — the two executors the factory's
   own specs run, both committed **stand-in** presets of the `executor` table
   (`StandIn.executor('reference')`, `StandIn.executor('break-<case>')`) with no
   factory dependency. The reference executor passes every case of the
   **conformance kit** and is the executor of the end-to-end suite: it answers
-  `describe`, `start` for the three live roles, and `pending` then `poll` under
-  the settings `{"defer":true}`; it answers no `cancel` and declares no
+  `describe`, `start` for the three live roles, `pending` then `poll` under
+  the settings `{"defer":true}`, and a quota hold under the settings
+  `{"hold":true}`; it answers no `cancel` and declares no
   `cancel` capability, and refuses a role it does not list. Each preset of the
-  misbehaving fake breaks exactly one of the kit's thirteen named cases; there is
+  misbehaving fake breaks exactly one of the kit's fourteen named cases; there is
   no `break-cancel`. Introduced by `define-executor-contract` (design D18). *Not:* a shipped artefact — executor
   authors run the kit against their own program.
 - **Verdict executor** — an executor run in role `verdict` for a **verify

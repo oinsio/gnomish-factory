@@ -4,7 +4,8 @@ import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import spock.lang.Specification
 
 /**
- * FR12, M4 of define-executor-contract (design D18, D19): the declared pair {@link KitCase} ↔
+ * FR12, M4 of define-executor-contract (design D18, D19; the quota-hold case FR3 of
+ * add-subscription-limit-gate): the declared pair {@link KitCase} ↔
  * {@code steps/executor-run.sh} of the stand-in library ({@code manual-sync-pairs.md}, "Declared
  * pairs with no shared classpath"). The script names the cases twice — the header the fake's reader
  * learns them from, and the switch that accepts a {@code BROKEN} case — and each list equals the
@@ -16,8 +17,8 @@ class KitCaseScriptIdentitySpec extends Specification {
 
     private final List<String> script = StandIn.library().resolve('steps/executor-run.sh').toFile().readLines()
 
-    // FR12, M4; FR12 of migrate-verify-to-executor-contract: the header lists exactly the kit's thirteen
-    //     cases, in its order
+    // FR12, M4; FR12 of migrate-verify-to-executor-contract; FR3 of add-subscription-limit-gate: the
+    //     header lists exactly the kit's fourteen cases, in its order
     def "FR12, M4: the script's header lists the kit's cases in the kit's order"() {
         given: 'the indented case lines between the list head and the line naming any other name'
         int head = script.findIndexOf { it.contains('KitCase.java') }
@@ -28,7 +29,7 @@ class KitCaseScriptIdentitySpec extends Specification {
 
         expect:
         head> 0 && end> head
-        KIT.size() == 13
+        KIT.size() == 14
         listed == KIT
     }
 

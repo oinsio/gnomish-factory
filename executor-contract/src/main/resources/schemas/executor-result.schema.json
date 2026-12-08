@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/oinsio/gnomish-factory/schemas/executor-contract/1/executor-result.schema.json",
   "title": "Executor result",
-  "description": "The outcome of one executor run, written to the factory-named GNOMISH_RESULT_FILE and read through the one capped result reader; stdout and stderr are logs, never this document. Readers ignore unknown properties (additive evolution, protocol version 1). Implements FR1, FR2, FR6 of define-executor-contract; FR2, FR5, NFR-R2 of migrate-verify-to-executor-contract; FR11 of add-decision-arbiter.",
+  "description": "The outcome of one executor run, written to the factory-named GNOMISH_RESULT_FILE and read through the one capped result reader; stdout and stderr are logs, never this document. Readers ignore unknown properties (additive evolution, protocol version 1). Implements FR1, FR2, FR6 of define-executor-contract; FR2, FR5, NFR-R2 of migrate-verify-to-executor-contract; FR11 of add-decision-arbiter; FR3 of add-subscription-limit-gate.",
   "type": "object",
   "required": ["status", "usage"],
   "properties": {
@@ -40,8 +40,19 @@
       "enum": ["running", "unreported", "unobserved"]
     },
     "infrastructureReason": {
-      "description": "Why a failed/infrastructure result failed, named by the component that observed it: environment — the container runtime could not create the request's box, or the box's guard was not running around the request; no-result — the request ended with no result the factory could read or verify; deadline — a time bound of the factory ended the run; refused — a rule or a failed protection check a repeat would meet again. Ignored on any other status or class. Only the factory names environment: in an executor's own result file it reads as no reason. Unknown-token arm: read as no reason (design D13 of add-decision-arbiter).",
-      "enum": ["environment", "no-result", "deadline", "refused"]
+      "description": "Why a failed/infrastructure result failed, named by the component that observed it: environment — the container runtime could not create the request's box, or the box's guard was not running around the request; no-result — the request ended with no result the factory could read or verify; deadline — a time bound of the factory ended the run; refused — a rule or a failed protection check a repeat would meet again; quota — the provider's account is out of a quota that resets by itself; credit — the provider's account is out of prepaid credit. Ignored on any other status or class. Only the factory names environment: in an executor's own result file it reads as no reason; quota and credit, the provider holds, are kept from it (design D2 of add-subscription-limit-gate). Unknown-token arm: read as no reason (design D13 of add-decision-arbiter).",
+      "enum": ["environment", "no-result", "deadline", "refused", "quota", "credit"]
+    },
+    "resumeAt": {
+      "description": "With the infrastructureReason quota or credit only: the instant the provider hold ends, in whole seconds since the epoch. Ignored beside any other reason; a value that is not a whole number from 0 to the last epoch second an instant holds reads as absent, never a failure of the read (design D2 of add-subscription-limit-gate).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 31556889864403199
+    },
+    "modelScope": {
+      "description": "With the infrastructureReason quota or credit only: the model families the provider hold covers, such as opus; absent or empty means every model. A family covers a configured model id that equals it or contains it as a dash-delimited segment. Ignored beside any other reason; a value that is no array, or that holds any entry that is no family word, reads as absent as a whole, so the hold covers every model (design D2 of add-subscription-limit-gate).",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" }
     },
     "answer": { "$ref": "executor-answer.schema.json" },
     "usage": { "$ref": "#/$defs/usage" },
@@ -154,6 +165,15 @@
       "reason": "command timed out before it exited and its process tree was killed",
       "usage": { "provenance": "ABSENT" },
       "details": "> Task :test\n3 tests failed"
+    },
+    {
+      "status": "failed",
+      "failureClass": "infrastructure",
+      "reason": "the weekly limit for this model family is reached",
+      "usage": { "provenance": "ABSENT" },
+      "infrastructureReason": "quota",
+      "resumeAt": 1800000000,
+      "modelScope": ["opus"]
     }
   ]
 }

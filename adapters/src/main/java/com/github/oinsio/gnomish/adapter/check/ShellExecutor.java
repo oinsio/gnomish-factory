@@ -174,7 +174,8 @@ public final class ShellExecutor implements Executor {
                 null,
                 null,
                 details == null || details.isBlank() ? null : details,
-                why);
+                why,
+                null);
     }
 
     private static Usage usage() {

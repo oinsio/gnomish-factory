@@ -64,7 +64,8 @@ public final class JudgeCriteriaPreflight {
                     null,
                     UntrustedText.manifest(message),
                     // An unreadable criteria file is met again by a repeat (design D13).
-                    InfrastructureReason.REFUSED));
+                    InfrastructureReason.REFUSED,
+                    null));
         }
     }
 }

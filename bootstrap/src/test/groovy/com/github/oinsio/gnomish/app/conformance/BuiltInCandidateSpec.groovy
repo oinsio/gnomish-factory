@@ -28,8 +28,11 @@ class BuiltInCandidateSpec extends Specification {
 
     private final List<Duration> waits = []
 
+    /** The settings under which the double reports a quota hold (FR3 of add-subscription-limit-gate). */
+    private static final Map<String, Object> HOLD = [hold: true]
+
     private KitReport run(Executor executor) {
-        new ConformanceKit([:], { Duration d ->
+        new ConformanceKit([:], HOLD, { Duration d ->
             waits << d
         } as Sleeper).run(candidate(executor))
     }
@@ -68,7 +71,7 @@ class BuiltInCandidateSpec extends Specification {
         ]
         report.lines().contains('n/a  non-json-stdout: the case exists only on the wire, and this executor runs in process')
 
-        and: 'each pending case went pending by construction, under empty settings: one poll ended it, the re-poll case polled again'
+        and: 'each pending case went pending by construction, under empty settings: one poll ended it, the re-poll case polled again; only the quota-hold case carried the hold settings'
         builtIn.asked.count { it.op == 'poll' } == 3
         builtIn.asked.findAll {
             it.op == 'poll'
@@ -76,7 +79,7 @@ class BuiltInCandidateSpec extends Specification {
             new PendingKey(InProcessExecutorDouble.PENDING_KEY)
         ] as Set
         builtIn.asked.every {
-            (it.request as ExecutorRequest).settings().size() == 0
+            (it.request as ExecutorRequest).settings().size() == (it.request.workspace().path().endsWith('/quota-hold') ? 1 : 0)
         }
         waits == []
 
@@ -92,6 +95,7 @@ class BuiltInCandidateSpec extends Specification {
             'pending-poll',
             'pending-repoll',
             'poll',
+            'quota-hold',
             'transform',
             'unknown-role',
             'verdict'
@@ -135,6 +139,7 @@ class BuiltInCandidateSpec extends Specification {
         KitCase.UNKNOWN_ROLE | 'answered completed in role effect'
         KitCase.PENDING_POLL | "answered failed/infrastructure: no pending run has the key 'in-process-deferred'"
         KitCase.PENDING_REPOLL | "a re-poll of the ended run's key 'in-process-deferred' answered failed/infrastructure"
+        KitCase.QUOTA_HOLD | 'reported a quota hold with no resumeAt the factory can read'
         KitCase.MALFORMED_ANSWER | 'answered a malformed answer'
     }
 

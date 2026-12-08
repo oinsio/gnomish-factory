@@ -29,7 +29,8 @@ class ConformanceKitRepollProgramSpec extends ConformanceKitProgramSpecBase {
         repoll.count { it.last() == 'start' } == KitCase.values().count {
             !(it in [
                 KitCase.DESCRIBE,
-                KitCase.SETTINGS_SCHEMA
+                KitCase.SETTINGS_SCHEMA,
+                KitCase.QUOTA_HOLD
             ])
         }
         repoll.count { it.last() == 'poll' } == 3
@@ -54,7 +55,8 @@ class ConformanceKitRepollProgramSpec extends ConformanceKitProgramSpecBase {
         launched.count { it.last() == 'start' } == KitCase.values().count {
             !(it in [
                 KitCase.DESCRIBE,
-                KitCase.SETTINGS_SCHEMA
+                KitCase.SETTINGS_SCHEMA,
+                KitCase.QUOTA_HOLD
             ])
         }
     }

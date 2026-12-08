@@ -8,8 +8,8 @@
 # define-executor-contract): describe answers protocol version 1, executor version 1, the three live
 # roles, the one capability poll, and a settings schema with one boolean `defer`; start prints a
 # line on stdout and one on stderr (logs, never the result) and answers its role — or `pending` when
-# the settings ask `defer` — refusing a role it does not list, and poll answers the role
-# (steps/executor-run.sh).
+# the settings ask `defer`, a quota hold when they ask `hold` (a key its schema leaves open) —
+# refusing a role it does not list, and poll answers the role (steps/executor-run.sh).
 describe result data/executor-describe#reference
 describe exit 0
 start stdout data/stdout-executor#progress

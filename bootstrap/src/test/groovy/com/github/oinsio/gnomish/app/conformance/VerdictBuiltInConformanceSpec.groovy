@@ -50,7 +50,7 @@ class VerdictBuiltInConformanceSpec extends Specification {
             prepare(workingCopy)
             entry.executor(check, CheckRef.of(0, check), new DirectoryWorkspace(workingCopy), VerifyingStages.of([]))
         } as CaseBinding
-        new ConformanceKit([:], { Duration d -> waits << d } as Sleeper)
+        new ConformanceKit([:], [:], { Duration d -> waits << d } as Sleeper)
         .run(new BuiltInCandidate(entry.describe(), binding, settings, scratch))
     }
 
@@ -74,9 +74,9 @@ class VerdictBuiltInConformanceSpec extends Specification {
         verdicts[KitCase.VERDICT] instanceof CaseVerdict.Passed
         verdicts[KitCase.UNKNOWN_ROLE] instanceof CaseVerdict.Passed
 
-        and: 'no case is reported not applicable for its settings, only for the wire, the roles and the poll'
+        and: 'no case is reported not applicable for its settings schema, only for the wire, the roles, the poll and the absent hold settings'
         notApplicable(report).values().every {
-            !(it as CaseVerdict.NotApplicable).reason().contains('settings')
+            !(it as CaseVerdict.NotApplicable).reason().contains('settings schema')
         }
         notApplicable(report).keySet() == (KitCase.values().findAll {
             it.wireOnly()
@@ -86,7 +86,8 @@ class VerdictBuiltInConformanceSpec extends Specification {
             KitCase.DECISION,
             KitCase.MALFORMED_ANSWER,
             KitCase.PENDING_POLL,
-            KitCase.PENDING_REPOLL
+            KitCase.PENDING_REPOLL,
+            KitCase.QUOTA_HOLD
         ]) as Set
 
         and: 'the verdict case judged the path in its own working copy'

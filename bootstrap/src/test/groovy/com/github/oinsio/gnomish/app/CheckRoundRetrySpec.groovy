@@ -67,7 +67,7 @@ class CheckRoundRetrySpec extends CheckRoundRetrySpecBase {
         where:
         outcome | failure
         'with no-result' | new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, UntrustedText.factory('no answer file'),
-                null, usage(1), [], null, null, null, InfrastructureReason.NO_RESULT)
+                null, usage(1), [], null, null, null, InfrastructureReason.NO_RESULT, null)
         'with no reason' | new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, UntrustedText.subprocess('down'),
                 null, usage(1), [])
     }

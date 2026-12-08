@@ -104,7 +104,8 @@ final class VerdictInput {
                         null,
                         unknown.details(),
                         // No request is sent: a rule the next try meets again (design D13).
-                        InfrastructureReason.REFUSED));
+                        InfrastructureReason.REFUSED,
+                        null));
         };
     }
 
