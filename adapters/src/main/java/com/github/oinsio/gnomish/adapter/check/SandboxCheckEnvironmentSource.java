@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableExcep
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
-import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
+import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
@@ -47,7 +47,7 @@ import org.jspecify.annotations.Nullable;
  * that cannot be sealed fails the box as a materialization does.
  *
  * <p>Implements FR8, FR13, NFR-R1 of add-sandbox-core; FR3 of polish-sandbox-forensics; FR3, FR11,
- * NFR-S1 of migrate-verify-to-executor-contract; FR1, FR8, FR11, FR14 of harden-verification-integrity.
+ * NFR-S1 of migrate-verify-to-executor-contract; FR1, FR8, FR11, FR14 of harden-verification-integrity; FR4 of add-subscription-limit-gate.
  */
 public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSource, FreshBoxSource {
 
@@ -179,8 +179,9 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
     private static RuntimeException disposed(
             TaskExecutionEnvironment fresh, Unavailability unavailability, RuntimeException e) {
         fresh.dispose();
-        // The runtime's too little free space is the run's operator precondition (D17 as amended).
-        return e instanceof RuntimeDiskRefusedException refused ? refused : unavailable(unavailability, e);
+        // A run-ending refusal — the runtime's too little free space among them — is the run's, never
+        // this box's unavailability (D17 as amended; D3 of add-subscription-limit-gate).
+        return e instanceof RunEndingRefusal refused ? refused : unavailable(unavailability, e);
     }
 
     private static CheckEnvironmentUnavailableException unavailable(Unavailability unavailability, Exception e) {

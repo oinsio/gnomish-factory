@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent.program;
 
 import com.github.oinsio.gnomish.app.port.agent.TerminalClose;
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
 import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult;
@@ -35,6 +36,12 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The answer a completed round takes follows its role, and is {@link ProgramCompletedAnswer}'s.
  *
+ * <p>A {@code failed} result whose infrastructure reason is a provider hold ({@code quota}, {@code
+ * credit}) maps to no engine result at all: it is the run's {@link ProviderHoldRefusal}, raised through
+ * {@link ProviderHoldMapping} by {@link #failed} and nowhere else, so every caller — the stage round after its close or discard, the check round after its
+ * environment's release, the consult, the resumed verification — takes the refusal from this mapping
+ * (design D3 of add-subscription-limit-gate).
+ *
  * <p>A failed result keeps its {@code details} apart from its reason; a {@code failed/quality}
  * reason becomes the round's one finding, so it joins the next attempt's feedback; a failed result
  * with no reason is named by the factory. A pending result keeps its key (the {@code :pendingkey}
@@ -44,7 +51,8 @@ import org.jspecify.annotations.Nullable;
  * leave their carriers here as written — the {@code CheckFindings} precedent.
  *
  * <p>Implements FR2, FR3, FR6, FR7, FR10, NFR-O1 of define-executor-contract; FR1, FR2, FR5 of
- * migrate-verify-to-executor-contract; FR11, FR12 of add-decision-arbiter.
+ * migrate-verify-to-executor-contract; FR11, FR12 of add-decision-arbiter; FR4 of
+ * add-subscription-limit-gate.
  */
 @UntrustedExit
 public final class ProgramResultMapping {
@@ -63,6 +71,7 @@ public final class ProgramResultMapping {
      *     with the result's own by {@link ProgramUsage} (design D14 of add-decision-arbiter); empty
      *     for a request issued once; never null
      * @return the engine's result; never null
+     * @throws ProviderHoldRefusal when {@code result} is a provider hold
      */
     public static ExecutionResult toEngine(
             String executor,
@@ -143,9 +152,13 @@ public final class ProgramResultMapping {
      * factory names when it gave none, opened with the infrastructure reason's token when the result
      * carries one ("environment: …", design D13 of add-decision-arbiter; the engine has no field for
      * it), and a {@code quality} reason as the one finding. Shared with {@link ConsultResultMapping},
-     * so a consult's failure is classified and named as a round's is.
+     * so a consult's failure is classified and named as a round's is — and a provider hold, met in
+     * either, leaves both as the run's refusal ({@link ProviderHoldMapping}).
+     *
+     * @throws ProviderHoldRefusal when the result's reason is {@code quota} or {@code credit}
      */
     static ExecutionResult.Failed failed(String executor, ExecutorResult result) {
+        ProviderHoldMapping.refuse(executor, result);
         FailureClass contractClass = Objects.requireNonNull(result.failureClass());
         @Nullable UntrustedText reported = result.reason();
         UntrustedText named = reported == null || reported.isBlank()

@@ -1,13 +1,17 @@
 package com.github.oinsio.gnomish.adapter.agent.program;
 
+import com.github.oinsio.gnomish.domain.engine.ModelScope;
 import com.github.oinsio.gnomish.executorcontract.Denial;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.FailureClass;
 import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
+import com.github.oinsio.gnomish.executorcontract.ProviderHold;
 import com.github.oinsio.gnomish.executorcontract.Status;
 import com.github.oinsio.gnomish.executorcontract.Usage;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The {@code failed/infrastructure} results the factory itself reports for a run that produced no
@@ -21,10 +25,11 @@ import java.util.List;
  * reported alike, by this one class. Every result carries its {@link InfrastructureReason}, a
  * required parameter here (design D13 of add-decision-arbiter), so no producer can leave it out. A
  * request refused before it reached its executor is {@link #notIssued}, with the reported zero as its
- * usage (design D14 of add-decision-arbiter).
+ * usage (design D14 of add-decision-arbiter). A run its provider refused carries the hold's reset
+ * instant and scope beside its reason ({@link #held}; design D1 of add-subscription-limit-gate).
  *
  * <p>Implements FR2, FR6, NFR-R2 of define-executor-contract; FR1, FR8 of extract-agent-round-runner;
- * FR11 of add-decision-arbiter.
+ * FR11 of add-decision-arbiter; FR1 of add-subscription-limit-gate.
  */
 public final class ProgramFailures {
 
@@ -64,11 +69,35 @@ public final class ProgramFailures {
      */
     public static ExecutorResult infrastructure(
             Subject subject, String executor, InfrastructureReason why, String cause, UntrustedText stderrTail) {
-        String reason = subject.named(executor) + cause;
-        if (!stderrTail.isBlank()) {
-            reason += "; its stderr ended with: " + stderrTail.excerpt(TAIL_QUOTE_CHARS);
-        }
-        return failed(reason, Usage.absent(), List.of(), why);
+        return failed(quoted(subject.named(executor) + cause, stderrTail), Usage.absent(), List.of(), why, null);
+    }
+
+    /**
+     * A run its provider refused (design D1 of add-subscription-limit-gate): as {@link
+     * #infrastructure}, with the hold's reset instant and model scope beside the reason. A hold that
+     * names neither carries no {@link ProviderHold}, which the contract refuses empty.
+     *
+     * @param subject what kind of executor ran; never null
+     * @param executor the executor's name; never blank
+     * @param why the hold's reason, {@code quota} or {@code credit}; never null
+     * @param cause what the provider refused, the factory's own words; never blank
+     * @param stderrTail the tail of the process's stderr, possibly empty; never null
+     * @param resetsAt the instant the hold ends, or {@code null} when not known
+     * @param scope the model families the hold covers; {@link ModelScope#ALL} for every model
+     * @return the result; never null
+     */
+    public static ExecutorResult held(
+            Subject subject,
+            String executor,
+            InfrastructureReason why,
+            String cause,
+            UntrustedText stderrTail,
+            @Nullable Instant resetsAt,
+            ModelScope scope) {
+        ProviderHold hold = resetsAt == null && scope.families().isEmpty()
+                ? null
+                : new ProviderHold(resetsAt == null ? null : resetsAt.getEpochSecond(), scope.families());
+        return failed(quoted(subject.named(executor) + cause, stderrTail), Usage.absent(), List.of(), why, hold);
     }
 
     /**
@@ -86,7 +115,7 @@ public final class ProgramFailures {
      * @return the result; never null
      */
     public static ExecutorResult notIssued(Subject subject, String executor, InfrastructureReason why, String cause) {
-        return failed(subject.named(executor) + cause, Usage.knownZero(), List.of(), why);
+        return failed(subject.named(executor) + cause, Usage.knownZero(), List.of(), why, null);
     }
 
     /**
@@ -103,10 +132,18 @@ public final class ProgramFailures {
      */
     public static ExecutorResult discarded(
             Subject subject, String executor, InfrastructureReason why, String cause, ExecutorResult discarded) {
-        return failed(subject.named(executor) + cause, discarded.usage(), discarded.denials(), why);
+        return failed(subject.named(executor) + cause, discarded.usage(), discarded.denials(), why, null);
     }
 
-    private static ExecutorResult failed(String reason, Usage usage, List<Denial> denials, InfrastructureReason why) {
+    /** {@code reason}, followed by the quoted tail of the stderr when the process wrote one. */
+    private static String quoted(String reason, UntrustedText stderrTail) {
+        return stderrTail.isBlank()
+                ? reason
+                : reason + "; its stderr ended with: " + stderrTail.excerpt(TAIL_QUOTE_CHARS);
+    }
+
+    private static ExecutorResult failed(
+            String reason, Usage usage, List<Denial> denials, InfrastructureReason why, @Nullable ProviderHold hold) {
         return new ExecutorResult(
                 Status.FAILED,
                 FailureClass.INFRASTRUCTURE,
@@ -119,6 +156,6 @@ public final class ProgramFailures {
                 null,
                 null,
                 why,
-                null);
+                hold);
     }
 }

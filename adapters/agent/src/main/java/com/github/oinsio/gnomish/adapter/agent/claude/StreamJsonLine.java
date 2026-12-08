@@ -57,7 +57,9 @@ record StreamJsonLine(
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record RateLimitInfo(
-            @Nullable JsonNode status, @Nullable JsonNode resetsAt, @Nullable JsonNode rateLimitType) {}
+            @Nullable JsonNode status,
+            @Nullable JsonNode resetsAt,
+            @Nullable JsonNode rateLimitType) {}
 
     /**
      * The {@code message} object of an {@code assistant}/{@code user} line:

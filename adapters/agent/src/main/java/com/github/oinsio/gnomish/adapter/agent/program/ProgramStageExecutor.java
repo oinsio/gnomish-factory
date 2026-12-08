@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutionResult;
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage;
 import com.github.oinsio.gnomish.domain.engine.ToolTrace;
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn;
+import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.executorcontract.Executor;
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest;
@@ -58,7 +59,7 @@ import org.slf4j.LoggerFactory;
  * engine writes its one operator line.
  *
  * <p>Implements FR5, FR10, FR14, FR21 of define-executor-contract; FR8 of add-command-executor; FR14, FR15 of
- * extract-agent-round-runner; FR10, FR11 of extract-agent-round-runner (a poll continues the open round).
+ * extract-agent-round-runner; FR10, FR11 of extract-agent-round-runner (a poll continues the open round); FR4 of add-subscription-limit-gate.
  */
 public final class ProgramStageExecutor implements StageExecutor {
 
@@ -142,6 +143,11 @@ public final class ProgramStageExecutor implements StageExecutor {
             round.closeRound(ProgramResultMapping.closeOf(contractRequest.role(), result));
             var denials = RoundDenialRead.onFinish(round);
             return ProgramResultMapping.toEngine(name, contractRequest.role(), key, result, denials, List.of());
+        } catch (RunEndingRefusal refused) {
+            // The run's refusal, never the round's failure (D3 of add-subscription-limit-gate). A
+            //     provider hold is raised by the mapping, only on a terminal result, after the round's
+            //     close or discard above, so it leaves no round open.
+            throw refused;
         } catch (RuntimeException e) {
             // throwable-not-subject: the round's failed/infrastructure carries the cause's class and
             //     message; the engine writes the one operator line for it.

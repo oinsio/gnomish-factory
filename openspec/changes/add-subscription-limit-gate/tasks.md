@@ -16,12 +16,12 @@ exercises it.
   category `billing_error`, no rate-limit event), `error-flagged-success` (`is_error: true`, no
   hold), and `quota-then-plain` chained by `next-scenario`. Verified by
   `FakeAgentScenarioLibrarySpec` listing them (FR1, FR2)
-- [ ] 1.2 Measure the CLI's stream for an API key with an exhausted balance and record the
+- [x] 1.2 Measure the CLI's stream for an API key with an exhausted balance and record the
   typed error category in `design.md` D1 with the CLI version; if it is not `billing_error`,
   correct the `credit-billing` scenario and the mapping of 3.2 before 3.2 starts. If no such
   key can be exhausted, record the mapping as taken from the vendor's declared error list, with
   the URL. Delivered artifact: the paragraph in D1 (FR1; proposal "Open Questions")
-- [ ] 1.3 Confirm against the committed reference transcripts
+- [x] 1.3 Confirm against the committed reference transcripts
   (`adapters/agent/src/test/resources/stream-json-reference/`) which lines carry `is_error` and
   `rate_limit_event` today, and that every round they record still completes under FR2; report
   the lines found. Verified by the reference replay specs staying green after 3.1 (FR2)
@@ -47,12 +47,12 @@ exercises it.
 
 ## 3. Claude dialect
 
-- [ ] 3.1 `StreamJsonLine` binds `is_error`, the top-level `error` category and
+- [x] 3.1 `StreamJsonLine` binds `is_error`, the top-level `error` category and
   `rate_limit_info` (`status`, `resetsAt`, `rateLimitType`); `StreamJsonEventMapper` keeps a
   rejected rate-limit event as an event of its own and still skips the others at DEBUG; a result
   line keeps its error flag. Verified by the mapper's specs over the scenarios of 1.1 (FR1, FR2,
   D1)
-- [ ] 3.2 `RoundStatus` gains the provider-hold variant; `ClaudeDialect.status` returns it for
+- [x] 3.2 `RoundStatus` gains the provider-hold variant; `ClaudeDialect.status` returns it for
   a rejected event (reason `quota`, reset instant, scope from `rateLimitType`) and for the
   billing category (`credit`), and `Broken` for an error-flagged result no hold explains.
   `RoundJudgement` maps the variant to `failed/infrastructure` with the reason, `resumeAt` and
@@ -64,7 +64,7 @@ exercises it.
 
 ## 4. A hold leaves the round as a typed refusal
 
-- [ ] 4.1 `RunEndingRefusal` (abstract, `:domain`): `RuntimeDiskRefusedException` extends it;
+- [x] 4.1 `RunEndingRefusal` (abstract, `:domain`): `RuntimeDiskRefusedException` extends it;
   eight sites pass the supertype through — the `catch` clauses `RoundExecution.java:114`,
   `VerifyOrchestrator.java:168`, `AgentCheckBinding.java:133`, `ProgramCheckBinding.java:107`
   rethrow it; the `instanceof` arm of `SandboxCheckEnvironmentSource.disposed` (`:183`) and the
@@ -78,7 +78,7 @@ exercises it.
   classifier, or routed through the supertype. Gate `RunEndingRefusalPassThroughSpec` in `:bootstrap` (scan asserted
   reached). Verified by that gate and by `RuntimeDiskRefusalPassThroughSpec`,
   `RuntimeDiskFlowSpec`, `FailedRoundDiskResumeSpec` staying green (FR4, D3)
-- [ ] 4.2 `ProviderHoldRefusal extends RunEndingRefusal` (executor name, reason, optional reset
+- [x] 4.2 `ProviderHoldRefusal extends RunEndingRefusal` (executor name, reason, optional reset
   instant, `ModelScope`), raised at the one mapping of a contract result into an engine result
   when the reason is `quota` or `credit`. Consumers, each shown to go through the owner:
   `ProgramResultMapping.failed` is the one raise; its callers `ProgramStageExecutor.java:128-144`,

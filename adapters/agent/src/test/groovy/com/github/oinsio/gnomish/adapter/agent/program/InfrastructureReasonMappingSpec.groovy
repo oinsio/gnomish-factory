@@ -54,8 +54,10 @@ class InfrastructureReasonMappingSpec extends Specification {
         mapped.every { it.raw() == named.wire() + ': box gone' }
         mapped.every { it.provenance() == Provenance.SUBPROCESS }
 
-        where:
-        named << InfrastructureReason.values()
+        where: 'every reason but the two provider holds, which leave both mappings as the run\'s refusal (ProviderHoldMappingSpec)'
+        named << InfrastructureReason.values().findAll {
+            it != InfrastructureReason.QUOTA && it != InfrastructureReason.CREDIT
+        }
     }
 
     def "a failure the executor named no reason for is opened with the token too"() {

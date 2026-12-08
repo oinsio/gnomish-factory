@@ -7,7 +7,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
-import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
+import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 
 /**
  * The "branch already exists" half of {@link TakeDisposition}'s {@code Ready} case (FR9, D3): the
@@ -29,7 +29,7 @@ import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
  * add-serve-sandbox-lifecycle; FR2, FR15 of harden-task-branch-contract; FR11 of
  * make-checkpoint-gate-durable (a gate loads the branch like any resumable shape; the loaded
  * routes decide approve-and-continue versus re-delivering a lost park); FR10 of
- * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity.
+ * fix-terminal-receipt-convergence; FR23 of harden-verification-integrity; FR4 of add-subscription-limit-gate.
  *
  * @param <B> the loaded-branch bundle {@code mechanics} produces
  * @param retry the bounded terminal-write retry every reconciled tracker write runs under — the
@@ -58,14 +58,14 @@ record TakeDispositionResume<B extends ResumedBranch>(
         // still exits 2, and the two branch verdicts already carry their own classification. So does a
         // boundary violation of the resume's lifecycle commit or salvage: the next pickup reads the
         // same range, so it parks rather than counts (design D28 rule 4 of
-        // harden-verification-integrity); and so does the runtime-disk refusal, the run's operator
-        // precondition wherever a box is created (design D17 as amended).
+        // harden-verification-integrity); and so does a run-ending refusal — the runtime-disk
+        // refusal among them — the run's wherever it is met (D17 as amended; D3 of add-subscription-limit-gate).
         try {
             return routeByShape(order, shape);
         } catch (UsageException
                 | BranchQuarantineException
                 | BoundaryViolationException
-                | RuntimeDiskRefusedException
+                | RunEndingRefusal
                 | BranchRecoveryFailedException classified) {
             throw classified;
         } catch (RuntimeException failure) {

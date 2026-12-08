@@ -169,8 +169,9 @@ public sealed interface AgentEvent {
      *     the CLI wrote one as text, or {@code null}
      */
     record RateLimitRejectedEvent(
-            UntrustedText sessionId, @Nullable Long resetsAt, @Nullable UntrustedText rateLimitType)
-            implements AgentEvent {
+            UntrustedText sessionId,
+            @Nullable Long resetsAt,
+            @Nullable UntrustedText rateLimitType) implements AgentEvent {
 
         public RateLimitRejectedEvent {
             sessionId = AgentEventFields.requireNonBlank(sessionId, "sessionId");

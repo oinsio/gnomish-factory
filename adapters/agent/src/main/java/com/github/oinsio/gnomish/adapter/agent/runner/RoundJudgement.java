@@ -21,31 +21,30 @@ import java.util.List;
 
 /**
  * The judgement of one agent round that ended (FR1, FR2, FR8, UX2 of extract-agent-round-runner): its
- * usage and status from the dialect, and for a completed round its answer, obtained as the dialect
- * declares for the request's role ({@link AnswerForm}; FR19, design D15 parts 1 and 2) — a
- * schema-enforced reply written by the runner to the round's answer path, or the file the agent wrote
- * there — and read back from the round's environment through the one answer read ({@link
- * AnswerFileRead#in}) and made the round's result by the one mapping the recovery of a snapshot shares
- * ({@link AnswerOutcome#ofAgent}; FR21, NFR-R5, design D15).
+ * usage and status from the dialect, and for a completed round its answer in the form the dialect
+ * declares for the role ({@link AnswerForm}; FR19, design D15 parts 1 and 2), read back from the
+ * round's environment through the one answer read ({@link AnswerFileRead#in}) and made the result by
+ * the one mapping a snapshot's recovery shares ({@link AnswerOutcome#ofAgent}; FR21, NFR-R5, D15).
  *
  * <p>The dialect's status maps to the contract's: {@link RoundStatus.Completed} to {@code completed};
- * {@link RoundStatus.LimitReached} to {@code failed/limit} whose reason is exactly the bound, so the
- * engine's stop and its escalation report read {@code budget exhausted: <bound>}; {@link
- * RoundStatus.Broken} to {@code failed/infrastructure} naming the exit code, the dialect's reason and
- * the stderr tail. A round's usage rides every result the dialect judged; a usage that reports no wall
- * time takes the one the factory measured.
+ * {@link RoundStatus.LimitReached} to {@code failed/limit} whose reason is exactly the bound (the
+ * escalation reads {@code budget exhausted: <bound>}); {@link RoundStatus.Broken} to {@code
+ * failed/infrastructure} naming the exit code, the dialect's reason and the stderr tail; {@link
+ * RoundStatus.ProviderHold} to {@code failed/infrastructure} with the hold's reason, {@code resumeAt}
+ * and {@code modelScope} (design D1 of add-subscription-limit-gate). The round's usage rides every
+ * judged result, its wall time the factory's when the dialect reports none.
  *
  * <p>An agent round keeps no state past its end (FR9, NFR-R2, design D4 as amended 2026-11-21): a
- * completed round's {@code decision-request} answer leaves with its question and options and no
- * continuation key, a key the agent wrote removed, since the CLI's session lives on the worker and is
- * no record. A file that does not read as an answer is refused by the read, never passed on; and a
- * final answer the dialect found malformed — its CLI's structured-output retries exhausted among the
- * causes — is refused alike. What a refusal means follows the request's role, by the one mapping
- * (FR20, design D15 part 3): a {@code transform} round's quality failure, which burns one attempt and
- * starts no second request; a {@code verdict} or {@code decision} request's cannot-verify. A reply
- * that declines to choose is {@link AnswerOutcome#declined}'s (design D18 of add-decision-arbiter).
+ * {@code decision-request} answer leaves with its question and options and no continuation key, since
+ * the CLI's session lives on the worker and is no record. A file that does not read as an answer, or a
+ * final answer the dialect found malformed (its structured-output retries exhausted among the causes),
+ * is refused; what a refusal means follows the role, by the one mapping (FR20, design D15 part 3): a
+ * {@code transform} round's quality failure, burning one attempt; a {@code verdict} or {@code
+ * decision} request's cannot-verify. A declining reply is {@link AnswerOutcome#declined}'s (design D18
+ * of add-decision-arbiter).
  *
- * <p>Implements FR1, FR2, FR8, FR9, FR19, FR20, FR21, NFR-R2, UX2 of extract-agent-round-runner.
+ * <p>Implements FR1, FR2, FR8, FR9, FR19, FR20, FR21, NFR-R2, UX2 of extract-agent-round-runner; FR1,
+ * FR2 of add-subscription-limit-gate.
  *
  * @param <E> the dialect's own event type
  */
@@ -57,13 +56,7 @@ final class RoundJudgement<E> {
     private final RoundScratchDirectory scratch;
     private final ExecutorRequest request;
 
-    /**
-     * @param name the executor's name; never blank
-     * @param dialect the round's dialect; never null
-     * @param environment where the round ran; never null
-     * @param scratch the round's scratch directory, holding its stderr; never null
-     * @param request the run the round served; never null
-     */
+    /** The judgement of the executor {@code name}'s rounds of {@code request}, its stderr in {@code scratch}; all non-null. */
     RoundJudgement(
             String name,
             AgentDialect<E> dialect,
@@ -143,6 +136,17 @@ final class RoundJudgement<E> {
                                 InfrastructureReason.NO_RESULT,
                                 "exited " + exited.exitCode() + ": "
                                         + broken.reason().excerpt(512) + lines.volume())
+                        .withUsage(usage);
+            case RoundStatus.ProviderHold hold ->
+                ProgramFailures.held(
+                                ProgramFailures.Subject.AGENT,
+                                name,
+                                hold.reason(),
+                                "its provider refused the round: "
+                                        + hold.detail().excerpt(512),
+                                scratch.tailForFailure(),
+                                hold.resetsAt(),
+                                hold.scope())
                         .withUsage(usage);
         };
     }

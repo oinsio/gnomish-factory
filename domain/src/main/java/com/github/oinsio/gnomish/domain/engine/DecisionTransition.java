@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.engine.port.DecisionRound;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
+import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
@@ -43,7 +44,7 @@ import java.util.List;
  * once the outcome is recorded on the asking round's stop and before the round's commit; {@link
  * #resumed} consults nothing and emits none (NFR-O1, D17 as amended at task 8.3).
  *
- * <p>Implements FR4, FR5, FR6, NFR-C1, NFR-O1, NFR-R1, NFR-R2 of add-decision-arbiter; FR6 of add-stage-engine.
+ * <p>Implements FR4, FR5, FR6, NFR-C1, NFR-O1, NFR-R1, NFR-R2 of add-decision-arbiter; FR6 of add-stage-engine; FR4 of add-subscription-limit-gate.
  */
 final class DecisionTransition {
 
@@ -178,10 +179,16 @@ final class DecisionTransition {
         return new Next.Ended(aborted != null ? aborted : new TaskOutcome.Escalated(newState, context, report));
     }
 
-    /** One consult; a throw is a consult that could not be consulted, its stack the reason (NFR-R2). */
+    /**
+     * One consult; a throw is a consult that could not be consulted, its stack the reason (NFR-R2) — but a
+     * {@link RunEndingRefusal}, which is the run's and leaves the consult unrecorded (D3 of
+     * add-subscription-limit-gate).
+     */
     private ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
         try {
             return arbiter.consult(round, request);
+        } catch (RunEndingRefusal refused) {
+            throw refused; // the run's refusal, never a consult that could not be consulted (D3)
         } catch (RuntimeException ex) {
             return new ConsultOutcome.CannotConsult(StackTraces.render(ex), ExecutorUsage.none());
         }

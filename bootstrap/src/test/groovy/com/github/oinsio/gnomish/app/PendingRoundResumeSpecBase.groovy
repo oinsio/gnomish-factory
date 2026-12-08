@@ -62,7 +62,7 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
         }
         def taskGit = kill.git == null ? git : TaskGitFixture.real(kill.git)
         def run = RunRound.of(clone, pending)
-        def assembly = newAssembly(FakeAgentSupport.propertiesFor('plain-round'), VirtualTimeEquipment.on(new VirtualClock()))
+        def assembly = newAssembly(agentProperties(), VirtualTimeEquipment.on(new VirtualClock()))
                 .withHostGitPush(taskGit.midRoundPush(), run)
         def persistence = taskGit.store().attemptPersistence(workingCopy, TASK, run.rounds())
         resumed(assembly, workingCopy, kill.persistence(persistence), new DirectoryWorkspace(workingCopy), listener, kill)
@@ -80,8 +80,8 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
             box
         }, git, clone, TASK, cell)
         def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), git, clone, TASK, cell, clock),
-                null, null, objects(), new RemoteAttemptDelivery(git, clone, TASK), cell, pending, kill.disk, GitAttemptChanges.in(git, clone))
-        def assembly = newAssembly(FakeAgentSupport.propertiesFor('plain-round'), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
+                null, freshBoxes(), objects(), new RemoteAttemptDelivery(git, clone, TASK), cell, pending, kill.disk, GitAttemptChanges.in(git, clone))
+        def assembly = newAssembly(agentProperties(), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
         def persistence = new PushBestEffortAttemptPersistence(
                 new EnvironmentAttemptPersistence(roundBox, git, clone, objects(), cell, this.git.epochs(), new VirtualClock()),
                 new BestEffortClosingPush(git), clone)
@@ -96,13 +96,13 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
         def described = assembly.describe(new RunOrder(lawRoot, null, definition, false), new DescribeMedium.Host(lawRoot),
                 [], RunLaw.open(binding)) as DescribedLaw
         def childEnv = assembly.checks.childEnv(assembly.sandboxProperties.envPassthrough(), definition, [])
-        def stageRounds = ExecutorAdapterSelector.stageRounds(assembly, childEnv, LAW, described, definition,
+        def stageRounds = ExecutorAdapterSelector.stageRounds(assembly, childEnv, law(), described, definition,
                 HttpRunContext.none(), RunLaw.open(binding).pinCheck())
-        // As RunAssembler builds the ports: the free-space probe the run's pieces carry, none on the host.
+        // As RunAssembler builds the ports: the free-space probe the run's pieces carry (none on the host), and the consult.
         def ports = new EnginePorts(kill.port(stageRounds.port()), listener, persistence, assembly.time,
                 assembly.sandbox == null ? AttemptDelivery.assumedDelivered() : assembly.sandbox.attemptDelivery(),
                 described.executors(), stageRounds.identity(), PendingBounds.DEFAULTS, VerifyChainEnd.unscoped(),
-                assembly.sandbox == null ? RuntimeDiskProbe.noRuntime() : assembly.sandbox.diskProbe())
+                assembly.sandbox == null ? RuntimeDiskProbe.noRuntime() : assembly.sandbox.diskProbe(), stageRounds.consults())
         new Engine().run(definition, FakeAgentSupport.defaultTaskContext(), stateAt(REGISTER), workspace, ports)
     }
 

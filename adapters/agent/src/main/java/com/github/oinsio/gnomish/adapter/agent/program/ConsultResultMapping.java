@@ -28,14 +28,19 @@ import org.jspecify.annotations.Nullable;
  * (design D4 as amended 2026-12-07). Every other result is cannot-decide with its reason: a
  * completed result with no answer, an answer of another kind, a choice outside the options or
  * matching more than one of them, a {@code failed/quality} or {@code failed/limit} result, and a
- * {@code pending} one — a consult is one request and polls nothing.
+ * {@code pending} one — a consult is one request and polls nothing. A provider hold ({@code
+ * failed/infrastructure} with the reason {@code quota} or {@code credit}) is no outcome of the consult:
+ * the round mapping raises it as the run's {@code ProviderHoldRefusal}, which leaves this mapping as it
+ * is, so no decision budget is spent and the task is not parked (design D3 of
+ * add-subscription-limit-gate).
  *
  * <p>The answer is read by the contract's one reading ({@link ProgramCompletedAnswer#readingOf}), a
  * failure classified and named by the one round mapping ({@link ProgramResultMapping#failed}) — so a
  * cannot-consult's reason opens with its infrastructure reason's token, as a round's does (design
  * D13) — the usage by {@link ProgramUsage}: this class only decides what the consult's answer means.
  *
- * <p>Implements FR4, FR11, FR12, NFR-R2, NFR-S1, M3 of add-decision-arbiter.
+ * <p>Implements FR4, FR11, FR12, NFR-R2, NFR-S1, M3 of add-decision-arbiter; FR4 of
+ * add-subscription-limit-gate.
  */
 public final class ConsultResultMapping {
 

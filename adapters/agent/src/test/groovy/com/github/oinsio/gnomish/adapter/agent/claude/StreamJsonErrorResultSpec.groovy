@@ -62,9 +62,23 @@ class StreamJsonErrorResultSpec extends Specification {
         result.result().forLog() == ''
     }
 
-    def "FR4: a result line with neither a result field nor a subtype is still skipped"() {
+    // FR2 of add-subscription-limit-gate: the error flag alone makes a line the result event
+    //     (StreamJsonProviderSignalsSpec), so the skipped line here carries none of the three.
+    def "FR4: a result line with neither a result field, an error subtype nor the error flag is still skipped"() {
         expect:
-        parser.parse(readerOf('{"type":"result","session_id":"sess-1","is_error":true}')).isEmpty()
+        parser.parse(readerOf('{"type":"result","session_id":"sess-1"}')).isEmpty()
+    }
+
+    // FR2 of add-subscription-limit-gate: a flagged line with no subtype and no text is the result event
+    def "FR2: a result line flagged as an error with neither a result field nor a subtype is the result event"() {
+        when:
+        def events = parser.parse(readerOf('{"type":"result","session_id":"sess-1","is_error":true}'))
+
+        then:
+        def event = events[0].event() as AgentEvent.ResultEvent
+        event.isError()
+        event.subtype() == null
+        event.result().forLog() == ''
     }
 
     private static BufferedReader readerOf(String... lines) {

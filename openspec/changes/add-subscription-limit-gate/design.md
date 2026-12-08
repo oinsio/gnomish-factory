@@ -60,6 +60,19 @@ round time out — the round is not slow, it is rejected in under a second, so n
 attempts it burns. *Alternative rejected:* parsing "resets 3pm" as a fallback — a wrong time is
 worse than no time, which D6 already handles.
 
+*Measured (task 1.2, 2026-12-08, Claude Code 2.1.337).* No API key with an exhausted balance
+could be exhausted for the measurement, so the billing mapping is taken from the vendor's declared
+error list: the Agent SDK's `SDKAssistantMessageError`
+(https://code.claude.com/docs/en/agent-sdk/typescript) names `'billing_error'` as the assistant
+message's `error` value, beside `'rate_limit'` ("a 429 against your quota") and `'server_error'`;
+the API's own list (https://docs.claude.com/en/api/errors) gives `billing_error` as the 402 type.
+The `credit-billing` scenario and the mapping of task 3.2 stand as written. The same reference
+declares `SDKRateLimitEvent.rate_limit_info` with `status`, `resetsAt` and `errorCode`
+(`credits_required` on a subscription whose included usage is exhausted) but not `rateLimitType`;
+the recorded transcripts under `adapters/agent/src/test/resources/stream-json-reference/` carry
+`rateLimitType` (`five_hour`) on every event, so the field is real but undeclared, and its absence
+reads as a scope covering all models, as above.
+
 **D2 — The contract names the hold; an executor may report it.** (FR3) `InfrastructureReason`
 (introduced by `add-decision-arbiter`, D13) gains `QUOTA("quota")` and `CREDIT("credit")`.
 `ExecutorResult` gains two optional components read only beside those reasons: the reset instant
