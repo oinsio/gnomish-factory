@@ -216,8 +216,8 @@ The container adapter SHALL apply operator-configured CPU, memory, and PID-count
 - **THEN** the container is created with `--storage-opt size=` at the configured working-volume size; left at its default, no disk cap is applied and container creation does not depend on a quota-capable driver
 
 ### Requirement: Runtime outage is an infrastructure failure
-When the container runtime dies mid-task, the affected operation SHALL classify as an infrastructure failure: it is not retried, no stage attempt is burned, and the task escalates at once with a "cannot execute" report. When the runtime is unavailable at materialize, before any round of the claimed task, the run SHALL end with the typed precondition result instead: the claim is released, nothing is escalated, and under `serve` the container-runtime condition opens.
-**Implements**: NFR-R1 of add-sandbox-core; FR14, FR15, NFR-R2 of add-sandbox-base-image; FR1, FR2 of split-long-spec-requirements
+When the container runtime dies mid-task, the affected stage round SHALL classify as an infrastructure failure: it is not retried, no stage attempt is burned, and the task escalates at once with a "cannot execute" report. When the runtime is unavailable at materialize, before any round of the claimed task, the run SHALL end with the typed precondition result instead: the claim is released, nothing is escalated, and under `serve` the container-runtime condition opens.
+**Implements**: NFR-R1 of add-sandbox-core; FR14, FR15, NFR-R2 of add-sandbox-base-image; FR1, FR2 of split-long-spec-requirements; FR12 of add-decision-arbiter
 **Notes**: The mid-task class is the existing infrastructure-failure class, consistent with the other failure classes. Work in progress is the task's and is escalated; a box that never started is the operator's precondition and is a daemon condition (design D19).
 
 #### Scenario: Docker daemon dies mid-task
@@ -227,6 +227,10 @@ When the container runtime dies mid-task, the affected operation SHALL classify 
 #### Scenario: Runtime unreachable at materialize returns the task
 - **WHEN** the container runtime is unreachable when a claimed task's first box would be created
 - **THEN** no box is created, the run ends with the typed precondition result, the claim is released with no abort marker and no escalation report, and under `serve` the container-runtime condition opens
+
+#### Scenario: A check during a runtime outage follows the retry capability
+- **WHEN** the runtime is unreachable when a check's fresh box would be created mid-task
+- **THEN** the check's request is an infrastructure failure with the reason `environment`, issued again only as the `executor/infrastructure-retry` capability states, and cannot-verify when its retries end the same way
 
 ### Requirement: Adapter passports and fail-closed reconciliation
 Each adapter SHALL expose a machine-readable capability passport (isolation boundary, egress control, task↔task boundary, docker-inside support). Before starting a stage, the factory SHALL reconcile the repo-declared needs against the bound adapter's passport and SHALL refuse with an infrastructure failure on mismatch. Repo declarations may only tighten; adapter binding and any weakening are operator-only.
