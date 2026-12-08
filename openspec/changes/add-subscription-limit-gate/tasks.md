@@ -1,6 +1,6 @@
 # Tasks: add-subscription-limit-gate
 
-Sequenced after `add-decision-arbiter`: groups 2 and 4 build on its `InfrastructureReason` and its
+Builds on `add-decision-arbiter`: groups 2 and 4 build on its `InfrastructureReason` and its
 consult round. Per-task verification follows `.claude/rules/verification-scope.md`: the named
 specs and a scoped PIT run for the classes a task changed; the root `check` runs once, in
 group 12. Each scenario of the deltas gets its `// Scenario:` marker with the test that
@@ -30,8 +30,10 @@ exercises it.
 
 - [ ] 2.1 `InfrastructureReason` gains `QUOTA("quota")` and `CREDIT("credit")`;
   `ResultReading.executorReason` keeps both from an executor's own file and still drops
-  `environment`. Verified by `WireVocabularyRoundTripSpec` over `values()` and the scenarios
-  "An executor's own quota claim is kept", "Every reason survives the wire" (FR3, D2)
+  `environment`. Verified by `WireVocabularyRoundTripSpec` over `values()` (scenario "Reason
+  tokens round-trip"), `InfrastructureReasonReadSpec` extended to `quota` and `credit` (scenario
+  "A reason an executor may name survives its result file") and the scenario "An executor's own
+  quota claim is kept" (FR3, D2)
 - [ ] 2.2 `ExecutorResult` gains the optional `resumeAt` (epoch seconds) and `modelScope`, read
   only beside `quota` and `credit`; an unusable `resumeAt` reads as absent. Verified by the five
   scenarios of "A provider hold carries its time and its scope" (FR3, D2)
@@ -63,19 +65,25 @@ exercises it.
 ## 4. A hold leaves the round as a typed refusal
 
 - [ ] 4.1 `RunEndingRefusal` (abstract, `:domain`): `RuntimeDiskRefusedException` extends it;
-  the six rethrow sites — `RoundExecution.java:114`, `VerifyOrchestrator.java:168`,
-  `SandboxCheckEnvironmentSource.java:177`, `AgentCheckBinding.java:124`,
-  `ProgramCheckBinding.java:80`, `TakeDispositionResume.java:68` — rethrow the supertype, and
-  `ProgramStageExecutor.inRound` (`:145`) gains the same rethrow. Old-way sweep, reported with
-  its hits: `grep -rn "catch (RuntimeDiskRefusedException" --include='*.java' .` — empty outside
-  the classifier. Gate `RunEndingRefusalPassThroughSpec` in `:bootstrap` (scan asserted
+  eight sites pass the supertype through — the `catch` clauses `RoundExecution.java:114`,
+  `VerifyOrchestrator.java:168`, `AgentCheckBinding.java:133`, `ProgramCheckBinding.java:107`
+  rethrow it; the `instanceof` arm of `SandboxCheckEnvironmentSource.disposed` (`:183`) and the
+  multi-catch of `TakeDispositionResume.java:68` name it; the catch-alls
+  `ProgramStageExecutor.inRound` (`:145`) and `DecisionTransition.consult` (`:185`) gain its
+  rethrow before their `catch (RuntimeException`, so every other throw keeps its classification
+  (a consult that throws stays a `CannotConsult`, NFR-R2 of `add-decision-arbiter`). The
+  classifier `OperatorPreconditionRefusals.java:46` stays on the concrete type. Old-way sweep,
+  reported with its hits: `grep -rn "RuntimeDiskRefusedException" --include='*.java' */src/main
+  adapters/*/src/main sandbox/*/src/main` — every hit is a declaration, a javadoc, a raise, the
+  classifier, or routed through the supertype. Gate `RunEndingRefusalPassThroughSpec` in `:bootstrap` (scan asserted
   reached). Verified by that gate and by `RuntimeDiskRefusalPassThroughSpec`,
   `RuntimeDiskFlowSpec`, `FailedRoundDiskResumeSpec` staying green (FR4, D3)
 - [ ] 4.2 `ProviderHoldRefusal extends RunEndingRefusal` (executor name, reason, optional reset
   instant, `ModelScope`), raised at the one mapping of a contract result into an engine result
   when the reason is `quota` or `credit`. Consumers, each shown to go through the owner:
-  `ProgramResultMapping` (stage rounds and executor checks) and the consult's result mapping of
-  `add-decision-arbiter`. Sweep, reported with its hits:
+  `ProgramResultMapping.failed` is the one raise; its callers `ProgramStageExecutor.java:128-144`,
+  `CheckRound.java:197`, `ResumeVerificationStageExecutor.java:113` and `ConsultResultMapping.java:64,122`
+  take the refusal from it. Sweep, reported with its hits:
   `grep -rn "failureClass()" --include='*.java' */src/main adapters/*/src/main` — every reader
   of a contract result's class is the mapping, or is listed with its reason. Gate
   `ProviderHoldOwnerSpec` in `:bootstrap`: `InfrastructureReason.QUOTA` and `.CREDIT` are spelled
@@ -90,9 +98,10 @@ exercises it.
 
 - [ ] 5.1 `TakeResult.ProviderHeld`; `ClaimedRunFailureDispatch` classifies
   `ProviderHoldRefusal` into it, releasing the claim through `ClaimOutageRelease`; the five
-  exhaustive switches gain their arm (`TakeExitCodeMapper` → 17, `TakeResultDescription`,
-  `TaskSummaryAssembler` and its pair `SummaryAccumulatorListener` → no summary,
-  `SlotOutcomeLog`, `RunSummaryAccumulator`, `TaskOutcomeLineAssembler` → no ledger line).
+  exhaustive switches (`TakeExitCodeMapper` → 17, `TakeResultDescription`, `TaskSummaryAssembler`
+  → no summary, `SlotOutcomeLog`, `RunSummaryAccumulator`) gain their arm;
+  `TaskOutcomeLineAssembler`'s javadoc lists `ProviderHeld` among the variants that map to no
+  line; `SummaryAccumulatorListener` is unchanged (it carries no `TakeResult`).
   Verified by each sink's spec and the three scenarios of "A provider hold ends a take with exit
   17" (FR14, D4)
 - [ ] 5.2 `run`: `RunExceptionReporting` and `RunExitCodeMapper` report a `ProviderHoldRefusal`
@@ -232,7 +241,5 @@ exercises it.
 
 ## Workflow follow-up
 
-- `add-decision-arbiter` archives first: this change's `executor/wire-contract` delta is written
-  over its ADDED requirement.
 - After the archive: the change that commits and pushes a broken host round (proposal NG1), as
   the operator queued it.

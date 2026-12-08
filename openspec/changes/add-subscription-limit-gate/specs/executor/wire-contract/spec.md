@@ -2,11 +2,6 @@
 
 ## MODIFIED Requirements
 
-Layered on "An infrastructure failure names its reason" as ADDED by `add-decision-arbiter`
-(sequenced before this change): the MODIFIED block below is written over that change's text, not
-over `openspec/specs/`. What must survive a hand merge: the four reasons of that change, its
-rule for `environment` in an executor's own file, and its nine scenarios.
-
 ### Requirement: An infrastructure failure names its reason
 A `failed` result of class `infrastructure` MAY carry `infrastructureReason`, one of
 `environment`, `no-result`, `deadline`, `refused`, `quota`, `credit`. Every such result the
@@ -46,8 +41,12 @@ other status or class.
 - **WHEN** an agent round, which never returns `pending`, is polled
 - **THEN** the result is `failed/infrastructure` with the reason `refused`
 
-#### Scenario: Every reason survives the wire
-- **WHEN** a result carrying each reason in turn is written as a result file and read back
+#### Scenario: Reason tokens round-trip
+- **WHEN** every reason constant is written to its wire token and read back
+- **THEN** each reads back as itself, and the spec iterates the full constant set
+
+#### Scenario: A reason an executor may name survives its result file
+- **WHEN** a `failed/infrastructure` result carrying `no-result`, `deadline`, `refused`, `quota` and `credit` in turn is written as a result file and read back
 - **THEN** the read result carries the same reason
 
 #### Scenario: Unknown reason token reads as no reason

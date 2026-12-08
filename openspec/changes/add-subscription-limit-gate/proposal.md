@@ -262,8 +262,8 @@ API key with an exhausted balance, to confirm the billing category FR1 names.
   tracker, the port contract suite in `test-fixtures`, `application` (feed selection, take
   result and its five sinks, exit codes), `bootstrap` (wiring, architecture specs), the fake
   agent's scenario library.
-- Sequenced after `add-decision-arbiter` (unarchived): FR3 extends the vocabulary its FR11
-  introduces, the `executor/wire-contract` delta is layered on its ADDED requirement, and the
+- Builds on `add-decision-arbiter` (archived 2026-12-08): FR3 extends the vocabulary its FR11
+  introduces, the `executor/wire-contract` delta modifies the requirement it added, and the
   `decision` role of FR4 exists only with it. This change takes up its NG5 for a provider hold
   (a stage round resumed without a human) and the limit half of its NG6; the placeholder's Q7,
   which that NG6 cites, is answered by FR1 and FR3.

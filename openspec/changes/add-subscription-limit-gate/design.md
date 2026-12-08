@@ -10,7 +10,8 @@ limit-shaped stream has today. What shapes the approach, each read in code on 20
   `ClaudeDialect.status` returns `Completed` for any subtype that does not start with `error_`.
 - The engine has one road for "this round failed, and it is not the task's fault and not a
   verdict": `FailedRoundGate` raises `RuntimeDiskRefusedException` after a failed round and
-  before it is recorded; six catch sites rethrow it by type; `ClaimedRunFailureDispatch` turns it
+  before it is recorded; the eight sites task 4.1 lists pass it by type, four of them `catch`
+  clauses; `ClaimedRunFailureDispatch` turns it
   into `TakeResult.OperatorPreconditionUnmet` with a plain release. `ProgramStageExecutor.inRound`
   catches every `RuntimeException` and has no such rethrow.
 - On the `add-decision-arbiter` branch the infrastructure reason is a field of the contract's
@@ -73,8 +74,8 @@ of the status needs: the request failed and may not be issued again here.
 hold ends the run the way the runtime-disk condition does: a typed exception raised before the
 round is recorded, passed through every catch-all by type, classified once in
 `ClaimedRunFailureDispatch`. It is raised by one owner, at the single mapping of a contract
-result into an engine result, when the result's reason is `quota` or `credit`. The six rethrow
-sites and `ProgramStageExecutor.inRound` rethrow one common supertype of the two refusals, in
+result into an engine result, when the result's reason is `quota` or `credit`. The pass-through
+sites task 4.1 lists, `ProgramStageExecutor.inRound` and `DecisionTransition.consult` among them, pass one common supertype of the two refusals, in
 `:domain`, instead of one concrete type each: this is the second refusal of the kind, and the
 rule of two extracts it. *Rationale:* the road exists, is specified and has kill-point specs
 (`FailedRoundDiskResumeSpec`); a failed round that is not recorded resumes under the same
@@ -86,7 +87,8 @@ of `add-decision-arbiter` kept out of it, for one consumer that needs to leave t
 
 **D4 — The run's result is its own variant, with exit 17.** (FR14, UX4)
 `TakeResult.ProviderHeld(reason, condition)` joins the sealed set; the five exhaustive switches
-gain an arm, and it writes no ledger outcome line, as the two released-claim variants do not.
+(`TakeExitCodeMapper`, `TakeResultDescription`, `TaskSummaryAssembler`, `SlotOutcomeLog`,
+`RunSummaryAccumulator`) gain an arm, and it writes no ledger outcome line, as the two released-claim variants do not.
 `take` and `run` exit 17. *Alternative rejected:* `OperatorPreconditionUnmet` with a new
 `DaemonConditionKind` — `DaemonConditions.report` would open an in-memory condition that only a
 passing probe closes, and D6 has no probe. *Alternative rejected:* exit 8 — its meaning is "the
@@ -246,8 +248,8 @@ adapter and the GitHub stand-in, asserting one folded view and that one close en
 | Owner | Value (type) | Requires | Consumers | Old way removed | Enforced by |
 |---|---|---|---|---|---|
 | The dialect's hold reading (D1) | `RoundStatus.ProviderHold` | the round's parsed events | `AgentRound` through `RoundJudgement` | the subtype-only status: a `success` line with `is_error: true` read as `Completed` | the sealed `RoundStatus` (an unhandled variant fails compilation); `ClaudeHoldReadingSpec` over the reference stream |
-| The contract-to-engine result mapping (D3) | `ProviderHoldRefusal` (exception, a `RunEndingRefusal`) | a contract `ExecutorResult` | `ProgramResultMapping` (stage rounds, executor checks), the consult's mapping of `add-decision-arbiter` | none exists; the sweep greps every site that reads `ExecutorResult.failureClass()` and shows each goes through the mapping | `ProviderHoldOwnerSpec` in `:bootstrap`: `InfrastructureReason.QUOTA` and `.CREDIT` are spelled only in the dialect, the result reading, the mapping and the wire spec; scan asserted reached |
-| The run-ending refusal pass-through (D3) | `RunEndingRefusal` (abstract, `:domain`) | — | the six rethrow sites of `RuntimeDiskRefusedException` listed in Context, plus `ProgramStageExecutor.inRound` | the six `catch (RuntimeDiskRefusedException …)` clauses, replaced by the supertype | `RunEndingRefusalPassThroughSpec` in `:bootstrap`: every `catch (RuntimeException` in the engine, the bindings and the stage executors is preceded by the supertype's rethrow, or is listed with its reason |
+| The contract-to-engine result mapping (D3) | `ProviderHoldRefusal` (exception, a `RunEndingRefusal`) | a contract `ExecutorResult` | `ProgramResultMapping.failed` is the one raise; its callers `ProgramStageExecutor.java:128-144`, `CheckRound.java:197`, `ResumeVerificationStageExecutor.java:113`, `ConsultResultMapping.java:64,122` take the refusal from it | none exists; the sweep greps every site that reads `ExecutorResult.failureClass()` and shows each goes through the mapping | `ProviderHoldOwnerSpec` in `:bootstrap`: `InfrastructureReason.QUOTA` and `.CREDIT` are spelled only in the dialect, the result reading, the mapping and the wire spec; scan asserted reached |
+| The run-ending refusal pass-through (D3) | `RunEndingRefusal` (abstract, `:domain`) | — | the eight pass-through sites task 4.1 lists, four of them `catch` clauses, `ProgramStageExecutor.inRound` and `DecisionTransition.consult` among them | the concrete type at those sites, replaced by the supertype (the classifier `OperatorPreconditionRefusals` keeps it) | `RunEndingRefusalPassThroughSpec` in `:bootstrap`: every `catch (RuntimeException` in the engine, the bindings and the stage executors is preceded by the supertype's rethrow, or is listed with its reason |
 | The folded view of conditions (D5, D6, D10) | `ProviderConditions` (the in-force question and the fold) | a tracker; the factory's accounts; a clock | the feed's selection, the round gate, the recorder, the closer | none exists | the port returns raw condition tasks only; `ProviderConditionOwnerSpec`: the port's condition operations are called from the owner's files only |
 | The model-scope match (D2) | `ModelScope.covers(String modelId)` | — | the round gate, the closer | none exists | the type: the gate takes a `ModelScope`, never a list of strings |
 | The round gate (D7) | a `RunEndingRefusal`, or nothing | the folded view; the round's executor block | `StageAttemptLoop` before a round, `CheckRounds` before an executor check, the consult round of `add-decision-arbiter` | none exists | `RoundGateFlowSpec` (identity spec): under a condition covering the stage's model the fake agent's launch log stays empty, and under one covering another model the round runs |
