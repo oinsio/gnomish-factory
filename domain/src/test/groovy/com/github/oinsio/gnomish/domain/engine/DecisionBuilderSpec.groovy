@@ -116,6 +116,7 @@ class DecisionBuilderSpec extends Specification {
         scope << DecisionScope.values()
     }
 
+    // Scenario: git/git-task-persistence / Arbiter decision attributed
     // FR5, D4, D7, D12 of add-decision-arbiter: a consult's decision is built from the recorded stop — the
     //     chosen option, its rationale beneath, the recorded author and instant
     def "a decided consult's decision is the chosen option#suffix, authored and timed as recorded"() {

@@ -29,7 +29,9 @@ import org.jspecify.annotations.Nullable;
  * ignored on a result that is not {@code failed/infrastructure}, and a token outside {@link
  * InfrastructureReason}, a value that is no string and {@link InfrastructureReason#ENVIRONMENT} each
  * read as no reason — every file this reading reads is an executor's own, and only factory code
- * names {@code environment}. A {@code failed/infrastructure} this reading composes carries no reason.
+ * names {@code environment}. A {@code failed/infrastructure} this reading composes — an unknown
+ * status or class, a pending result without a usable key, a misplaced pending fact — carries {@link
+ * InfrastructureReason#NO_RESULT} (D13).
  *
  * <p>A reason this reading composes is the factory's sentence: an unread token it names is quoted
  * through the log exit's rendering ({@link TextSafety#forLog}), and the executor's own reason is

@@ -65,9 +65,11 @@ class ShellExecutorBoxReasonSpec extends Specification {
         result.infrastructureReason() == reason
         // FR12, D14 as amended 2026-12-07: no command ran, so the failure costs the reported zero
         result.usage() == Usage.knownZero()
+        // FR12, D14: only an unavailability no retry re-issues is warned about; a box the runtime
+        //     could not create is re-issued by InfrastructureRetry, so its try leaves no WARN
         logs.list.any {
             it.formattedMessage.startsWith(OperatorEvent.COMMAND_CHECK_NO_ENVIRONMENT.head())
-        }
+        } == (reason != InfrastructureReason.ENVIRONMENT)
 
         cleanup:
         logs.detach()
@@ -98,9 +100,11 @@ class ShellExecutorBoxReasonSpec extends Specification {
         // FR12, D14 as amended 2026-12-07: no command ran, so the failure costs the reported zero
         result.usage() == Usage.knownZero()
         result.reason().raw() == 'fresh box could not be materialized'
+        // FR12, D14: only an unavailability no retry re-issues is warned about; a box the runtime
+        //     could not create is re-issued by InfrastructureRetry, so its try leaves no WARN
         logs.list.any {
             it.formattedMessage.startsWith(OperatorEvent.COMMAND_CHECK_NO_ENVIRONMENT.head())
-        }
+        } == (reason != InfrastructureReason.ENVIRONMENT)
 
         cleanup:
         logs.detach()

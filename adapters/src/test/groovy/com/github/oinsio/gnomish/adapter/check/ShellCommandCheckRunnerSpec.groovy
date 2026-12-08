@@ -148,12 +148,11 @@ class ShellCommandCheckRunnerSpec extends Specification implements ShellCommandC
 
     // FR5 of harden-logging-observability: no environment to run a check in is an infrastructure
     // failure the engine only ever sees as a CannotVerify — the operator needs the line and the
-    // check that hit it.
-    def "an unavailable check environment is warned about, naming the check"() {
+    // check that hit it. FR12, D14 of add-decision-arbiter: only an unavailability no retry re-issues.
+    def "an environment unavailable for #unavailability is warned about, naming the check"() {
         given:
         def unavailable = { c, w ->
-            throw new CheckEnvironmentUnavailableException(
-            CheckEnvironmentUnavailableException.Unavailability.BOX_NOT_CREATED, 'fresh box could not be materialized')
+            throw new CheckEnvironmentUnavailableException(unavailability, 'fresh box could not be materialized')
         } as CheckEnvironmentSource
         def check = command('pwd')
 
@@ -176,6 +175,44 @@ class ShellCommandCheckRunnerSpec extends Specification implements ShellCommandC
 
         and: 'the cause keeps its stack rather than being interpolated'
         warning.throwableProxy.className == CheckEnvironmentUnavailableException.name
+
+        where:
+        unavailability << [
+            CheckEnvironmentUnavailableException.Unavailability.SELF_CHECK_FAILED,
+            CheckEnvironmentUnavailableException.Unavailability.LAW_NOT_SEALED,
+            CheckEnvironmentUnavailableException.Unavailability.UNSERVABLE,
+        ]
+    }
+
+    // FR12, D14 of add-decision-arbiter; logging.md ("a failure a bounded retry recovered", "DEBUG per
+    //     attempt"): a box the runtime could not create is the one unavailability InfrastructureRetry
+    //     issues again, so each try leaves a DEBUG line with its cause and no WARN
+    def "a box the runtime could not create leaves a DEBUG line per try, never a WARN"() {
+        given:
+        def unavailable = { c, w ->
+            throw new CheckEnvironmentUnavailableException(
+            CheckEnvironmentUnavailableException.Unavailability.BOX_NOT_CREATED, 'fresh box could not be materialized')
+        } as CheckEnvironmentSource
+        def check = command('pwd')
+
+        when:
+        ShellOutcome outcome = null
+        def events = capture(ShellCommandCheckRunner) {
+            outcome = runner.withEnvironments(unavailable).probe(check, workspace())
+        }
+
+        then:
+        outcome instanceof ShellOutcome.Unanswerable
+        (outcome as ShellOutcome.Unanswerable).why() == InfrastructureReason.ENVIRONMENT
+
+        and:
+        events.every {
+            it.level.levelStr != 'WARN' && it.level.levelStr != 'ERROR'
+        }
+        def line = events.find { it.level.levelStr == 'DEBUG' }
+        line != null
+        line.formattedMessage.contains("'pwd'")
+        line.throwableProxy.className == CheckEnvironmentUnavailableException.name
     }
 
     // Scenario: cli/manual-run / Host findings files stay outside the worktree

@@ -67,23 +67,20 @@ public sealed interface EscalationReport
      * data (minus usage and trace). {@code question} is required non-blank — a
      * decision that asks nothing cannot be answered. {@code options} are carried
      * verbatim, defensively copied and unmodifiable, and may be empty (an open-ended
-     * question offers no fixed choices). {@code consults} is the consult history the
-     * escalation carries beside the question (FR6 of add-decision-arbiter): the stage's
-     * arbiter was asked and could not decide, or could not be consulted — empty when no
-     * arbiter was asked; each entry is the consult as the asking round recorded it, so a
-     * report re-raised from the record names the same consult (D12, as amended 2026-12-07).
-     * {@code capReached} is set when no arbiter was asked because the
-     * stage's decision cap was spent (NFR-C1). Both are the escalation's, never the
-     * request's: a decision that answers the request records the question and options only.
+     * question offers no fixed choices). {@code consults} and {@code capReached} are the
+     * escalation's, never the request's (FR6, NFR-C1 of add-decision-arbiter; D12): a
+     * decision that answers the request records the question and options only.
      *
      * <p>Implements FR10 of add-stage-engine; FR6, NFR-C1, NFR-R1 of add-decision-arbiter.
      *
      * @param question what the human must decide; never blank
      * @param options the candidate answers, free text; defensively copied,
      *     unmodifiable, possibly empty
-     * @param consults the arbiter consults that preceded the escalation, oldest first;
-     *     defensively copied, unmodifiable, possibly empty
-     * @param capReached the spent decision cap with the stage's consult history, or {@code null}
+     * @param consults the arbiter consults that preceded the escalation, each as the asking
+     *     round recorded it, oldest first; empty when no arbiter was asked (the convenience
+     *     constructors); defensively copied, unmodifiable
+     * @param capReached the spent decision cap with the stage's consult history when the cap
+     *     kept the arbiter from being asked, or {@code null} (the convenience constructors)
      */
     record DecisionNeeded(
             UntrustedText question,
@@ -98,12 +95,10 @@ public sealed interface EscalationReport
             consults = List.copyOf(consults);
         }
 
-        /** A request with {@code consults} and no spent cap: what the arbiter answered, if asked. */
         public DecisionNeeded(UntrustedText question, List<UntrustedText> options, List<RecordedConsult> consults) {
             this(question, options, consults, null);
         }
 
-        /** A request no arbiter was asked about: a stage with none, and the request a decision answers. */
         public DecisionNeeded(UntrustedText question, List<UntrustedText> options) {
             this(question, options, List.of());
         }

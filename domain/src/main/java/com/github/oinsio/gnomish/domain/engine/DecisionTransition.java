@@ -7,7 +7,6 @@ import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import java.time.InstantSource;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * The engine's one NeedsDecision transition (design D1 of add-decision-arbiter): the routing of a
@@ -31,7 +30,7 @@ import java.util.Optional;
  *
  * <p>The consult budget is an engine wall (NFR-C1, D12): a stage whose state already records {@code
  * maxDecisions} consults is not consulted again — the asking round is recorded and the request
- * escalates with {@link DecisionCapReached}. A consult that answered — decided or could not decide —
+ * escalates with the report of {@link DecisionCapReached#report}. A consult that answered — decided or could not decide —
  * is counted by {@link TaskState#recordConsultedRound} in the state its asking round commits; one
  * that could not be consulted spends none of it, its round recorded by {@link
  * TaskState#recordUnburnedRound} with its participant entry still attached.
@@ -99,7 +98,7 @@ final class DecisionTransition {
             return escalated(
                     context, current, stage, stopped, StopEscalation.of(stop).orElseThrow());
         }
-        var cap = capReached(context, current, stage, request);
+        var cap = DecisionCapReached.report(context, current, stage, request);
         if (cap.isPresent()) {
             return escalated(context, current, stage, stopped, cap.get());
         }
@@ -136,7 +135,7 @@ final class DecisionTransition {
      */
     Next resumed(TaskContext context, TaskState recorded, StageDefinition stage, Stop.DecisionNeeded asked) {
         if (asked.consult() == null) {
-            var report = capReached(context, recorded, stage, asked)
+            var report = DecisionCapReached.report(context, recorded, stage, asked)
                     .orElseGet(() -> StopEscalation.of(asked).orElseThrow());
             return new Next.Ended(new TaskOutcome.Escalated(recorded, context, report));
         }
@@ -165,21 +164,6 @@ final class DecisionTransition {
             return new Next.Ended(new TaskOutcome.Aborted(recorded, context, key, StackTraces.render(ex)));
         }
         return new Next.Answered(context.withDecision(decision), reset);
-    }
-
-    /**
-     * The cap's report when {@code stage}'s arbiter has no consult left in {@code state} (NFR-C1), its
-     * history the arbiter decisions {@code context} records in the stage; empty for a stage with no arbiter or
-     * with budget left.
-     */
-    private Optional<EscalationReport> capReached(
-            TaskContext context, TaskState state, StageDefinition stage, Stop.DecisionNeeded request) {
-        var decisions = stage.decisions();
-        if (decisions == null || state.consultsUsed() < decisions.maxDecisions()) {
-            return Optional.empty();
-        }
-        var cap = DecisionCapReached.of(decisions.maxDecisions(), context.decisions(), stage.name());
-        return Optional.of(new EscalationReport.DecisionNeeded(request.question(), request.options(), List.of(), cap));
     }
 
     /** The round recorded unburned and committed, then {@code report} escalated — as before the arbiter. */

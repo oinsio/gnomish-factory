@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Why a decision request reached a human without a consult although its stage declares an arbiter:
@@ -46,6 +48,28 @@ public record DecisionCapReached(int maxDecisions, List<Decision> decided) {
                 decisions.stream()
                         .filter(d -> stage.equals(d.stage()) && HumanAuthor.arbiterWrote(d))
                         .toList());
+    }
+
+    /**
+     * The engine wall's report (NFR-C1, D12 of add-decision-arbiter): the escalation of {@code request}
+     * when {@code stage}'s arbiter has no consult left in {@code state}, its history the arbiter
+     * decisions {@code context} records in the stage; empty for a stage with no arbiter or with budget
+     * left. The one owner of the wall, read by the live route and the recorded resume alike.
+     *
+     * @param context the task context whose decisions form the history; never null
+     * @param state the state whose consult count is judged; never null
+     * @param stage the stage the request was raised in; never null
+     * @param request the decision request; never null
+     * @return the cap's report, or empty when a consult is still allowed; never null
+     */
+    static Optional<EscalationReport> report(
+            TaskContext context, TaskState state, StageDefinition stage, Stop.DecisionNeeded request) {
+        var decisions = stage.decisions();
+        if (decisions == null || state.consultsUsed() < decisions.maxDecisions()) {
+            return Optional.empty();
+        }
+        var cap = of(decisions.maxDecisions(), context.decisions(), stage.name());
+        return Optional.of(new EscalationReport.DecisionNeeded(request.question(), request.options(), List.of(), cap));
     }
 
     /**

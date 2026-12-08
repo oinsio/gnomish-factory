@@ -102,6 +102,7 @@ class ConsultRoundBoxSpec extends ConsultRoundSpecBase {
         ] as FreshBoxSource
     }
 
+    // Scenario: pipeline/decision-arbiter / Live box is not exposed
     // FR7, D3: the consult's box is the judge box of the round's snapshot commit — the commit the run's
     //     round cell recorded for the round that stopped — one per consult, released when it ends
     def "FR7, D3: each consult of a sandboxed round gets a judge box of its own at the round's snapshot commit"() {
