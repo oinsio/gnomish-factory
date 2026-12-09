@@ -320,6 +320,27 @@ How this is checked: no gate can see a premise, so review owns it, against this 
 measurement is NFR-R4 of the same change: the four specs, by name, 20 runs each under two busy
 threads, 80 of 80 green on macOS, and the Linux CI job green.
 
+## A test server binds the loopback address
+
+Every WireMock server a spec starts is configured through `LoopbackWireMock` (`:githubapi` test
+fixtures): bound to `127.0.0.1`, on a port the kernel chooses for that address. No spec builds a
+`WireMockConfiguration` of its own. The JDK servers the specs start bind there too
+(`HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)`).
+
+The failure this exists for: WireMock binds the wildcard address by default, with `SO_REUSEADDR`.
+On macOS that bind succeeds on a port another process already listens on at `127.0.0.1` (the Gradle
+daemon's and the test workers' own connectors are such listeners), and a client dialling
+`localhost` reaches that more specific listener instead of WireMock. The request is reset
+("Connection reset", "HTTP/1.1 header parser received no bytes"), or answered by the wrong server
+(a stray 404), and an unrelated spec goes red under load. Under PIT's minions the coverage phase
+then reports "did not pass without mutation". The final gate of `add-subscription-limit-gate`
+(2026-12-09) failed `:adapters:github:pitest` this way on random WireMock specs, 2 of 10 runs
+under load; bound to the loopback address, 8 of 8 were green.
+
+The gate: `WireMockLoopbackOwnerSpec` in `:bootstrap` scans every module's test tree and test
+fixtures, asserts it reached the owner, and fails on a `new WireMockServer(` given a configuration
+not built by the owner, and on `WireMockConfiguration.options` / `wireMockConfig` outside it.
+
 ## Diagnosing a slow gate
 
 A slow `test` or `pitest` is attributed before it is changed. The count-based mutation cost report
