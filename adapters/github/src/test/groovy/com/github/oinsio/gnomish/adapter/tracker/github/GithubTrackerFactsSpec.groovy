@@ -112,7 +112,7 @@ class GithubTrackerFactsSpec extends Specification {
 
     private static GithubClaimComment.Candidate stampedCandidate(long id, GithubMarkerKind kind, ClaimEpoch epoch) {
         new GithubClaimComment.Candidate(id, AT,
-                new ParsedMarker(kind, "inst-${id}", AT, 1, UntrustedText.tracker(''), null, null, epoch))
+                new ParsedMarker(kind, "inst-${id}", AT, 1, UntrustedText.tracker(''), null, null, epoch, null))
     }
 
     private static List<List<GithubMarkerKind>> sequences(int length) {
@@ -132,7 +132,7 @@ class GithubTrackerFactsSpec extends Specification {
 
     private static GithubClaimComment.Candidate candidate(long id, Instant at, GithubMarkerKind kind, String instance) {
         new GithubClaimComment.Candidate(id, at,
-                new ParsedMarker(kind, instance, at, 1, UntrustedText.tracker(''), null, null, null))
+                new ParsedMarker(kind, instance, at, 1, UntrustedText.tracker(''), null, null, null, null))
     }
 
     private static boolean isBoundary(GithubMarkerKind kind) {

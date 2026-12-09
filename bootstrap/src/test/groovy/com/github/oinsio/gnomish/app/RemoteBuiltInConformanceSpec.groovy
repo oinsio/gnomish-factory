@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import static com.github.tomakehurst.wiremock.client.WireMock.get
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED
 
 import com.github.oinsio.gnomish.adapter.scm.ScmConnectionReader
@@ -29,6 +28,7 @@ import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.httpegress.HttpCheckExchange
 import com.github.oinsio.gnomish.httpegress.OperatorEgress
 import com.github.tomakehurst.wiremock.WireMockServer
@@ -59,7 +59,7 @@ class RemoteBuiltInConformanceSpec extends Specification {
     private static final String JOB = 'https://ci.example.invalid/job'
 
     @Shared
-    WireMockServer server = new WireMockServer(wireMockConfig().dynamicPort())
+    WireMockServer server = new WireMockServer(LoopbackWireMock.options())
 
     @TempDir
     Path scratch

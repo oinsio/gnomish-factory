@@ -41,6 +41,9 @@ class TakeCommandMdcSpec extends Specification implements BareGitRepoFixture, Ta
     Tracker tracker = Mock()
 
     def setup() {
+        // FR7, FR9 of add-subscription-limit-gate: a bare take reads the open provider conditions once;
+        // none is open in these scenarios.
+        tracker.listConditions() >> []
         MDC.remove(TASK_ID_KEY)
         projectDir = initWorkingRepo(tempDir, 'project')
         Files.createDirectories(projectDir.resolve('.gnomish/stages/build'))

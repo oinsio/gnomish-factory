@@ -19,7 +19,8 @@ import java.util.regex.Pattern;
  * WireMock {@link ResponseDefinitionTransformerV2} implementing the GitHub
  * REST semantics the contract suite needs, dynamically, from a shared {@link
  * FixtureIssueRegistry} rather than a fixed canned stub (task 4.16): "get
- * issue", "list issues" (feed), "list comments", "create comment", "edit
+ * issue", "list issues" (feed), "create issue" and "update issue"
+ * ({@link FixtureIssueWrites}), "list comments", "create comment", "edit
  * comment" (the heartbeat PATCH, task 3.5), "delete comment", and the two
  * label point-mutation calls.
  *
@@ -52,6 +53,7 @@ record FixtureGithubTransformer(FixtureIssueRegistry registry) implements Respon
     private static final Pattern LABELS_PATH = Pattern.compile("^/repos/([^/]+)/([^/]+)/issues/(\\d+)/labels$");
     private static final Pattern LABEL_REMOVE_PATH =
             Pattern.compile("^/repos/([^/]+)/([^/]+)/issues/(\\d+)/labels/([^/?]+)$");
+    private static final Pattern ISSUES_PATH = Pattern.compile("^/repos/([^/]+)/([^/]+)/issues$");
     private static final Pattern FEED_PATH = Pattern.compile("^/repos/([^/]+)/([^/]+)/issues\\?.*[?&]labels=([^&]+).*$");
 
     @Override
@@ -81,6 +83,13 @@ record FixtureGithubTransformer(FixtureIssueRegistry registry) implements Respon
         Matcher issue = ISSUE_PATH.matcher(url);
         if (method.equals(RequestMethod.GET) && issue.matches()) {
             return issueResponse(Integer.parseInt(issue.group(3)));
+        }
+        if (method.equals(RequestMethod.PATCH) && issue.matches()) {
+            return new FixtureIssueWrites(registry)
+                    .update(Integer.parseInt(issue.group(3)), serveEvent.getRequest().getBodyAsString());
+        }
+        if (method.equals(RequestMethod.POST) && ISSUES_PATH.matcher(url).matches()) {
+            return new FixtureIssueWrites(registry).create(serveEvent.getRequest().getBodyAsString());
         }
         Matcher commentById = COMMENT_DELETE_PATH.matcher(url);
         if (commentById.matches()) {
@@ -121,6 +130,8 @@ record FixtureGithubTransformer(FixtureIssueRegistry registry) implements Respon
                     .append(candidate.number())
                     .append(",\"title\":")
                     .append(quote(candidate.title()))
+                    .append(",\"body\":")
+                    .append(quote(candidate.body()))
                     // Faithful to the List Issues response, which carries every label the issue
                     // wears: the adapter reports those as the port's label presence facts (FR19 of
                     // harden-task-branch-contract), so a feed without them would hide the very

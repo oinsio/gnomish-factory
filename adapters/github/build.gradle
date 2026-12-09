@@ -16,6 +16,10 @@ plugins {
     id 'library-conventions'
     // The FR2 direction gate (task 5.2); the permitted reach is stated below.
     id 'layering-conventions'
+    // The dynamic GitHub stand-in (the issue registry, its WireMock transformer and the real tracker
+    // wired over it) is a test fixture of this module, so a spec in another module can race the
+    // real adapter (task 8.5 of add-subscription-limit-gate, `ConditionRecordRaceSpec`).
+    id 'java-test-fixtures'
 }
 
 description = 'GitHub vendor adapter bundle: the tracker port realization over the first-party GitHub HTTP core.'
@@ -101,6 +105,23 @@ dependencies {
     // carry, and every compile of this build failed verification.
     testImplementation libs.resilience4j.retry
     testImplementation libs.resilience4j.core
+
+    // The dynamic GitHub stand-in (`GithubIssueStandIn` and the `Fixture*` registry it serves from;
+    // task 8.5 of add-subscription-limit-gate): WireMock and its transformer's JSON, the fast retry
+    // its HTTP client runs with, and the loopback admission of `:githubapi`'s fixtures. No edge to
+    // `:test-fixtures`, which carries `:application`: the layering list below holds on every
+    // configuration. The same version management as the main classpath, which it does not extend.
+    testFixturesImplementation platform(libs.spring.boot.dependencies)
+    testFixturesImplementation platform(libs.jackson.bom)
+    // `api`: `GithubIssueStandIn.openIssue` returns the port's `TaskRef`.
+    testFixturesApi project(':gnomish-plugin-api')
+    testFixturesApi libs.wiremock
+    testFixturesImplementation enforcedPlatform(libs.jetty.bom)
+    testFixturesImplementation libs.jackson.databind
+    testFixturesImplementation libs.resilience4j.retry
+    testFixturesImplementation libs.resilience4j.core
+    testFixturesImplementation testFixtures(project(':githubapi'))
+    testFixturesApi libs.groovy
 }
 
 // PIT exclusions documented for THIS module (task 8.1: each module carries its

@@ -2,8 +2,11 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.FactoryProperties;
 import com.github.oinsio.gnomish.ServeProperties;
+import com.github.oinsio.gnomish.app.condition.DeclaredExecutors;
+import com.github.oinsio.gnomish.app.condition.ProviderConditions;
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
@@ -33,7 +36,6 @@ import com.github.oinsio.gnomish.app.serve.SlotLedger;
 import com.github.oinsio.gnomish.app.serve.TakeSlotRunner;
 import com.github.oinsio.gnomish.app.serve.WorktreeJanitor;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
-import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig;
 import com.github.oinsio.gnomish.serveobservability.SweepVital;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -61,23 +63,27 @@ final class ServeAssembly {
     private final ServeProperties serveProperties;
     private final TimeEquipment time;
     private final ObjectProvider<RegisteredClone> resolvedClone;
+    private final ProviderHoldLine holdLine;
 
     /**
      * The time equipment is the composition root's one (design D17, D20 of
      * supervise-daemon-loops-and-embed-dashboard): the feed, the worktree janitor and the sweep tick
      * wait on its sleeper, and they, the slot ledger, the tracker-health decorator and the remote
      * outage gate read its clock, as do the snapshot writer and ledger — no builder here constructs a sleeper of its own; the clone (D9 of
-     * add-project-registry) is read lazily: its bean exists once a project resolved.
+     * add-project-registry) is read lazily: its bean exists once a project resolved; the hold line
+     * renders the feed's provider-hold line in the operator's zone (NFR-O1 of add-subscription-limit-gate).
      */
     ServeAssembly(
             FactoryProperties factoryProperties,
             ServeProperties serveProperties,
             TimeEquipment time,
-            ObjectProvider<RegisteredClone> resolvedClone) {
+            ObjectProvider<RegisteredClone> resolvedClone,
+            ProviderHoldLine holdLine) {
         this.factoryProperties = factoryProperties;
         this.serveProperties = serveProperties;
         this.time = time;
         this.resolvedClone = resolvedClone;
+        this.holdLine = holdLine;
     }
 
     /** FR8, D12 of add-serve-observability: the health decorator every downstream caller shares. */
@@ -131,10 +137,9 @@ final class ServeAssembly {
         return new SweepTickLog(keptReapAge, time.clock(), SweepVital.MAX_KEPT_INVENTORY);
     }
 
+    /** FR7 of add-subscription-limit-gate: the feed decides before a claim, so it judges by the startup law. */
     FeedAutomaton feedAutomaton(
-            TrackerConfig trackerConfig,
-            Tracker tracker,
-            InstanceId instanceId,
+            BoundTracker served,
             SlotLedger slotLedger,
             TakeSlotRunner slotRunner,
             DirtyNotifier dirtyNotifier,
@@ -149,8 +154,18 @@ final class ServeAssembly {
                         trackerProperties.abortBackoffBase(),
                         trackerProperties.abortBackoffCap(),
                         new Random()),
-                trackerConfig.wipLimit());
-        return assembly.feedAutomaton(tracker, instanceId, slotLedger, slotRunner, dirtyNotifier, conditions);
+                served.trackerConfig().wipLimit(),
+                holdLine);
+        var providerConditions = new ProviderConditions(
+                served.tracker(), served.accounts(), DeclaredExecutors.of(served.definition()), time.clock());
+        return assembly.feedAutomaton(
+                served.tracker(),
+                served.instanceId(),
+                slotLedger,
+                slotRunner,
+                dirtyNotifier,
+                conditions,
+                providerConditions);
     }
 
     /**

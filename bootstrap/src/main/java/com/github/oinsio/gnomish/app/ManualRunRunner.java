@@ -3,14 +3,12 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.adapter.git.GitVersionCheck;
 import com.github.oinsio.gnomish.app.conformance.ExecutorVerifyCommand;
 import com.github.oinsio.gnomish.app.doctor.DoctorCommand;
-import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.status.MdcEventListener;
 import java.io.IOException;
 import org.jspecify.annotations.NullMarked;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
@@ -90,8 +88,8 @@ public final class ManualRunRunner implements ApplicationRunner {
      * assert the in-place assembly carries no mid-round push decoration.
      */
     final ManualRunDrive drive;
-    /** The console owner bound to standard error; see {@link ManualRunConfiguration#errorConsoleIO}. */
-    private final ConsoleIO errorConsole;
+    /** The exception reporting over the error console; see {@link ManualRunConfiguration#runExceptionReporting}. */
+    private final RunExceptionReporting reporting;
 
     ManualRunRunner(
             GitVersionCheck gitVersionCheck,
@@ -100,21 +98,21 @@ public final class ManualRunRunner implements ApplicationRunner {
             DoctorCommand doctorCommand,
             ExecutorVerifyCommand executorVerifyCommand,
             ManualRunDrive drive,
-            @Qualifier("errorConsoleIO") ConsoleIO errorConsoleIO) {
+            RunExceptionReporting reporting) {
         this.gitVersionCheck = gitVersionCheck;
         this.subcommandDispatch = subcommandDispatch;
         this.projectCommand = projectCommand;
         this.doctorCommand = doctorCommand;
         this.executorVerifyCommand = executorVerifyCommand;
         this.drive = drive;
-        this.errorConsole = errorConsoleIO;
+        this.reporting = reporting;
     }
 
     /** Empty command line → no-op (FR12); otherwise dispatches or drives the run (see class javadoc). */
     @Override
     public void run(ApplicationArguments args) throws IOException, InterruptedException {
         try {
-            RunExceptionReporting.run(
+            reporting.run(
                     () -> {
                         // FR7, design D2 of add-doctor-command: doctor reports the git floor as
                         // one of its checks, so it is dispatched before the floor can refuse.
@@ -139,8 +137,7 @@ public final class ManualRunRunner implements ApplicationRunner {
                         }
                         drive.drive(args);
                     },
-                    log,
-                    errorConsole);
+                    log);
         } finally {
             MDC.remove(TASK_ID_KEY);
             // FR8: backstop for a run that ended without TaskFinished (an abort thrown out of

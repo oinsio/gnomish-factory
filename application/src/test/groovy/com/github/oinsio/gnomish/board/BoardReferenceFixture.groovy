@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.board
 
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimVersion
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask
@@ -69,6 +70,6 @@ final class BoardReferenceFixture {
             new OpenTask(new TaskRef('github:h/3'), new TrackerTaskState.AwaitingHuman(ParkReason.CHECKPOINT), null, UntrustedText.tracker('Checkpoint pause'))
         ]
 
-        return BoardModel.build(ready, open, true, GENERATED_AT, new EligibilityInputs(BASE, CAP, OPEN_FRONT_COUNT, WIP_LIMIT))
+        return BoardModel.build(ready, open, true, GENERATED_AT, new EligibilityInputs(BASE, CAP, OPEN_FRONT_COUNT, WIP_LIMIT, FeedProviderConditions.emptyView()))
     }
 }

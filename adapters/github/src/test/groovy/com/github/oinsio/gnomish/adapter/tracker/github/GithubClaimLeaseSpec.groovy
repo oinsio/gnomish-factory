@@ -16,9 +16,11 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.githubapi.GithubConditionalRequestCache
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubHttpException
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.tomakehurst.wiremock.WireMockServer
@@ -43,7 +45,7 @@ class GithubClaimLeaseSpec extends Specification {
     WireMockServer wireMock
 
     def setup() {
-        wireMock = new WireMockServer(0)
+        wireMock = LoopbackWireMock.server()
         wireMock.start()
     }
 
@@ -64,11 +66,11 @@ class GithubClaimLeaseSpec extends Specification {
                 .build()
     }
 
-    private GithubClaimLease newLease(String readyLabel = 'gnomish:ready',
-            String workingLabel = 'gnomish:working') {
+    private GithubClaimLease newLease() {
         def httpClient = new GithubHttpClient(GithubTestEndpoints.loopback(URI.create(wireMock.baseUrl())), 'tok', fastRetryConfig())
         def labelOps = new GithubLabelOps(httpClient)
-        new GithubClaimLease(httpClient, labelOps, readyLabel, workingLabel, new VirtualClock())
+        new GithubClaimLease(httpClient, labelOps, new GithubIssueReader(new GithubConditionalRequestCache(httpClient)),
+                FixtureSeeder.LABELS, new VirtualClock())
     }
 
     private TaskRef refFor(int issueNumber) {

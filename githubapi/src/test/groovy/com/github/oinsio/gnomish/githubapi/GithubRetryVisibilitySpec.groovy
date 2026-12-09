@@ -28,7 +28,7 @@ class GithubRetryVisibilitySpec extends Specification {
     LogCaptureSupport logs
 
     def setup() {
-        wireMock = new WireMockServer(0)
+        wireMock = LoopbackWireMock.server()
         wireMock.start()
         logs = LogCaptureSupport.attach(GithubHttpClient, Level.DEBUG)
     }

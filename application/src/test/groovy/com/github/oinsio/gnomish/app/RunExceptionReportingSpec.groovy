@@ -8,17 +8,23 @@ import com.github.oinsio.gnomish.app.port.git.GitVersionRefusedException
 import com.github.oinsio.gnomish.app.port.git.UnsupportedStateFileVersionException
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableException
 import com.github.oinsio.gnomish.app.port.run.ImageContractRefusedException
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
+import java.time.Instant
+import java.time.ZoneId
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import spock.lang.Specification
@@ -36,6 +42,12 @@ class RunExceptionReportingSpec extends Specification implements StdoutCaptureFi
 
     private static final Logger LOG = LoggerFactory.getLogger(RunExceptionReportingSpec)
 
+    /** The operator's zone the reporter is handed: never the machine's, so the line is the same everywhere. */
+    private static final ZoneId MOSCOW = ZoneId.of('Europe/Moscow')
+
+    /** The operator's accounts: {@code claude} runs under {@code team-a}, graded as the run's load grades it. */
+    private static final ProviderAccounts ACCOUNTS = ProviderAccounts.gradedAtLoad([claude: 'team-a'])
+
     /** What the reporter rethrew, captured so a scenario can assert it travelled through UNCHANGED. */
     private Throwable rethrown = null
 
@@ -50,7 +62,7 @@ class RunExceptionReportingSpec extends Specification implements StdoutCaptureFi
         System.err = new PrintStream(captured, true, 'UTF-8')
         rethrown = null
         try {
-            RunExceptionReporting.run(action, LOG, liveErrorConsole())
+            new RunExceptionReporting(liveErrorConsole(), new ProviderHoldLine(MOSCOW), ACCOUNTS).run(action, LOG)
         } catch (Throwable t) {
             rethrown = t
         } finally {
@@ -161,6 +173,40 @@ class RunExceptionReportingSpec extends Specification implements StdoutCaptureFi
 
         then:
         logs.list.isEmpty()
+
+        cleanup:
+        logs.detach()
+    }
+
+    // FR14, UX4 of add-subscription-limit-gate: a provider hold ends run with its one line on stderr —
+    // the account (the operator's setting), the executor, the reason and the reset time in the operator's zone and in UTC — backed by one
+    // coded WARN and no stack, and the refusal travels on to the exit-code mapper's 17. run has no
+    // tracker, so nothing here or after it records a condition.
+    // Scenario: cli/manual-run / A provider hold in run exits 17
+    def "FR14, UX4: a provider hold prints the account, the executor, the reason and the reset time, warns once and exits 17"() {
+        given:
+        def logs = LogCaptureSupport.attach(RunExceptionReportingSpec)
+        def held = new ProviderHoldRefusal('claude', InfrastructureReason.QUOTA,
+                Instant.parse('2027-01-15T08:00:00Z'), ModelScope.ALL)
+        def line = "gnomish run stopped: account 'team-a': executor 'claude' reported a provider hold (quota) until" +
+                " 2027-01-15 11:00:00 Europe/Moscow (2027-01-15 08:00:00 UTC) on every model;" +
+                ' the round is not recorded, no stage attempt is burned, and no condition is recorded'
+
+        when:
+        def output = reportOf({
+            throw held
+        } as RunExceptionReporting.ThrowingAction)
+
+        then:
+        output.trim() == line
+        rethrown.is(held)
+        new RunExitCodeMapper().getExitCode(rethrown) == 17
+
+        and:
+        logs.list.size() == 1
+        logs.list[0].level == Level.WARN
+        logs.list[0].formattedMessage == OperatorEvent.RUN_PROVIDER_HELD.head() + line
+        logs.list[0].throwableProxy == null
 
         cleanup:
         logs.detach()

@@ -185,15 +185,22 @@ Rules your adapter must uphold:
 
 ## 2. Per-operation port semantics
 
-The `Tracker` interface (`app/port/tracker/Tracker.java`) has exactly fourteen
-operations. Implement all fourteen; there is no partial adapter. Ten are the
-core feed/coordination/correspondence operations; `recordProgress` persists a
-durable-progress marker; and the three lease-maintenance operations `listOpen`,
-`heartbeat`, and `removeStaleClaim` keep and reap the claim lease.
+The `Tracker` interface (`app/port/tracker/Tracker.java`) has exactly twenty-one
+operations. Implement all twenty-one; there is no partial adapter. Sixteen are
+declared on `Tracker` itself: eleven core feed/coordination/correspondence
+operations (`declineFinished` among them); `recordProgress`, which persists a
+durable-progress marker; the three lease-maintenance operations `listOpen`,
+`heartbeat`, and `removeStaleClaim`, which keep and reap the claim lease; and
+`repairIndex`, which brings a task's labels back to what its markers record.
+The other five are the **condition-task** operations `listConditions`,
+`recordCondition`, `closeCondition`, `callHumanOnCondition` and `markHeld`,
+declared on `ConditionTracker` (`app/port/tracker/ConditionTracker.java`), which
+`Tracker` extends (add-subscription-limit-gate, FR16; see "Condition tasks"
+below the table).
 
 | Operation                                                                            | Contract                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 |--------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `List<ReadyTask> listReady(int limit)`                                               | Returns unclaimed tasks in **your adapter's own queue order**, each paired with `AbortFacts`. This is the raw feed only — it must **never** filter by abort backoff. Deciding whether an entry with unexpired backoff should be skipped is core policy applied over the facts you report; filtering it yourself breaks the contract.                                                                                                                                                                                                                                                                                                                                                                          |
+| `List<ReadyTask> listReady(int limit)`                                               | Returns unclaimed tasks in **your adapter's own queue order**, each paired with `AbortFacts`. This is the raw feed only — it must **never** filter by abort backoff. Deciding whether an entry with unexpired backoff should be skipped is core policy applied over the facts you report; filtering it yourself breaks the contract. Each entry also carries `heldBy`: the `ConditionIdentity` named by the task's latest held marker (`markHeld`) when no claim followed that marker, `null` otherwise — derived from the history the listing already reads, never by an extra request. A condition task is never an entry.                                                                                                                                                                                                                                                                                                                                                                          |
 | `TrackerTask fetchTask(TaskRef ref)`                                                 | Returns the full fact set: frozen `TaskSnapshot`, current `TrackerTaskState` (with holder for `Working`, reason for `AwaitingHuman`), `AbortFacts`, and the whole-thread facts `finished` and `tenureBoundary` (§5). A closed/nonexistent task returns `TrackerTaskState.Gone` — never an exception.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `List<HumanReply> collectDecisions(TaskRef ref)`                                     | Returns human reply comments/replies posted **after the last `acknowledgeDecision` call**, in posting order. Empty means either nobody replied yet, or the most recent reply was already consumed — these two cases are indistinguishable by design.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `ClaimResult claim(TaskRef ref, String instanceId)`                                  | Must be **observably atomic**: under a concurrent race, exactly one caller receives `Acquired`, every other caller receives `Held(winner)` naming the actual winner. This is the hardest operation to implement correctly — see §3.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -206,17 +213,49 @@ durable-progress marker; and the three lease-maintenance operations `listOpen`,
 | `void postNote(TaskRef ref, String text)`                                            | Posts free text without changing logical state — the catch-all for anything that is neither a park report, a finish summary, nor a decision ack.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `List<OpenTask> listOpen()`                                                          | Returns the **open** tasks — `Working` and `AwaitingHuman` only — each with its logical state; a `Working` entry additionally carries its holder (read from `Working(holder)` inside the state, not duplicated on `OpenTask`) and an opaque **claim version** `ClaimVersion(markerId, updatedAt)`. Never returns `Ready`/`Finished`/`Gone`, and never non-task artifacts (e.g. GitHub pull requests). A `Working` task whose claim marker is missing is reported with an **absent (null)** claim version — core decides what that means. Report version **facts only**; the TTL/staleness policy and observation memory live in core. There is **no `limit`** parameter — the reaper needs the full open set. |
 | `HeartbeatResult heartbeat(TaskRef ref, String progressPayload)`                     | Updates the caller's **existing** claim marker in place — refreshing its version and the human-readable `progressPayload` — with **no new coordination artifact**, one write. Returns `Beaten(newVersion)` on success or `ClaimGone()` when the claim was reaped or taken over — a protocol **signal**, a distinct result, **not** an exception. A task the tracker **no longer holds at all** is the strongest form of this and also returns `ClaimGone()`, never an exception. An infrastructure failure (network, 5xx) is retryable and is signalled by **throwing**; do **not** model it as `ClaimGone`, so a transient outage is never confused with a lost claim.                                       |
-| `RemoveStaleClaimResult removeStaleClaim(TaskRef ref, ClaimVersion observedVersion)` | As **one** operation, given the observed stale version: record a structural holder-transition marker ("stale claim removed") naming the dead holder, remove the dead claim marker, and return the task to `Ready`. It **never** claims the task for the caller. On version mismatch (the claim was beaten, already removed, or replaced) it is a **safe no-op** returning `Mismatch(currentVersion)` — this is what makes concurrent removals converge; when the claim is already gone (or the task itself no longer exists) the current version is **absent (`null`)**. Used by **both** the reaper and a confirmed operator takeover.                                                                       |
+| `void declineFinished(TaskRef ref, String message)`                                  | Declines a `Ready` task whose history already carries a finish report (a terminal task a human reopened): restore its terminal status **first**, then post `message`. Idempotent: on a task that is already terminal it changes nothing and posts nothing. |
+| `RemoveStaleClaimResult removeStaleClaim(TaskRef ref, ClaimFacts observedClaim)` | As **one** operation, given the observed stale claim (a live claim compared by version, or a dead footprint compared by its own identity): record a structural holder-transition marker ("stale claim removed") naming the dead holder, remove the dead claim marker, and return the task to `Ready`. It **never** claims the task for the caller. On version mismatch (the claim was beaten, already removed, or replaced) it is a **safe no-op** returning `Mismatch(currentVersion)` — this is what makes concurrent removals converge; when the claim is already gone (or the task itself no longer exists) the current version is **absent (`null`)**. Used by **both** the reaper and a confirmed operator takeover.                                                                       |
+| `RepairIndexResult repairIndex(TaskRef ref, TrackerFacts observedFacts)`              | Brings the task's labels to the state its markers imply, given the facts the caller classified: restores `Ready` for a working-labelled task with no claim footprint, or completes the transition the newest boundary marker implies. Records a structural repair marker **before** the label flips; re-checks the facts first and is a safe no-op (`Unchanged`) when they moved. Never claims, never re-executes recorded work. |
+| `List<ConditionTask> listConditions()`                                               | Returns every **open** condition task with its record as written and its called-human fact, in **one** read whatever the number of tasks. Two condition tasks of one identity are two entries — never fold them; a record you cannot parse is an entry marked unreadable, never an omission. |
+| `ConditionRef recordCondition(@Nullable ConditionRef open, ConditionRecord record, ConditionText text)` | Creates a condition task carrying `record` and the finished `text` (title and body) when `open` is null, or replaces the record and text of the one `open` names. When `open` names a condition task that is closed, or one your tracker does not know, **create a new one** and return its reference — decided by the write's own response, never by a read before it. Never reopen a closed one, never change its called-human fact. |
+| `void closeCondition(ConditionRef ref)`                                              | Closes a condition task, after which no listing reports it. Closing one that is already closed succeeds and changes nothing. |
+| `void callHumanOnCondition(ConditionRef ref)`                                        | Puts an open condition task into your tracker's needs-human state, which the next `listConditions` reports as its called-human fact. Idempotent; never reopens a closed one. |
+| `void markHeld(TaskRef ref, ConditionIdentity condition, String note)`               | Records on a claimed task, under the caller's claim, which condition holds it, with `note` as the human text. Changes no state and no abort fact. Idempotent per claim tenure: one marker, carrying the latest condition and note. A later `listReady` entry reports `condition` as `heldBy` until a claim follows the marker. |
 
 Two cross-cutting rules apply to every operation:
 
 - **Report rendering happens in core.** Every method that carries a report or
-  note (`park`, `finish`, `acknowledgeDecision`, `postNote`) receives
+  note (`park`, `finish`, `declineFinished`, `acknowledgeDecision`,
+  `postNote`, `recordCondition`, `markHeld`) receives
   **finished text plus structural fields** — never an engine domain model
   (e.g. never a `StatusReport` object). Your adapter's only job is to persist
   and post that text; it must not attempt to re-render or reinterpret it.
 - **`instanceId`/`holder`/`otherInstance` are plain `String`s** in the current
   port shape (task 1.2 of this change); treat them as opaque identifiers.
+
+**Condition tasks.** A condition task is a tracker item the factory writes to
+record a **provider hold** — one limit of one executor's provider account
+(`docs/glossary.md`). It is identified by a `ConditionIdentity`: a
+`ConditionKey(executor, account)` — both components condition tokens,
+`[A-Za-z0-9][A-Za-z0-9._@+-]{0,127}` — and a model scope. Your adapter keeps
+and lists the record; it never folds duplicates, compares instants or decides
+whether a condition is in force — that is core policy with one owner. Three
+rules bind every adapter:
+
+- **A condition task is never a task.** `listReady`, `listOpen`, `fetchTask`
+  and `claim` must never report, fetch or acquire one, whatever other state
+  marker it carries; its needs-human state counts against no WIP limit and
+  reaches no reaper.
+- **No operation takes a lock or decides a winner.** Two instances may each
+  create a condition task of one identity; an update is last-write-wins and a
+  close is idempotent. Core reads the duplicates as one condition and closes
+  them all.
+- **The record is untrusted text on the way back.** A human can edit it, so
+  read every field against a grammar and report a garbled record as
+  unreadable instead of failing the listing of the others.
+
+The decision behind this surface is
+[ADR 0023](../adr/0023-account-facts-in-the-tracker.md).
 
 ### Claim-version obligations
 
@@ -370,9 +409,14 @@ labels, one label per state, defaults:
 | Logical state                | Default label         | Default color                                                  |
 |------------------------------|-----------------------|----------------------------------------------------------------|
 | `Ready`                      | `gnomish:ready`       | `2ea44f` (green)                                               |
-| `Working`                    | `gnomish:working`     | `0366d6` (blue, code default in `GithubTrackerAdapterFactory`) |
+| `Working`                    | `gnomish:working`     | `1f6feb` (blue)                                                |
 | `AwaitingHuman` (any reason) | `gnomish:needs-human` | `d73a4a` (red)                                                 |
-| `Finished`                   | `gnomish:delivered`   | `6f42c1` (purple, code default)                                |
+| `Finished`                   | `gnomish:delivered`   | `8250df` (purple)                                              |
+| — (a condition task)         | `gnomish:condition`   | `fbca04` (yellow)                                              |
+
+The defaults live in `GithubTrackerAdapterFactorySupport`. The fifth label,
+`condition`, is not a logical state: it marks an issue as a condition task
+(see "Condition tasks" below).
 
 All `AwaitingHuman` reasons (`ESCALATION`/`CHECKPOINT`/`INFRA`) share the
 single `needs-human` label — the specific reason lives in the report comment
@@ -420,8 +464,11 @@ GitHub renders HTML comments invisibly, so a human sees only the prose line
 while a fresh adapter instance parses `kind`/`instance`/`at`/`version` back out of
 the raw comment body. The marker-kind vocabulary (`GithubMarkerKind`) is
 `claim`, `abort`, `ack`, `note`, `park`, `finish`, `progress` (a
-durable-progress anchor that is not a claim boundary), and
-`stale_claim_removed` (a reaper's removal boundary marker) — the wire value is
+durable-progress anchor that is not a claim boundary),
+`stale_claim_removed` (a reaper's removal boundary marker), `index_repair`
+(the record `repairIndex` writes before its label flips; not a claim
+boundary), and `held` (the `markHeld` marker, carrying the condition's
+executor, account and model scope, with the note as its human text) — the wire value is
 always the lowercase enum name, decoupled from Java constant naming so the JSON
 is stable across refactors. `park` and `finish` are dedicated, structurally
 distinct kinds (the `enforce-finish-terminality` change split the retired
@@ -477,6 +524,27 @@ all built on the claim comment resolved above:
   `stale_claim_removed`) the re-claim verify-read anchors on, so a dead claim
   comment whose delete did not land can never win the next lease round.
 
+**Condition tasks.** A condition task is an open issue wearing the condition
+label. `recordCondition` creates it, or edits the title and body of the issue
+`open` names; when that edit's response shows the issue closed, or a 404/410,
+the adapter creates a new issue instead (`GithubConditions`). The title is the
+caller's `ConditionText.title()`; the body opens with a hidden one-line record,
+rendered and read back by `GithubConditionRecord`:
+
+```
+<!-- gnomish-condition {"executor":"claude","account":"default","reason":"quota","scope":["opus"],"resetsAt":"2026-12-09T15:00:00Z","strikes":1,"recordedBy":"gnomish-factory-x7k2q1","recordedAt":"2026-12-09T10:00:00Z"} -->
+```
+
+followed by the caller's text. `listConditions` lists open issues by the
+condition label in one request, whatever the number of tasks; `closeCondition` closes the issue, and
+`callHumanOnCondition` adds the needs-human label beside the condition label.
+The ready query, the open query and the single-issue fetch drop every issue
+wearing the condition label, whatever other factory label it wears. The held
+fact of a `listReady` entry is read from the comments the listing already
+fetches (`GithubHeldFact`): the latest `held` marker counts unless a claim
+followed it, judged by claim epoch rather than by a claim comment the reaper
+may have deleted since.
+
 ### 4.2 Redmine statuses — a thought-through sketch (NOT implemented)
 
 Everything in this subsection is a design exercise to show how the same
@@ -514,7 +582,7 @@ provisioned per-project ahead of time, unlike GitHub's issue comments which
 need no upfront schema.
 
 This sketch is meant to illustrate that the *port's* three-level model and its
-fourteen operations transfer cleanly to a tracker with very different physical
+twenty-one operations transfer cleanly to a tracker with very different physical
 primitives (scalar status vs. label set, optimistic-lock PUT vs. comment-order
 race, visible journal notes vs. invisible HTML comments) — the adapter's job
 is exactly this translation, and the contract suite is what proves the
@@ -651,7 +719,7 @@ other safety net — there is no hardcoded fallback list in the launcher. This
 is by design (design decision D17): a hardcoded list in the launcher would
 mean every new adapter has to edit executor code; declaring the names on your
 own adapter's registration seam keeps the `Tracker` runtime port at exactly
-its fourteen operations while staying extensible.
+its twenty-one operations while staying extensible.
 
 ### 6.2 Designator obligations (base-ref resolution)
 

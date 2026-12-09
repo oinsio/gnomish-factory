@@ -1,11 +1,13 @@
 package com.github.oinsio.gnomish.app.serve
 
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
+import com.github.oinsio.gnomish.app.take.FeedSelection
 import com.github.oinsio.gnomish.app.take.FinishedDecline
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.BudgetedVirtualSleeper
@@ -35,7 +37,8 @@ class FeedCycleSlotStateSpec extends Specification {
             Duration.ofSeconds(1)
         }, RepeatSuppressorFixture.quiet())
         def resilience = new FeedResilience(
-                outageRetry, new FinishedDecline(RepeatSuppressorFixture.quiet()), DaemonConditionFixtures.closedConditions())
+                outageRetry, new FinishedDecline(RepeatSuppressorFixture.quiet()), DaemonConditionFixtures.closedConditions(),
+                FeedProviderConditions.none(new VirtualClock()), DaemonConditionFixtures.holdLog())
         // Each slot runs until the spec lets its task finish, so the slots really are full at once.
         def runner = { TaskRef ref ->
             finishTasks.await(5, TimeUnit.SECONDS)
@@ -47,8 +50,8 @@ class FeedCycleSlotStateSpec extends Specification {
 
     private void fillOneSlot(FeedCycle cycle) {
         ledger.acquire()
-        def poll = cycle.poll(new VirtualClock().instant())
-        cycle.claimOrAbandon(poll.candidates().findAll {
+        def poll = cycle.poll(new VirtualClock().instant(), cycle.cycleHold())
+        claim(cycle, poll.candidates().findAll {
             !(it.ref() in ledger.occupiedRefs())
         })
     }
@@ -84,5 +87,10 @@ class FeedCycleSlotStateSpec extends Specification {
 
     private static ReadyTask ready(String id) {
         new ReadyTask(new TaskRef(id), AbortFacts.none(), true, false, UntrustedText.tracker('fixture title'))
+    }
+
+    /** One cycle's claim walk under that cycle's own hold question, as the automaton asks it. */
+    private static void claim(FeedCycle cycle, List<ReadyTask> candidates) {
+        cycle.claimOrAbandon(candidates, cycle.cycleHold())
     }
 }

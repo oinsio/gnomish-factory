@@ -23,13 +23,16 @@ package com.github.oinsio.gnomish.app.take;
  *   <tr><td>{@link TakeResult.InfrastructureUnavailable}</td><td>16</td><td>released, dependency unreachable</td></tr>
  *   <tr><td>{@link TakeResult.OperatorPreconditionUnmet}</td><td>8</td><td>released, operator precondition
  *       refused (FR14 of add-sandbox-base-image)</td></tr>
+ *   <tr><td>{@link TakeResult.ProviderHeld}</td><td>17</td><td>released, provider hold (FR14 of
+ *       add-subscription-limit-gate)</td></tr>
  * </table>
  *
  * <p>Exhaustive switch, no {@code default} arm: a new {@link TakeResult} variant must
  * update this mapping deliberately, matching the project's existing discipline for
  * sealed-type switches (e.g. {@link TakeOutcomeMapper#map}).
  *
- * <p>Implements FR9, FR10, FR15, D16 of add-tracker-port; FR14 of add-sandbox-base-image.
+ * <p>Implements FR9, FR10, FR15, D16 of add-tracker-port; FR14 of add-sandbox-base-image; FR14 of
+ * add-subscription-limit-gate.
  */
 public final class TakeExitCodeMapper {
 
@@ -56,6 +59,7 @@ public final class TakeExitCodeMapper {
             case TakeResult.Skipped ignored -> 15;
             case TakeResult.InfrastructureUnavailable ignored -> 16;
             case TakeResult.OperatorPreconditionUnmet ignored -> 8;
+            case TakeResult.ProviderHeld ignored -> 17;
         };
     }
 }

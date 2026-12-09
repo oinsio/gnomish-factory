@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import static com.github.tomakehurst.wiremock.client.WireMock.get
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
 
 import com.github.oinsio.gnomish.adapter.agent.program.ProgramRoundEquipment
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
@@ -36,6 +35,7 @@ import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.RoleInputs
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Workspace
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.httpegress.OperatorEgress
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import com.github.tomakehurst.wiremock.WireMockServer
@@ -57,7 +57,7 @@ class ScmBuiltInsWithoutBundleSpec extends Specification {
     private static final String SHA = 'b' * 40
 
     @Shared
-    WireMockServer platform = new WireMockServer(wireMockConfig().dynamicPort())
+    WireMockServer platform = new WireMockServer(LoopbackWireMock.options())
 
     def setupSpec() {
         platform.start()

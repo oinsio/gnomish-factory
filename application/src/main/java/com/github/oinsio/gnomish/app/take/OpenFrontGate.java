@@ -38,7 +38,8 @@ public final class OpenFrontGate {
      * Whether {@code candidate} is still claimable at the moment its turn
      * comes up in a claim loop (design D5).
      *
-     * <p>A returned candidate ({@link ReadyTask#returned()}) is always
+     * <p>A returned candidate ({@link HeldTaskPolicy#givenBack}: its
+     * history shows it was given back, or it carries a held fact) is always
      * eligible; {@code openFrontCount} is not invoked in that case. A fresh
      * candidate is eligible iff a freshly re-read open-front count is still
      * below {@code wipLimit}.
@@ -54,7 +55,7 @@ public final class OpenFrontGate {
      * @return {@code true} iff the candidate may be claimed now
      */
     public static boolean isStillEligible(ReadyTask candidate, IntSupplier openFrontCount, int wipLimit) {
-        if (candidate.returned()) {
+        if (HeldTaskPolicy.givenBack(candidate)) {
             return true;
         }
         return openFrontCount.getAsInt() < wipLimit;

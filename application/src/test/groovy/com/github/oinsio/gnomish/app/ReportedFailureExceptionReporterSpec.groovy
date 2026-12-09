@@ -1,5 +1,8 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal
+import com.github.oinsio.gnomish.domain.engine.ModelScope
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import spock.lang.Specification
 
 /**
@@ -29,7 +32,9 @@ class ReportedFailureExceptionReporterSpec extends Specification {
             // FR7 of add-project-registry: the loader printed the report before the context existed
             new ConfigurationViolationsException([
                 'factory.x is not a known key'
-            ])
+            ]),
+            // FR14 of add-subscription-limit-gate: the run printed the hold's line on stderr
+            new ProviderHoldRefusal('claude', InfrastructureReason.QUOTA, null, ModelScope.ALL)
         ]
     }
 

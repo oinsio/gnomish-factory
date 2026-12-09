@@ -82,20 +82,22 @@ class ExecutorOutcomeClassifierSpec extends Specification {
 
     // FR19, FR2 of migrate-verify-to-executor-contract (D21, D22; human decision 2026-11-12): the
     // readers ask the owner instead of reading the status, and each answer is the table read once
-    def "the owner answers its readers for #row: verifiable #verifiable, pending #pending, failure #failure"() {
+    // FR10 of add-subscription-limit-gate (D18): the closer's proof asks the owner whether the round completed
+    def "the owner answers its readers for #row: verifiable #verifiable, completed #completed, pending #pending, failure #failure"() {
         expect:
         ExecutorOutcomeClassifier.verifiable(input) == verifiable
+        ExecutorOutcomeClassifier.completed(input) == completed
         ExecutorOutcomeClassifier.pending(input) == Optional.ofNullable(pending ? input.status() : null)
         ExecutorOutcomeClassifier.failure(input) == Optional.ofNullable(failure ? input.status() : null)
 
         where:
-        row | input || verifiable | pending | failure
-        'completed' | result(new ExecutionResult.Completed()) || true | false | false
-        'completed + verdict reply' | result(new ExecutionResult.Completed(), REPLY) || true | false | false
-        'completed + decision-request' | result(new ExecutionResult.Completed(), QUESTION) || false | false | false
-        'failed/quality' | result(failed(ExecutionResult.FailureClass.QUALITY)) || false | false | true
-        'failed/infrastructure' | result(failed(ExecutionResult.FailureClass.INFRASTRUCTURE)) || false | false | true
-        'failed/limit' | result(failed(ExecutionResult.FailureClass.LIMIT)) || false | false | true
-        'pending' | result(PENDING) || false | true | false
+        row | input || verifiable | completed | pending | failure
+        'completed' | result(new ExecutionResult.Completed()) || true | true | false | false
+        'completed + verdict reply' | result(new ExecutionResult.Completed(), REPLY) || true | true | false | false
+        'completed + decision-request' | result(new ExecutionResult.Completed(), QUESTION) || false | true | false | false
+        'failed/quality' | result(failed(ExecutionResult.FailureClass.QUALITY)) || false | false | false | true
+        'failed/infrastructure' | result(failed(ExecutionResult.FailureClass.INFRASTRUCTURE)) || false | false | false | true
+        'failed/limit' | result(failed(ExecutionResult.FailureClass.LIMIT)) || false | false | false | true
+        'pending' | result(PENDING) || false | false | true | false
     }
 }

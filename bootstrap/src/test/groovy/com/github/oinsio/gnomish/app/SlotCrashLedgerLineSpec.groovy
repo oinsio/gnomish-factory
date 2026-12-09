@@ -146,7 +146,7 @@ class SlotCrashLedgerLineSpec extends Specification implements BareGitRepoFixtur
         def wiring = new SlotWiring(assembly, git, RegisteredCloneFixture.registered(tempDir.resolve('home'), cloneDir),
                 'taskId', new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [],
                 ContainerTakeSupportFixture.hostOnly(), new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
         def slotRunner = new TakeSlotRunner(wiring, new RunOrder(cloneDir, null, pipeline(), false), tracker, INSTANCE, conditions)
         def appender = new RotatingLedgerAppender(
                 new LedgerAppender(tempDir.resolve('placeholder'), new LedgerJsonMapper()), serveDir(), clock)

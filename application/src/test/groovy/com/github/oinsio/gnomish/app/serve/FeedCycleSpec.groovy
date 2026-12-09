@@ -4,18 +4,27 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
+import com.github.oinsio.gnomish.app.port.tracker.ConditionTracker
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
+import com.github.oinsio.gnomish.app.take.DaemonConditionKind
+import com.github.oinsio.gnomish.app.take.FeedSelection
 import com.github.oinsio.gnomish.app.take.FinishedDecline
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.egress.EgressRefusal
+import com.github.oinsio.gnomish.domain.egress.EgressRefusedException
 import com.github.oinsio.gnomish.domain.engine.fake.BudgetedVirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
+import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.testfixtures.logging.RepeatSuppressorFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -63,7 +72,8 @@ class FeedCycleSpec extends Specification {
         def outageRetry = new FeedOutageRetry(sleeper, {
             Duration.ofSeconds(1)
         }, RepeatSuppressorFixture.quiet())
-        def resilience = new FeedResilience(outageRetry, new FinishedDecline(RepeatSuppressorFixture.quiet()), new DaemonConditions(gate, []))
+        def resilience = new FeedResilience(outageRetry, new FinishedDecline(RepeatSuppressorFixture.quiet()), new DaemonConditions(gate, []),
+        FeedProviderConditions.none(new VirtualClock()), DaemonConditionFixtures.holdLog())
         new FeedCycle(new FeedTracker(tracker, INSTANCE), ledger, runner, new FeedSelection(BASE, CAP, 2, new Random(0)),
                 new FeedStateLogger(), resilience)
     }
@@ -88,7 +98,7 @@ class FeedCycleSpec extends Specification {
         ] as Tracker
 
         when:
-        cycle(tracker, ledger).claimOrAbandon([
+        claim(cycle(tracker, ledger), [
             returnedTask('github:o/r#1'),
             returnedTask('github:o/r#2')
         ])
@@ -116,7 +126,7 @@ class FeedCycleSpec extends Specification {
         gate.openOnFailure("boom")
 
         when:
-        cycle(tracker, ledger, { TaskRef ref -> } as SlotRunner, gate).claimOrAbandon([
+        claim(cycle(tracker, ledger, { TaskRef ref -> } as SlotRunner, gate), [
             returnedTask('github:o/r#1'),
             returnedTask('github:o/r#2')
         ])
@@ -157,7 +167,7 @@ class FeedCycleSpec extends Specification {
         gate.openOnFailure('boom')
 
         when:
-        cycle(tracker, ledger, { TaskRef ref -> } as SlotRunner, gate).claimOrAbandon([returnedTask('github:o/r#1')])
+        claim(cycle(tracker, ledger, { TaskRef ref -> } as SlotRunner, gate), [returnedTask('github:o/r#1')])
 
         and: 'the gate later closes, ending the outage'
         clock.advance(Duration.ofSeconds(1))
@@ -180,7 +190,7 @@ class FeedCycleSpec extends Specification {
         ] as Tracker
 
         when:
-        cycle(tracker, ledger).claimOrAbandon([])
+        claim(cycle(tracker, ledger), [])
 
         then:
         ledger.freeSlots() == 1
@@ -210,7 +220,7 @@ class FeedCycleSpec extends Specification {
         def fresh = new ReadyTask(new TaskRef('github:o/r#1'), AbortFacts.none(), false, false, UntrustedText.tracker('fixture title'))
 
         when:
-        cycle(tracker, ledger).claimOrAbandon([fresh])
+        claim(cycle(tracker, ledger), [fresh])
 
         then: 'the WIP-blocked fresh candidate was never claimed, and the reserved permit was returned'
         claimCalls.get() == 0
@@ -248,7 +258,7 @@ class FeedCycleSpec extends Specification {
 
         when: 'the zombie ref leads the candidate list'
         try {
-            cycle(tracker, ledger).claimOrAbandon([
+            claim(cycle(tracker, ledger), [
                 returnedTask('github:o/r#zombie'),
                 returnedTask('github:o/r#other')
             ])
@@ -285,7 +295,7 @@ class FeedCycleSpec extends Specification {
         ] as Tracker
 
         when:
-        cycle(tracker, ledger).claimOrAbandon([
+        claim(cycle(tracker, ledger), [
             returnedTask('github:o/r#zombie')
         ])
 
@@ -313,7 +323,7 @@ class FeedCycleSpec extends Specification {
         ] as Tracker
 
         when:
-        cycle(tracker, ledger).claimOrAbandon([
+        claim(cycle(tracker, ledger), [
             returnedTask('github:o/r#zombie')
         ])
 
@@ -350,7 +360,7 @@ class FeedCycleSpec extends Specification {
         } as SlotRunner
 
         when:
-        cycle(tracker, ledger, runner).claimOrAbandon([returnedTask('github:o/r#1')])
+        claim(cycle(tracker, ledger, runner), [returnedTask('github:o/r#1')])
         runnerStarted.await(2, TimeUnit.SECONDS)
 
         then: 'the permit stays occupied by the claimed task, not returned to the pool'
@@ -365,5 +375,54 @@ class FeedCycleSpec extends Specification {
         // instead of hanging the spec in an unbounded awaitDrained().
         then: 'the finishing slot returns its permit within the bound, not stranding it'
         ledger.awaitDrained(Duration.ofSeconds(5))
+    }
+
+    /** One cycle's claim walk under that cycle's own hold question, as the automaton asks it. */
+    private static void claim(FeedCycle cycle, List<ReadyTask> candidates) {
+        cycle.claimOrAbandon(candidates, cycle.cycleHold())
+    }
+
+    // D11 of add-subscription-limit-gate: a feed that cannot list the provider conditions claims
+    // nothing that cycle — a refused listing opens its daemon condition and the poll reads as empty,
+    // with no ready listing at all.
+    def "D11: a poll whose cycle could not list the provider conditions reads as empty and lists no ready task"() {
+        given:
+        def clock = new VirtualClock()
+        def egress = new DaemonCondition(ConditionSubject.precondition(DaemonConditionKind.EGRESS, {
+            Optional.empty()
+        } as PreconditionRecheck), clock, new Random(0), Duration.ofSeconds(30), Duration.ofMinutes(10))
+        def refusing = [listConditions: {
+                ->
+                throw new EgressRefusedException(new EgressRefusal(EgressRefusal.Reason.NOT_ALLOWLISTED,
+                'https://api.github.com', 'host resolves outside the grant', 'tracker.github.api-url'))
+            }] as ConditionTracker
+        def resilience = new FeedResilience(
+                new FeedOutageRetry(new BudgetedVirtualSleeper(clock), {
+                    Duration.ofSeconds(1)
+                }, RepeatSuppressorFixture.quiet()),
+                new FinishedDecline(RepeatSuppressorFixture.quiet()),
+                new DaemonConditions(DaemonConditionFixtures.closedGate(), [egress]),
+                FeedProviderConditions.over(refusing, new PipelineDefinition('1', new AutonomyLimits(3), []), [:], clock),
+                DaemonConditionFixtures.holdLog())
+        def tracker = Mock(Tracker)
+        def cycle = new FeedCycle(new FeedTracker(tracker, INSTANCE), new SlotLedger(1, clock), { TaskRef ref -> } as SlotRunner,
+        new FeedSelection(BASE, CAP, 2, new Random(0)), new FeedStateLogger(), resilience)
+
+        def logs = LogCaptureSupport.attach(DaemonCondition)
+
+        when:
+        def poll = cycle.poll(clock.instant(), cycle.cycleHold())
+
+        then:
+        poll.candidates().isEmpty()
+        poll.readyTasks().isEmpty()
+        0 * tracker.listReady(_)
+        egress.isOpen()
+        logs.list*.formattedMessage.any {
+            it.startsWith(OperatorEvent.CONDITION_EGRESS_OPENED.head())
+        }
+
+        cleanup:
+        logs?.detach()
     }
 }

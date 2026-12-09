@@ -11,6 +11,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.PendingState
 import com.github.oinsio.gnomish.executorcontract.Status
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.tomakehurst.wiremock.WireMockServer
 import java.time.Duration
@@ -25,7 +26,7 @@ import spock.lang.Specification
  */
 class ScmStatusPendingStateSpec extends Specification {
 
-    WireMockServer scm = new WireMockServer(0)
+    WireMockServer scm = LoopbackWireMock.server()
 
     def setup() {
         scm.start()

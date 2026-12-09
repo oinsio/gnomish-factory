@@ -9,6 +9,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.tomakehurst.wiremock.WireMockServer
 import spock.lang.Specification
@@ -27,7 +28,7 @@ class GithubForeignRepoCheckSpec extends Specification {
     GithubForeignRepoCheck check
 
     def setup() {
-        wireMock = new WireMockServer(0)
+        wireMock = LoopbackWireMock.server()
         wireMock.start()
         def httpClient = new GithubHttpClient(GithubTestEndpoints.loopback(URI.create(wireMock.baseUrl())), 'tok')
         check = new GithubForeignRepoCheck(httpClient)

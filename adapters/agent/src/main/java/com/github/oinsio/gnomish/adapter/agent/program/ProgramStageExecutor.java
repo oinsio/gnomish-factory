@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent.program;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.github.oinsio.gnomish.adapter.agent.RoundAnswerFile;
 import com.github.oinsio.gnomish.adapter.agent.RoundDenialRead;
 import com.github.oinsio.gnomish.app.port.agent.NoOpenRoundException;
 import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource;
@@ -59,7 +61,8 @@ import org.slf4j.LoggerFactory;
  * engine writes its one operator line.
  *
  * <p>Implements FR5, FR10, FR14, FR21 of define-executor-contract; FR8 of add-command-executor; FR14, FR15 of
- * extract-agent-round-runner; FR10, FR11 of extract-agent-round-runner (a poll continues the open round); FR4 of add-subscription-limit-gate.
+ * extract-agent-round-runner; FR10, FR11 of extract-agent-round-runner (a poll continues the open round); FR4, FR17 of
+ * add-subscription-limit-gate (a round that asks has its question at its answer path before the close).
  */
 public final class ProgramStageExecutor implements StageExecutor {
 
@@ -139,7 +142,10 @@ public final class ProgramStageExecutor implements StageExecutor {
             // The close names its outcome by the one mapping's own judgement, made before it (design
             // D22 of migrate-verify-to-executor-contract): a round its program did not complete is
             // never resumed as an interrupted verification. The denials are read after the close
-            // and still join the mapped result.
+            // and still join the mapped result. A request the result asks is at the round's answer path
+            // before the close (design D13 of add-subscription-limit-gate), so a verifiable snapshot
+            // carries its question; a refused write throws into the discard below.
+            askedAtClose(round, result);
             round.closeRound(ProgramResultMapping.closeOf(contractRequest.role(), result));
             var denials = RoundDenialRead.onFinish(round);
             return ProgramResultMapping.toEngine(name, contractRequest.role(), key, result, denials, List.of());
@@ -160,6 +166,14 @@ public final class ProgramStageExecutor implements StageExecutor {
                     request,
                     UntrustedText.subprocess(subject.named(name) + "the round failed before its result was read: " + e),
                     denials);
+        }
+    }
+
+    /** Puts the decision request a terminal result asks at the round's answer path, through its one writer. */
+    private static void askedAtClose(RoundEnvironmentSource.Round round, ExecutorResult result) {
+        JsonNode asked = ProgramCompletedAnswer.askedOf(result);
+        if (asked != null) {
+            RoundAnswerFile.put(round.environment(), round.answerFilePath().toString(), asked);
         }
     }
 

@@ -1,7 +1,10 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.FactoryProperties;
+import com.github.oinsio.gnomish.app.condition.DeclaredExecutors;
+import com.github.oinsio.gnomish.app.condition.ProviderConditions;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
+import com.github.oinsio.gnomish.app.take.FeedSelection;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler;
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig;
@@ -77,10 +80,18 @@ record TakeDispatcher(
         FactoryProperties.Tracker trackerProperties = factoryProperties.tracker();
         var bareAuto = new TakeBareAuto(
                 wiring,
-                trackerProperties.abortBackoffBase(),
-                trackerProperties.abortBackoffCap(),
-                bound.trackerConfig().wipLimit(),
-                new Random());
+                new FeedSelection(
+                        trackerProperties.abortBackoffBase(),
+                        trackerProperties.abortBackoffCap(),
+                        bound.trackerConfig().wipLimit(),
+                        new Random()),
+                // FR7, FR9 of add-subscription-limit-gate: the bound tracker's conditions, judged
+                // against the startup law and the factory's accounts on the run's one clock.
+                new ProviderConditions(
+                        bound.tracker(),
+                        bound.accounts(),
+                        DeclaredExecutors.of(bound.definition()),
+                        wiring.time().clock()));
         // The bare-mode place a TakeArguments becomes a run order (D1 of introduce-take-order). The
         // parser refuses --base on bare take, and a bare take has always salvaged — --discard-work
         // is not passed on here, exactly as before this order existed.

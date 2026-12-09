@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.app.conformance.ExecutorVerifyCommand
 import com.github.oinsio.gnomish.app.console.SystemConsoleIO
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeProbe
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.secrets.fake.MapSecretsProvider
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
@@ -37,6 +38,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.InstantSource
+import java.time.ZoneOffset
 import java.util.function.Supplier
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.support.DefaultListableBeanFactory
@@ -285,7 +287,10 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
                 commands.runtimeDiskProbe(scope, sandboxProperties, factoryProperties))
         def serveProperties = new ServeProperties(0, null, null, null, null, null, null, null, null, null)
         def sandboxLifecyclePass = commands.sandboxLifecyclePass(sandboxProperties, factoryProperties, instantSource)
-        def slotWiringFactory = commands.slotWiringFactory(assembly, resolvedClone, containerSupports, trackerWiring)
+        // The process's one hold renderer (UX4 of add-subscription-limit-gate), on a fixed zone so a
+        // spec's rendered line does not depend on the machine; every reader below receives this one.
+        def providerHoldLine = new ProviderHoldLine(ZoneOffset.UTC)
+        def slotWiringFactory = commands.slotWiringFactory(assembly, resolvedClone, containerSupports, trackerWiring, providerHoldLine)
         def reportCommands = new ReportCommands(
                 new StatusCommand(TaskGitFixture.realClaimless(), scope, LiveConsoleIO.onStdout()),
                 new UsageCommand(TaskGitFixture.realClaimless(), scope, LiveConsoleIO.onStdout(), new VirtualClock()),
@@ -302,14 +307,14 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
                 commands.takeCommandSeams(serveProperties, timeEquipment, console), sandboxLifecyclePass),
                 commands.serveCommand(
                         commands.serveRuntimeAssembly(slotWiringFactory,
-                        commands.serveAssembly(factoryProperties, serveProperties, timeEquipment, resolvedClone), git,
+                        commands.serveAssembly(factoryProperties, serveProperties, timeEquipment, resolvedClone, providerHoldLine), git,
                         sandboxLifecyclePass, sandboxProperties,
                         commands.serveDashboard(trackerWiring, scope, factoryProperties, timeEquipment)),
-                        commands.serveStartupGates(trackerWiring, git, preconditions, errorConsole),
+                        commands.serveStartupGates(trackerWiring, git, preconditions, errorConsole, factoryProperties),
                         scope, serveProperties, trackerWiring, errorConsole))
         def drive = manualRun.manualRunDrive(
                 scope,
-                new PipelineStartup(TrackerValidatorStub.plainSource(), workspaceFactory),
+                new PipelineStartup(TrackerValidatorStub.plainSource(), workspaceFactory, factoryProperties),
                 new AdHocTaskSynthesizer(instantSource, new Random()),
                 assembly,
                 new InMemoryAttemptPersistence(),
@@ -325,7 +330,8 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
         bindingRegistry: DiscoveredBindings.real(), gitVersionCheck: gitVersionCheck, secretLocator: secrets,
         factoryProperties: factoryProperties, resolvedClone: resolvedClone, console: console)
         def executorVerifyCommand = new ExecutorVerifyCommand(new GitProcessRunner(), timeEquipment, secrets, console)
-        new ManualRunRunner(gitVersionCheck, dispatch, projectCommand, doctorCommand, executorVerifyCommand, drive, errorConsole)
+        new ManualRunRunner(gitVersionCheck, dispatch, projectCommand, doctorCommand, executorVerifyCommand, drive,
+                manualRun.runExceptionReporting(errorConsole, providerHoldLine, factoryProperties))
     }
 
     /** The runners as the drive's lazily read provider yields them: built on the first git-mode run. */

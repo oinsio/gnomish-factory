@@ -162,6 +162,6 @@ final class UnsettledExitWorld {
         new SlotWiring(assembly, gitFault(git), registered(),
                 'taskId', new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [],
                 new ContainerTakeSupport(selector, factory), new ClaimTenure(ClaimBeat.NONE, lossFlag),
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(baseBranch)))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(baseBranch)), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
     }
 }

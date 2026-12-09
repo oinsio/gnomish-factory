@@ -33,7 +33,7 @@ class HeartbeatConstantsSourceSpec extends Specification {
 
     private final PipelineStartup startup = new PipelineStartup(TrackerValidatorStub.acceptingGithubSource(), { Path root ->
         new DirectoryWorkspace(root)
-    } as WorkspaceFactory)
+    } as WorkspaceFactory, new com.github.oinsio.gnomish.FactoryProperties('test-instance', null, null, null))
 
     /**
      * Writes a complete, valid {@code .gnomish/} tree under {@code root} whose

@@ -14,9 +14,11 @@ import org.slf4j.Logger;
  * TakeCommand#run} for file size.
  *
  * <p>A single-shot take that ends on an operator precondition writes its one coded line here,
- * before the exit code 8 (FR14 of add-sandbox-base-image).
+ * before the exit code 8 (FR14 of add-sandbox-base-image); one that ends on a provider hold writes
+ * its one coded line here too, before the exit code 17 (FR14 of add-subscription-limit-gate).
  *
- * <p>Implements FR2, FR3 of add-factory-serve; FR14 of add-sandbox-base-image.
+ * <p>Implements FR2, FR3 of add-factory-serve; FR14 of add-sandbox-base-image; FR14, UX4 of
+ * add-subscription-limit-gate.
  */
 final class TakeRefDispatch {
 
@@ -55,6 +57,14 @@ final class TakeRefDispatch {
                     OperatorEvent.TAKE_OPERATOR_PRECONDITION_UNMET.head() + "operator precondition {} unmet: {}",
                     unmet.kind(),
                     unmet.reason().forLog());
+        }
+        if (result instanceof TakeResult.ProviderHeld held) {
+            // The command the hold ends writes the operator's one line, as for a precondition: the
+            // dispatch that classified the refusal logged it at DEBUG. A hold usually ends by
+            // itself, so the operator should look, not act: WARN.
+            log.warn(
+                    OperatorEvent.TAKE_PROVIDER_HELD.head() + "provider hold: {}",
+                    held.reason().forLog());
         }
         throw new TakeExitCodeException(TakeExitCodeMapper.exitCodeFor(result));
     }

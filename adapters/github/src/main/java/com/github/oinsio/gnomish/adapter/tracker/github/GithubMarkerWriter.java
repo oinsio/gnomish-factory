@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.tracker.github;
 
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity;
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import java.time.InstantSource;
 import java.util.Optional;
@@ -12,8 +13,8 @@ import org.jspecify.annotations.Nullable;
  * instance holds on the task, stamps that claim epoch into the marker, derives
  * the write's content identity, and hands the body to {@link
  * GithubCommentUpsert}. Every {@link GithubMarkerKind} except the claim comes
- * through here — abort, ack, note, park, finish, progress, stale-claim removal and
- * index repair — so no ordinary write path posts blind and no second place decides
+ * through here — abort, ack, note, park, finish, progress, stale-claim removal,
+ * index repair and held — so no ordinary write path posts blind and no second place decides
  * how a marker is stamped. The one exception is deliberate: the claim marker mints
  * the epoch this writer stamps, so {@link GithubClaimLease} posts it raw (the
  * find-then-upsert fused into its verify-read) and {@link GithubHeartbeat} patches
@@ -51,7 +52,8 @@ import org.jspecify.annotations.Nullable;
  * same scoping keeps the abort count honest: at most one abort ends a tenure,
  * so counting abort comments still counts aborts.
  *
- * <p>Implements FR11, FR13, UX3 of harden-task-branch-contract.
+ * <p>Implements FR11, FR13, UX3 of harden-task-branch-contract; FR9 of
+ * add-subscription-limit-gate.
  */
 public final class GithubMarkerWriter {
 
@@ -93,12 +95,35 @@ public final class GithubMarkerWriter {
      * @return the GitHub comment id the write landed on
      */
     public long write(GithubTaskId id, GithubMarkerKind kind, String humanText, @Nullable String reason) {
+        return writeUnderTenure(id, kind, humanText, reason, null);
+    }
+
+    /**
+     * Writes the {@code held} marker naming {@code held}, scoped like every ordinary write by the
+     * tenure this instance holds (FR9 of add-subscription-limit-gate): a re-driven mark of one
+     * tenure updates its comment in place, the next tenure's lands as a new one.
+     *
+     * @param id the task whose issue thread carries the comment
+     * @param held the identity of the condition that holds the task, its key and model scope (D20)
+     * @param note the human-readable text rendered below the structural line
+     * @return the GitHub comment id the write landed on
+     */
+    public long writeHeld(GithubTaskId id, ConditionIdentity held, String note) {
+        return writeUnderTenure(id, GithubMarkerKind.HELD, note, null, held);
+    }
+
+    private long writeUnderTenure(
+            GithubTaskId id,
+            GithubMarkerKind kind,
+            String humanText,
+            @Nullable String reason,
+            @Nullable ConditionIdentity held) {
         Optional<ClaimEpoch> tenure = epochs.epochFor(id.canonicalId());
         String scope = tenure.map(epoch -> Long.toString(epoch.token())).orElseGet(() -> digestOf(humanText));
         return write(
                 id,
                 new GithubMarkerWrite(
-                        kind, scope, humanText, reason, tenure.orElse(null), instanceId, clock.instant()));
+                        kind, scope, humanText, reason, tenure.orElse(null), instanceId, clock.instant(), held));
     }
 
     /**
@@ -113,15 +138,9 @@ public final class GithubMarkerWriter {
     public long write(GithubTaskId id, GithubMarkerWrite marker) {
         GithubCommentIdentity identity =
                 GithubCommentIdentity.of(id, marker.kind().wireValue() + "@" + marker.scope());
-        String body = GithubMarker.render(
-                marker.kind(),
-                marker.author(),
-                marker.at(),
-                marker.humanText(),
-                marker.reason(),
-                identity,
-                marker.epoch());
-        return upsert.upsert(id, identity, body);
+        var fields = GithubMarkerJson.fields(
+                marker.kind(), marker.author(), marker.at(), marker.reason(), identity, marker.epoch(), marker.held());
+        return upsert.upsert(id, identity, GithubMarker.render(fields, marker.humanText()));
     }
 
     /**
@@ -133,6 +152,23 @@ public final class GithubMarkerWriter {
      */
     public Optional<ClaimEpoch> tenureOf(GithubTaskId id) {
         return epochs.epochFor(id.canonicalId());
+    }
+
+    /**
+     * The scope a marker of {@code kind} was written under, read back from its content identity —
+     * the inverse of the {@code <kind>@<scope>} intent {@link #write(GithubTaskId, GithubMarkerWrite)}
+     * composes, kept beside it so the two cannot drift.
+     *
+     * @param marker a parsed marker
+     * @return the scope, or {@code null} when the marker carries no identity or one of another kind
+     */
+    static @Nullable String scopeOf(ParsedMarker marker) {
+        GithubCommentIdentity identity = marker.identity();
+        String prefix = marker.kind().wireValue() + "@";
+        if (identity == null || !identity.intent().startsWith(prefix)) {
+            return null;
+        }
+        return identity.intent().substring(prefix.length());
     }
 
     /**

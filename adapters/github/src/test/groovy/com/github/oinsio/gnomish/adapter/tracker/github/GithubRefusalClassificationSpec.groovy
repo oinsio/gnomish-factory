@@ -16,11 +16,11 @@ import com.github.oinsio.gnomish.domain.egress.EndpointDeclaration
 import com.github.oinsio.gnomish.githubapi.GithubFastRetryConfig
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.httpegress.EgressAdmission
 import com.github.oinsio.gnomish.httpegress.ExchangeLimitException
 import com.github.oinsio.gnomish.httpegress.OperatorEgress
 import com.github.tomakehurst.wiremock.WireMockServer
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration
 import java.net.http.HttpRequest
 import spock.lang.Specification
 
@@ -36,7 +36,7 @@ class GithubRefusalClassificationSpec extends Specification {
     WireMockServer wireMock
 
     def setup() {
-        wireMock = new WireMockServer(WireMockConfiguration.options().dynamicPort())
+        wireMock = new WireMockServer(LoopbackWireMock.options())
         wireMock.start()
     }
 

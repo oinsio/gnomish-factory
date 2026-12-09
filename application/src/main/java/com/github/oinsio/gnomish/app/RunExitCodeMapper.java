@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException;
 import com.github.oinsio.gnomish.app.port.git.DivergedBranchException;
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableException;
 import com.github.oinsio.gnomish.app.port.run.ImageContractRefusedException;
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal;
 import org.springframework.boot.ExitCodeExceptionMapper;
 import org.springframework.stereotype.Component;
 
@@ -55,6 +56,10 @@ import org.springframework.stereotype.Component;
  *       of harden-verification-integrity)</td></tr>
  *   <tr><td>{@link AdmissionStoppedException}</td><td>16</td><td>{@code admit}: the pair the command
  *       pushed did not reach origin; the code of an unreachable dependency in {@code take}</td></tr>
+ *   <tr><td>{@link ProviderHoldRefusal}</td><td>17</td><td>a provider hold ended the run: the
+ *       executor's account is out of quota or credit; no stage attempt was burned and no condition is
+ *       recorded, since {@code run} has no tracker; the code of a held {@code take} (FR14 of
+ *       add-subscription-limit-gate)</td></tr>
  *   <tr><td>{@link InternalErrorException}</td><td>1</td><td>unreachable-in-process internal error</td></tr>
  *   <tr><td>{@link DashboardDisabledException}</td><td>1</td><td>{@code dashboard --watch}: the render
  *       loop kept dying and was disabled (FR9 of supervise-daemon-loops-and-embed-dashboard)</td></tr>
@@ -66,7 +71,8 @@ import org.springframework.stereotype.Component;
  * <p>Implements FR9, FR12, FR13, UX3, D10 of add-git-workflow, add-manual-run; FR8, FR16 of
  * harden-task-branch-contract; FR5, FR8 of remove-interactive-console; FR4, FR7 of
  * make-run-headless; FR9 of supervise-daemon-loops-and-embed-dashboard; FR14 of add-sandbox-base-image;
- * FR6 of add-doctor-command; FR22, FR23 of harden-verification-integrity.
+ * FR6 of add-doctor-command; FR22, FR23 of harden-verification-integrity; FR14 of
+ * add-subscription-limit-gate.
  */
 @Component
 public final class RunExitCodeMapper implements ExitCodeExceptionMapper {
@@ -92,6 +98,7 @@ public final class RunExitCodeMapper implements ExitCodeExceptionMapper {
             case DecisionRequiredException ignored -> 10;
             case AbortedException ignored -> 12;
             case AdmissionStoppedException stopped -> stopped.exitCode();
+            case ProviderHoldRefusal ignored -> 17;
             case InternalErrorException ignored -> 1;
             case DashboardDisabledException ignored -> 1;
             case DoctorFailedException ignored -> 1;

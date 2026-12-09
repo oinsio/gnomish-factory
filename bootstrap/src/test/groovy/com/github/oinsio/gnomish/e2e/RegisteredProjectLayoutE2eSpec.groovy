@@ -4,12 +4,12 @@ import static com.github.tomakehurst.wiremock.client.WireMock.any
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.app.project.FactoryHome
 import com.github.oinsio.gnomish.app.project.ProjectName
 import com.github.oinsio.gnomish.app.project.ProjectRegistry
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import java.nio.file.Files
 import java.nio.file.Path
@@ -45,7 +45,7 @@ class RegisteredProjectLayoutE2eSpec extends Specification {
     Path tmp
 
     E2eProcessHarness harness = new E2eProcessHarness()
-    WireMockServer tracker = new WireMockServer(options().dynamicPort())
+    WireMockServer tracker = new WireMockServer(LoopbackWireMock.options())
     FactoryHome home
     Path clone
 

@@ -1,6 +1,9 @@
 package com.github.oinsio.gnomish.board
 
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity
+import com.github.oinsio.gnomish.app.port.tracker.ConditionKey
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
+import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -35,7 +38,7 @@ class ReadySummarySpec extends Specification {
         ]
 
         expect: 'the tally reconciles exactly as the spec states'
-        ReadySummary.tally(rows) == new ReadySummary(7, 3, 2, 1, 1)
+        ReadySummary.tally(rows) == new ReadySummary(7, 3, 2, 1, 1, 0)
     }
 
     // FR3: every row eligible
@@ -44,7 +47,7 @@ class ReadySummarySpec extends Specification {
         ReadySummary.tally([
             row('github:o/r#1'),
             row('github:o/r#2')
-        ]) == new ReadySummary(2, 2, 0, 0, 0)
+        ]) == new ReadySummary(2, 2, 0, 0, 0, 0)
     }
 
     // FR3: every row shares the same ineligible reason
@@ -54,13 +57,13 @@ class ReadySummarySpec extends Specification {
             row('github:o/r#1', FINISHED),
             row('github:o/r#2', FINISHED)
         ]) ==
-        new ReadySummary(2, 0, 0, 2, 0)
+        new ReadySummary(2, 0, 0, 2, 0, 0)
     }
 
     // FR3: an empty ready window tallies to all zeros
     def "tallies an empty ready window to all zeros"() {
         expect:
-        ReadySummary.tally([]) == new ReadySummary(0, 0, 0, 0, 0)
+        ReadySummary.tally([]) == new ReadySummary(0, 0, 0, 0, 0, 0)
     }
 
     // FR3: the returned/fresh distinction does not affect the tally bucket, only eligibilityReason does
@@ -68,13 +71,13 @@ class ReadySummarySpec extends Specification {
         expect:
         ReadySummary.tally([
             row('github:o/r#1', null, true)
-        ]) == new ReadySummary(1, 1, 0, 0, 0)
+        ]) == new ReadySummary(1, 1, 0, 0, 0, 0)
     }
 
     // FR3: the invariant is enforced defensively even on direct construction
     def "rejects counts that do not reconcile to queuedCount"() {
         when:
-        new ReadySummary(7, 3, 2, 1, 0)
+        new ReadySummary(7, 3, 2, 1, 0, 0)
 
         then:
         thrown(IllegalArgumentException)
@@ -83,17 +86,39 @@ class ReadySummarySpec extends Specification {
     // FR3: negative counts are rejected regardless of reconciliation
     def "rejects a negative count"() {
         when:
-        new ReadySummary(queuedCount, eligibleNowCount, inBackoffCount, finishedCount, wipHeldCount)
+        new ReadySummary(queuedCount, eligibleNowCount, inBackoffCount, finishedCount, wipHeldCount, heldCount)
 
         then:
         thrown(IllegalArgumentException)
 
         where:
-        queuedCount | eligibleNowCount | inBackoffCount | finishedCount | wipHeldCount
-        -1 | 0 | 0 | 0 | 0
-        0 | -1 | 1 | 0 | 0
-        0 | 0 | -1 | 1 | 0
-        0 | 0 | 0 | -1 | 1
-        -1 | 0 | 0 | 0 | -1
+        queuedCount | eligibleNowCount | inBackoffCount | finishedCount | wipHeldCount | heldCount
+        -1 | 0 | 0 | 0 | 0 | 0
+        0 | -1 | 1 | 0 | 0 | 0
+        0 | 0 | -1 | 1 | 0 | 0
+        0 | 0 | 0 | -1 | 1 | 0
+        -1 | 0 | 0 | 0 | -1 | 0
+        0 | 0 | 0 | 0 | 1 | -1
+    }
+
+    // FR9 of add-subscription-limit-gate: a row a provider condition holds counts as held, and the
+    //     held count joins the reconciliation
+    def "tallies a held row under its own count"() {
+        given:
+        def held = new EligibilityReason.Held(
+                new ConditionIdentity(new ConditionKey('claude', 'team-a'), ModelScope.ALL), null)
+
+        expect:
+        ReadySummary.tally([
+            row('github:o/r#1', held),
+            row('github:o/r#2', held),
+            row('github:o/r#3', WIP_HELD)
+        ]) == new ReadySummary(3, 0, 0, 0, 1, 2)
+
+        when: 'a held count that does not reconcile'
+        new ReadySummary(3, 0, 0, 0, 1, 1)
+
+        then:
+        thrown(IllegalArgumentException)
     }
 }

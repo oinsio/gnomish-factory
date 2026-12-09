@@ -23,7 +23,7 @@ import java.util.Set;
 /**
  * Assembles a live, ready-to-use {@link GithubTracker} from a validated {@link TrackerConfig}
  * (task 5.15): reads {@code GNOMISH_GITHUB_TOKEN} from the environment (NFR-S1 — never from
- * yaml), resolves the four label definitions (configured value or FR5 default), provisions
+ * yaml), resolves the five label definitions (configured value or default), provisions
  * labels as a startup smoke test (NFR-R4) BEFORE constructing any {@code Tracker}-facing
  * collaborator, then wires the six concern-split collaborators over one shared {@link
  * GithubHttpClient}/{@link GithubConditionalRequestCache}/{@link GithubLabelOps}, exactly
@@ -33,6 +33,9 @@ import java.util.Set;
  * delivered}; colors from GitHub's common palette — {@code 2ea44f}/{@code 1f6feb}/{@code
  * d73a4a}/{@code 8250df}; each with a short operator-hint description. Configured {@code labels.*}
  * entries (schema-validated by {@link GithubLabelsValidator}) override the default for that state.
+ * The fifth label, {@code condition} (default {@code gnomish:condition}, {@code fbca04}), marks a
+ * condition task's issue (FR16 of add-subscription-limit-gate): it is provisioned and probed with
+ * the other four, and its resolved name is read from the same {@code ResolvedLabels}.
  *
  * <p>Discovered through {@code ServiceLoader} (FR1, FR12 of add-plugin-architecture): a public
  * no-arg constructor, with the {@link SecretsProvider} — and every other host collaborator, the
@@ -42,7 +45,7 @@ import java.util.Set;
  *
  * <p>Implements FR5, FR9, FR17, NFR-R4, NFR-S1 of add-tracker-port; FR1, FR2, FR4, FR17 of
  * add-plugin-architecture; FR20, FR23 of supervise-daemon-loops-and-embed-dashboard; FR3 of
- * add-doctor-command.
+ * add-doctor-command; FR16 of add-subscription-limit-gate.
  */
 public final class GithubTrackerAdapterFactory implements TrackerAdapterFactory {
 
@@ -127,19 +130,18 @@ public final class GithubTrackerAdapterFactory implements TrackerAdapterFactory 
         var markerWriter = new GithubMarkerWriter(new GithubCommentUpsert(httpClient), epochs, instanceId, clock);
 
         var stateLabels = new GithubStateLabels(
-                readyLabel.name(), workingLabel.name(), needsHumanLabel.name(), deliveredLabel.name());
+                readyLabel.name(),
+                workingLabel.name(),
+                needsHumanLabel.name(),
+                deliveredLabel.name(),
+                labels.condition().name());
 
         new GithubLabelProvisioner(httpClient).provision(owner, repo, labels.all());
 
         return new GithubTracker(
-                new GithubFeedQuery(cache, owner, repo, readyLabel.name()),
-                new GithubTaskFetcher(
-                        cache,
-                        workingLabel.name(),
-                        needsHumanLabel.name(),
-                        deliveredLabel.name(),
-                        GithubDesignatorRules.from(subsection)),
-                new GithubClaimLease(httpClient, labelOps, readyLabel.name(), workingLabel.name(), clock),
+                new GithubFeedQuery(cache, owner, repo, stateLabels),
+                new GithubTaskFetcher(cache, stateLabels, GithubDesignatorRules.from(subsection)),
+                new GithubClaimLease(httpClient, labelOps, new GithubIssueReader(cache), stateLabels, clock),
                 new GithubStateWrites(
                         httpClient,
                         labelOps,
@@ -154,7 +156,8 @@ public final class GithubTrackerAdapterFactory implements TrackerAdapterFactory 
                 new GithubOpenQuery(cache, owner, repo, stateLabels),
                 new GithubStaleClaimRemoval(
                         httpClient, labelOps, markerWriter, workingLabel.name(), readyLabel.name(), clock),
-                new GithubIndexRepair(httpClient, labelOps, markerWriter, stateLabels, clock));
+                new GithubIndexRepair(httpClient, labelOps, markerWriter, stateLabels, clock),
+                new GithubConditions(new GithubIssues(cache, repoRef), labelOps, stateLabels));
     }
 
     @Override

@@ -1,13 +1,21 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.condition.ConditionWiring;
+import com.github.oinsio.gnomish.app.condition.DeclaredExecutors;
+import com.github.oinsio.gnomish.app.condition.ProviderConditions;
+import com.github.oinsio.gnomish.app.condition.ProviderHoldRecorder;
+import com.github.oinsio.gnomish.app.condition.ProviderHoldTexts;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource;
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionTracker;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.BoxOwnership;
 import com.github.oinsio.gnomish.app.take.AbortFuse;
 import com.github.oinsio.gnomish.app.take.AbortHandler;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.status.CompositeEngineEventListener;
+import java.time.InstantSource;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -27,7 +35,7 @@ import org.springframework.beans.factory.ObjectProvider;
  * second one (task 3.9 of supervise-daemon-loops-and-embed-dashboard).
  *
  * <p>Implements FR1 of collapse-composition-roots; FR1 of introduce-slot-wiring; FR9 of
- * add-project-registry.
+ * add-project-registry; FR5, FR8, FR13, NFR-R1 of add-subscription-limit-gate.
  */
 final class SlotWiringFactory {
 
@@ -36,6 +44,7 @@ final class SlotWiringFactory {
     private final String taskIdMdcKey;
     private final ContainerTakeSupport containerTakeSupport;
     private final PipelineSource pipelineSource;
+    private final ProviderHoldTexts holdTexts;
 
     /**
      * @param assembly the plain run assembly the wiring's copy is derived from; its time equipment
@@ -47,18 +56,23 @@ final class SlotWiringFactory {
      * @param containerTakeSupport the container-mode seam of the take chain
      * @param pipelineSource the source the startup definition came from, which every fresh claim
      *     reads its task tier through (FR13 of add-base-ref-resolution)
+     * @param holdLine the renderer of a provider hold's facts over the operator's zone, which the
+     *     condition task's text and the held task's note are rendered with (UX1, NFR-O2 of
+     *     add-subscription-limit-gate)
      */
     SlotWiringFactory(
             RunAssembly assembly,
             ObjectProvider<RegisteredClone> resolvedClone,
             String taskIdMdcKey,
             ContainerTakeSupport containerTakeSupport,
-            PipelineSource pipelineSource) {
+            PipelineSource pipelineSource,
+            ProviderHoldLine holdLine) {
         this.assembly = assembly;
         this.resolvedClone = resolvedClone;
         this.taskIdMdcKey = taskIdMdcKey;
         this.containerTakeSupport = containerTakeSupport;
         this.pipelineSource = pipelineSource;
+        this.holdTexts = new ProviderHoldTexts(holdLine);
     }
 
     /**
@@ -70,7 +84,17 @@ final class SlotWiringFactory {
      * both callers.
      */
     SlotWiring slotWiring(BoundTracker bound, TaskGit git, TakeHeartbeat heartbeat) {
-        return wiring(bound, git, heartbeat, heartbeat.progress());
+        return wiring(bound, git, heartbeat.progress(), heartbeat, ConditionWiring::refusing);
+    }
+
+    /**
+     * The slot wiring of an explicit {@code take <ref>}, one ref or a batch: as {@link
+     * #slotWiring(BoundTracker, TaskGit, TakeHeartbeat)}, with a round port that admits every round —
+     * naming the task is the operator's statement that the hold is over (design D8 of
+     * add-subscription-limit-gate).
+     */
+    SlotWiring explicitSlotWiring(BoundTracker bound, TaskGit git, TakeHeartbeat heartbeat) {
+        return wiring(bound, git, heartbeat.progress(), heartbeat, ConditionWiring::admittingAll);
     }
 
     /**
@@ -80,12 +104,23 @@ final class SlotWiringFactory {
      */
     SlotWiring slotWiring(BoundTracker bound, TaskGit git, TakeHeartbeat heartbeat, EngineEventListener roundLedger) {
         return wiring(
-                bound, git, heartbeat, new CompositeEngineEventListener(List.of(heartbeat.progress(), roundLedger)));
+                bound,
+                git,
+                new CompositeEngineEventListener(List.of(heartbeat.progress(), roundLedger)),
+                heartbeat,
+                ConditionWiring::refusing);
     }
 
+    /** The one construction; {@code binding} is the command's round gate (design D7, D8, D18). */
     private SlotWiring wiring(
-            BoundTracker bound, TaskGit git, TakeHeartbeat heartbeat, EngineEventListener slotListener) {
-        RunAssembly slotAssembly = assembly.withExtraListener(slotListener).withPipelineSource(pipelineSource);
+            BoundTracker bound,
+            TaskGit git,
+            EngineEventListener slotListener,
+            TakeHeartbeat heartbeat,
+            ConditionBinding binding) {
+        RunAssembly listened = assembly.withExtraListener(slotListener).withPipelineSource(pipelineSource);
+        RunAssembly slotAssembly = listened.withConditionWiring(binding.over(
+                bound.tracker(), bound.accounts(), listened.timeEquipment().clock()));
         return new SlotWiring(
                 slotAssembly,
                 git,
@@ -102,6 +137,28 @@ final class SlotWiringFactory {
                 containerTakeSupport.reclaimingThrough(
                         new BoxOwnership(git.epochs(), bound.tracker()::listOpen, bound::instanceId)),
                 heartbeat.tenure(),
-                bound.trustedBase());
+                bound.trustedBase(),
+                providerHolds(bound, slotAssembly));
+    }
+
+    /** A command's binding of the round gate: one of {@link ConditionWiring}'s two tracker bindings. */
+    @FunctionalInterface
+    private interface ConditionBinding {
+        ConditionWiring over(ConditionTracker tracker, ProviderAccounts accounts, InstantSource clock);
+    }
+
+    /**
+     * The slot's recorder of a provider hold (design D10 of add-subscription-limit-gate): over the
+     * bound tracker the slot claims through, so the condition, the held marker and the release reach
+     * one tracker; the factory's accounts and the executors the startup law declares; and the clock
+     * of the slot's own assembly, which stamps the record and judges the strike rule.
+     */
+    private ProviderHoldRecorder providerHolds(BoundTracker bound, RunAssembly slotAssembly) {
+        ProviderConditions conditions = new ProviderConditions(
+                bound.tracker(),
+                bound.accounts(),
+                DeclaredExecutors.of(bound.definition()),
+                slotAssembly.timeEquipment().clock());
+        return new ProviderHoldRecorder(conditions, bound.instanceId(), holdTexts);
     }
 }

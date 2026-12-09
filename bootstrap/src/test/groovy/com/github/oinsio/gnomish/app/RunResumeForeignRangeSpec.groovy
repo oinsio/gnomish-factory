@@ -2,11 +2,13 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.ZoneOffset
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -67,7 +69,7 @@ class RunResumeForeignRangeSpec extends Specification implements OperatorPushFix
         then: 'the command ends with the diagnosis, as its own line, under exit code 9'
         def refused = thrown(BranchQuarantineException)
         refused.shape() == new BranchShape.ForeignRange(register, foreign)
-        RunExceptionReporting.calmLine(refused) == refused.message
+        RunExceptionReporting.calmLine(refused, new ProviderHoldLine(ZoneOffset.UTC), ProviderAccounts.gradedAtLoad([:])) == refused.message
         refused.message.contains('`gnomish admit <task>`')
         new RunExitCodeMapper().getExitCode(refused) == 9
 

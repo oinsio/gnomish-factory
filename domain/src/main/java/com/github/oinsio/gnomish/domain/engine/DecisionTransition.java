@@ -2,6 +2,9 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.engine.port.DecisionRound;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
+import com.github.oinsio.gnomish.domain.engine.port.GatedRound;
+import com.github.oinsio.gnomish.domain.engine.port.RoundEnd;
+import com.github.oinsio.gnomish.domain.engine.port.RoundGate;
 import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
@@ -18,33 +21,28 @@ import java.util.List;
  * stop, and a stage with no arbiter, routes exactly as before the arbiter existed.
  *
  * <p>The sequence (D12 as amended 2026-12-07): the consult; the asking round recorded with its
- * {@code decision} participant entry (D10) — so the consult precedes the round's record — and its
- * stop carrying the consult's outcome as a {@link RecordedConsult}, the round, its usage, the verdict
- * and the count landing in one commit through the {@link AttemptJournal}; then everything that
- * follows is built from that record, never from the in-memory outcome, by the one function the
- * recovery shares. A decided consult's decision is built by {@link DecisionBuilder#consulted} and
- * landed with the stage's attempt-counter reset through {@link DecisionRound#record}, the task's one
- * decision append (D7), after which the stage continues with the decision in its context. A consult
- * that could not decide, or could not be consulted at all — a {@link ConsultOutcome.CannotConsult},
- * issued as often as the run's retry owner allows (NFR-R2, D14) — escalates the request, the report
- * raised by {@link StopEscalation#of} with the recorded consult in its history (FR6).
+ * {@code decision} participant entry (D10) and its stop carrying the outcome as a {@link
+ * RecordedConsult}, in one commit through the {@link AttemptJournal}; then everything that follows is
+ * built from that record by the one function the recovery shares. A decided consult's decision
+ * ({@link DecisionBuilder#consulted}) lands with the attempt-counter reset through {@link
+ * DecisionRound#record}, the task's one decision append (D7); any other consult escalates the request
+ * ({@link StopEscalation#of}, FR6).
  *
- * <p>The consult budget is an engine wall (NFR-C1, D12): a stage whose state already records {@code
- * maxDecisions} consults is not consulted again — the asking round is recorded and the request
- * escalates with the report of {@link DecisionCapReached#report}. A consult that answered — decided or could not decide —
- * is counted by {@link TaskState#recordConsultedRound} in the state its asking round commits; one
- * that could not be consulted spends none of it, its round recorded by {@link
- * TaskState#recordUnburnedRound} with its participant entry still attached.
+ * <p>The consult budget is an engine wall (NFR-C1, D12): a stage at {@code maxDecisions} consults is
+ * not consulted again and escalates with {@link DecisionCapReached#report}. A consult that answered is
+ * counted ({@link TaskState#recordConsultedRound}); one that could not be consulted spends none
+ * ({@link TaskState#recordUnburnedRound}).
  *
- * <p>A consult that throws is a consult that could not be consulted. A decision append that throws
- * ends the run as {@link TaskOutcome.Aborted}, as a thrown round persist does: no round may consume
- * a decision the branch does not record (NFR-R1); its one operator line is written by {@link
- * RoundFailures#decisionRecordFailed}, so this class holds no logger (ADR 0004, deviation 1). A
- * consult's timeline line leaves as {@link EngineEvent.ArbiterConsulted}, emitted on the live path
- * once the outcome is recorded on the asking round's stop and before the round's commit; {@link
- * #resumed} consults nothing and emits none (NFR-O1, D17 as amended at task 8.3).
+ * <p>A consult that throws could not be consulted. A decision append that throws ends the run as
+ * {@link TaskOutcome.Aborted} (NFR-R1), its one line written by {@link
+ * RoundFailures#decisionRecordFailed}. {@link EngineEvent.ArbiterConsulted} is emitted on the live
+ * path before the round's commit; {@link #resumed} consults nothing and emits none (NFR-O1).
  *
- * <p>Implements FR4, FR5, FR6, NFR-C1, NFR-O1, NFR-R1, NFR-R2 of add-decision-arbiter; FR6 of add-stage-engine; FR4 of add-subscription-limit-gate.
+ * <p>The consult starts an executor, so the {@link RoundGate} is asked before it and told its outcome
+ * (design D18 of add-subscription-limit-gate); {@link #resumed} asks nothing.
+ *
+ * <p>Implements FR4, FR5, FR6, NFR-C1, NFR-O1, NFR-R1, NFR-R2 of add-decision-arbiter; FR6 of add-stage-engine; FR4, FR8,
+ * FR10 of add-subscription-limit-gate.
  */
 final class DecisionTransition {
 
@@ -53,10 +51,11 @@ final class DecisionTransition {
     private final AttemptJournal journal;
     private final DescribedExecutors described;
     private final InstantSource clock;
+    private final RoundGate gate;
 
     /**
      * @param ports the run's collaborators: the decision-round port, the event listener, the
-     *     described executors and the clock; never null
+     *     described executors, the clock and the round port; never null
      * @param journal the run's round journal the asking round is committed through; never null
      */
     DecisionTransition(EnginePorts ports, AttemptJournal journal) {
@@ -65,6 +64,7 @@ final class DecisionTransition {
         this.journal = journal;
         this.described = ports.describedExecutors();
         this.clock = ports.time().clock();
+        this.gate = ports.roundGate();
     }
 
     /** Where a stopped round leads: the stage ends with an outcome, or continues answered. */
@@ -107,7 +107,8 @@ final class DecisionTransition {
         var outcome = consult(
                 new StageExecutor.Request(
                         context, stage, workspace, stopped.key().attempt(), List.of()),
-                request);
+                request,
+                new GatedRound.Consult(author, decisions.executor()));
         // D12, D8 as amended 2026-12-07: outcome and scope ride the asking round's stop; what follows reads it.
         var consult = RecordedConsult.of(author, decisions.scope(), clock.instant(), outcome);
         var recorded = request.consulted(consult);
@@ -180,17 +181,20 @@ final class DecisionTransition {
     }
 
     /**
-     * One consult; a throw is a consult that could not be consulted, its stack the reason (NFR-R2) — but a
-     * {@link RunEndingRefusal}, which is the run's and leaves the consult unrecorded (D3 of
-     * add-subscription-limit-gate).
+     * One consult between the round port's asking and telling (D18); a throw could not be consulted
+     * (NFR-R2) — but a {@link RunEndingRefusal}, which is the run's and leaves it unrecorded (D3).
      */
-    private ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
+    private ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request, GatedRound.Consult gated) {
+        var admission = gate.admit(gated);
+        ConsultOutcome outcome;
         try {
-            return arbiter.consult(round, request);
+            outcome = arbiter.consult(round, request);
         } catch (RunEndingRefusal refused) {
             throw refused; // the run's refusal, never a consult that could not be consulted (D3)
         } catch (RuntimeException ex) {
-            return new ConsultOutcome.CannotConsult(StackTraces.render(ex), ExecutorUsage.none());
+            outcome = new ConsultOutcome.CannotConsult(StackTraces.render(ex), ExecutorUsage.none());
         }
+        gate.told(admission, new RoundEnd.Consulted(outcome));
+        return outcome;
     }
 }

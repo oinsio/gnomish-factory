@@ -69,7 +69,7 @@ class BoardCommandSpec extends Specification implements ApplicationArgumentsFixt
     // Scenario: observability/tracker-board / The board never writes to the tracker
     // Scenario: observability/tracker-board / No per-row fetch beyond the two list calls
     // Scenario: observability/tracker-board / The ready window defaults to 50
-    def "resolves the tracker from --dir's config, minting an InstanceId passed to the factory, and calls only listReady/listOpen"() {
+    def "resolves the tracker from --dir's config, minting an InstanceId passed to the factory, and calls only listReady/listOpen/listConditions"() {
         given:
         def ready = [
             new ReadyTask(new TaskRef('t-1'), AbortFacts.none(), false, false, UntrustedText.tracker('Add widgets'))
@@ -89,9 +89,10 @@ class BoardCommandSpec extends Specification implements ApplicationArgumentsFixt
         // FR10 of add-project-registry: the id names the project first, then the instance
         factory.capturedInstanceId.startsWith("${RegisteredCloneFixture.PROJECT}-${INSTANCE_NAME}-")
 
-        and: 'exactly one listReady and one listOpen call were made (NFR-P1), nothing else'
+        and: 'exactly one listReady, one listOpen and one listConditions call were made (NFR-P1), nothing else'
         tracker.listReadyCalls == 1
         tracker.listOpenCalls == 1
+        tracker.listConditionsCalls == 1
         tracker.lastLimit == 50
     }
 

@@ -7,7 +7,7 @@ import com.github.oinsio.gnomish.adapter.agent.runner.ParsedEvents;
 import com.github.oinsio.gnomish.adapter.agent.runner.ParsedLine;
 import com.github.oinsio.gnomish.adapter.agent.runner.RenderedArgv;
 import com.github.oinsio.gnomish.adapter.agent.runner.RoundStatus;
-import com.github.oinsio.gnomish.domain.pipeline.ExecutorSettings;
+import com.github.oinsio.gnomish.domain.pipeline.RoundModel;
 import com.github.oinsio.gnomish.executorcontract.Capability;
 import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.EnforcementLevel;
@@ -119,7 +119,8 @@ public final class ClaudeDialect implements AgentDialect<AgentEvent> {
     @Override
     public RenderedArgv render(ExecutorRequest request) {
         Map<String, Object> settings = ExecutorContractJson.settingsValues(request.settings());
-        String model = settings.get(ExecutorSettings.MODEL_KEY) instanceof String named ? named : "";
+        // The launch's model through its one owner (design D18 of add-subscription-limit-gate).
+        String model = RoundModel.of(settings);
         List<String> argv =
                 new ArrayList<>(AgentCommandLine.of(binary, model, settings, request.policy(), request.bounds()));
         ClaudeAnswerSchema.of(request).ifPresent(schema -> {

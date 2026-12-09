@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTrackerHarness
 import com.github.oinsio.gnomish.app.BoardSource
 import com.github.oinsio.gnomish.app.DashboardWatch
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
@@ -88,7 +89,7 @@ final class DashboardPages {
 
     private static DashboardWatch newWatch(ProjectLayout layout, TimeEquipment time) {
         new DashboardWatch(layout, INSTANCE, null,
-                new BoardSource(seededTracker(), new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null)),
+                new BoardSource(seededTracker(), new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null), FeedProviderConditions.none()),
                 time)
     }
 

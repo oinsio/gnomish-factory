@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.RoleInputs
 import com.github.oinsio.gnomish.executorcontract.Status
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.tomakehurst.wiremock.WireMockServer
 import spock.lang.Specification
@@ -25,7 +26,7 @@ import spock.lang.Specification
  */
 class ScmStatusUnansweredSpec extends Specification {
 
-    WireMockServer scm = new WireMockServer(0)
+    WireMockServer scm = LoopbackWireMock.server()
 
     def setup() {
         scm.start()

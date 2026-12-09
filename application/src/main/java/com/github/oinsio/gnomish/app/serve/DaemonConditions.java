@@ -13,10 +13,11 @@ import java.util.Set;
 /**
  * The one owner of a {@code serve} daemon's conditions (design D19 of add-sandbox-base-image,
  * single-owner row 7): the set of {@link DaemonCondition}s, one per {@link DaemonConditionKind},
- * the feed's one question before a claim ({@link #anyOpen()}), the one step that advances every due
- * probe ({@link #probeDue()}), and the one entry a typed precondition refusal opens its condition
- * through ({@link #report}). The feed reads this owner and nothing else, so every condition in the
- * set holds the feed without a second gate read anywhere.
+ * the daemon's half of the feed's hold question ({@link #anyOpen()}, asked by {@link FeedHold}),
+ * the one step that advances every due probe ({@link #probeDue()}), and the one entry a typed
+ * precondition refusal opens its condition through ({@link #report}). The feed reads this owner
+ * through {@link FeedHold} and nothing else, so every condition in the set holds the feed without a
+ * second gate read anywhere.
  *
  * <p>Every member guards its own state ({@code lock-scope.md}), so this class holds none: a refusal
  * a probe hands back is reported after that probe's monitor was released.
@@ -105,7 +106,11 @@ public final class DaemonConditions {
         return open;
     }
 
-    /** Whether any condition holds the feed off the tracker; read once before every claim. */
+    /**
+     * Whether any condition holds the feed off the tracker. Read by {@link FeedHold#holds} only, which
+     * composes it with the provider conditions (D7 of add-subscription-limit-gate; {@code
+     * FeedHoldOwnerSpec}).
+     */
     boolean anyOpen() {
         return all.stream().anyMatch(DaemonCondition::isOpen);
     }

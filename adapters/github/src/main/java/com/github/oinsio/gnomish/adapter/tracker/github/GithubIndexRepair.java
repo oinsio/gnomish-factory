@@ -138,7 +138,8 @@ public final class GithubIndexRepair {
                         null,
                         null,
                         markerWriter.instanceId(),
-                        clock.instant()));
+                        clock.instant(),
+                        null));
     }
 
     /** The label flip the observed boundary implies; no boundary at all rolls the claim back. */

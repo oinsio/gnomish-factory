@@ -10,6 +10,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.executorcontract.PendingState
 import com.github.oinsio.gnomish.executorcontract.Status
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import spock.lang.Specification
 
@@ -25,7 +26,7 @@ class ScmStatusPaginationSpec extends Specification {
     static final String STATUS = "/repos/acme/widgets/commits/${SHA}/status?per_page=100"
     static final String RUNS = "/repos/acme/widgets/commits/${SHA}/check-runs?per_page=100"
 
-    WireMockServer scm = new WireMockServer(0)
+    WireMockServer scm = LoopbackWireMock.server()
 
     def setup() {
         scm.start()

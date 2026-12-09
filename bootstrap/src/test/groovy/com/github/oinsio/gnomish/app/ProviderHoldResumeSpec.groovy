@@ -1,27 +1,31 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
+import com.github.oinsio.gnomish.adapter.git.RoundSubject
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
-import com.github.oinsio.gnomish.domain.engine.EngineEvent
+import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
-import spock.lang.PendingFeature
 
 /**
- * NFR-R3 of add-subscription-limit-gate (design D3; crash-consistency item 10), the kill-point matrix of
- * a provider hold: a round that ends on a hold — a stage round, a judge check, a consult — leaves the run
- * as the refusal before anything is recorded. On a real bare origin, on the host and in a daemon-free box
- * ({@link ProviderHoldResumeSpecBase}): a second pickup under the hold ends the same way and moves nothing
- * on the branch, its register or origin; the pickup after the hold ended starts the same round under the
- * same attempt number, and a recovery pass after it changes nothing.
+ * NFR-R3 of add-subscription-limit-gate (design D3, D14; crash-consistency item 10), the kill-point matrix
+ * of a provider hold for a stage round and a judge check (the consult's row is {@link
+ * ProviderHoldConsultResumeSpec}): a round that ends on a hold leaves the run as the refusal before
+ * anything is recorded. On a real bare origin, on the host and in a daemon-free box ({@link
+ * ProviderHoldResumeSpecBase}): a second pickup under the hold ends the same way and leaves the state file
+ * at the register unchanged; on the host the branch and its register do not move, in a box a held stage
+ * round adds its one local unverified snapshot and a held judge check moves nothing (D14); the pickup after
+ * the hold ended starts the same round under the same attempt number, and a recovery pass after it changes
+ * nothing.
  */
 class ProviderHoldResumeSpec extends ProviderHoldResumeSpecBase {
 
     // Scenario: pipeline/stage-engine / The resumed round keeps its attempt number
     // Scenario: pipeline/stage-engine / A stage round on a quota hold burns no attempt
+    // Scenario: cli/manual-run / A provider hold in run exits 17
     def "NFR-R3: a stage round held in attempt 1 is not recorded, and the pickup after the hold starts attempt 1 again (#mode)"() {
         given: 'attempt 0 fails a verdict; attempt 1 is held on two pickups; the round run again completes'
         script([
@@ -36,19 +40,19 @@ class ProviderHoldResumeSpec extends ProviderHoldResumeSpecBase {
 
         then: 'the run ends on the refusal, with attempt 0 the only one recorded'
         refused.reason() == InfrastructureReason.QUOTA
+        new RunExitCodeMapper().getExitCode(refused) == 17
         stateAt(REGISTER).attempts()*.result() == [
             AttemptRecord.Result.QUALITY_FAILURE
         ]
         def frozen = branch()
+        def state = stateFile()
 
         when: 'a second pickup, still under the hold'
         held(mode, 'box-b', recognise(mode))
 
-        then: 'origin and the tree at the register are where the first hold left them; on the host nothing moved at all'
-        originTip() == frozen[2]
-        gitOutput(clone, 'rev-parse', REGISTER) == tip()
-        gitOutput(clone, 'rev-parse', tip() + '^{tree}') == gitOutput(clone, 'rev-parse', frozen[0] + '^{tree}')
-        mode == 'container' || branch() == frozen
+        then: 'the state file at the register is unchanged, and the branch moves as its medium closes a held round (D14)'
+        stateFile() == state
+        heldStageMoved(mode, frozen, 'build', 1)
 
         when: 'the pickup after the hold ended'
         def pending = recognise(mode)
@@ -69,18 +73,32 @@ class ProviderHoldResumeSpec extends ProviderHoldResumeSpecBase {
         mode << ['host', 'container']
     }
 
-    @PendingFeature(reason = 'task 4.3 of add-subscription-limit-gate, finding H1: in a box every held pickup closes its round UNVERIFIABLE before the refusal is raised, so it appends one more unverified-snapshot commit (same tree, local only) and moves the register')
-    def "NFR-R3: a second pickup under a hold moves nothing on the branch or its register (container)"() {
+    // Scenario: git/git-task-persistence / A held stage round closes unverifiable and records nothing
+    def "NFR-R3, D14: in a box each pickup under a stage hold leaves the register on the round's unverified snapshot and records nothing"() {
         given:
         script([hold(), hold()])
+
+        when: 'the first pickup meets the hold in round 0'
         held('container', 'box-a', null)
+
+        then: 'the register names the round\'s unverified snapshot, local only, on the commit the round opened on; nothing is recorded'
+        subjectsSince(created) == [
+            RoundSubject.unverifiedSnapshot('build', 0, RoundToken.of(created))
+        ]
+        gitOutput(clone, 'rev-parse', REGISTER) == tip()
+        parents(tip()) == [created]
+        originTip() == created
+        stateFile() == gitOutput(clone, 'rev-parse', created + ':.gnomish-task/state.json')
         def frozen = branch()
 
-        when:
+        when: 'a second pickup, still under the hold'
         held('container', 'box-b', recognise('container'))
 
-        then:
-        branch() == frozen
+        then: 'exactly one more unverified snapshot, on the previous registered commit, and the state file unchanged'
+        heldStageMoved('container', frozen, 'build', 0)
+        stateFile() == gitOutput(clone, 'rev-parse', created + ':.gnomish-task/state.json')
+        stateAt(REGISTER).attempts().isEmpty()
+        requests() == ['start -'] * 2
     }
 
     // Scenario: pipeline/stage-engine / A judge check on a quota hold records no cannot-verify
@@ -95,13 +113,15 @@ class ProviderHoldResumeSpec extends ProviderHoldResumeSpecBase {
         then: 'no attempt is recorded, no cannot-verify'
         stateAt(REGISTER).attempts().isEmpty()
         def frozen = branch()
+        def state = stateFile()
         def attemptCommit = recognise(mode).attemptCommit()
 
         when: 'a second pickup, still under the hold'
         held(mode, 'box-b', recognise(mode))
 
-        then: 'it moves nothing'
+        then: 'it moves nothing on either medium: no snapshot, no record'
         branch() == frozen
+        stateFile() == state
 
         when: 'the pickup after the hold ended'
         scenario = FakeAgentSupport.JUDGE_SCENARIO
@@ -123,48 +143,5 @@ class ProviderHoldResumeSpec extends ProviderHoldResumeSpecBase {
 
         where:
         mode << ['host', 'container']
-    }
-
-    // Scenario: pipeline/stage-engine / A consult on a quota hold spends no decision budget
-    def "NFR-R3: a consult held on its answer spends no decision, a held pickup moves nothing, and the next asks the same round again (host)"() {
-        expect:
-        consultHeldThenDecided('host')
-    }
-
-    @PendingFeature(reason = 'task 4.3 of add-subscription-limit-gate, finding H2: a program round that asked a decision closes VERIFIABLE and its snapshot holds no answer file, so the pickup after a consult hold re-verifies it as a completed round and the question is lost')
-    def "NFR-R3: a consult held on its answer spends no decision, a held pickup moves nothing, and the next asks the same round again (container)"() {
-        expect:
-        consultHeldThenDecided('container')
-    }
-
-    /** The consult row: held on two pickups, the third asks the same round 0 again and its consult decides. */
-    private boolean consultHeldThenDecided(String mode) {
-        def question = asking()
-        script([
-            question,
-            question,
-            question,
-            completedAnswer()
-        ])
-        held(mode, 'box-a', null)
-        // Nothing is recorded, no consult counted, nothing parked.
-        assert stateAt(REGISTER).attempts().isEmpty()
-        assert stateAt(REGISTER).consultsUsed() == 0
-        def frozen = branch()
-        held(mode, 'box-b', recognise(mode))
-        assert branch() == frozen
-        scenario = 'arbiter-select-first'
-        def pending = recognise(mode)
-        def listener = new RecordingEventListener()
-        def outcome = instance(mode, listener, pending, 'box-c')
-        assert pending == null
-        assert requests() == ['start -'] * 4
-        assert finished(listener).key().attempt() == 0
-        assert listener.events.count {
-            it instanceof EngineEvent.ArbiterConsulted
-        } == 1
-        assert outcome instanceof TaskOutcome.Completed
-        secondPassIsNoOp(mode)
-        true
     }
 }

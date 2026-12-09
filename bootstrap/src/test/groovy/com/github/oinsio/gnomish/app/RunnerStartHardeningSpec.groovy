@@ -161,7 +161,7 @@ class RunnerStartHardeningSpec extends Specification implements BareGitRepoFixtu
                         assembly, git, registered(clone), 'taskId',
                         new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [], ContainerTakeSupportFixture.hostOnly(),
                         new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
-                        new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(clone))))).claim(
+                        new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(clone))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))).claim(
                 new TakeOrder(order, trackerTask, tracker, InstanceId.generate('test-instance')))
     }
 

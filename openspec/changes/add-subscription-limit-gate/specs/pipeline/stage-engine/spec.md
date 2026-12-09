@@ -59,6 +59,10 @@ configured model SHALL be covered only by a condition covering every model.
 - **WHEN** a condition covering one family is in force and the next round's executor declares no model
 - **THEN** the round runs
 
+#### Scenario: A resumed verification runs under a condition
+- **WHEN** a condition covering the stage's model is in force and the pickup finds that stage's interrupted verification
+- **THEN** the verification is resumed from the snapshot, no executor is started for the stage round and the task is not marked as held
+
 #### Scenario: A judge check on a held model is not started
 - **WHEN** a condition covering every model is in force and a stage's next check is a judge on that executor and account
 - **THEN** the check is not started and the round carries no cannot-verify stop

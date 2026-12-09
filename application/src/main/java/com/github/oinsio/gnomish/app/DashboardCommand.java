@@ -60,7 +60,11 @@ final class DashboardCommand {
                 clone.layout(),
                 factoryProperties.instanceName(),
                 dashboardArguments.out(),
-                new BoardSource(resolution.tracker(), resolution.trackerConfig(), factoryProperties.tracker()),
+                new BoardSource(
+                        resolution.tracker(),
+                        resolution.trackerConfig(),
+                        factoryProperties.tracker(),
+                        resolution.providerConditions(factoryProperties.providerAccounts(), time.clock())),
                 time);
         if (!dashboardArguments.watch()) {
             watch.renderOnce();

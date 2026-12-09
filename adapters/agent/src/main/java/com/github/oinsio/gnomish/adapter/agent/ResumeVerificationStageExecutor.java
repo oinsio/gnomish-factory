@@ -33,7 +33,9 @@ import org.slf4j.LoggerFactory;
  * ExecutionResult#completed} result with empty telemetry (the original round's trace died
  * with the unrecorded state commit), so the engine proceeds straight to verification of exactly the
  * harvested attempt commit — no agent re-run, no attempt burned. Every other
- * request delegates unchanged; the engine stays untouched (D15).
+ * request delegates unchanged; the engine stays untouched (D15), except that it asks {@link
+ * #answersFromRecord} — the same match, unconsumed — before the round port, and does not ask the port
+ * for a round this decorator answers (design D19 of add-subscription-limit-gate).
  *
  * <p>A round that wrote an answer file before the death left it in the snapshot's tree, and the
  * pending verification carries its reading, already read through the one {@code AnswerFileRead} the
@@ -63,7 +65,8 @@ import org.slf4j.LoggerFactory;
  * never carries a decision request (the host snapshots completed rounds only), so it re-verifies.
  *
  * <p>Implements FR21 of add-sandbox-core; FR13, FR15 of make-checkpoint-gate-durable;
- * FR3, FR19, FR20 of migrate-verify-to-executor-contract; FR21, NFR-R5 of extract-agent-round-runner.
+ * FR3, FR19, FR20 of migrate-verify-to-executor-contract; FR21, NFR-R5 of extract-agent-round-runner; FR8, NFR-C1 of
+ * add-subscription-limit-gate.
  */
 public final class ResumeVerificationStageExecutor implements StageExecutor {
 
@@ -92,8 +95,8 @@ public final class ResumeVerificationStageExecutor implements StageExecutor {
 
     @Override
     public ExecutionResult execute(Request request) {
-        PendingVerification p = pending;
-        if (p != null && p.stage().equals(request.stage().name()) && p.round() == request.attempt()) {
+        PendingVerification p = matching(request);
+        if (p != null) {
             pending = null;
             log.info(
                     "resuming interrupted verification of {} round {} at attempt commit {} — no agent re-run,"
@@ -113,6 +116,21 @@ public final class ResumeVerificationStageExecutor implements StageExecutor {
             return ProgramResultMapping.toEngine(executor, Role.TRANSFORM, key, recovered, List.of(), List.of());
         }
         return delegate.execute(request);
+    }
+
+    /**
+     * Whether {@link #execute} would answer {@code request} from the snapshot: the one match {@code
+     * execute} consumes, read here without consuming it (design D19 of add-subscription-limit-gate).
+     */
+    @Override
+    public boolean answersFromRecord(Request request) {
+        return matching(request) != null;
+    }
+
+    /** The interrupted verification {@code request} resumes, or null: same stage, same round. */
+    private @Nullable PendingVerification matching(Request request) {
+        PendingVerification p = pending;
+        return p != null && p.stage().equals(request.stage().name()) && p.round() == request.attempt() ? p : null;
     }
 
     /**

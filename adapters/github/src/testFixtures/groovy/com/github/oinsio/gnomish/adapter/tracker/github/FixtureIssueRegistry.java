@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -15,7 +16,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * total order to race on — exactly as the real GitHub REST API does across
  * an entire repository.
  *
- * <p>Test-only: never shipped, lives entirely under {@code src/test}.
+ * <p>Test-only: never shipped; a test fixture of this module ({@code src/testFixtures}).
  */
 final class FixtureIssueRegistry {
 
@@ -24,6 +25,7 @@ final class FixtureIssueRegistry {
     // required so listReady's queue-order assertions (readyA before readyB) hold.
     private final Map<Integer, FixtureIssue> issues = new TreeMap<>();
     private final AtomicLong commentIdSequence = new AtomicLong(1);
+    private final AtomicInteger issueNumberSequence = new AtomicInteger(1);
 
     // A fixed, ancient base the shared sequence offsets from to mint monotonic comment updated_at
     // instants (see nextUpdatedAt). The exact epoch is irrelevant — a ClaimVersion's updatedAt is
@@ -43,6 +45,15 @@ final class FixtureIssueRegistry {
      */
     synchronized boolean isUnknown(int number) {
         return !issues.containsKey(number);
+    }
+
+    /**
+     * Returns the next issue number of the repository: one sequence for the numbers the fixture
+     * adapter assigns its refs and the numbers a "create issue" request is answered with, as GitHub
+     * numbers issues once per repository.
+     */
+    int nextIssueNumber() {
+        return issueNumberSequence.getAndIncrement();
     }
 
     /** Returns the next comment id in this registry's shared, monotonically increasing sequence. */

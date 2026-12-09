@@ -19,7 +19,7 @@ import java.util.Objects;
  * harden-verification-integrity).
  *
  * <p>Implements FR1, FR2, FR13 of migrate-verify-to-executor-contract; FR3 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR8 of add-subscription-limit-gate.
  */
 final class CheckRoundRoute implements StageExecutor {
 
@@ -51,6 +51,16 @@ final class CheckRoundRoute implements StageExecutor {
         return check == null
                 ? stages.poll(request, turn)
                 : bound(request, check).poll(request, turn);
+    }
+
+    /**
+     * A stage request's question goes where its {@code execute} goes, to the stage chain, whose
+     * resume re-verification is the one executor answering yes; a check request never reaches that
+     * decorator, so its answer is no (design D19 of add-subscription-limit-gate).
+     */
+    @Override
+    public boolean answersFromRecord(Request request) {
+        return request.check() == null && stages.answersFromRecord(request);
     }
 
     private StageExecutor bound(Request request, VerifyCheck.Executor check) {

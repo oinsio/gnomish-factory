@@ -121,7 +121,14 @@ final class ServeCommand {
         // health-wrapped tracker, so the raw one reaches nothing further.
         ServeRuntime runtime = runtimeAssembly.assemble(
                 serveArguments,
-                new BoundTracker(definition, trustedBase, trackerConfig, factory, liveTracker, instanceId),
+                new BoundTracker(
+                        definition,
+                        trustedBase,
+                        trackerConfig,
+                        factory,
+                        liveTracker,
+                        instanceId,
+                        startupLaw.accounts()),
                 effectiveSlots,
                 rechecks);
 

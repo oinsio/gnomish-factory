@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.githubapi.GithubConditionalRequestCache
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import io.github.resilience4j.core.IntervalFunction
 import io.github.resilience4j.retry.RetryConfig
@@ -44,7 +45,7 @@ class GithubOpenQuerySpec extends Specification {
     WireMockServer wireMock
 
     def setup() {
-        wireMock = new WireMockServer(0)
+        wireMock = LoopbackWireMock.server()
         wireMock.start()
     }
 
@@ -68,7 +69,7 @@ class GithubOpenQuerySpec extends Specification {
     private GithubOpenQuery newOpenQuery() {
         def httpClient = new GithubHttpClient(GithubTestEndpoints.loopback(URI.create(wireMock.baseUrl())), 'tok', fastRetryConfig())
         def cache = new GithubConditionalRequestCache(httpClient)
-        new GithubOpenQuery(cache, 'acme', 'widgets', new GithubStateLabels('gnomish:ready', 'gnomish:working', 'gnomish:needs-human', 'gnomish:delivered'))
+        new GithubOpenQuery(cache, 'acme', 'widgets', FixtureSeeder.LABELS)
     }
 
     private void stubWorkingFeed(String body) {

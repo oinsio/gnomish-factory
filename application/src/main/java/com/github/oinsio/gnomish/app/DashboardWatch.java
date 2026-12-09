@@ -188,6 +188,11 @@ public final class DashboardWatch {
 
     private BoardModel fetchBoard() {
         return BoardComposition.compose(
-                source.tracker(), source.trackerConfig(), source.trackerProperties(), clock, BOARD_READY_LIMIT);
+                source.tracker(),
+                source.trackerConfig(),
+                source.trackerProperties(),
+                clock,
+                BOARD_READY_LIMIT,
+                source.conditions());
     }
 }

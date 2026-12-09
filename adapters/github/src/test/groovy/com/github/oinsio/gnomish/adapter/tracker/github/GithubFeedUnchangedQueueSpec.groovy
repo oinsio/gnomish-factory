@@ -10,6 +10,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.oinsio.gnomish.githubapi.GithubConditionalRequestCache
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import io.github.resilience4j.core.IntervalFunction
 import io.github.resilience4j.retry.RetryConfig
@@ -28,7 +29,7 @@ class GithubFeedUnchangedQueueSpec extends Specification {
 
     private static final String ONE_READY = '[{"number":7,"title":"Add widgets","labels":[{"name":"gnomish:ready"}]}]'
 
-    WireMockServer wireMock = new WireMockServer(0)
+    WireMockServer wireMock = LoopbackWireMock.server()
 
     def setup() {
         wireMock.start()
@@ -41,7 +42,7 @@ class GithubFeedUnchangedQueueSpec extends Specification {
     private GithubFeedQuery feedQuery() {
         def retry = RetryConfig.custom().maxAttempts(1).intervalFunction(IntervalFunction.of(10)).build()
         new GithubFeedQuery(new GithubConditionalRequestCache(new GithubHttpClient(GithubTestEndpoints.loopback(URI.create(wireMock.baseUrl())), 'tok', retry)),
-                'acme', 'widgets', 'gnomish:ready')
+                'acme', 'widgets', FixtureSeeder.LABELS)
     }
 
     // Scenario: serve/factory-serve / An unchanged queue costs no rate-limit budget

@@ -413,7 +413,53 @@ public enum OperatorEvent {
     // longer than the comment budget, so the backstop published its head and tail around one line
     // naming the removed length — a tracker refuses an over-limit comment on every retry. One WARN
     // naming the operation, the task and the lengths; never the text.
-    TRACKER_TEXT_CUT_TO_BUDGET("GF204");
+    TRACKER_TEXT_CUT_TO_BUDGET("GF204"),
+    // take (add-subscription-limit-gate, FR14, design D4): the claimed run met a provider hold and the
+    // plain release of its claim failed; the run still ends on the typed result, and the reaper
+    // returns the task once the claim is stale. One ERROR naming the task, with the tracker's throwable.
+    PROVIDER_HOLD_CLAIM_RELEASE_FAILED("GF205"),
+    // single-shot take (add-subscription-limit-gate, FR14, UX4, design D4): the take ends on a provider
+    // hold its claimed run met; the command's one line, naming the executor, the reason and the reset
+    // time, before it exits 17.
+    TAKE_PROVIDER_HELD("GF206"),
+    // run (add-subscription-limit-gate, FR14, UX4, design D4): `gnomish run` ends on a provider hold a
+    // round, a check or a consult met; the command's one line, naming the executor, the reason and the
+    // reset time in the operator's zone and in UTC, before it exits 17. No condition is recorded.
+    RUN_PROVIDER_HELD("GF207"),
+    // take (add-subscription-limit-gate, FR5, NFR-R1, design D10 step 1): the claimed run met a
+    // provider hold and its condition could not be recorded — the listing, a call to a human or the
+    // record's write failed — so the task is not marked and the claim is still released; the next
+    // round of the task meets the hold again and records it. One ERROR naming the task, the executor
+    // and the account, with the tracker's throwable.
+    PROVIDER_CONDITION_NOT_RECORDED("GF208"),
+    // take (add-subscription-limit-gate, NFR-O2, NFR-R1, design D10 step 2): the condition was
+    // recorded but the held marker could not be written on the task, so the task carries no note and
+    // the claim is still released; the condition holds it all the same. One ERROR naming the task,
+    // the executor and the account, with the tracker's throwable.
+    PROVIDER_HOLD_NOT_MARKED("GF209"),
+    // take/serve (add-subscription-limit-gate, FR8, NFR-S1, design D11, D18): the round gate could not
+    // list the open provider conditions before a round, so the round is admitted with none read: a
+    // hold its executor meets is recorded as any other, and nothing it admitted can be closed by it.
+    // One WARN naming the round's executor, with the tracker's throwable.
+    PROVIDER_CONDITIONS_UNREAD_BEFORE_ROUND("GF210"),
+    // take/serve (add-subscription-limit-gate, FR10, NFR-R2, design D18): a round proved the provider
+    // answers, but a condition task it covers could not be closed; the task stays open, holds nothing
+    // once its time has come, and the next proving round it covers closes it. One WARN per condition
+    // task, naming it, the executor and the account, with the tracker's throwable.
+    PROVIDER_CONDITION_NOT_CLOSED("GF211"),
+    // serve (add-subscription-limit-gate, NFR-O1, design D11): a provider condition first holds the
+    // daemon — the feed's listing shows a condition in force for this factory; one WARN naming each
+    // condition that holds, its executor, account, reason, models and reset time, and every condition
+    // task folded into it (a duplicate two instances recorded is closed by the human too). Repeats
+    // are suppressed; a changed set of holding conditions is news and writes the line again.
+    PROVIDER_CONDITION_HOLDS("GF212"),
+    // serve/take (add-subscription-limit-gate, NFR-S1, design D11): an open condition task's record
+    // cannot be read, so it holds nothing; one WARN per condition task per instance, naming it.
+    PROVIDER_CONDITION_UNREADABLE("GF213"),
+    // serve (add-subscription-limit-gate, NFR-O1, design D11): the periodic roll-up of the hold line
+    // (PROVIDER_CONDITION_HOLDS) while the same set of conditions keeps holding the daemon; one WARN
+    // per roll-up period, naming the holding conditions and the count of feed reads it covers.
+    PROVIDER_CONDITION_HOLDS_ROLLUP("GF214");
 
     private final String code;
     private final String head;

@@ -1,8 +1,11 @@
 package com.github.oinsio.gnomish.board
 
 import com.github.oinsio.gnomish.app.port.tracker.ClaimVersion
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity
+import com.github.oinsio.gnomish.app.port.tracker.ConditionKey
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -80,5 +83,21 @@ class BoardLabelsSpec extends Specification {
 
         expect:
         BoardLabels.truncationMarker(model) == null
+    }
+
+    // FR9 of add-subscription-limit-gate: a held row names the condition — executor, account, the
+    // models it covers — and until when it holds
+    def "names a held row's condition as #expected"() {
+        given:
+        def reason = new EligibilityReason.Held(
+                new ConditionIdentity(new ConditionKey('claude', 'team-a'), scope), resetsAt)
+
+        expect:
+        BoardLabels.eligibilityAnnotation(reason) == expected
+
+        where:
+        scope | resetsAt || expected
+        ModelScope.ALL | NOW || 'held by claude under account team-a (every model) until 2026-08-05T12:00:00Z'
+        new ModelScope(['opus', 'fable']) | null || 'held by claude under account team-a (opus, fable) until a human closes its condition task'
     }
 }

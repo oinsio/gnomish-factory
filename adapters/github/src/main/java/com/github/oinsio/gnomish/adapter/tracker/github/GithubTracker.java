@@ -4,6 +4,11 @@ import com.github.oinsio.gnomish.DoNotMutate;
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimFacts;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRecord;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionTask;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionText;
 import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult;
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply;
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask;
@@ -16,6 +21,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerFacts;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The GitHub {@link Tracker} composition root (design D15, task 4.16): pure
@@ -35,6 +41,10 @@ import java.util.List;
  * port's retryable outage rather than as a fault that skips the caller's budget (FR18 of
  * harden-task-branch-contract).
  *
+ * <p>The condition-task surface (FR16 of add-subscription-limit-gate) delegates to {@link
+ * GithubConditions}, and {@code markHeld} to {@link GithubCorrespondence}, every call through
+ * {@link GithubTransport}.
+ *
  * <p>Implements FR1, FR4, NFR-R1 of add-tracker-port; FR18 of harden-task-branch-contract.
  *
  * <p>Callers typically build the individual collaborators once (each needing
@@ -49,12 +59,14 @@ import java.util.List;
  * @param claimLease implements {@code claim}
  * @param stateWrites implements {@code park}/{@code finish}/{@code recordAbort}/{@code
  *     recordProgress}/{@code declineFinished}
- * @param correspondence implements {@code release}/{@code postNote}
+ * @param correspondence implements {@code release}/{@code postNote}/{@code markHeld}
  * @param decisions implements {@code collectDecisions}/{@code acknowledgeDecision}
  * @param heartbeat implements {@code heartbeat}
  * @param openQuery implements {@code listOpen}
  * @param staleClaimRemoval implements {@code removeStaleClaim}
  * @param indexRepair implements {@code repairIndex}
+ * @param conditions implements {@code listConditions}/{@code recordCondition}/{@code
+ *     closeCondition}/{@code callHumanOnCondition}
  */
 public record GithubTracker(
         GithubFeedQuery feedQuery,
@@ -66,7 +78,8 @@ public record GithubTracker(
         GithubHeartbeat heartbeat,
         GithubOpenQuery openQuery,
         GithubStaleClaimRemoval staleClaimRemoval,
-        GithubIndexRepair indexRepair)
+        GithubIndexRepair indexRepair,
+        GithubConditions conditions)
         implements Tracker {
 
     @Override
@@ -155,5 +168,30 @@ public record GithubTracker(
     @Override
     public RepairIndexResult repairIndex(TaskRef ref, TrackerFacts observedFacts) {
         return indexRepair.repairIndex(ref, observedFacts);
+    }
+
+    @Override
+    public List<ConditionTask> listConditions() {
+        return GithubTransport.call(conditions::list);
+    }
+
+    @Override
+    public ConditionRef recordCondition(@Nullable ConditionRef open, ConditionRecord record, ConditionText text) {
+        return GithubTransport.call(() -> conditions.record(open, record, text));
+    }
+
+    @Override
+    public void closeCondition(ConditionRef ref) {
+        GithubTransport.run(() -> conditions.close(ref));
+    }
+
+    @Override
+    public void callHumanOnCondition(ConditionRef ref) {
+        GithubTransport.run(() -> conditions.callHuman(ref));
+    }
+
+    @Override
+    public void markHeld(TaskRef ref, ConditionIdentity condition, String note) {
+        GithubTransport.run(() -> correspondence.markHeld(ref, condition, note));
     }
 }

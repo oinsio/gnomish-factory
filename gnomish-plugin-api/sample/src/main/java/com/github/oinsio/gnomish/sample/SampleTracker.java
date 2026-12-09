@@ -4,6 +4,11 @@ import com.github.oinsio.gnomish.app.port.tracker.AbortFacts;
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimFacts;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRecord;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionTask;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionText;
 import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult;
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply;
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask;
@@ -20,6 +25,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState;
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A do-nothing {@link Tracker} implementation. Every member of the port's DTO family is named
@@ -96,4 +102,23 @@ final class SampleTracker implements Tracker {
     public RepairIndexResult repairIndex(TaskRef ref, TrackerFacts observedFacts) {
         return new RepairIndexResult.Unchanged(observedFacts);
     }
+
+    @Override
+    public List<ConditionTask> listConditions() {
+        return List.of();
+    }
+
+    @Override
+    public ConditionRef recordCondition(@Nullable ConditionRef open, ConditionRecord record, ConditionText text) {
+        return open != null ? open : new ConditionRef("sample-condition");
+    }
+
+    @Override
+    public void closeCondition(ConditionRef ref) {}
+
+    @Override
+    public void callHumanOnCondition(ConditionRef ref) {}
+
+    @Override
+    public void markHeld(TaskRef ref, ConditionIdentity condition, String note) {}
 }

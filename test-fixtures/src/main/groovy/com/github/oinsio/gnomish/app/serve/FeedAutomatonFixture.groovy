@@ -1,12 +1,15 @@
 package com.github.oinsio.gnomish.app.serve
 
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import java.nio.file.Path
 import java.time.Duration
+import java.time.ZoneOffset
 
 /**
  * The two defaulting {@link FeedAutomaton} constructors, moved out of {@code src/main} (task 4.2,
@@ -15,7 +18,8 @@ import java.time.Duration
  * see there. Here the default gate runs on virtual time — it starts closed and nothing reachable
  * from these factories opens it, so its clock is never consulted (a closed gate's {@code
  * probeIfDue()} is a no-op). Both build through {@link FeedAssembly}, the one door into the automaton
- * (design D7 of add-parameter-count-gate).
+ * (design D7 of add-parameter-count-gate). No provider condition holds its feed: the conditions are
+ * listed from a tracker that lists none (FR7 of add-subscription-limit-gate).
  *
  * <p>Shared by the {@code :application} and {@code :bootstrap} specs, which is why it lives in
  * {@code :test-fixtures} rather than one module's test tree.
@@ -36,8 +40,10 @@ class FeedAutomatonFixture {
             Tracker tracker, InstanceId instanceId, SlotLedger slotLedger, SlotRunner slotRunner, TimeEquipment time,
             Duration backoffBase, Duration backoffCap, Duration idlePollInterval, int wipLimit,
             Random random, DirtyNotifier dirtyNotifier) {
-        new FeedAssembly(time, new IdleTiming(idlePollInterval, backoffBase, backoffCap, random), wipLimit)
-                .feedAutomaton(tracker, instanceId, slotLedger, slotRunner, dirtyNotifier, closedConditions(idlePollInterval))
+        new FeedAssembly(time, new IdleTiming(idlePollInterval, backoffBase, backoffCap, random), wipLimit,
+                new ProviderHoldLine(ZoneOffset.UTC))
+                .feedAutomaton(tracker, instanceId, slotLedger, slotRunner, dirtyNotifier, closedConditions(idlePollInterval),
+                FeedProviderConditions.none(new VirtualClock()))
     }
 
     private static DaemonConditions closedConditions(Duration idlePollInterval) {

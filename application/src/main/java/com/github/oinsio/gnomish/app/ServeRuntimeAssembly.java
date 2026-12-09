@@ -130,14 +130,7 @@ final class ServeRuntimeAssembly {
                 served.tracker(),
                 served.instanceId(),
                 conditions);
-        FeedAutomaton automaton = builders.feedAutomaton(
-                served.trackerConfig(),
-                served.tracker(),
-                served.instanceId(),
-                slotLedger,
-                slotRunner,
-                dirtyNotifier,
-                conditions);
+        FeedAutomaton automaton = builders.feedAutomaton(served, slotLedger, slotRunner, dirtyNotifier, conditions);
         WorktreeJanitor worktreeJanitor = builders.worktreeJanitor(slotLedger, git, served, wiring, conditions);
         // NFR-O1 of add-serve-sandbox-lifecycle: built before the observability wiring, which reads
         // it for `vitals.sweep`, and before the tick, which writes it — the log, not the tick

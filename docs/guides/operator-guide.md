@@ -326,6 +326,7 @@ flowchart LR
    | `factory.instance-name`              | `default` | names this instance within its project: its log file, its serve folder, and — after the project name — its identity (`<project>-<instance>-<suffix>`), which shows up in public issue comments, so keep both non-sensitive |
    | `factory.tracker.abort-backoff-base` | `2m`      | base delay before a task that just aborted becomes eligible again for bare `take`                                                                                                                                          |
    | `factory.tracker.abort-backoff-cap`  | `1h`      | ceiling on the exponential backoff                                                                                                                                                                                         |
+   | `factory.provider-accounts.<executor>` | `default` | the **provider account** the named executor runs under (`factory.provider-accounts.claude: team-a`); factories with the same account for an executor share its **provider conditions**, factories with another account are not held by them. The key must name a built-in executor or one the pipeline declares, and the value is a letter or digit followed by up to 127 letters, digits or `. _ @ + -` (`[A-Za-z0-9][A-Za-z0-9._@+-]{0,127}`); anything else is refused at startup as a pipeline load failure, every problem listed (`take` and `run` exit 3). Never put a credential or anything derived from one here: the account is written into public condition tasks. See [Provider Holds and Condition Tasks](#provider-holds-and-condition-tasks) |
 
 ## Handing Off a Task
 
@@ -336,7 +337,7 @@ escalates — no other factory-side command is needed to start, answer, or revok
 a task.
 
 Labels are provisioned automatically: at startup the GitHub adapter creates any
-of its four labels that don't yet exist on the repo, with their default color
+of its five labels that don't yet exist on the repo, with their default color
 and an operator-hint description. This doubles as a smoke test of the binding —
 if the token can't write to the configured repo (a common symptom after cloning
 or forking without updating config), startup fails immediately with an error
@@ -347,12 +348,13 @@ exists, the factory never recolors it — repaint it however you like.
 
 | Label                 | Default color   | Meaning                                                 | Who moves it here                                                      |
 |-----------------------|-----------------|---------------------------------------------------------|------------------------------------------------------------------------|
-| `gnomish:ready`       | green `2ea44f`  | queued for the factory                                  | human (hand-off), or the factory itself (abort recovery, human return) |
-| `gnomish:working`     | blue `0366d6`   | claimed and in progress                                 | factory only                                                           |
+| `gnomish:ready`       | green `2ea44f`  | queued for the factory                                  | human (hand-off), or the factory itself (abort recovery, human return, provider hold) |
+| `gnomish:working`     | blue `1f6feb`   | claimed and in progress                                 | factory only                                                           |
 | `gnomish:needs-human` | red `d73a4a`    | parked — a decision, checkpoint, or infra fix is needed | factory only                                                           |
-| `gnomish:delivered`   | purple `6f42c1` | done; review the branch                                 | factory only                                                           |
+| `gnomish:delivered`   | purple `8250df` | done; review the branch                                 | factory only                                                           |
+| `gnomish:condition`   | yellow `fbca04` | a **condition task**: a provider limit holding work, not a task; close the issue to end the hold | factory only (it creates the issue wearing it)                         |
 
-Labels are mutually exclusive — the factory always adds one and removes another
+The first four labels are mutually exclusive — the factory always adds one and removes another
 in the same transition, never replacing the whole label set, so any other
 labels you use for your own triage are left untouched. Coordination facts
 (who holds the claim, abort history, acknowledgements) never live in labels —
@@ -360,8 +362,22 @@ they're in structural comments on the issue thread, which is also how the
 factory recognizes a human moving `gnomish:needs-human` back to `gnomish:ready`
 as "task returned to work."
 
+The fifth label marks an issue the factory opened itself to record a
+**provider hold** — a condition task (see
+[Provider Holds and Condition Tasks](#provider-holds-and-condition-tasks)). It
+is never a task: no listing reports it, no claim takes it, and `take <ref>`
+naming one refuses with exit 15. A condition task that has called a human
+wears `gnomish:needs-human` beside `gnomish:condition`, so your usual
+"needs a human" filter shows it; it still counts against no WIP limit and is
+never reaped. Its return path is not a label move: you **close** the issue.
+
+A task a provider hold stopped is not parked: it goes back to
+`gnomish:ready` with a note naming the condition that holds it, and needs no
+decision and no label move from you — it is taken again when the hold ends
+(see [Ending a hold](#ending-a-hold)).
+
 Configured names/colors override these defaults per logical state under
-`tracker.github.labels.{ready,working,needs-human,delivered}`, each an object
+`tracker.github.labels.{ready,working,needs-human,delivered,condition}`, each an object
 with `name` and `color` (6-digit hex, no `#`).
 
 ## Escalation, Decision, and Acknowledgement Flow
@@ -889,6 +905,156 @@ supported versions), states how many attempts the task had already consumed —
 this quarantine spends none — and tells you what to do: fix or remove the file
 on the task branch, then move the task back to `gnomish:ready`.
 
+## Provider Holds and Condition Tasks
+
+<!-- implements FR5–FR15, NFR-O1, NFR-O2, UX1–UX4 of add-subscription-limit-gate -->
+
+A **provider hold** is what an executor reports when its model provider refuses work for the
+whole account: a usage limit was reached (`quota`, usually with a reset time and sometimes for
+one model family only), or the prepaid balance is gone (`credit`, with no reset time). The terms
+are defined in [`docs/glossary.md`](../glossary.md); the decision behind this section is
+[ADR 0023](../adr/0023-account-facts-in-the-tracker.md).
+
+A hold is not a verdict on the task. When a round, a check or a consult meets one:
+
+- the round is not recorded, no stage attempt and no decision budget is spent, nothing
+  escalates, and no abort marker or backoff is charged to the task;
+- the factory records the hold as a **condition task** in the tracker (or updates the open one
+  for the same limit), then marks the task as held with a note, then releases the claim — in
+  that order, so a kill at any point leaves a state the next pickup recognises;
+- the task goes back to `gnomish:ready` with the note; it is not parked, and it resumes from its
+  branch with the attempt number it had;
+- `take` exits **17**; a `serve` slot frees and the daemon carries on under the hold.
+
+```mermaid
+sequenceDiagram
+    participant S as Slot (account A)
+    participant T as Tracker
+    participant F as Another factory (account A)
+    participant G as A factory on account B
+    S->>S: round answers quota, until 15:00
+    S->>T: record condition task (executor, A, until 15:00)
+    S->>T: mark task as held, with the note
+    S->>T: release claim
+    F->>T: list conditions
+    F->>F: in force for A: claim nothing
+    G->>T: list conditions
+    G->>G: not its account: take the held task first
+```
+
+The factory never sends a request to the provider to learn whether a hold has ended. The only
+trial is real work, started when the record says the time has come.
+
+### The condition task
+
+A condition task is one issue per limit, labelled `gnomish:condition` (see the
+[Label Dictionary](#label-dictionary)). It names one **provider condition**: an executor, the
+**provider account** it runs under, and the models the limit covers — together the condition's
+identity. Two limits of one account (a five-hour limit on every model and a weekly one on one
+model family) are two condition tasks. The title names the executor, the account, the reason,
+the models and the reset time, in the operator's time zone of the factory that recorded it and in
+UTC:
+
+```
+Provider hold: executor 'claude', account 'default', quota on every model, until 2027-01-15 11:00:00 Europe/Moscow (2027-01-15 08:00:00 UTC)
+```
+
+The body opens with a hidden one-line record the factory reads back, then says when the hold
+ends by itself, how to end it now, the strike count, and which setting names the account. The
+record carries no credential and nothing derived from one; it is untrusted text to the factory,
+which can only make it hold work, never grant any. An issue whose record cannot be read holds
+nothing and is reported once (`[GF213]`).
+
+A condition is **in force** for a factory while all of these hold:
+
+- the condition task is open;
+- its executor is one the factory's pipeline declares, and its account is the factory's account
+  for that executor (`factory.provider-accounts.<executor>`, `default` when unset — see the
+  configuration table above);
+- its reset time plus a 60-second margin is still in the future, or it has no reset time, or it
+  has called a human.
+
+A condition that is in force holds work in two ways:
+
+- **It stops claims** when it covers every model: `serve` and bare `take` claim nothing. Bare
+  `take` exits 0 with one INFO line naming the condition — the clean cron no-op.
+- **It stops rounds** it covers, whatever its models: before every round, check and consult the
+  factory reads the open conditions, and a round whose executor, account and configured model a
+  condition covers is not started. The run ends as for a hold, with nothing recorded against the
+  condition (the provider was not asked). A round whose model is not configured is covered only
+  by an all-model condition. Stages on other models or other executors keep running.
+
+A ready task marked as held is skipped by every factory its condition holds. For any other
+factory — another account, or the same account once the condition is no longer in force — it is
+an ordinary returned task, taken ahead of fresh work.
+
+`gnomish board` shows a held task with its condition and reset time; see
+[The Three Columns](#the-three-columns).
+
+### Ending a hold
+
+A hold ends in one of three ways:
+
+1. **By time.** Once the reset time (plus the margin) has passed, the condition stays open but
+   stops holding. The first round it covers decides: a round that completes closes the condition
+   task; the same hold met again replaces the reset time and adds a **strike**. At three strikes
+   with no success between, the condition **calls a human** — its issue gains
+   `gnomish:needs-human` — and holds until a human closes it. A credit hold, which has no reset
+   time, holds until a human closes it from the start.
+2. **By a human.** Close the condition task. That is the whole action: every factory of the
+   account sees it on its next read, and every task it held continues. Close **every** open
+   condition task of the same executor, account and models — two factories that met the hold at
+   the same moment may each have recorded one, and the hold lasts while any of them is open. The
+   body of each condition task, the note on each held task and the daemon's `[GF212]` line name
+   them all. Do this after you reset the limit by hand or top up an API key.
+3. **By an explicit `take <ref>`.** Naming the task is your statement that the hold is over:
+   `take <ref>` consults no condition and starts its rounds. A covered round that completes and
+   reports its usage closes the condition for every task it held; a round that meets the hold
+   again updates the condition and exits 17.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    InForce: in force (before its time)
+    Due: open, its time has come
+    CalledHuman: called a human
+    [*] --> InForce: a round meets a hold
+    InForce --> Due: reset time + 60 s passes
+    Due --> InForce: same hold met again (one strike)
+    Due --> CalledHuman: third strike
+    Due --> [*]: a covered round completes
+    InForce --> [*]: a human closes it, or take ref completes a round
+    CalledHuman --> [*]: a human closes it
+```
+
+### `run`, and the account setting
+
+`gnomish run` has no tracker: a hold ends it with exit 17 and one line naming the account, the
+executor, the reason, the models and the reset time in your time zone and in UTC; no condition is
+recorded and no stage attempt is burned. In git mode the branch keeps every round recorded
+before the hold, so `gnomish run --resume=<task>` continues from there once the limit has reset.
+
+Two factories that use one provider account must say so with the same
+`factory.provider-accounts.<executor>` value, or they will not see each other's holds; two
+factories on different accounts must use different values, or a hold of one stops the other.
+
+### Operator events
+
+| Code      | Level | When                                                                                                       |
+|-----------|-------|------------------------------------------------------------------------------------------------------------|
+| `[GF205]` | ERROR | A claimed run met a hold and the release of its claim failed; the reaper returns the task once the claim is stale. |
+| `[GF206]` | WARN  | `take` ends on a hold: the account, executor, reason and reset time; exit 17.                              |
+| `[GF207]` | WARN  | `run` ends on a hold: the same facts; no condition is recorded; exit 17.                                   |
+| `[GF208]` | ERROR | The condition could not be recorded, so the task was not marked; the claim is still released, and the next round of the task meets the hold and records it. |
+| `[GF209]` | ERROR | The condition was recorded but the held note could not be written on the task; the condition holds it all the same. |
+| `[GF210]` | WARN  | The conditions could not be read before a round, so the round was started; a hold it meets is recorded as usual. |
+| `[GF211]` | WARN  | A round proved the provider answers, but a condition task could not be closed; it holds nothing once its time has come, and the next proving round closes it. |
+| `[GF212]` | WARN  | `serve`: a provider condition first holds the daemon, naming every condition and every condition task to close. Written again when the set of holding conditions changes. |
+| `[GF213]` | WARN  | An open condition task's record cannot be read; it holds nothing. Once per condition task per instance.    |
+| `[GF214]` | WARN  | `serve`: the periodic reminder while the same conditions keep holding the daemon, with the count of feed reads. |
+
+When no condition holds a daemon any longer, it writes one INFO line naming how long it was held.
+
 ## Running Continuously: serve, Batch, and Drain
 
 <!-- implements NFR-P2, UX1, UX2, UX4 of add-factory-serve -->
@@ -923,8 +1089,10 @@ JSON-only.
 > `gnomish:ready` label — a different thing, running in the other direction
 > (board UI → label). The CLI is always written out as "`gnomish board`".
 
-The command issues exactly two tracker reads — one `listReady`, one
-`listOpen` — and never writes (no claim, park, comment, or marker); it needs
+The command issues exactly three tracker reads — one `listReady`, one
+`listOpen`, one `listConditions` (the open provider conditions a held task is
+judged by, read once whatever the queue holds) — and no per-row fetch, and it
+never writes (no claim, park, comment, or marker); it needs
 only the tracker credentials already configured for `take`/`serve`, resolved
 from the `--dir` config root.
 
@@ -932,6 +1100,7 @@ from the `--dir` config root.
 flowchart LR
     LR["listReady<br/>(queue order)"] --> B["board model<br/>(3 columns)"]
     LO["listOpen<br/>(Working + parked)"] --> B
+    LC["listConditions<br/>(open conditions)"] --> B
     B --> T["text (default)"]
     B --> J["--json"]
 ```
@@ -947,9 +1116,10 @@ flowchart LR
 A representative run (text mode):
 
 ```
-Ready (4 queued, 1 eligible, 1 in backoff, 1 finished, 1 WIP-held) [truncated: showing first 4 only]
+Ready (5 queued, 1 eligible, 1 in backoff, 1 finished, 1 WIP-held, 1 held) [truncated: showing first 5 only]
   github:g/r#1 - Fix flaky OrderServiceSpec — in backoff until 2026-08-05T09:01:00Z
   github:g/r#2 - Old reopened task — finished
+  github:g/r#5 - Port the retry module (returned) — held by claude under account team-a (opus) until 2026-08-05T13:00:00Z
   github:g/r#3 - Add new feature flag — WIP-held
   github:g/r#4 - Returned after park (returned)
 Working (2)
@@ -975,12 +1145,25 @@ one reason:
 - **finished** — the task carries a finish record (terminal, or reopened after
   delivery); the feed defensively drops it, so the eligible count does too.
   See "[Finished Tasks Are Terminal](#finished-tasks-are-terminal)".
+- **held by `<executor>` under account `<account>` (`<models>`) until
+  `<instant>`** — the task was claimed, met a provider limit and was released,
+  and the provider condition its held fact names is still open and in force
+  for this factory. The annotation names the condition's executor, account
+  and model scope (`every model`, or the model families it covers, e.g.
+  `(opus)`) and its reset instant, written like a backoff deadline (UTC). A
+  condition with no reset instant — one that called a human — reads `until a
+  human closes its condition task`. The board asks the same held-task
+  predicate the feed's selection asks, so it cannot disagree with the daemon.
+  A task whose held fact names a condition that is closed, past its reset
+  instant, of another account, or of an executor this factory's law does not
+  declare carries no held annotation: it is an ordinary returned task.
 - **WIP-held** — a *fresh* task the feed skips because the open-front count is
   at or above the WIP limit. Returned tasks bypass the WIP gate and are never
-  WIP-held.
+  WIP-held; a released held task counts as returned.
 
 The header reconciles the window as `N queued, E eligible, <breakdown by
-reason>` (e.g. `4 queued, 1 eligible, 1 in backoff, 1 finished, 1 WIP-held`);
+reason>` (e.g. `5 queued, 1 eligible, 1 in backoff, 1 finished, 1 WIP-held,
+1 held`);
 since every task counts once, the reasons sum to `N`. "eligible" is exactly
 what the feed would claim right now.
 
@@ -1037,10 +1220,11 @@ no factory config to interpret. Fields a monitor uses:
 | `.truncated`                                                             | true when the Ready window hit `--limit` — treat `queuedCount` as a floor |
 | `.ready.queuedCount`                                                     | ready tasks in the shown window                                           |
 | `.ready.eligibleNowCount`                                                | of those, what the feed would claim now                                   |
-| `.ready.inBackoffCount` / `.ready.finishedCount` / `.ready.wipHeldCount` | the ineligible breakdown                                                  |
+| `.ready.inBackoffCount` / `.ready.finishedCount` / `.ready.wipHeldCount` / `.ready.heldCount` | the ineligible breakdown                                                  |
 | `.ready.openFrontCount` / `.ready.wipLimit`                              | the WIP gate, as observed count vs. limit                                 |
-| `.ready.rows[].eligibility.reason`                                       | per row: `inBackoff` \| `finished` \| `wipHeld` \| `null`                 |
-| `.ready.rows[].eligibility.deadline`                                     | materialized backoff deadline (when `reason == "inBackoff"`)              |
+| `.ready.rows[].eligibility.reason`                                       | per row: `inBackoff` \| `finished` \| `held` \| `wipHeld` \| `null`      |
+| `.ready.rows[].eligibility.deadline`                                     | materialized backoff deadline (when `reason == "inBackoff"`), or the holding condition's reset instant (when `reason == "held"`; `null` when the condition waits for a human) |
+| `.ready.rows[].eligibility.condition`                                    | when `reason == "held"`: the holding condition as `{executor, account, families}` (`families: []` = every model); `null` otherwise |
 | `.working[].holder` / `.working[].claimUpdatedAt`                        | holder and last-beat instant (`null` = marker missing)                    |
 | `.awaitingHuman[].id` / `.awaitingHuman[].parkReason`                    | parked task and why (`escalation` \| `infra` \| `checkpoint`)             |
 
@@ -1168,8 +1352,9 @@ the fork warning above).
 
 **Explicit mode (`take <ref>`)** is an operator mandate: it claims and works a
 `Ready` task even past an unmet readiness criterion or unexpired abort
-backoff (without resetting the abort counter), and resumes a task whose branch
-already carries an outcome. On a `Working` task held by another instance it
+backoff (without resetting the abort counter), or under an open provider
+condition (it consults none — see [Ending a hold](#ending-a-hold)), and resumes
+a task whose branch already carries an outcome. On a `Working` task held by another instance it
 takes the confirmed-takeover path (see "Stuck `Working`" above): it shows the
 holder and the age of the last beat and asks for confirmation — a `[y/N]`
 prompt on a TTY, or the `--takeover` flag when headless — and only on
@@ -1185,6 +1370,10 @@ skips a `Gone` (closed or nonexistent) task with a clear error.
 oldest first), hides tasks still inside their abort backoff window, claims
 one, processes it to a terminal result, and exits. An empty or fully-backed-off
 queue is a clean no-op — the expected steady state of a cron-driven factory.
+So is a queue held by a provider condition: bare `take` claims nothing while a
+condition covering every model is in force for it, skips a task held by a
+condition in force for it, and names the condition in its INFO line (see
+[Provider Holds and Condition Tasks](#provider-holds-and-condition-tasks)).
 
 ### Exit Codes
 
@@ -1200,14 +1389,15 @@ queue is a clean no-op — the expected steady state of a cron-driven factory.
 | 12   | infrastructure abort, below the abort threshold — task returned to `Ready`                                                                                                                                          |
 | 13   | parked as infra — abort threshold reached, or an infrastructure escalation                                                                                                                                          |
 | 14   | revoked — claim lost mid-run (issue closed or reassigned under a working gnome)                                                                                                                                     |
-| 15   | refused or skipped (held by another instance, already delivered, closed/nonexistent, foreign repo)                                                                                                                  |
+| 15   | refused or skipped (held by another instance, already delivered, closed/nonexistent, foreign repo, a condition task rather than a task)                                                                            |
 | 16   | infrastructure unavailable — claim released because a base-ref remote could not be reached; see [`operator-guide-serve.md`](operator-guide-serve.md#base-ref-resolution-task-branchbase-and-the-remote-outage-gate) |
+| 17   | provider hold — the model provider's account is out of quota or credit; the claim is released with no abort marker and no park, a condition task records the hold, and the `[GF206]` line names the account, the executor, the reason and the reset time; see [Provider Holds and Condition Tasks](#provider-holds-and-condition-tasks) |
 
 For an exit 1, 2, 3 or 8, `gnomish doctor --dir=<clone>` lists every startup problem in one
 run, each `fail` line with its fix; `gnomish doctor --online` also tests the tracker
 credential with one read-only request — see
 [*Checking a setup*](#checking-a-setup-gnomish-doctor).
 
-Codes shared with `gnomish run` (0/1/2/3/8/10/11/12) keep the same meaning. An
+Codes shared with `gnomish run` (0/1/2/3/8/10/11/12/17) keep the same meaning. An
 uncaught exception during a take run always runs the abort protocol first and
 exits 12 or 13 — never a bare 1.

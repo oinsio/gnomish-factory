@@ -23,6 +23,8 @@ import java.util.List;
  * @param inBackoffCount tasks currently backed off
  * @param finishedCount tasks whose recorded history is terminal
  * @param wipHeldCount fresh tasks skipped for the WIP gate
+ * @param heldCount tasks a provider condition in force for this factory holds (FR9 of
+ *     add-subscription-limit-gate)
  * @param openFrontCount the observed open-front count the WIP gate was evaluated against
  * @param wipLimit the configured WIP limit the WIP gate was evaluated against
  * @param rows the Ready column's rows, in {@code listReady} order
@@ -33,6 +35,7 @@ public record ReadyColumnDto(
         int inBackoffCount,
         int finishedCount,
         int wipHeldCount,
+        int heldCount,
         int openFrontCount,
         int wipLimit,
         List<ReadyRowDto> rows) {}

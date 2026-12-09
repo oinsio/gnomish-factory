@@ -69,7 +69,12 @@ final class BoardCommand {
         TrackerConfig trackerConfig = resolution.trackerConfig();
 
         BoardModel model = BoardComposition.compose(
-                resolution.tracker(), trackerConfig, factoryProperties.tracker(), clock, boardArguments.limit());
+                resolution.tracker(),
+                trackerConfig,
+                factoryProperties.tracker(),
+                clock,
+                boardArguments.limit(),
+                resolution.providerConditions(factoryProperties.providerAccounts(), clock));
 
         if (boardArguments.json()) {
             console.printMachine(jsonMapper.serialize(model) + ConsoleIO.LINE_END);

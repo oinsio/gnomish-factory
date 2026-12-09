@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.app.serve
 
+import com.github.oinsio.gnomish.app.FeedProviderConditions
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask
@@ -10,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
+import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicInteger
 import spock.lang.Specification
 import spock.lang.Timeout
@@ -62,9 +65,9 @@ class FeedAutomatonHeldSpec extends Specification {
             sleeps << d; clock.advance(d)
         } as Sleeper
         new FeedAssembly(VirtualTimeEquipment.on(clock, sleeper),
-                new IdleTiming(IDLE, Duration.ofMinutes(2), Duration.ofHours(1), new Random(0)), 5)
+                new IdleTiming(IDLE, Duration.ofMinutes(2), Duration.ofHours(1), new Random(0)), 5, new ProviderHoldLine(ZoneOffset.UTC))
                 .feedAutomaton(tracker, InstanceId.generate('gnome'), ledger, { TaskRef ref -> } as SlotRunner,
-                DirtyNotifier.NOOP, conditions)
+                DirtyNotifier.NOOP, conditions, FeedProviderConditions.none(new VirtualClock()))
     }
 
     private static DaemonConditions held() {

@@ -46,6 +46,32 @@ class FactoryPropertiesBindingSpec extends Specification {
         'factory.check-command-timeout' | { it.checkCommandTimeout() }
     }
 
+    // FR12 of add-subscription-limit-gate: the provider accounts bind as written, keyed by executor
+    //     name; absent, the map is empty and every executor runs under the default account
+    def "factory.provider-accounts binds to the record as a map keyed by executor name"() {
+        expect:
+        bind([
+            'factory.provider-accounts.claude': 'team-a',
+            'factory.provider-accounts.acme-lint': 'ci@corp'
+        ]).providerAccounts() == [claude: 'team-a', 'acme-lint': 'ci@corp']
+        bindOrCreate([:]).providerAccounts() == [:]
+    }
+
+    // FR12 of add-subscription-limit-gate: a key with no value is kept empty, for the grading to
+    //     name, and the record holds a copy the caller cannot change
+    def "an absent account value is kept empty and the map is the record's own"() {
+        given:
+        def configured = [claude: null, acme: 'team-a']
+
+        when:
+        def properties = new FactoryProperties(null, null, null, null, null, null, null, null, null, configured)
+        configured.acme = 'team-b'
+
+        then:
+        properties.providerAccounts() == [claude: '', acme: 'team-a']
+        new FactoryProperties(null, null, null, null, null, null, null, null, null).providerAccounts() == [:]
+    }
+
     // the constructor-bound record is created even when no known key is set, as
     //     ConfigurationPropertiesBinder does for a value object; no NoUnboundElementsBindHandler, the
     //     ignoreUnknownFields default

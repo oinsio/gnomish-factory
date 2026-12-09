@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.app.serve
 
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
@@ -13,6 +15,7 @@ import com.github.oinsio.gnomish.testfixtures.logging.RepeatSuppressorFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
+import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicInteger
 import spock.lang.Specification
 import spock.lang.Timeout
@@ -43,9 +46,9 @@ class FeedAutomatonProbeFailureSpec extends Specification {
             sleeps << d; clock.advance(d)
         } as Sleeper
         new FeedAssembly(VirtualTimeEquipment.on(clock, sleeper),
-                new IdleTiming(IDLE, Duration.ofMinutes(2), Duration.ofHours(1), new Random(0)), 5)
+                new IdleTiming(IDLE, Duration.ofMinutes(2), Duration.ofHours(1), new Random(0)), 5, new ProviderHoldLine(ZoneOffset.UTC))
                 .feedAutomaton(tracker, InstanceId.generate('gnome'), ledger, { TaskRef ref -> } as SlotRunner,
-                DirtyNotifier.NOOP, conditions)
+                DirtyNotifier.NOOP, conditions, FeedProviderConditions.none(new VirtualClock()))
     }
 
     private DaemonCondition condition(ConditionSubject subject) {

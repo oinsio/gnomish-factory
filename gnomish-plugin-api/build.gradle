@@ -33,10 +33,11 @@ plugins {
 // type changed, so no pre-1.0 version bump is owed and `japicmpApiGate` stays green.
 //
 // 0.15.0 -> 0.16.0 (extract-agent-round-runner, D2, D11, D12), 0.16.0 -> 0.17.0
-// (harden-verification-integrity, D17, D21, D28, FR10, FR15, tasks 4.3, 9.1) and 0.17.0 -> 0.18.0
-// (add-decision-arbiter, D7, D8, D12, D15, FR6, NFR-C1): the fourteenth to sixteenth BREAKING
-// moves; the removed and changed types are listed in README, "Versioning"; `compat-baseline/`
-// regenerated each time.
+// (harden-verification-integrity, D17, D21, D28, FR10, FR15, tasks 4.3, 9.1), 0.17.0 -> 0.18.0
+// (add-decision-arbiter, D7, D8, D12, D15, FR6, NFR-C1) and 0.18.0 -> 0.19.0
+// (add-subscription-limit-gate, D5, D9, D10, D20, FR15, FR16: `Tracker` extends `ConditionTracker`,
+// `ReadyTask.heldBy`, `markHeld` name a `ConditionIdentity`): BREAKING moves 14-17; the removed and
+// changed types are listed in README, "Versioning"; `compat-baseline/` regenerated each time.
 //
 // D16 and D20 of migrate-verify-to-executor-contract: 0.14.0 -> 0.15.0, the thirteenth BREAKING
 // move — `TrackerConfig` carries the admitted tracker endpoint; `TrackerAdapterFactory.endpoint()`,
@@ -148,7 +149,7 @@ plugins {
 // which removes their old canonical constructors. Pre-1.0, a breaking change is
 // a MINOR bump; `compat-baseline/` was regenerated in the same commit so a
 // reviewer sees the break and the bump that accepts it in one diff.
-version = '0.18.0'
+version = '0.19.0'
 
 description = 'Third-party contract surface: tracker/secrets ports, the tracker SPI factory with its validator, and the findings sanitizer.'
 

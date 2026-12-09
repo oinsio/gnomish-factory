@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.tracker.github;
 
 import com.github.oinsio.gnomish.app.port.tracker.TrackerUnavailableException;
 import com.github.oinsio.gnomish.githubapi.GithubHttpException;
+import java.util.function.Supplier;
 
 /**
  * Translates the shared HTTP core's transport failure into the port's retryable outage (FR18 of
@@ -29,6 +30,22 @@ final class GithubTransport {
     static void run(Runnable write) {
         try {
             write.run();
+        } catch (GithubHttpException transport) {
+            throw new GithubTransportException(transport);
+        }
+    }
+
+    /**
+     * Runs one tracker call that answers a value, translating an exhausted transport failure into a
+     * retryable outage as {@link #run} does (FR16 of add-subscription-limit-gate: the condition
+     * calls answer a listing or a reference).
+     *
+     * @param call the call to run; never null
+     * @return what {@code call} answered
+     */
+    static <T> T call(Supplier<T> call) {
+        try {
+            return call.get();
         } catch (GithubHttpException transport) {
             throw new GithubTransportException(transport);
         }

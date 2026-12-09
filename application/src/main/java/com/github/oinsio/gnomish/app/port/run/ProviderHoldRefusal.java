@@ -23,19 +23,18 @@ import org.jspecify.annotations.Nullable;
  * its supertype.
  *
  * <p>Its message is the operator's line: the executor, the reason, the reset instant when the
- * provider named one, and the models the hold covers. The provider's own text is not part of it.
+ * provider named one, and the models the hold covers, rendered by {@link ProviderHoldLine}. The
+ * provider's own text is not part of it.
  *
- * <p>Implements FR4 of add-subscription-limit-gate.
+ * <p>Implements FR4, FR8, FR14 of add-subscription-limit-gate.
  */
 public final class ProviderHoldRefusal extends RunEndingRefusal {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
-    private final String executor;
-    private final InfrastructureReason reason;
-    private final transient @Nullable Instant resetsAt;
-    private final transient ModelScope scope;
+    private final transient ProviderHold hold;
+    private final @Nullable String conditionTask;
 
     /**
      * @param executor the registry name of the executor that reported the hold; never blank
@@ -45,38 +44,75 @@ public final class ProviderHoldRefusal extends RunEndingRefusal {
      */
     public ProviderHoldRefusal(
             String executor, InfrastructureReason reason, @Nullable Instant resetsAt, ModelScope scope) {
-        super(line(executor, reason, resetsAt, scope));
-        this.executor = executor;
-        this.reason = reason;
-        this.resetsAt = resetsAt;
-        this.scope = scope;
+        this(new ProviderHold(executor, reason, resetsAt, scope));
+    }
+
+    private ProviderHoldRefusal(ProviderHold hold) {
+        this(hold, ProviderHoldLine.refusalMessage(hold), null);
+    }
+
+    private ProviderHoldRefusal(ProviderHold hold, String message, @Nullable String conditionTask) {
+        super(message);
+        this.hold = hold;
+        this.conditionTask = conditionTask;
+    }
+
+    /**
+     * The refusal of a round the round gate did not start (design D7, D18 of
+     * add-subscription-limit-gate): a provider condition in force covers it. The hold's facts are the
+     * condition's, and no provider was asked, so the run's failure dispatch marks the task as held by
+     * the condition and records no new hold ({@link #byCondition()}).
+     *
+     * @param hold the condition's facts, as its folded record states them; never null
+     * @param conditionTask the reference of the condition task that holds the round; never blank
+     * @return the refusal; never null
+     */
+    public static ProviderHoldRefusal byCondition(ProviderHold hold, String conditionTask) {
+        return new ProviderHoldRefusal(hold, ProviderHoldLine.conditionMessage(hold, conditionTask), conditionTask);
+    }
+
+    /**
+     * Whether a recorded condition refused the round before it started, rather than its executor
+     * reporting a hold: such a refusal is no new report of the provider, so it adds no strike and
+     * changes no record (FR11).
+     */
+    public boolean byCondition() {
+        return conditionTask != null;
+    }
+
+    /**
+     * The reference of the condition task that refused the round, which the take line names (UX4 of
+     * add-subscription-limit-gate); {@code null} when the executor reported the hold.
+     */
+    public @Nullable String conditionTask() {
+        return conditionTask;
+    }
+
+    /**
+     * The hold's facts as one value, which the run's failure dispatch carries into {@code
+     * TakeResult.ProviderHeld} (design D4; FR14 of add-subscription-limit-gate).
+     */
+    public ProviderHold hold() {
+        return hold;
     }
 
     /** The registry name of the executor that reported the hold. */
     public String executor() {
-        return executor;
+        return hold.executor();
     }
 
     /** The hold's reason, {@code quota} or {@code credit}. */
     public InfrastructureReason reason() {
-        return reason;
+        return hold.reason();
     }
 
     /** The instant the hold ends, or {@code null} when the provider named none. */
     public @Nullable Instant resetsAt() {
-        return resetsAt;
+        return hold.resetsAt();
     }
 
     /** The model families the hold covers. */
     public ModelScope scope() {
-        return scope;
-    }
-
-    private static String line(
-            String executor, InfrastructureReason reason, @Nullable Instant resetsAt, ModelScope scope) {
-        return "executor '" + executor + "' reported a provider hold (" + reason.wire() + ")"
-                + (resetsAt == null ? " with no reset time" : " until " + resetsAt)
-                + (scope.families().isEmpty() ? " on every model" : " on the models " + scope.families())
-                + "; the round is not recorded and is started again at the next pickup";
+        return hold.scope();
     }
 }

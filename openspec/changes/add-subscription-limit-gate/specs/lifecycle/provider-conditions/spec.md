@@ -24,8 +24,8 @@ stateDiagram-v2
 When a round ends on a provider hold in a run that has a tracker, the factory SHALL record one
 condition task for the round's executor and that executor's account: the reason, the model
 scope, the reset instant when the hold names one, the recording instance and the time of
-recording. When a condition task of the same executor and account is open, the factory SHALL
-update that one instead of recording another.
+recording. When a condition task of the same executor, account and model scope is open, the
+factory SHALL update that one instead of recording another.
 **Implements**: FR5, G3 of add-subscription-limit-gate
 **Notes**: A provider hold is an executor result of class `infrastructure` whose reason is `quota` or `credit` (`executor/wire-contract`).
 
@@ -34,8 +34,12 @@ update that one instead of recording another.
 - **THEN** one condition task is open naming that executor, that account, the reason `quota`, the hold's model scope, its reset instant and the recording instance
 
 #### Scenario: A second hold of the same account updates the open condition task
-- **WHEN** a round ends on a hold while a condition task of its executor and account is open
+- **WHEN** a round ends on a hold while a condition task of its executor, its account and the hold's model scope is open
 - **THEN** that condition task carries the later reset instant and no second one is recorded
+
+#### Scenario: A hold of another scope records its own condition
+- **WHEN** a round ends on an all-model hold while a condition of its executor and account covering `fable` is in force
+- **THEN** two condition tasks are open, each with its own model scope and reset instant, and the `fable` one is unchanged
 
 #### Scenario: A run without a tracker records nothing
 - **WHEN** a round of `gnomish run` ends on a provider hold
@@ -92,24 +96,34 @@ called a human. A condition that is not in force SHALL hold nothing.
 - **THEN** it is in force until it is closed
 
 ### Requirement: Open conditions of one account are read as one
-Every reader SHALL fold the open condition tasks of one executor and account into one condition:
-the latest reset instant, the highest strike count, a called human when any of them has called
-one, and the union of their model scopes, an all-model scope absorbing the rest. Closing that
-condition SHALL close every one of those tasks.
+Every reader SHALL fold the open condition tasks of one executor, account and model scope into
+one condition: the latest reset instant (none when any of them has none), the highest strike
+count, a called human when any of them has called one. Tasks of one account with different
+scopes SHALL be read as different conditions. Closing a condition SHALL close every one of its
+tasks.
 **Implements**: NFR-R2 of add-subscription-limit-gate
-**Notes**: The tracker offers no compare-and-swap on "the one open condition of an account", so two instances may each record one; the fold makes the duplicate harmless (design D10).
+**Notes**: The tracker offers no compare-and-swap on "the one open condition of an account and scope", so two instances may each record one; the fold makes the duplicate harmless (design D10). A provider's limits differ by scope — a five-hour limit on every model, a weekly one on a family — so each scope is a condition of its own (design D20).
+**Notes**: The reason a folded condition shows is the one of the task recorded last; it decides nothing.
 
 #### Scenario: Two instances record the same hold at once
 - **WHEN** two instances each record a condition task for one executor and account at the same moment
 - **THEN** every factory reads one condition with the later reset instant
 
+#### Scenario: A task without a reset instant outlasts one with it
+- **WHEN** two condition tasks of one executor, account and model scope are open, one with a reset instant in the past and one with none
+- **THEN** every factory reads one condition with no reset instant, in force until it is closed
+
 #### Scenario: One close ends every duplicate
-- **WHEN** a covered round succeeds while two condition tasks of one executor and account are open and due
+- **WHEN** a covered round succeeds while two condition tasks of one executor, account and model scope are open and due
 - **THEN** both are closed
 
+#### Scenario: Conditions of different scopes hold separately
+- **WHEN** an all-model condition whose time has come and a `fable` condition in force are open for one executor and account
+- **THEN** a round configured for another model starts and a round configured for a `fable` model does not
+
 ### Requirement: A condition is closed by success or by a human
-The factory SHALL close a condition after a round it covers completes: a completed round is the
-proof that the hold is over. A condition a human closed SHALL hold nothing from the next read.
+The factory SHALL close a condition after a round it covers — a stage round, an executor check
+or a consult — completes with usage its executor reported: that is the proof the hold is over. A condition a human closed SHALL hold nothing from the next read.
 The factory SHALL close a condition on no other ground — not on its time alone, and not on a
 round it does not cover.
 **Implements**: FR10, G5 of add-subscription-limit-gate
@@ -131,6 +145,22 @@ round it does not cover.
 - **WHEN** a round the condition covers completes under an explicit `take <ref>` while the condition is in force
 - **THEN** the condition task is closed and the tasks it held are claimable by the factories of that account
 
+#### Scenario: An answered consult closes the condition
+- **WHEN** a condition's time has come and a consult it covers returns a decision
+- **THEN** the condition task is closed
+
+#### Scenario: A resumed verification closes nothing
+- **WHEN** a condition's time has come and a pickup resumes an interrupted verification of a stage the condition covers, starting no executor
+- **THEN** the condition task stays open
+
+#### Scenario: A round with no configured model closes only an all-model condition
+- **WHEN** a round whose executor has no configured model completes while one condition of its executor and account covers every model and another covers `fable`
+- **THEN** the all-model condition task is closed and the other stays open
+
+#### Scenario: A condition recorded during the round is not closed by it
+- **WHEN** another instance records a condition of the round's executor and account after the round was admitted, and the round completes
+- **THEN** that condition task stays open
+
 #### Scenario: Time alone closes nothing
 - **WHEN** a condition's time has come and no round it covers has run
 - **THEN** the condition task is still open
@@ -145,8 +175,8 @@ only request made under a condition whose time has come is a round of a claimed 
 - **THEN** the agent CLI is launched zero times
 
 ### Requirement: Repeated holds call a human
-When a round a condition covers ends on a hold after that condition's time has come, the
-condition SHALL be updated with the new hold and SHALL count one strike. A round that ends on a
+When a round ends on a hold of a condition's executor, account and model scope after that
+condition's time has come, the condition SHALL be updated with the new hold and SHALL count one strike. A round that ends on a
 hold while the time has not come SHALL add no strike. At three strikes with no closing between,
 the condition SHALL call a human and SHALL be in force until a human closes it.
 **Implements**: FR11 of add-subscription-limit-gate
@@ -154,6 +184,14 @@ the condition SHALL call a human and SHALL be in force until a human closes it.
 #### Scenario: A resumption that meets a hold again is a strike
 - **WHEN** a condition's time has come and the first round it covers ends on a hold
 - **THEN** the condition carries the new reset instant and one more strike
+
+#### Scenario: A round refused by a condition is no strike
+- **WHEN** a round is not started because a condition in force covers it
+- **THEN** the condition task is not rewritten, its strike count is unchanged, and the task is marked as held by it
+
+#### Scenario: A reason this version does not know still holds
+- **WHEN** an open condition's record names a reason token the factory does not know
+- **THEN** the condition holds as any other and the factory's lines name it as a quota hold
 
 #### Scenario: Several slots reporting one rejection count once
 - **WHEN** two rounds end on a hold in turn after a condition's time has come
@@ -164,7 +202,7 @@ the condition SHALL call a human and SHALL be in force until a human closes it.
 - **THEN** the condition task is in the tracker's needs-human state and is in force whatever its reset instant
 
 #### Scenario: A weekly limit behind a five-hour one is one strike
-- **WHEN** a five-hour hold's time comes and the first round ends on a weekly hold
+- **WHEN** a five-hour hold's time comes and the first round ends on a weekly hold of the same model scope
 - **THEN** the condition holds until the weekly reset with one strike and calls no human
 
 ### Requirement: The hold is recorded before the task is given back
@@ -188,12 +226,18 @@ nothing.
 ### Requirement: A hold is reported once per instance
 An instance SHALL write one operator line when a condition first holds it, naming the executor,
 the account, the reason, the model scope and the reset time, and one line when no condition
-holds it any longer. It SHALL write no line per feed cycle while held.
+holds it any longer. It SHALL write no line per feed cycle while held: a hold that lasts is
+repeated only as a periodic roll-up at the same level, with the count of reads it covers.
 **Implements**: NFR-O1 of add-subscription-limit-gate
+**Notes**: The roll-up is the repeat suppressor's, at its period for the feed's interval; a changed set of holding conditions is a new first line.
 
 #### Scenario: A held feed writes one line
-- **WHEN** a condition is in force for a `serve` daemon across ten feed cycles
+- **WHEN** a condition is in force for a `serve` daemon across ten feed cycles within one roll-up period
 - **THEN** exactly one line reports the hold
+
+#### Scenario: A hold that lasts is rolled up
+- **WHEN** a condition holds a `serve` daemon for longer than the roll-up period
+- **THEN** one more line at the warning level names the hold and the number of feed reads it has lasted, and none is written per cycle
 
 #### Scenario: The end of the hold writes one line
 - **WHEN** the condition holding a daemon is closed

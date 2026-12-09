@@ -133,14 +133,14 @@ tracker:
         def wiring = new SlotWiring(assembly, TaskGitFixture.real(), registeredClone, 'taskId',
                 new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), ABORT_THRESHOLD), [],
                 ContainerTakeSupportFixture.hostOnly(), noopHeartbeat().tenure(),
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
         new TakeDispatcher(wiring, testProps(), new TrackerWiring([:], MapSecretsProvider.NONE, TrackerValidatorStub.plainSource(), VirtualTimeEquipment.create()), confirmation)
     }
 
     /** What the batch invocation bound: the spec's pipeline, tracker and pass-through adapter. */
     private BoundTracker bound(Tracker tracker) {
         new BoundTracker(pipeline(), new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))),
-                new TrackerConfig('github', ABORT_THRESHOLD), passthroughFactory(), tracker, INSTANCE)
+                new TrackerConfig('github', ABORT_THRESHOLD), passthroughFactory(), tracker, INSTANCE, ProviderHoldFixture.ACCOUNTS)
     }
 
     private static TakeHeartbeat noopHeartbeat() {

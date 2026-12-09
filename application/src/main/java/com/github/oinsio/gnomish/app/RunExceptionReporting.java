@@ -4,9 +4,14 @@ import com.github.oinsio.gnomish.app.branch.BranchQuarantineException;
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.app.port.git.GitVersionRefusedException;
 import com.github.oinsio.gnomish.app.port.git.UnsupportedStateFileVersionException;
+import com.github.oinsio.gnomish.app.port.run.ProviderHold;
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine;
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import java.io.IOException;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -19,13 +24,27 @@ import org.slf4j.Logger;
  * RunExitCodeMapper} still maps the exit code. Split out of that runner purely to keep it within
  * the project's file-size target (`.claude/rules/process-invariants.md`).
  *
+ * <p>An instance built once by the composition root, holding the error console and the {@link
+ * ProviderHoldLine} over the operator's zone: a provider hold's line names its reset time in the
+ * operator's zone and in UTC (UX4 of add-subscription-limit-gate), and the zone is read once at the
+ * root rather than by the reporter.
+ *
  * <p>Implements FR1, FR2, FR4, FR9, FR12, NFR-O1, UX3 of add-manual-run; FR5 of
  * harden-untrusted-text-sinks; NFR-O1, FR16 of fix-operator-blockers; FR7 of add-project-registry;
  * FR4, NFR-O1 of make-run-headless; FR9 of supervise-daemon-loops-and-embed-dashboard; FR5, FR14 of
  * add-sandbox-base-image; FR6 of add-doctor-command; FR18 of define-executor-contract; FR23 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR14, UX4 of add-subscription-limit-gate.
  */
 final class RunExceptionReporting {
+
+    /**
+     * The renderer {@link #reports} classifies with: whether a failure gets a line does not depend on
+     * the zone its reset time is rendered in, and Spring Boot's reporter has no operator zone in scope.
+     */
+    private static final ProviderHoldLine CLASSIFYING = new ProviderHoldLine(ZoneOffset.UTC);
+
+    /** The accounts {@link #reports} classifies with: the account named changes no classification. */
+    private static final ProviderAccounts CLASSIFYING_ACCOUNTS = ProviderAccounts.gradedAtLoad(Map.of());
 
     /**
      * Families whose own message is the operator's line — beside the operator precondition
@@ -56,7 +75,24 @@ final class RunExceptionReporting {
             AdmissionStoppedException.class, // FR22 of harden-verification-integrity: the line is on stdout
             ExecutorVerifyFailedException.class); // FR12, UX2 of define-executor-contract: one line per case on stdout
 
-    private RunExceptionReporting() {}
+    private final ConsoleIO errorConsole;
+    private final ProviderHoldLine holdLine;
+    private final ProviderAccounts accounts;
+
+    /**
+     * @param errorConsole the console owner bound to {@code stderr}; never null. Every line here
+     *     goes out on its human path: an exception message can carry subprocess output or a
+     *     tracker string, so the operator sees any escape sequence as text (FR5, FR6 of
+     *     harden-untrusted-text-sinks)
+     * @param holdLine the renderer of a provider hold over the operator's zone; never null
+     * @param accounts the factory's accounts, which a hold's line names the account from (UX4 of
+     *     add-subscription-limit-gate); never null
+     */
+    RunExceptionReporting(ConsoleIO errorConsole, ProviderHoldLine holdLine, ProviderAccounts accounts) {
+        this.errorConsole = errorConsole;
+        this.holdLine = holdLine;
+        this.accounts = accounts;
+    }
 
     /** A block that may throw the same checked/unchecked exceptions {@link #run} classifies. */
     @FunctionalInterface
@@ -69,17 +105,12 @@ final class RunExceptionReporting {
      *
      * @param action the drive call to wrap; never null
      * @param log the logger the generic-fallback branch warns to; never null
-     * @param errorConsole the console owner bound to {@code stderr}; never null. Every line here
-     *     goes out on its human path: an exception message can carry subprocess output or a
-     *     tracker string, so the operator sees any escape sequence as text (FR5, FR6 of
-     *     harden-untrusted-text-sinks)
      * @throws IOException propagated unchanged from {@code action}
      * @throws InterruptedException propagated unchanged from {@code action} — a {@code gnomish
      *     serve} feed loop interrupted mid-run (FR2 of add-factory-serve); not otherwise
      *     classified, since interruption is a lifecycle signal, not a reportable failure
      */
-    static void run(ThrowingAction action, Logger log, ConsoleIO errorConsole)
-            throws IOException, InterruptedException {
+    void run(ThrowingAction action, Logger log) throws IOException, InterruptedException {
         try {
             action.run();
         } catch (RuntimeException | IOException ex) {
@@ -90,7 +121,13 @@ final class RunExceptionReporting {
             } else if (ex instanceof DecisionRequiredException required) {
                 log.info("{}", required.stopRecord());
             }
-            String line = calmLine(ex);
+            String line = calmLine(ex, holdLine, accounts);
+            if (heldBy(ex) != null) {
+                // FR14 of add-subscription-limit-gate: a hold usually ends by itself, so the operator
+                // should look, not act; the line names the account, the executor, the reason and the
+                // reset time.
+                log.warn(OperatorEvent.RUN_PROVIDER_HELD.head() + "{}", line);
+            }
             if (OperatorPreconditionRefusals.kindOf(ex).isPresent()) {
                 // throwable-not-subject: the refusal is a precondition, not a defect; its message is
                 // the operator's line and the fix, and a stack would only name the check that met it.
@@ -116,8 +153,17 @@ final class RunExceptionReporting {
      * ReportedFailureExceptionReporter} reads the same answer, so a failure reported here is never
      * reported a second time by Spring Boot's own "Application run failed" record (NFR-O1,
      * FR16 of fix-operator-blockers).
+     *
+     * @param failure what the command ended on; never null
+     * @param holdLine the renderer a provider hold's line is written by (FR14, UX4 of
+     *     add-subscription-limit-gate); never null
+     * @param accounts the accounts the hold's line names its executor's account from; never null
      */
-    static @Nullable String calmLine(Throwable failure) {
+    static @Nullable String calmLine(Throwable failure, ProviderHoldLine holdLine, ProviderAccounts accounts) {
+        ProviderHold held = heldBy(failure);
+        if (held != null) {
+            return holdLine.runLine(held, accounts.keyOf(held.executor()).account());
+        }
         if (OperatorPreconditionRefusals.kindOf(failure).isPresent() || isAny(failure, PRINTS_OWN_MESSAGE)) {
             return String.valueOf(failure.getMessage());
         }
@@ -125,6 +171,25 @@ final class RunExceptionReporting {
             return "";
         }
         return null;
+    }
+
+    /**
+     * Whether {@link #calmLine} gives {@code failure} a line or reports it as already reported, which
+     * {@link ReportedFailureExceptionReporter} reads.
+     */
+    static boolean reports(Throwable failure) {
+        return calmLine(failure, CLASSIFYING, CLASSIFYING_ACCOUNTS) != null;
+    }
+
+    /**
+     * The provider hold {@code failure} carries, or {@code null}: a classifier arm, the run-ending
+     * refusal named by its concrete type only here and in {@link RunExitCodeMapper}.
+     */
+    private static @Nullable ProviderHold heldBy(Throwable failure) {
+        return switch (failure) {
+            case ProviderHoldRefusal refused -> refused.hold();
+            default -> null;
+        };
     }
 
     private static boolean isAny(Throwable failure, List<Class<? extends Throwable>> families) {

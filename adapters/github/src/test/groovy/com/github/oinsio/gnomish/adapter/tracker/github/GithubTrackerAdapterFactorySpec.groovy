@@ -20,8 +20,8 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration
 import java.time.Instant
 import spock.lang.Specification
 
@@ -51,14 +51,15 @@ class GithubTrackerAdapterFactorySpec extends Specification {
               {"name":"gnomish:ready","color":"2ea44f"},
               {"name":"gnomish:working","color":"1f6feb"},
               {"name":"gnomish:needs-human","color":"d73a4a"},
-              {"name":"gnomish:delivered","color":"8250df"}
+              {"name":"gnomish:delivered","color":"8250df"},
+              {"name":"gnomish:condition","color":"fbca04"}
             ]
             '''
 
     WireMockServer wireMock
 
     def setup() {
-        wireMock = new WireMockServer(WireMockConfiguration.options().dynamicPort())
+        wireMock = new WireMockServer(LoopbackWireMock.options())
         wireMock.start()
     }
 

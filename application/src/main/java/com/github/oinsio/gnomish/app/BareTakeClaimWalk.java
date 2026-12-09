@@ -1,19 +1,23 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.condition.ProviderCondition;
+import com.github.oinsio.gnomish.app.condition.ProviderConditionView;
+import com.github.oinsio.gnomish.app.condition.ProviderHoldTexts;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult;
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.take.BackoffPolicy;
 import com.github.oinsio.gnomish.app.take.FeedPolicy;
+import com.github.oinsio.gnomish.app.take.FeedSelection;
+import com.github.oinsio.gnomish.app.take.HeldTaskPolicy;
 import com.github.oinsio.gnomish.app.take.OpenFrontGate;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.status.AnchorLog;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
-import java.time.Duration;
 import java.time.InstantSource;
 import java.util.List;
-import java.util.Random;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -32,17 +36,20 @@ import org.slf4j.MDC;
  * one INFO line telling an empty ready queue from one hidden entirely by abort backoff (F76 of
  * tighten-spec-contract).
  *
+ * <p>The provider conditions (D7, D11 of add-subscription-limit-gate) are read once per bare take,
+ * by {@link TakeBareAuto}, and handed here as one folded view: a condition covering every model in
+ * force for this factory makes the run a clean no-op naming it ({@link #heldEveryModel}), and a task
+ * held by a condition in force here is skipped by the selection ({@link FeedPolicy}).
+ *
  * <p>Implements FR10, NFR-C1, NFR-O1 of add-tracker-port. Implements FR6, FR9, NFR-C1, D2, D4, D5
- * of add-factory-serve.
+ * of add-factory-serve. Implements FR7, FR9 of add-subscription-limit-gate.
  */
 record BareTakeClaimWalk(
         TakeClaimAndWork claimAndWork,
         String taskIdMdcKey,
-        Duration backoffBase,
-        Duration backoffCap,
+        FeedSelection selection,
         InstantSource clock,
-        int wipLimit,
-        Random random) {
+        ProviderHoldTexts texts) {
 
     private static final Logger log = LoggerFactory.getLogger(BareTakeClaimWalk.class);
 
@@ -50,19 +57,25 @@ record BareTakeClaimWalk(
      * Selects claim candidates from {@code readyTasks} and walks them (see class javadoc): returns
      * the {@link TakeResult} of the one claimed-and-worked task, or a terminal empty/skip result
      * when no candidate could be claimed.
+     *
+     * @param conditions the folded view of the provider conditions this run read once: a task held
+     *     by a condition in force here is not a candidate (FR9 of add-subscription-limit-gate)
      */
     TakeResult resolve(
-            RunOrder run, Tracker tracker, InstanceId instanceId, List<ReadyTask> readyTasks, int openFrontCount) {
-        List<ReadyTask> candidates = FeedPolicy.selectClaimCandidates(
-                readyTasks, backoffBase, backoffCap, clock.instant(), openFrontCount, wipLimit, random);
+            RunOrder run,
+            Tracker tracker,
+            InstanceId instanceId,
+            List<ReadyTask> readyTasks,
+            int openFrontCount,
+            ProviderConditionView conditions) {
+        List<ReadyTask> candidates = selection.candidates(readyTasks, conditions, clock.instant(), openFrontCount);
 
         if (candidates.isEmpty()) {
-            return emptyCandidatesResult(readyTasks, openFrontCount);
+            return emptyCandidatesResult(readyTasks, openFrontCount, conditions);
         }
 
         for (ReadyTask candidate : candidates) {
-            if (!OpenFrontGate.isStillEligible(
-                    candidate, () -> tracker.listOpen().size(), wipLimit)) {
+            if (!selection.isStillEligible(candidate, () -> tracker.listOpen().size())) {
                 // The open-front count grew past wipLimit since the initial snapshot (design D5):
                 // skip this fresh candidate without treating it as a claim-race loss.
                 continue;
@@ -91,20 +104,41 @@ record BareTakeClaimWalk(
     }
 
     /**
-     * Distinguishes, up front from the {@link FeedPolicy} result, the two ways the candidate list
-     * can come back empty (design D2): a structurally empty backoff-eligible queue ({@link
-     * TakeResult.EmptyQueue}) versus backoff-eligible tasks that existed but were entirely fresh and
-     * WIP-blocked ({@link TakeResult.Skipped} naming the WIP limit, FR6's "WIP limit blocks a fresh
-     * start" scenario). The per-claim {@link OpenFrontGate} re-check inside the claim loop is a
-     * narrower, later concern (bounding race overshoot, D5) and does not redefine this boundary.
+     * The result of a bare take a condition covering every model holds (FR7, D7 of
+     * add-subscription-limit-gate, scenario "Bare take under an all-model condition is a clean
+     * no-op"): it claims nothing and reads no ready task, and since {@link TakeResult.EmptyQueue}
+     * carries no reason, the condition is named here, in one INFO line — the clean cron no-op,
+     * exit 0.
+     *
+     * @param conditions the run's folded view; {@link ProviderConditionView#holdsEveryModel()} is true
+     * @return the empty-queue result
+     */
+    TakeResult heldEveryModel(ProviderConditionView conditions) {
+        log.info(
+                "bare take: nothing eligible: a provider condition covering every model is in force: {}",
+                named(conditions.inForce()));
+        return new TakeResult.EmptyQueue();
+    }
+
+    /**
+     * Distinguishes, up front from the {@link FeedPolicy} result, the ways the candidate list can
+     * come back empty (design D2): a structurally empty backoff-eligible queue ({@link
+     * TakeResult.EmptyQueue}); backoff-eligible tasks every one of which a provider condition in
+     * force here holds ({@link TakeResult.EmptyQueue}, naming the conditions — FR9 of
+     * add-subscription-limit-gate); versus tasks that existed but were entirely fresh and WIP-blocked
+     * ({@link TakeResult.Skipped} naming the WIP limit, FR6's "WIP limit blocks a fresh start"
+     * scenario). The per-claim {@link OpenFrontGate} re-check inside the claim loop is a narrower,
+     * later concern (bounding race overshoot, D5) and does not redefine this boundary.
      *
      * <p>An {@code EmptyQueue} is named here, in one INFO line, since the result itself carries no
      * reason: either the ready queue was empty, or every ready task was inside its abort backoff
-     * (FR10 of add-tracker-port, scenario "Nothing eligible is a clean no-op naming the reason").
+     * (FR10 of add-tracker-port, scenario "Nothing eligible is a clean no-op naming the reason"), or
+     * held by a provider condition in force.
      */
-    private TakeResult emptyCandidatesResult(List<ReadyTask> readyTasks, int openFrontCount) {
-        List<ReadyTask> backoffEligible =
-                BackoffPolicy.filterEligible(readyTasks, backoffBase, backoffCap, clock.instant());
+    private TakeResult emptyCandidatesResult(
+            List<ReadyTask> readyTasks, int openFrontCount, ProviderConditionView conditions) {
+        List<ReadyTask> backoffEligible = BackoffPolicy.filterEligible(
+                readyTasks, selection.backoffBase(), selection.backoffCap(), clock.instant());
         if (backoffEligible.isEmpty()) {
             if (readyTasks.isEmpty()) {
                 log.info("bare take: nothing eligible: the ready queue is empty");
@@ -115,8 +149,30 @@ record BareTakeClaimWalk(
             }
             return new TakeResult.EmptyQueue();
         }
+        List<ReadyTask> unheld = HeldTaskPolicy.filterUnheld(backoffEligible, conditions);
+        if (unheld.isEmpty()) {
+            log.info(
+                    "bare take: nothing eligible: every one of {} ready task(s) outside backoff is held by a"
+                            + " provider condition in force: {}",
+                    backoffEligible.size(),
+                    named(backoffEligible.stream()
+                            .flatMap(task -> HeldTaskPolicy.holdingCondition(task, conditions).stream())
+                            .distinct()
+                            .toList()));
+            return new TakeResult.EmptyQueue();
+        }
         return new TakeResult.Skipped(UntrustedText.factory("WIP limit reached: " + openFrontCount
-                + " open front(s) at or above the configured limit of " + wipLimit + " — " + backoffEligible.size()
+                + " open front(s) at or above the configured limit of " + selection.wipLimit() + " — "
+                + unheld.size()
                 + " fresh task(s) waiting for a front to close; no returned tasks are ready"));
+    }
+
+    /**
+     * The conditions as one phrase, each named as the daemon's line names it — the account, the hold's
+     * facts with its reset time in the operator's zone and in UTC, and its condition tasks — by the
+     * one renderer of those texts (UX4 of add-subscription-limit-gate).
+     */
+    private String named(List<ProviderCondition> conditions) {
+        return conditions.stream().map(texts::holding).collect(Collectors.joining("; "));
     }
 }

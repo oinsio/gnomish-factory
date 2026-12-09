@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.agent.runner;
 
+import com.github.oinsio.gnomish.adapter.agent.RoundAnswerFile;
 import com.github.oinsio.gnomish.adapter.agent.RoundScratchDirectory;
 import com.github.oinsio.gnomish.adapter.agent.program.AnswerOutcome;
 import com.github.oinsio.gnomish.adapter.agent.program.ProgramEnd;
@@ -14,7 +15,6 @@ import com.github.oinsio.gnomish.executorcontract.Status;
 import com.github.oinsio.gnomish.executorcontract.Usage;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -44,7 +44,7 @@ import java.util.List;
  * of add-decision-arbiter).
  *
  * <p>Implements FR1, FR2, FR8, FR9, FR19, FR20, FR21, NFR-R2, UX2 of extract-agent-round-runner; FR1,
- * FR2 of add-subscription-limit-gate.
+ * FR2, FR17 of add-subscription-limit-gate.
  *
  * @param <E> the dialect's own event type
  */
@@ -161,15 +161,16 @@ final class RoundJudgement<E> {
 
     /**
      * A schema-enforced reply, made the round's result (design D15 part 2): an answer is written to the
-     * round's answer path through the environment's channel before the round closes — so a box round's
-     * snapshot carries it as it carried a file the agent wrote — and read back through the one answer
+     * round's answer path by the one factory-side writer ({@link RoundAnswerFile}) before the round
+     * closes — so a box round's snapshot carries it as it carried a file the agent wrote — and read
+     * back through the one answer
      * read, which judges it against the contract as it judges any file at that path. A declining is no
      * answer file: the one mapping makes it the round's result whole (design D18 of add-decision-arbiter).
      */
     private ExecutorResult replied(DialectAnswer answer, String answerFile, Usage usage) {
         return switch (answer) {
             case DialectAnswer.Replied replied -> {
-                environment.putFile(answerFile, replied.document().toString().getBytes(StandardCharsets.UTF_8));
+                RoundAnswerFile.put(environment, answerFile, replied.document());
                 yield outcome(AnswerFileRead.in(environment, answerFile, UntrustedText::agent), usage);
             }
             case DialectAnswer.NoReply ignored ->

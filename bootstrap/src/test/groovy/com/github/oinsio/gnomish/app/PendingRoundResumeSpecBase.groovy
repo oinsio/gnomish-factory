@@ -19,9 +19,11 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
+import com.github.oinsio.gnomish.domain.engine.port.RoundGate
 import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe
 import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.sandbox.*
 import com.github.oinsio.gnomish.testfixtures.TestLaws
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
@@ -93,7 +95,7 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
             Workspace workspace, RecordingEventListener listener, Kill kill) {
         def definition = pipeline()
         def binding = LawBinding.workingTree(clone)
-        def described = assembly.describe(new RunOrder(lawRoot, null, definition, false), new DescribeMedium.Host(lawRoot),
+        def described = assembly.describe(new RunOrder(lawRoot, null, definition, false), describeMedium(assembly, lawRoot),
                 [], RunLaw.open(binding)) as DescribedLaw
         def childEnv = assembly.checks.childEnv(assembly.sandboxProperties.envPassthrough(), definition, [])
         def stageRounds = ExecutorAdapterSelector.stageRounds(assembly, childEnv, law(), described, definition,
@@ -102,8 +104,14 @@ abstract class PendingRoundResumeSpecBase extends PendingRoundFlowSpecBase {
         def ports = new EnginePorts(kill.port(stageRounds.port()), listener, persistence, assembly.time,
                 assembly.sandbox == null ? AttemptDelivery.assumedDelivered() : assembly.sandbox.attemptDelivery(),
                 described.executors(), stageRounds.identity(), PendingBounds.DEFAULTS, VerifyChainEnd.unscoped(),
-                assembly.sandbox == null ? RuntimeDiskProbe.noRuntime() : assembly.sandbox.diskProbe(), stageRounds.consults())
+                assembly.sandbox == null ? RuntimeDiskProbe.noRuntime() : assembly.sandbox.diskProbe(), stageRounds.consults(),
+                roundGate(definition))
         new Engine().run(definition, FakeAgentSupport.defaultTaskContext(), stateAt(REGISTER), workspace, ports)
+    }
+
+    /** The run's round port over {@code definition}: none unless a spec consults conditions (D18 of add-subscription-limit-gate). */
+    protected RoundGate roundGate(PipelineDefinition definition) {
+        RoundGate.none()
     }
 
     /**

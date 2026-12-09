@@ -2,11 +2,14 @@ package com.github.oinsio.gnomish.app
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity
+import com.github.oinsio.gnomish.app.port.tracker.ConditionKey
 import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.RecoveryCause
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
+import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.status.TrackerCommentLimit
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -72,6 +75,10 @@ class CommentBudgetTrackerSpec extends Specification {
         }
         'postNote' | { Tracker t, String s -> t.postNote(REF, s) }
         'heartbeat' | { Tracker t, String s -> t.heartbeat(REF, s) }
+        // FR9, NFR-O2 of add-subscription-limit-gate: the held marker's note is a comment too
+        'markHeld' | { Tracker t, String s ->
+            t.markHeld(REF, new ConditionIdentity(new ConditionKey('claude', 'default'), ModelScope.ALL), s)
+        }
     }
 
     def "NFR-R3: a text exactly at the budget passes as it is, with no WARN"() {

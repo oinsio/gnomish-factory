@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.VerdictDerivation
 import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.executorcontract.SarifLevel
 import com.github.oinsio.gnomish.executorcontract.Status
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import spock.lang.Specification
 
@@ -28,7 +29,7 @@ import spock.lang.Specification
  */
 class GithubActionsFindingsUnchangedSpec extends Specification {
 
-    WireMockServer platform = new WireMockServer(0)
+    WireMockServer platform = LoopbackWireMock.server()
 
     def setup() {
         platform.start()

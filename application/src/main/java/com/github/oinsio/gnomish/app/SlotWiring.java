@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.condition.ProviderHoldRecorder;
 import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
@@ -33,7 +34,7 @@ import java.util.List;
  * it carries (NFR-S1). It carries names only, never a credential value.
  *
  * <p>Implements FR1 of introduce-slot-wiring; FR9 of add-project-registry; FR18 of
- * supervise-daemon-loops-and-embed-dashboard.
+ * supervise-daemon-loops-and-embed-dashboard; FR5, NFR-R1 of add-subscription-limit-gate.
  *
  * @param assembly the run assembly (listener-augmented with the heartbeat's progress listener)
  * @param git the task-git capability set, including the claim-epoch book
@@ -46,6 +47,9 @@ import java.util.List;
  * @param containerTakeSupport the container-mode seam of the take chain
  * @param tenure the claim beat and claim-loss flag of the run's heartbeat
  * @param trustedBase the trusted tier bound once at startup
+ * @param providerHolds the recorder of a provider hold a claimed run met: its condition and the
+ *     task's held marker, over the slot's tracker, accounts and clock (design D10 of
+ *     add-subscription-limit-gate)
  */
 public record SlotWiring(
         RunAssembly assembly,
@@ -56,7 +60,8 @@ public record SlotWiring(
         List<String> credentialEnvVarsToScrub,
         ContainerTakeSupport containerTakeSupport,
         ClaimTenure tenure,
-        TrustedBaseContext trustedBase) {
+        TrustedBaseContext trustedBase,
+        ProviderHoldRecorder providerHolds) {
 
     /**
      * The slot's one time equipment: its assembly's (design D20 of

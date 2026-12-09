@@ -28,6 +28,8 @@ import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.gitobjects.ObjectId
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
+import java.time.ZoneId
+import java.time.ZoneOffset
 /**
  * The run chains' collaborators — take, git-mode and container-mode — built from PORT fakes only:
  * no git binary, no tracker HTTP, no Docker, no composition root (design D13(c) of
@@ -371,15 +373,15 @@ trait RunChainFakes implements TaskRecordFakes, FactoryPropertiesFixture {
 
     /**
      * The {@link SlotWiring} the take-chain specs run with: abort fuse K=3 over the given tracker,
-     * no credential names to scrub, MDC key {@code taskId}, and by default a host-only seam and a
-     * beat-less tenure over a fresh flag.
+     * no credential names to scrub, MDC key {@code taskId}, and by default a host-only seam, a
+     * beat-less tenure over a fresh flag, and a provider-hold renderer over UTC as the operator's zone.
      */
     SlotWiring slotWiring(RunAssembly assembly, TaskGit git, Tracker tracker, RegisteredClone clone = CLONE,
             ContainerTakeSupport containerTakeSupport = ContainerTakeSupportFixture.hostOnly(),
             ClaimTenure tenure = new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
-            TrustedBaseContext trustedBase = DEFAULT_TRUSTED_BASE) {
+            TrustedBaseContext trustedBase = DEFAULT_TRUSTED_BASE, ZoneId operatorZone = ZoneOffset.UTC) {
         new SlotWiring(assembly, git, clone, 'taskId', new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [],
-        containerTakeSupport, tenure, trustedBase)
+        containerTakeSupport, tenure, trustedBase, ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock(), operatorZone))
     }
 
     /**

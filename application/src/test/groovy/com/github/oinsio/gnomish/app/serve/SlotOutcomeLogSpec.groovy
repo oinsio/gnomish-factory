@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
+import com.github.oinsio.gnomish.app.take.ProviderHeldSample
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -124,6 +125,25 @@ class SlotOutcomeLogSpec extends Specification {
         capture.detach()
     }
 
+    // FR14, D4 of add-subscription-limit-gate: under serve the feed's held line is the operator's
+    // (NFR-O1), so the slot's detail line for a provider hold is DEBUG, naming the executor.
+    def "a released-on-hold task is DEBUG detail naming the executor and the hold"() {
+        given:
+        def capture = LogCaptureSupport.attach(SlotOutcomeLogSpec, Level.DEBUG)
+
+        when:
+        outcomeLog.detail(ref, ProviderHeldSample.held())
+
+        then:
+        capture.list.size() == 1
+        capture.list[0].level == Level.DEBUG
+        capture.list[0].formattedMessage ==
+                "slot for task task-7 released on a provider hold of executor 'claude': " + ProviderHeldSample.REASON
+
+        cleanup:
+        capture.detach()
+    }
+
     // FR3: the canonical summary is emitted for every outcome that ran, at the level the outcome
     // warrants — and for the two that never ran, not at all.
     def "summarize writes one summary line for an outcome that ran"() {
@@ -160,7 +180,9 @@ class SlotOutcomeLogSpec extends Specification {
             new TakeResult.EmptyQueue(),
             new TakeResult.Skipped(UntrustedText.tracker('lost claim race')),
             new TakeResult.InfrastructureUnavailable(UntrustedText.subprocess('origin never answered')),
-            new TakeResult.OperatorPreconditionUnmet(UntrustedText.factory('Task PROJ-9 claim released: re-clone on reftable'), DaemonConditionKind.CLONE_REF_FORMAT)
+            new TakeResult.OperatorPreconditionUnmet(UntrustedText.factory('Task PROJ-9 claim released: re-clone on reftable'), DaemonConditionKind.CLONE_REF_FORMAT),
+            // FR14, D4 of add-subscription-limit-gate: the held round was not recorded, no summary
+            ProviderHeldSample.held()
         ]
     }
 

@@ -108,7 +108,7 @@ public final class FeedAutomaton {
 
     /**
      * Drain mode (FR10, NFR-O2, M3): claims and runs eligible tasks like {@link #step()}'s Filling
-     * path, but the first empty poll — or a feed a daemon condition holds — stops for good (no idle sleep, no re-poll), then blocks on
+     * path, but the first empty poll — or a held cycle ({@link FeedHold}) — stops for good (no idle sleep, no re-poll), then blocks on
      * {@link SlotLedger#awaitDrained()} so every already-running slot finishes; an empty queue at the
      * first poll returns immediately. Outcome collection is {@code ServeCommand}'s job — it attaches
      * a {@link DrainReport} to the real {@link SlotRunner} first, since only the slot body knows each
@@ -119,17 +119,18 @@ public final class FeedAutomaton {
     public void drain() throws InterruptedException {
         while (true) {
             slotLedger.acquire();
+            FeedHold hold = cycle.cycleHold();
             // A held feed claims nothing, so a drain stops as on an empty poll (D19, amended).
-            if (cycle.held()) {
+            if (cycle.held(hold)) {
                 slotLedger.abandon();
                 break;
             }
-            FeedCycle.Poll poll = cycle.poll(clock.instant());
+            FeedCycle.Poll poll = cycle.poll(clock.instant(), hold);
             if (poll.candidates().isEmpty()) {
                 slotLedger.abandon();
                 break;
             }
-            cycle.claimOrAbandon(poll.candidates());
+            cycle.claimOrAbandon(poll.candidates(), hold);
         }
         slotLedger.awaitDrained();
     }
@@ -144,7 +145,8 @@ public final class FeedAutomaton {
             viewTracker.transitionTo(FeedState.FULL, clock.instant());
         }
         slotLedger.acquire();
-        if (cycle.held()) {
+        FeedHold hold = cycle.cycleHold();
+        if (cycle.held(hold)) {
             // D19 of add-sandbox-base-image (amended 2026-10-25): a held feed reads nothing and
             // waits; the condition's own WARN is the operator's line, so the feed logs none.
             slotLedger.abandon();
@@ -152,7 +154,7 @@ public final class FeedAutomaton {
             sleeper.sleep(idleTiming.jittered());
             return FeedState.IDLE_BLOCKED;
         }
-        FeedCycle.Poll poll = cycle.poll(clock.instant());
+        FeedCycle.Poll poll = cycle.poll(clock.instant(), hold);
         viewTracker.recordPoll(poll.now(), poll.openFrontCount());
 
         if (poll.candidates().isEmpty()) {
@@ -164,7 +166,7 @@ public final class FeedAutomaton {
             return idleState;
         }
 
-        cycle.claimOrAbandon(poll.candidates());
+        cycle.claimOrAbandon(poll.candidates(), hold);
         stateLogger.onTransition(FeedState.FILLING, poll.openFrontCount(), wipLimit);
         viewTracker.transitionTo(FeedState.FILLING, poll.now());
         return FeedState.FILLING;

@@ -35,7 +35,7 @@ class ServeDashboardSpec extends Specification implements RunChainFakes {
     def boundConfig = new TrackerConfig('github', 3, TrackerConfig.DEFAULT_HEARTBEAT_INTERVAL,
     TrackerConfig.DEFAULT_HEARTBEAT_TTL_MULTIPLIER, 7, [:])
     def bound = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, boundConfig, Stub(TrackerAdapterFactory),
-    Stub(Tracker), INSTANCE)
+    Stub(Tracker), INSTANCE, ProviderHoldFixture.ACCOUNTS)
 
     def setup() {
         def clonePath = Files.createDirectories(tempDir.resolve('widgets'))

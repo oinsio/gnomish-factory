@@ -96,7 +96,8 @@ class BoardCompositionAgreementSpec extends Specification implements Application
         and: 'the dashboard resolves its own Tracker/TrackerConfig from the same --dir and calls BoardComposition.compose directly'
         PipelineDefinition definition = TakeCommandSupport.loadPipeline(projectDir, trackerValidatorRegistry)
         TrackerConfig trackerConfig = TakeCommandSupport.requireTrackerConfig(definition)
-        def dashboardModel = BoardComposition.compose(tracker, trackerConfig, factoryProperties.tracker(), clock, readyLimit)
+        def dashboardModel = BoardComposition.compose(tracker, trackerConfig, factoryProperties.tracker(), clock, readyLimit,
+                FeedProviderConditions.over(tracker, definition, [:], clock))
         String dashboardJson = new BoardJsonMapper().serialize(dashboardModel)
 
         then: 'both callers agree on the exact same board data, deadline included'

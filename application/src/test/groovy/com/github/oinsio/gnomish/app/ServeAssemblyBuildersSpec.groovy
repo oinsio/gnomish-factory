@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.ServeProperties
 import com.github.oinsio.gnomish.app.lease.*
 import com.github.oinsio.gnomish.app.port.git.*
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
@@ -17,6 +18,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 import spock.lang.Specification
 /**
  * FR2, FR14 (design D9, D10) of add-factory-serve: {@link ServeAssembly}'s remaining leaf
@@ -41,10 +43,10 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
         given:
         def start = Instant.parse('2026-05-06T07:08:09Z')
         def served = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, new TrackerConfig('github', 3),
-                Stub(TrackerAdapterFactory), Stub(Tracker), INSTANCE)
+                Stub(TrackerAdapterFactory), Stub(Tracker), INSTANCE, ProviderHoldFixture.ACCOUNTS)
 
         when:
-        def heartbeat = new ServeAssembly(testProperties(), SERVE_PROPERTIES, VirtualTimeEquipment.on(new VirtualClock(start)), null)
+        def heartbeat = new ServeAssembly(testProperties(), SERVE_PROPERTIES, VirtualTimeEquipment.on(new VirtualClock(start)), null, new ProviderHoldLine(ZoneOffset.UTC))
                 .heartbeat(served, new ForwardingDirtyNotifier())
 
         then:
@@ -56,7 +58,7 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
     def "builds the sweep tick log on the assembly's own clock"() {
         given:
         def start = Instant.parse('2026-05-06T07:08:09Z')
-        def log = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.on(new VirtualClock(start)), null)
+        def log = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.on(new VirtualClock(start)), null, new ProviderHoldLine(ZoneOffset.UTC))
                 .sweepTickLog(Duration.ofHours(1))
 
         when:
@@ -77,8 +79,10 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
         def trackerConfig = new TrackerConfig('github', 3, Duration.ofMinutes(5), 3, 7, [:] as Map)
 
         when:
-        def automaton = new ServeAssembly(testProperties(), SERVE_PROPERTIES, VirtualTimeEquipment.on(clock), null).feedAutomaton(trackerConfig,
-                Stub(Tracker), INSTANCE, new SlotLedger(2, clock, notifier), null, notifier,
+        def served = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, trackerConfig,
+                Stub(TrackerAdapterFactory), Stub(Tracker), INSTANCE, ProviderHoldFixture.ACCOUNTS)
+        def automaton = new ServeAssembly(testProperties(), SERVE_PROPERTIES, VirtualTimeEquipment.on(clock), null, new ProviderHoldLine(ZoneOffset.UTC)).feedAutomaton(served,
+                new SlotLedger(2, clock, notifier), null, notifier,
                 RemoteOutageGates.forServe(BaseRefGit.UNWIRED, CLONE_DIR, new ServeProperties(0, null, null, null, null, null, null, null, null, null), new VirtualClock(), {}, { ignored -> }, { kind ->
                     Optional.empty()
                 }))
@@ -95,10 +99,10 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
         def worktrees = Mock(TaskWorktreeGit)
         def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), worktrees, new ClaimEpochBook())
         def served = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, new TrackerConfig('github', 3),
-                Stub(TrackerAdapterFactory), Stub(Tracker), INSTANCE)
+                Stub(TrackerAdapterFactory), Stub(Tracker), INSTANCE, ProviderHoldFixture.ACCOUNTS)
 
         when:
-        def janitor = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.create(), RegisteredCloneFixture.provider(CLONE))
+        def janitor = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.create(), RegisteredCloneFixture.provider(CLONE), new ProviderHoldLine(ZoneOffset.UTC))
                 .worktreeJanitor(new SlotLedger(1, new VirtualClock()), git, served, slotWiring(assemblyRunning(null), git, Stub(Tracker)), DaemonConditionsFixture.closed())
 
         then:
@@ -121,8 +125,8 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
         }, new ClaimEpochBook())
         def servedTracker = Mock(Tracker)
         def served = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, new TrackerConfig('github', 3),
-                Stub(TrackerAdapterFactory), servedTracker, INSTANCE)
-        def janitor = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.create(), RegisteredCloneFixture.provider(CLONE))
+                Stub(TrackerAdapterFactory), servedTracker, INSTANCE, ProviderHoldFixture.ACCOUNTS)
+        def janitor = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.create(), RegisteredCloneFixture.provider(CLONE), new ProviderHoldLine(ZoneOffset.UTC))
                 .worktreeJanitor(new SlotLedger(1, new VirtualClock()),
                 new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook()),
                 served, slotWiring(assemblyRunning(null), slotGit, Stub(Tracker)), DaemonConditionsFixture.closed())
@@ -155,7 +159,7 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
         def ownership = OwnershipFixture.holding()
 
         when:
-        def tick = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.create(), null).sandboxLifecycleTick(
+        def tick = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.create(), null, new ProviderHoldLine(ZoneOffset.UTC)).sandboxLifecycleTick(
                 new ServeArguments(CLONE_DIR, null, false, false, null),
                 SandboxLifecyclePass.NONE,
                 ownership,
@@ -185,7 +189,7 @@ class ServeAssemblyBuildersSpec extends Specification implements RunChainFakes {
                 Duration.ofDays(7), new VirtualClock(), 20)
 
         when:
-        def tick = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.create(), null).sandboxLifecycleTick(
+        def tick = new ServeAssembly(null, SERVE_PROPERTIES, VirtualTimeEquipment.create(), null, new ProviderHoldLine(ZoneOffset.UTC)).sandboxLifecycleTick(
                 new ServeArguments(CLONE_DIR, null, false, false, null),
                 pass,
                 ownership,

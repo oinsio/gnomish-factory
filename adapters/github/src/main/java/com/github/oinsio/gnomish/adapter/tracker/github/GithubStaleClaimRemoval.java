@@ -211,7 +211,8 @@ public final class GithubStaleClaimRemoval {
                         null,
                         null,
                         markerWriter.instanceId(),
-                        clock.instant()));
+                        clock.instant(),
+                        null));
     }
 
     private void deleteClaimComment(GithubTaskId id, long commentId) {

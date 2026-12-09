@@ -108,7 +108,7 @@ class ServeShutdownWiringSpec extends Specification implements BareGitRepoFixtur
         def wiring = new SlotWiring(
                 assembly, TaskGitFixture.real(), registeredClone, 'taskId', new AbortFuse(abortHandler, 3), [],
                 ContainerTakeSupportFixture.hostOnly(), new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch('main')))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch('main')), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
         new TakeSlotRunner(
                 wiring, new RunOrder(cloneDir, null, pipeline(), false),
                 tracker, INSTANCE, DaemonConditionsFixture.closed())
@@ -799,7 +799,7 @@ class ServeShutdownWiringSpec extends Specification implements BareGitRepoFixtur
     /** A real, never-started page watch on {@code clock}, writing to {@code page} (D9, D10). */
     private DashboardWatch newDashboard(VirtualClock clock, Path page) {
         new DashboardWatch(registeredClone.layout(), 'gnomish', page,
-                new BoardSource(new InMemoryTracker(), new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null)),
+                new BoardSource(new InMemoryTracker(), new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null), FeedProviderConditions.none()),
                 VirtualTimeEquipment.on(clock))
     }
 

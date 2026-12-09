@@ -78,6 +78,6 @@ abstract class ClaimlessDeliveredCleanupWorld extends Specification implements R
         }, git, Stub(Tracker), CLONE, containers)
         ClaimlessDeliveredCleanup.forSlot(new SlotWiring(wiring.assembly(), wiring.git(), wiring.registeredClone(),
                 wiring.taskIdMdcKey(), wiring.abort(), ['GH_TOKEN'], wiring.containerTakeSupport(), wiring.tenure(),
-                wiring.trustedBase()), tracker)
+                wiring.trustedBase(), wiring.providerHolds()), tracker)
     }
 }

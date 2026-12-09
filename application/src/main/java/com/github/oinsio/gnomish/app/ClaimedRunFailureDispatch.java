@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException;
+import com.github.oinsio.gnomish.app.condition.ProviderHoldRecorder;
 import com.github.oinsio.gnomish.app.port.git.BoundaryViolationException;
 import com.github.oinsio.gnomish.app.port.git.BoxGitVersionRefusedException;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException;
@@ -8,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException;
 import com.github.oinsio.gnomish.app.port.git.DivergedBranchException;
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableException;
 import com.github.oinsio.gnomish.app.port.run.ImageContractRefusedException;
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind;
 import com.github.oinsio.gnomish.app.take.TakeCrashAbort;
@@ -25,7 +27,7 @@ import org.slf4j.LoggerFactory;
  * the mapping, holding the crash arm as a field built once per slot. Extracted out of {@link
  * TakeClaimAndWork} by finding F56 of tighten-spec-contract.
  *
- * <p>Five arms, checked in this order:
+ * <p>Six arms, checked in this order:
  *
  * <ol>
  *   <li><b>An operator precondition</b> — the factory clone's ref format ({@link
@@ -39,6 +41,13 @@ import org.slf4j.LoggerFactory;
  *       slot reads, where a rethrow reached only the one caller with a {@code catch}. The command
  *       or the daemon condition the result ends writes the operator's line; this layer logs the
  *       classification at DEBUG (design D19, "One failure, one log").
+ *   <li><b>A provider hold</b> ({@link ProviderHoldRefusal}) — a round, a check or a consult met
+ *       the executor's {@code quota} or {@code credit} — ends {@link TakeResult.ProviderHeld} after
+ *       the condition is recorded, the task marked as held ({@link ProviderHoldRecorder}) and the
+ *       claim released, in that order, through the same {@link ClaimOutageRelease} (design D4, D10 of
+ *       add-subscription-limit-gate). The hold is the account's, not the task's: no abort, backoff,
+ *       fuse charge or park, and the round, never recorded, starts again at the next pickup. The
+ *       command or the slot writes the operator's line; this layer logs the classification at DEBUG.
  *   <li><b>Deliberate, dedicated-exit-code control flow</b> is rethrown unchanged: {@link
  *       UsageException} keeps exit 2 and {@link DivergedBranchException} keeps exit 5 (D16: codes
  *       shared with {@code run} keep their meaning). These two alone rethrow, because their codes
@@ -69,19 +78,23 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Implements FR14, D16 of add-tracker-port; FR15 of harden-task-branch-contract; FR9 of
  * add-base-ref-resolution; FR5, FR14, NFR-O3 of add-sandbox-base-image; FR23 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR5, FR14, NFR-R1 of add-subscription-limit-gate.
  */
 final class ClaimedRunFailureDispatch {
 
     private static final Logger log = LoggerFactory.getLogger(ClaimedRunFailureDispatch.class);
 
     private final TakeCrashAbort crashAbort;
+    private final ProviderHoldRecorder providerHolds;
 
     /**
      * @param crashAbort the slot's crash arm of the abort protocol; never null
+     * @param providerHolds the slot's recorder of a provider hold's condition and held marker; never
+     *     null
      */
-    ClaimedRunFailureDispatch(TakeCrashAbort crashAbort) {
+    ClaimedRunFailureDispatch(TakeCrashAbort crashAbort, ProviderHoldRecorder providerHolds) {
         this.crashAbort = crashAbort;
+        this.providerHolds = providerHolds;
     }
 
     /**
@@ -98,6 +111,7 @@ final class ClaimedRunFailureDispatch {
             return preconditionUnmet(order, precondition.get(), failure);
         }
         return switch (failure) {
+            case ProviderHoldRefusal held -> providerHeld(order, held);
             case UsageException deliberate -> throw releaseBestEffort(order, deliberate);
             case DivergedBranchException deliberate -> throw releaseBestEffort(order, deliberate);
             case BranchQuarantineException quarantine -> TakeQuarantinePark.onQuarantine(order, quarantine);
@@ -129,6 +143,30 @@ final class ClaimedRunFailureDispatch {
                                 + "release failed for task {} whose claimed run met operator precondition {}",
                         order.ref().id(),
                         kind,
+                        unreleased));
+    }
+
+    /**
+     * Ends the claimed run of {@code order} on the provider hold {@code held} met: recorded, marked,
+     * then released plain, the typed result returned (design D4, D10 of add-subscription-limit-gate).
+     */
+    private TakeResult providerHeld(TakeOrder order, ProviderHoldRefusal held) {
+        // The command or the slot the result ends writes the operator's line; here it is the
+        // classification only, as for an operator precondition.
+        log.debug(
+                "task {}: executor '{}' reported a provider hold ({}) on the claimed run",
+                order.ref().id(),
+                held.executor(),
+                held.reason().wire());
+        return ClaimOutageRelease.held(
+                order.tracker(),
+                order.ref(),
+                held,
+                providerHolds,
+                unreleased -> log.error(
+                        OperatorEvent.PROVIDER_HOLD_CLAIM_RELEASE_FAILED.head()
+                                + "release failed for task {} whose claimed run met a provider hold",
+                        order.ref().id(),
                         unreleased));
     }
 

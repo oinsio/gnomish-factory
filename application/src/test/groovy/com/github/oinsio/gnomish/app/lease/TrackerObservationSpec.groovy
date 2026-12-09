@@ -88,6 +88,6 @@ class TrackerObservationSpec extends Specification {
     }
 
     private static ReadyTask readyEntry(TaskRef ref, ClaimFacts claim, boolean returned, boolean finished) {
-        new ReadyTask(ref, AbortFacts.none(), returned, finished, UntrustedText.tracker('fixture title'), claim)
+        new ReadyTask(ref, AbortFacts.none(), returned, finished, UntrustedText.tracker('fixture title'), claim, null)
     }
 }

@@ -60,6 +60,9 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
  * @param egress the operator egress block ({@code factory.egress.*}): the {@code sandbox} scope
  *     every box may reach and the {@code in-process} scope the factory process may reach (FR17,
  *     design D16 of migrate-verify-to-executor-contract); defaults to both scopes empty
+ * @param providerAccounts the account each executor runs under ({@code
+ *     factory.provider-accounts.<executor name>}), as written; graded and defaulted by {@code
+ *     ProviderAccounts} (FR12, design D5 of add-subscription-limit-gate); empty when absent
  */
 @ConfigurationProperties("factory")
 public record FactoryProperties(
@@ -71,7 +74,8 @@ public record FactoryProperties(
         @ConfigLevel(Level.ANY) Duration gitNetworkTimeout,
         @ConfigLevel(Level.HOST) Duration dockerCommandTimeout,
         @ConfigLevel(Level.ANY) Duration checkCommandTimeout,
-        EgressProperties egress) {
+        EgressProperties egress,
+        @ConfigLevel(Level.ANY) Map<String, String> providerAccounts) {
 
     // Every component is resolved through FactoryPropertyDefaults rather than inline: Spring's
     // reflective constructor binding can pass null for any component despite the compile-time
@@ -91,7 +95,8 @@ public record FactoryProperties(
             @Nullable Duration gitNetworkTimeout,
             @Nullable Duration dockerCommandTimeout,
             @Nullable Duration checkCommandTimeout,
-            @Nullable EgressProperties egress) {
+            @Nullable EgressProperties egress,
+            @Nullable Map<String, String> providerAccounts) {
         this.instanceName = FactoryPropertyDefaults.instanceName(instanceName);
         this.agentCliBinary = FactoryPropertyDefaults.agentCliBinary(agentCliBinary);
         this.tracker = FactoryPropertyDefaults.tracker(tracker);
@@ -108,6 +113,31 @@ public record FactoryProperties(
                 FactoryPropertyDefaults.DEFAULT_CHECK_COMMAND_TIMEOUT,
                 "factory.check-command-timeout");
         this.egress = egress == null ? EgressProperties.none() : egress;
+        this.providerAccounts = FactoryPropertyDefaults.providerAccounts(providerAccounts);
+    }
+
+    /** Convenience predating the provider accounts (FR12 of add-subscription-limit-gate): none named. */
+    public FactoryProperties(
+            @Nullable String instanceName,
+            @Nullable String agentCliBinary,
+            @Nullable Tracker tracker,
+            @Nullable Map<String, Map<String, Object>> check,
+            @Nullable Map<String, Map<String, Object>> connections,
+            @Nullable Duration gitNetworkTimeout,
+            @Nullable Duration dockerCommandTimeout,
+            @Nullable Duration checkCommandTimeout,
+            @Nullable EgressProperties egress) {
+        this(
+                instanceName,
+                agentCliBinary,
+                tracker,
+                check,
+                connections,
+                gitNetworkTimeout,
+                dockerCommandTimeout,
+                checkCommandTimeout,
+                egress,
+                null);
     }
 
     /**
@@ -136,7 +166,7 @@ public record FactoryProperties(
             @Nullable Tracker tracker,
             @Nullable Map<String, Map<String, Object>> check,
             @Nullable Map<String, Map<String, Object>> connections) {
-        this(instanceName, agentCliBinary, tracker, check, connections, null, null, null, null);
+        this(instanceName, agentCliBinary, tracker, check, connections, null, null, null, null, null);
     }
 
     /**

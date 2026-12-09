@@ -189,6 +189,31 @@ class OutageTracker implements Tracker {
     RepairIndexResult repairIndex(TaskRef ref, TrackerFacts observedFacts) {
         throw new UnsupportedOperationException('not used by this fixture')
     }
+
+    @Override
+    List<ConditionTask> listConditions() {
+        throw new UnsupportedOperationException('not used by this fixture')
+    }
+
+    @Override
+    ConditionRef recordCondition(ConditionRef open, ConditionRecord record, ConditionText text) {
+        throw new UnsupportedOperationException('not used by this fixture')
+    }
+
+    @Override
+    void closeCondition(ConditionRef ref) {
+        throw new UnsupportedOperationException('not used by this fixture')
+    }
+
+    @Override
+    void callHumanOnCondition(ConditionRef ref) {
+        throw new UnsupportedOperationException('not used by this fixture')
+    }
+
+    @Override
+    void markHeld(TaskRef ref, ConditionIdentity condition, String note) {
+        throw new UnsupportedOperationException('not used by this fixture')
+    }
 }
 
 class OutageTrackerAdapterFactory implements TrackerAdapterFactory {

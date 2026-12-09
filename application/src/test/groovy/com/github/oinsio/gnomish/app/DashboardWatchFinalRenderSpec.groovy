@@ -38,7 +38,7 @@ class DashboardWatchFinalRenderSpec extends Specification {
 
     private DashboardWatch newWatch() {
         new DashboardWatch(layout, 'nightly', page,
-                new BoardSource(tracker, new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null)),
+                new BoardSource(tracker, new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null), FeedProviderConditions.none()),
                 VirtualTimeEquipment.on(clock, Stub(Sleeper)))
     }
 

@@ -212,7 +212,17 @@ final class TrackedTask {
      * operations.
      */
     void note(CorrespondenceEntry.Kind kind, String text) {
-        thread.add(new CorrespondenceEntry(kind, text));
+        note(new CorrespondenceEntry(kind, text));
+    }
+
+    /** Appends an entry the caller built: the held marker, which carries its condition. */
+    void note(CorrespondenceEntry entry) {
+        thread.add(entry);
+    }
+
+    /** Puts {@code entry} where the entry at {@code index} stands: a marker rewritten in place. */
+    void rewrite(int index, CorrespondenceEntry entry) {
+        thread.set(index, entry);
     }
 
     /** The full correspondence thread so far, oldest first; never null, may be empty. */

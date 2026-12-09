@@ -1,7 +1,12 @@
 package com.github.oinsio.gnomish.domain.engine;
 
+import com.github.oinsio.gnomish.domain.engine.port.GatedRound;
+import com.github.oinsio.gnomish.domain.engine.port.RoundEnd;
+import com.github.oinsio.gnomish.domain.engine.port.RoundGate;
+import com.github.oinsio.gnomish.domain.engine.port.RoundGate.Admission;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The requests of one {@code transform} round (design D11 of extract-agent-round-runner): the round's
@@ -23,9 +28,16 @@ import java.util.List;
  * the round through the normal close, whose state — built by every recording writer of {@link
  * TaskState} — carries no pending entry (crash-consistency items 12, 13).
  *
+ * <p>The {@code start} is the one call here that starts an executor, so the {@link RoundGate} is asked
+ * right before it and told the round's final result — the start's terminal answer, or the last poll's
+ * (design D18 of add-subscription-limit-gate). A continued pending round starts nothing: it asks
+ * nothing and is told nothing; neither does a {@code start} its executor answers from the record
+ * ({@link StageExecutor#answersFromRecord}, a resumed verification — design D19), asked before the gate.
+ *
  * <p>Holds only immutable collaborators (NFR-R1).
  *
- * <p>Implements FR10, FR11, NFR-R3, NFR-R4, NFR-O2, UX3 of extract-agent-round-runner.
+ * <p>Implements FR10, FR11, NFR-R3, NFR-R4, NFR-O2, UX3 of extract-agent-round-runner; FR8, FR10 of
+ * add-subscription-limit-gate.
  */
 final class TransformRound {
 
@@ -33,9 +45,10 @@ final class TransformRound {
     private final PendingPoll poll;
     private final DescribedExecutors described;
     private final PendingBounds bounds;
+    private final RoundGate gate;
 
     /**
-     * @param ports the run's executor, described executors and pending bounds; never null
+     * @param ports the run's executor, described executors, pending bounds and round port; never null
      * @param poll the engine's one owner of pending work; never null
      */
     TransformRound(EnginePorts ports, PendingPoll poll) {
@@ -43,6 +56,7 @@ final class TransformRound {
         this.poll = poll;
         this.described = ports.describedExecutors();
         this.bounds = ports.pendingBounds();
+        this.gate = ports.roundGate();
     }
 
     /**
@@ -61,11 +75,26 @@ final class TransformRound {
         if (recorded.isPresent()) {
             return poll.resumeRound(ask(start, key, state, token), recorded.get());
         }
+        var stage = start.stage();
+        // A request its executor answers from the record starts nothing: no admission, nothing told (D19).
+        var admission = executor.answersFromRecord(start)
+                ? null
+                : gate.admit(new GatedRound.Stage(described.executorOf(stage).name(), stage.executor()));
         var started = executor.execute(start);
-        if (ExecutorOutcomeClassifier.pending(started).isEmpty() || !described.polls(start.stage())) {
+        if (ExecutorOutcomeClassifier.pending(started).isEmpty() || !described.polls(stage)) {
+            tell(admission, started);
             return new PendingRun(started, null, null, List.of(started.usage()));
         }
-        return poll.continueStarted(ask(start, key, state, token), started);
+        var run = poll.continueStarted(ask(start, key, state, token), started);
+        tell(admission, run.result());
+        return run;
+    }
+
+    /** Tells the round port the round's final result, when the round was admitted at all. */
+    private void tell(@Nullable Admission admission, ExecutionResult result) {
+        if (admission != null) {
+            gate.told(admission, new RoundEnd.Executed(result));
+        }
     }
 
     /** The round's wait: its own request, key, last persisted state and token, its executor's name. */

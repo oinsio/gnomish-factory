@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.FactoryProperties;
 import com.github.oinsio.gnomish.ServeProperties;
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine;
 import com.github.oinsio.gnomish.app.port.run.SandboxImageReadiness;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.app.serve.FeedAutomaton;
@@ -59,13 +60,15 @@ public class TrackerCommandConfiguration {
             ManualRunAssembly manualRunAssembly,
             ObjectProvider<RegisteredClone> registeredClone,
             ContainerSupports containerSupports,
-            TrackerWiring trackerWiring) {
+            TrackerWiring trackerWiring,
+            ProviderHoldLine providerHoldLine) {
         return new SlotWiringFactory(
                 manualRunAssembly,
                 registeredClone,
                 ManualRunRunner.TASK_ID_KEY,
                 containerSupports.takeSupport(),
-                trackerWiring.pipelineSource());
+                trackerWiring.pipelineSource(),
+                providerHoldLine);
     }
 
     /**
@@ -78,8 +81,9 @@ public class TrackerCommandConfiguration {
             FactoryProperties factoryProperties,
             ServeProperties serveProperties,
             TimeEquipment timeEquipment,
-            ObjectProvider<RegisteredClone> registeredClone) {
-        return new ServeAssembly(factoryProperties, serveProperties, timeEquipment, registeredClone);
+            ObjectProvider<RegisteredClone> registeredClone,
+            ProviderHoldLine providerHoldLine) {
+        return new ServeAssembly(factoryProperties, serveProperties, timeEquipment, registeredClone, providerHoldLine);
     }
 
     /**
@@ -181,8 +185,10 @@ public class TrackerCommandConfiguration {
             TrackerWiring trackerWiring,
             TaskGit git,
             ServePreconditions servePreconditions,
-            @Qualifier("errorConsoleIO") ConsoleIO errorConsoleIO) {
-        return new ServeStartupGates(trackerWiring, git, servePreconditions, errorConsoleIO);
+            @Qualifier("errorConsoleIO") ConsoleIO errorConsoleIO,
+            FactoryProperties factoryProperties) {
+        return new ServeStartupGates(
+                trackerWiring, git, servePreconditions, errorConsoleIO, factoryProperties.providerAccounts());
     }
 
     /** {@code gnomish serve}, driving the real {@link FeedAutomaton#run}. */

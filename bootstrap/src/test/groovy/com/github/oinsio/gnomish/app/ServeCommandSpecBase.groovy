@@ -51,6 +51,9 @@ tracker:
     Tracker tracker = Mock()
 
     def setup() {
+        // FR7, FR9 of add-subscription-limit-gate: serve's startup and each feed cycle read the open
+        // provider conditions; none is open in these scenarios.
+        tracker.listConditions() >> []
         // A real git repo with a real 'origin' (FR5, FR13 of add-base-ref-resolution): serve's own
         // startup resolves and refreshes its base against origin's default branch before it can
         // load a definition at all, never from a bare directory or the clone's local HEAD.

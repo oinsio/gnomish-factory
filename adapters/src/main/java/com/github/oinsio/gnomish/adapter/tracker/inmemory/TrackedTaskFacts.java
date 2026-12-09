@@ -3,38 +3,21 @@ package com.github.oinsio.gnomish.adapter.tracker.inmemory;
 import com.github.oinsio.gnomish.DoNotMutate;
 import com.github.oinsio.gnomish.app.port.tracker.BoundaryKind;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimFacts;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity;
 import com.github.oinsio.gnomish.app.port.tracker.StateLabels;
-import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerFacts;
-import com.github.oinsio.gnomish.app.port.tracker.TrackerTask;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Derives the "returned"/"finished" booleans and the tenure boundary {@link InMemoryTracker}
- * reports from a task's recorded correspondence history rather than dedicated fields (design D2).
- * Extracted from {@link InMemoryTracker} for file size; the behavior is unchanged.
+ * Derives the "returned"/"finished" booleans, the held fact and the tenure boundary {@link
+ * InMemoryTracker} reports from a task's recorded correspondence history rather than dedicated
+ * fields (design D2); {@link TrackedTaskEntries} assembles the port's entries from them.
  */
 final class TrackedTaskFacts {
 
     private TrackedTaskFacts() {}
-
-    /**
-     * The fact set {@code fetchTask} reports for a stored task: its record as kept, plus the facts
-     * derived from its thread — {@code finished} and the tenure boundary (FR1 of
-     * fix-terminal-receipt-convergence).
-     */
-    static TrackerTask fetched(TaskRef ref, TrackedTask task) {
-        return new TrackerTask(
-                ref,
-                task.snapshot(),
-                task.state(),
-                task.abortFacts(),
-                finished(task),
-                task.designators(),
-                tenureBoundary(task));
-    }
 
     /**
      * The full {@link TrackerFacts} triple this reference adapter reports for a task: the labels its
@@ -102,8 +85,36 @@ final class TrackedTaskFacts {
             case PARK -> BoundaryKind.PARK;
             case FINISH -> BoundaryKind.FINISH;
             case STALE_CLAIM_REMOVED -> BoundaryKind.STALE_CLAIM_REMOVED;
-            case CLAIM, ACK, NOTE, PROGRESS, HEARTBEAT, INDEX_REPAIR -> null;
+            case CLAIM, ACK, NOTE, PROGRESS, HEARTBEAT, INDEX_REPAIR, HELD -> null;
         };
+    }
+
+    /**
+     * The held fact (FR9 of add-subscription-limit-gate): the condition the newest {@code HELD}
+     * entry names when no claim entry follows it, or {@code null} when the thread carries no marker
+     * or a later claim cleared it. Read from the thread the listing already holds — no extra read.
+     */
+    static @Nullable ConditionIdentity heldBy(TrackedTask task) {
+        int held = indexOfLast(task, CorrespondenceEntry.Kind.HELD);
+        if (held < 0 || isAfter(indexOfLast(task, CorrespondenceEntry.Kind.CLAIM), held)) {
+            return null;
+        }
+        return task.thread().get(held).held();
+    }
+
+    /**
+     * The index of the held marker the live claim already wrote — the newest {@code HELD} entry, when
+     * the task holds a claim and no claim entry follows that marker — or {@code -1} when the task holds
+     * no claim or its tenure wrote no marker. The marker's identity is the tenure, as GitHub scopes it
+     * ({@code held@<epoch>}), so a second {@code markHeld} under one claim rewrites this entry rather
+     * than adding one (FR9, NFR-R1 of add-subscription-limit-gate).
+     */
+    static int heldOfLiveClaim(TrackedTask task) {
+        int held = indexOfLast(task, CorrespondenceEntry.Kind.HELD);
+        if (task.claimMarker() != null && isAfter(held, indexOfLast(task, CorrespondenceEntry.Kind.CLAIM))) {
+            return held;
+        }
+        return -1;
     }
 
     /**
@@ -114,7 +125,7 @@ final class TrackedTaskFacts {
      * positions of entries of DIFFERENT kinds in one list, so they can never be equal, and the only
      * value both share ({@code -1}, "no such entry") is excluded by the callers' own guards. Kept as
      * its own method rather than inline so the exemption costs only this comparison and leaves every
-     * other mutation of the two readers in the gate. Covered by TrackedTaskFactsSpec's
+     * other mutation of its readers in the gate. Covered by TrackedTaskFactsSpec's
      * boundary-before-claim and boundary-after-claim scenarios.
      */
     @DoNotMutate

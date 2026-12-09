@@ -36,6 +36,9 @@ instances — on one account or on several — must agree on it by simple rules.
   account, saying what is held, for which models and until when. Factories of that account read
   it before a claim and before a round; factories of another account ignore it. It is closed by
   the first successful round after its time, or by a human at any moment.
+- **ADDED**: a round a box closes as completed keeps the question it raised on the branch,
+  whichever executor ran it — so a hold met by the consult on that question, or a kill there,
+  loses no question (found by this change's own resume specs; the loss predates it).
 - **ADDED**: three consecutive resumptions that meet a hold again call a human, once per
   account.
 - **ADDED**: tracker port operations for condition tasks, their GitHub and in-memory adapters,
@@ -102,7 +105,9 @@ No provider request is ever made to learn whether a hold has ended.
   provider hold only. Its pickup condition is restated: the first operator report of several
   tasks escalated by one refused check connection.
 - NG13: an immediate return of a held task. The claim is released as today and the task is
-  claimable after the claim TTL. Pickup condition: `add-claim-return`, whose release owner
+  claimable once the reaper has returned it — after the claim TTL on a tracker whose release
+  writes nothing (GitHub), after the reaper's window grace on one whose release drops the claim
+  marker (the in-memory adapter). Pickup condition: `add-claim-return`, whose release owner
   already covers the typed-result arm.
 - NG14: budgets declared in the law (NG12 of `define-executor-contract`, `add-usage-budgets`),
   and recognition of a hold in dialects other than Claude's: the contract carries it, each
@@ -166,6 +171,16 @@ No provider request is ever made to learn whether a hold has ended.
 - FR16: the tracker port offers condition tasks to every adapter — list the open ones, record
   one, close one, call a human on one, mark a task as held — and the ready listing reports the
   condition a task is held by.
+- FR17: a round a box closes as completed carries the decision request it raised on the branch,
+  whichever executor ran it and however that executor stated the request: a pickup that finds
+  the round's snapshot raises the same question without running the round again.
+- FR18: the list of exit codes `run` and its sibling commands may return names every code they
+  return, and its test fails on a code outside the list — 9, 15 and 16, returned since
+  `harden-verification-integrity`, join 17 in it.
+- FR19: a returned task is always the feed's first claim candidate while one is eligible: the
+  head-zone pick is drawn among the returned candidates when any exists, and among the fresh
+  ones only when none does. The pick crossed that boundary before this change, so a returned
+  task led only by chance; M3 and M4 rest on it.
 
 ### Non-Functional Reliability
 
@@ -175,7 +190,8 @@ No provider request is ever made to learn whether a hold has ended.
 - NFR-R2: two instances recording one hold at the same moment converge: every open condition of
   one executor and account is read as one, and closing closes them all.
 - NFR-R3: a task stopped by a hold resumes from its branch on any instance, with the attempt
-  number it had.
+  number it had and, when the stopped step was the consult on a round's question, with that
+  question; a pickup still under the hold records nothing — no attempt, no stop, no consult.
 - NFR-R4: a condition's time is compared with the factory's clock plus a fixed margin, so a
   clock that runs behind does not resume early.
 
@@ -203,8 +219,9 @@ No provider request is ever made to learn whether a hold has ended.
 
 ## Operator Experience Criteria
 
-- UX1: the tracker shows one open condition task per held account, whose title names the
-  executor, the account, the limit and the reset time, and whose text says how to end it.
+- UX1: the tracker shows one open condition task per limit that holds an account, whose title
+  names the executor, the account, the limit, the models it covers and the reset time, and whose
+  text says how to end it.
 - UX2: closing that condition task is the whole action that tells every factory the hold is
   over.
 - UX3: a stopped task shows a note, not a park: its label is the ready one, and no escalation
@@ -222,7 +239,7 @@ No provider request is ever made to learn whether a hold has ended.
 - M3: after the condition is closed, the interrupted task is the first one claimed and reaches
   its next round with the attempt number it had.
 - M4: a factory on another account claims the interrupted task on its first feed cycle after
-  the claim TTL.
+  the reaper has returned it (NG13 names when that is).
 - M5: 0 provider requests are made by the factory while a condition is in force (counted on the
   fake agent's launch log).
 
@@ -245,12 +262,17 @@ API key with an exhausted balance, to confirm the billing category FR1 names.
   a reset instant and a model scope.
 - `executor/claude-dialect`: recognition of a provider hold; an error-flagged result is broken.
 - `pipeline/stage-engine`: a provider hold is not a verdict; a covered round is not started.
+- `git/git-task-persistence`: a verifiable round close in a box carries the round's decision
+  request.
 - `tracker/tracker-port`: the condition-task operations, the held fact of the ready listing, and
   "a condition task is never a task".
 - `tracker/github-tracker`: the condition task as an issue with its own label and record.
 - `tracker/tracker-take`: exit 17; explicit and bare `take` under a condition.
 - `serve/factory-serve`: the feed holds claims and skips held tasks.
-- `cli/manual-run`: `run` ends on a provider hold with exit 17.
+- `observability/tracker-board`: the Ready column's held annotation, its count and JSON fields,
+  and the third list call that reads the open conditions.
+- `cli/manual-run`: `run` ends on a provider hold with exit 17; the list of codes names 9, 15
+  and 16, which the commands already return.
 
 ## Impact
 

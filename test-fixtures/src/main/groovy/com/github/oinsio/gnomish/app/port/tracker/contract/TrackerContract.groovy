@@ -32,7 +32,7 @@ import spock.lang.Specification
  * combined property set would exceed the project's per-file line cap.
  *
  * <p>The suite is a chain: each link extends the one before it, and the concrete adapter specs
- * extend the last link, {@link TrackerCirculationContract}, so the same whole suite runs against
+ * extend the last link, {@link TrackerConditionContract}, so the same whole suite runs against
  * every adapter (M1). Only this class and the last link say which link is last; every other link
  * names the class it extends and nothing further down the chain, so adding a link edits one
  * javadoc, not all of them.

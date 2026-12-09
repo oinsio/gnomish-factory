@@ -4,11 +4,14 @@ import com.github.oinsio.gnomish.app.branch.BranchQuarantineException
 import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException
 import com.github.oinsio.gnomish.app.port.git.DivergedBranchException
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeUnavailableException
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Specification
@@ -25,52 +28,99 @@ class RunExitCodeMapperSpec extends Specification {
     private static final TerminalOutcomeRender.ReturnPath RETURN_PATH =
     new TerminalOutcomeRender.ReturnPath(Path.of('/work/clone'), 'manual-1')
 
+    /**
+     * FR18, D15 of add-subscription-limit-gate: the whole range of {@link RunExitCodeMapper},
+     * spelled once — the codes the scenario "Retired code is never returned" lists.
+     */
+    private static final List<Integer> RUN_EXIT_CODES = List.of(0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17)
+
+    /**
+     * The mapping table, one row per terminal exception and its exit code, shared by the mapping
+     * feature and the membership feature so a new row is checked by both.
+     */
+    private static final List<MappingRow> MAPPING = [
+        row(new UsageException('bad flag'), 2),
+        row(new PipelineLoadFailedException(['error line']), 3),
+        row(new DivergedBranchException('PROJ-1', 'gnomish/PROJ-1', 'aaa', 'bbb'), 5),
+        row(new TaskNotFoundException('PROJ-1'), 6),
+        row(new BranchShapeRefusedException('PROJ-1', new BranchShape.Corrupt('state.json: truncated')), 7),
+        // FR23 of harden-verification-integrity: a foreign range met by run --resume after its reconcile
+        row(new BranchQuarantineException('PROJ-1', new BranchShape.ForeignRange('a' * 40, 'b' * 40)), 9),
+        row(new RunParkedException(new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), null), 10),
+        row(new DecisionRequiredException(new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), RETURN_PATH), 10),
+        row(new RunParkedException(new TaskOutcome.Paused(STATE, FinalContextFixture.ANY, 'build'), null), 11),
+        row(new AbortedException('persist failed'), 12),
+        // FR22 of harden-verification-integrity: a refused admission and an undelivered one
+        row(AdmissionStoppedException.refused('PROJ-1'), 15),
+        row(AdmissionStoppedException.undelivered('PROJ-1'), 16),
+        row(new InternalErrorException('mismatch'), 1),
+        // FR9 of supervise-daemon-loops-and-embed-dashboard: a disabled standalone watch exits 1
+        row(new DashboardDisabledException(), 1),
+        // FR6 of add-doctor-command: a doctor run with a fail result exits 1
+        row(new DoctorFailedException(2), 1),
+        // FR12, UX2 of define-executor-contract: a conformance run with a failed case exits 1
+        row(new ExecutorVerifyFailedException(1), 1),
+        // FR14 of add-subscription-limit-gate: a provider hold, the code a held take shares
+        row(new ProviderHoldRefusal('claude', InfrastructureReason.QUOTA, null, ModelScope.ALL), 17),
+    ]
+
+    /** One row of the mapping table: a terminal exception and the exit code it maps to. */
+    private static final class MappingRow {
+        final Throwable exception
+        final int code
+
+        MappingRow(Throwable exception, int code) {
+            this.exception = exception
+            this.code = code
+        }
+    }
+
+    private static MappingRow row(Throwable exception, int code) {
+        new MappingRow(exception, code)
+    }
+
     private RunExitCodeMapper mapper = new RunExitCodeMapper()
 
     // Scenario: cli/manual-run / Retired code is never returned
     // Scenario: cli/manual-run / Each terminal outcome has its exit code
     // Scenario: cli/manual-run / Each tool failure has its exit code below 10
+    // Scenario: cli/manual-run / A stopped admission exits with the codes of take
     def "getExitCode maps #exception.class.simpleName to #expectedCode"() {
         expect:
         mapper.getExitCode(exception) == expectedCode
 
         where:
-        exception | expectedCode
-        new UsageException('bad flag') | 2
-        new PipelineLoadFailedException(['error line']) | 3
-        new DivergedBranchException('PROJ-1', 'gnomish/PROJ-1', 'aaa', 'bbb') | 5
-        new TaskNotFoundException('PROJ-1') | 6
-        new BranchShapeRefusedException('PROJ-1', new BranchShape.Corrupt('state.json: truncated')) | 7
-        // FR23 of harden-verification-integrity: a foreign range met by run --resume after its reconcile
-        new BranchQuarantineException('PROJ-1', new BranchShape.ForeignRange('a' * 40, 'b' * 40)) | 9
-        new RunParkedException(new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), null) | 10
-        new DecisionRequiredException(new TaskOutcome.Escalated(STATE, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), RETURN_PATH) | 10
-        new RunParkedException(new TaskOutcome.Paused(STATE, FinalContextFixture.ANY, 'build'), null) | 11
-        new AbortedException('persist failed') | 12
-        // FR22 of harden-verification-integrity: a refused admission and an undelivered one
-        AdmissionStoppedException.refused('PROJ-1') | 15
-        AdmissionStoppedException.undelivered('PROJ-1') | 16
-        new InternalErrorException('mismatch') | 1
-        // FR9 of supervise-daemon-loops-and-embed-dashboard: a disabled standalone watch exits 1
-        new DashboardDisabledException() | 1
-        // FR6 of add-doctor-command: a doctor run with a fail result exits 1
-        new DoctorFailedException(2) | 1
-        // FR12, UX2 of define-executor-contract: a conformance run with a failed case exits 1
-        new ExecutorVerifyFailedException(1) | 1
+        row << MAPPING
+        exception = row.exception
+        expectedCode = row.code
     }
 
-    // FR5, FR8 of remove-interactive-console: code 4 is retired — no type maps to it, so the
-    // mapper's whole range is the table above plus the fallback.
+    // FR5, FR8 of remove-interactive-console: code 4 is retired. FR18, D15 of
+    // add-subscription-limit-gate: membership, not a single exclusion — every exception of the
+    // mapping table, the extra cases below, every precondition kind and the fallback land in the
+    // scenario's list, so a code outside it (4, 13, 14, or a new one) fails here.
     // Scenario: cli/manual-run / Retired code is never returned
-    def "the retired code 4 is never returned"() {
-        expect:
-        [
-            new UsageException('bad flag'),
-            new PipelineLoadFailedException(['error line']),
+    def "every exit code the mapper returns is one of the scenario's codes"() {
+        given:
+        List<Throwable> exceptions = MAPPING*.exception + [
             new CloneRefFormatRefusedException('/clones/x', 'reftable', UntrustedText.subprocess('files')),
             new ContainerRuntimeUnavailableException('the Docker runtime is unreachable'),
+            new ProviderHoldRefusal('claude', InfrastructureReason.CREDIT, null, ModelScope.ALL),
             new RuntimeException('unexpected')
-        ].every { mapper.getExitCode(it) != 4 }
+        ] + OperatorPreconditionRefusalSamples.kinds().collect {
+            OperatorPreconditionRefusalSamples.of(it)
+        }
+
+        when:
+        List<String> outside = exceptions.findAll {
+            !(mapper.getExitCode(it) in RUN_EXIT_CODES)
+        }
+        .collect {
+            "${it.class.simpleName} -> ${mapper.getExitCode(it)}".toString()
+        }
+
+        then:
+        outside == []
     }
 
     // FR14 of add-sandbox-base-image: a precondition is the operator's configuration, never the

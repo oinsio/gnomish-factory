@@ -1,10 +1,12 @@
 package com.github.oinsio.gnomish.adapter.tracker.github;
 
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 
 /**
- * Implements the two comment-only {@code Tracker} write operations for the
- * GitHub adapter that never change the logical state: {@code postNote}
+ * Implements the comment-only {@code Tracker} write operations for the
+ * GitHub adapter that never change the logical state: {@code markHeld}
+ * ({@code held}-kind structural marker), {@code postNote}
  * (general-purpose correspondence, {@code note}-kind structural marker —
  * {@link GithubMarkerKind#NOTE}'s first real use) and {@code release}
  * (drop claim, tracker state untouched).
@@ -24,7 +26,8 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
  * GitHub adapter therefore implements {@code release} as an explicit no-op:
  * no HTTP call, documented here rather than left as a silent gap.
  *
- * <p>Implements FR1, FR14 of add-tracker-port; FR11 of harden-task-branch-contract.
+ * <p>Implements FR1, FR14 of add-tracker-port; FR11 of harden-task-branch-contract; FR9 of
+ * add-subscription-limit-gate.
  */
 // Not a record: this is a behavior-bearing correspondence service (a collaborator wrapping the
 // shared marker writer, not immutable data), kept as a plain final class.
@@ -46,6 +49,17 @@ public final class GithubCorrespondence {
      */
     public void postNote(TaskRef ref, String text) {
         markerWriter.write(GithubTaskId.parse(ref.id()), GithubMarkerKind.NOTE, text, null);
+    }
+
+    /**
+     * Implements {@code Tracker.markHeld} for GitHub (FR9, FR16, NFR-O2 of add-subscription-limit-gate):
+     * one {@code held} marker naming {@code condition}, with {@code note} as its human text. A note,
+     * never a transition — no label moves — and scoped by the caller's tenure like every ordinary
+     * write, so a re-driven mark updates its comment in place. The ready listing reads the held fact
+     * back off the thread ({@link GithubHeldFact}).
+     */
+    public void markHeld(TaskRef ref, ConditionIdentity condition, String note) {
+        markerWriter.writeHeld(GithubTaskId.parse(ref.id()), condition, note);
     }
 
     /**

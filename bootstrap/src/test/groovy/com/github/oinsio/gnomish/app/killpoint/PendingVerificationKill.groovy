@@ -20,9 +20,9 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.tomakehurst.wiremock.WireMockServer
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -68,7 +68,7 @@ final class PendingVerificationKill {
     static WireMockServer tlsGate(Path directory) {
         def keystore = LoopbackTlsFixture.keystore(Files.createDirectories(directory))
         LoopbackTlsFixture.install(keystore)
-        def server = new WireMockServer(WireMockConfiguration.options().dynamicPort().dynamicHttpsPort()
+        def server = new WireMockServer(LoopbackWireMock.options().dynamicHttpsPort()
                 .keystorePath(keystore.toString()).keystoreType('PKCS12')
                 .keystorePassword(LoopbackTlsFixture.PASSWORD).keyManagerPassword(LoopbackTlsFixture.PASSWORD))
         server.start()

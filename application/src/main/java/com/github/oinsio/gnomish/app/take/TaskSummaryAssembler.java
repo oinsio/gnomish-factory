@@ -15,7 +15,10 @@ import org.jspecify.annotations.Nullable;
  * <p>Only the four variants carrying a {@code finalState} map to a summary. {@link
  * TakeResult.EmptyQueue}, {@link TakeResult.Skipped}, {@link TakeResult.InfrastructureUnavailable}
  * and {@link TakeResult.OperatorPreconditionUnmet} map to {@code null} — no engine run happened, so there is no task to summarize, the same boundary
- * {@code TaskOutcomeLineAssembler} draws for the ledger.
+ * {@code TaskOutcomeLineAssembler} draws for the ledger. {@link TakeResult.ProviderHeld} maps to
+ * {@code null} too: the round that met the hold was not recorded, so there is nothing of the task's
+ * to summarize, and {@code SummaryAccumulatorListener}, which carries no {@link TakeResult}, needs no
+ * mirrored arm (design D4 of add-subscription-limit-gate).
  *
  * <p>This is deliberately the <em>shared</em> fact extraction rather than a second one:
  * {@code serveobservability.TaskOutcomeLineAssembler} builds the ledger's {@code taskOutcome}
@@ -31,7 +34,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Stateless: a pure function with no fields.
  *
- * <p>Implements FR3, D3 of harden-logging-observability.
+ * <p>Implements FR3, D3 of harden-logging-observability; FR14 of add-subscription-limit-gate.
  */
 public final class TaskSummaryAssembler {
 
@@ -44,7 +47,7 @@ public final class TaskSummaryAssembler {
      * @param result the terminal result of a claimed-and-worked task; never null
      * @param wall how long the work took; never negative
      * @return the summary facts, or {@code null} for {@code EmptyQueue}/{@code Skipped}/{@code
-     *     InfrastructureUnavailable}/{@code OperatorPreconditionUnmet}
+     *     InfrastructureUnavailable}/{@code OperatorPreconditionUnmet}/{@code ProviderHeld}
      */
     public static @Nullable TaskSummary assemble(TakeResult result, Duration wall) {
         return switch (result) {
@@ -62,6 +65,7 @@ public final class TaskSummaryAssembler {
             case TakeResult.Skipped ignored -> null;
             case TakeResult.InfrastructureUnavailable ignored -> null;
             case TakeResult.OperatorPreconditionUnmet ignored -> null;
+            case TakeResult.ProviderHeld ignored -> null;
         };
     }
 

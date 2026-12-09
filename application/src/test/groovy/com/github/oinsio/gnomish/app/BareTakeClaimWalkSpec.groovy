@@ -1,6 +1,10 @@
 package com.github.oinsio.gnomish.app
 
 import ch.qos.logback.classic.Level
+import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
+import com.github.oinsio.gnomish.app.condition.ConditionFixtures
+import com.github.oinsio.gnomish.app.condition.ProviderConditionView
+import com.github.oinsio.gnomish.app.condition.ProviderHoldTexts
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
@@ -8,21 +12,29 @@ import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
+import com.github.oinsio.gnomish.app.port.tracker.ClaimFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity
+import com.github.oinsio.gnomish.app.port.tracker.ConditionKey
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
+import com.github.oinsio.gnomish.app.take.FeedSelection
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.engine.ModelScope
+import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.status.AnchorLog
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
+import java.time.ZoneOffset
 import spock.lang.Specification
 
 /**
@@ -42,6 +54,12 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
 
     private static final Duration BACKOFF_BASE = Duration.ofMinutes(1)
     private static final Duration BACKOFF_CAP = Duration.ofHours(1)
+
+    /** The one renderer of a hold's texts, over a fixed zone so the lines read alike on every host. */
+    private static final ProviderHoldTexts TEXTS = new ProviderHoldTexts(new ProviderHoldLine(ZoneOffset.UTC))
+
+    /** No condition is open: nothing is held. */
+    private final ProviderConditionView noConditions = FeedProviderConditions.emptyView()
 
     private Tracker tracker = Mock(Tracker)
 
@@ -64,11 +82,12 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
         new BareTakeClaimWalk(claimAndWork(git, tracker, Stub(RunAssembly) {
             timeEquipment() >> VirtualTimeEquipment.create()
         }), 'taskId',
-        BACKOFF_BASE, BACKOFF_CAP, FIXED_CLOCK, wipLimit, new Random(1))
+        new FeedSelection(BACKOFF_BASE, BACKOFF_CAP, wipLimit, new Random(1)), FIXED_CLOCK, TEXTS)
     }
 
-    private TakeResult resolve(BareTakeClaimWalk subject, List<ReadyTask> readyTasks, int openFrontCount = 0) {
-        subject.resolve(runOrder(), tracker, INSTANCE, readyTasks, openFrontCount)
+    private TakeResult resolve(
+            BareTakeClaimWalk subject, List<ReadyTask> readyTasks, int openFrontCount = 0, ProviderConditionView conditions = noConditions) {
+        subject.resolve(runOrder(), tracker, INSTANCE, readyTasks, openFrontCount, conditions)
     }
 
     // FR10, D2: an empty feed is an EmptyQueue — the daemon's "nothing to do, idle" signal, which
@@ -157,7 +176,7 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
                     timeEquipment() >> VirtualTimeEquipment.create()
                     bindTaskTier(_) >> boundTaskTier()
                 }), 'taskId',
-                BACKOFF_BASE, BACKOFF_CAP, FIXED_CLOCK, 10, new Random(1))
+                new FeedSelection(BACKOFF_BASE, BACKOFF_CAP, 10, new Random(1)), FIXED_CLOCK, TEXTS)
 
         when:
         resolve(subject, [
@@ -191,7 +210,7 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
                     timeEquipment() >> VirtualTimeEquipment.create()
                     bindTaskTier(_) >> boundTaskTier()
                 }), 'taskId',
-                BACKOFF_BASE, BACKOFF_CAP, FIXED_CLOCK, 10, new Random(1))
+                new FeedSelection(BACKOFF_BASE, BACKOFF_CAP, 10, new Random(1)), FIXED_CLOCK, TEXTS)
         def capture = LogCaptureSupport.attach(AnchorLog)
 
         when:
@@ -229,7 +248,7 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
                     timeEquipment() >> VirtualTimeEquipment.create()
                     bindTaskTier(_) >> boundTaskTier()
                 }), 'taskId',
-                BACKOFF_BASE, BACKOFF_CAP, FIXED_CLOCK, 10, new Random(1))
+                new FeedSelection(BACKOFF_BASE, BACKOFF_CAP, 10, new Random(1)), FIXED_CLOCK, TEXTS)
 
         when:
         resolve(subject, [
@@ -298,7 +317,7 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
         def subject = new BareTakeClaimWalk(claimAndWork(git, tracker, Stub(RunAssembly) {
             timeEquipment() >> VirtualTimeEquipment.create()
         }), 'taskId',
-        BACKOFF_BASE, BACKOFF_CAP, FIXED_CLOCK, 10, new Random(1))
+        new FeedSelection(BACKOFF_BASE, BACKOFF_CAP, 10, new Random(1)), FIXED_CLOCK, TEXTS)
 
         when:
         def result = resolve(subject, [ready('github:o/r#1')])
@@ -312,5 +331,90 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
 
         and:
         result instanceof TakeResult.Aborted
+    }
+
+    /** A ready task whose held fact names the {@code opus} family limit of {@code claude} under {@code team-a}. */
+    private static ReadyTask heldByOpus(String id) {
+        new ReadyTask(new TaskRef(id), AbortFacts.none(), false, false, UntrustedText.tracker('title'), new ClaimFacts.None(),
+                new ConditionIdentity(new ConditionKey('claude', 'team-a'), new ModelScope(['opus'])))
+    }
+
+    /** The folded view of one in-memory tracker holding the {@code opus} family limit of {@code claude}, in force. */
+    private static ProviderConditionView opusHeld() {
+        def conditions = new InMemoryTracker()
+        conditions.recordCondition(null, ConditionFixtures.record(scope: new ModelScope(['opus'])), ConditionFixtures.TEXT)
+        FeedProviderConditions.over(conditions, ConditionFixtures.law(), [claude: 'team-a'], new VirtualClock(ConditionFixtures.NOW)).read()
+    }
+
+    // FR9, D7 of add-subscription-limit-gate: the head of the queue is held by a family condition
+    // in force for this factory, the next task is not — the walk never tries the held one.
+    // Scenario: tracker/tracker-take / Bare take skips a held task and takes the next
+    def "FR9: bare take skips the head held by a family condition in force and claims the next ready task"() {
+        given: 'the claim chain is stopped at its first git call, so the dispatch is observable'
+        def store = Stub(TaskStoreGit) {
+            taskRepository(_) >> {
+                throw new UsageException('dispatched')
+            }
+        }
+        def git = new TaskGit(store, Stub(TaskBranchGit) {
+            locate(_, _) >> new BranchLocation.NotFound()
+            classifyShape(_, _) >> new BranchShape.Bare()
+        }, Stub(TaskWorktreeGit), HostGitRounds.NONE, refreshingBaseRefGit(), new ClaimEpochBook())
+        def subject = new BareTakeClaimWalk(
+                claimAndWork(git, tracker, Stub(RunAssembly) {
+                    timeEquipment() >> VirtualTimeEquipment.create()
+                    bindTaskTier(_) >> boundTaskTier()
+                }), 'taskId',
+                new FeedSelection(BACKOFF_BASE, BACKOFF_CAP, 10, new Random(1)), FIXED_CLOCK, TEXTS)
+
+        when:
+        resolve(subject, [
+            heldByOpus('github:o/r#1'),
+            ready('github:o/r#2')
+        ], 0, opusHeld())
+
+        then: 'the held head is never claimed; the second task is claimed and dispatched'
+        0 * tracker.claim(new TaskRef('github:o/r#1'), _)
+        1 * tracker.claim(new TaskRef('github:o/r#2'), _) >> new ClaimResult.Acquired(new ClaimEpoch(1))
+        1 * tracker.fetchTask(_) >> readyTask()
+        thrown(UsageException)
+    }
+
+    // FR9 of add-subscription-limit-gate: every task outside backoff is held by a condition in force
+    // here — a clean no-op, and the INFO line names the condition, since EmptyQueue carries none.
+    // UX4: named by the one renderer the daemon's line uses — the account, the reset time in the
+    // operator's zone and in UTC, and the condition tasks a human closes.
+    def "FR9: a queue held entirely by a condition in force is an empty queue naming the condition"() {
+        given:
+        def capture = LogCaptureSupport.attach(BareTakeClaimWalk, Level.INFO)
+
+        when:
+        def result = resolve(walk(), [
+            heldByOpus('github:o/r#1'),
+            heldByOpus('github:o/r#2')
+        ], 0, opusHeld())
+
+        then:
+        0 * tracker.claim(_, _)
+        result instanceof TakeResult.EmptyQueue
+        capture.list*.formattedMessage == [
+            'bare take: nothing eligible: every one of 2 ready task(s) outside backoff is held by a provider condition in force:'
+            + " account 'team-a': executor 'claude' reported a provider hold (quota) until 2026-12-09 13:00:00 Z"
+            + ' (2026-12-09 13:00:00 UTC) on the models [opus] (condition tasks condition-1)'
+        ]
+
+        cleanup:
+        capture?.detach()
+    }
+
+    // FR9 of add-subscription-limit-gate: a task held by a condition that is no longer in force is
+    // returned work — claimed with the front at the WIP limit, where a fresh task is skipped.
+    def "FR9: a held task whose condition is not in force is claimed outside the WIP limit"() {
+        when:
+        def result = resolve(walk(1), [heldByOpus('github:o/r#1')], 1)
+
+        then:
+        1 * tracker.claim(new TaskRef('github:o/r#1'), _) >> new ClaimResult.Held('someone else')
+        result instanceof TakeResult.Skipped
     }
 }

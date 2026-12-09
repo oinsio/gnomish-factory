@@ -1,29 +1,16 @@
 package com.github.oinsio.gnomish.adapter.tracker.github
 
-import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
-import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
-import com.github.oinsio.gnomish.githubapi.GithubConditionalRequestCache
-import com.github.oinsio.gnomish.githubapi.GithubHttpClient
-import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
 import com.github.tomakehurst.wiremock.WireMockServer
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration
-import io.github.resilience4j.core.IntervalFunction
-import io.github.resilience4j.retry.RetryConfig
-import java.net.http.HttpResponse
-import java.time.Duration
-import java.time.Instant
-import java.time.InstantSource
+import com.github.tomakehurst.wiremock.client.WireMock
 
 /**
- * The REAL production {@link GithubTracker} — the real {@link GithubFeedQuery}, {@link
- * GithubTaskFetcher}, {@link GithubClaimLease}, {@link GithubStateWrites}, {@link
- * GithubCorrespondence}, {@link GithubDecisions}, {@link GithubHeartbeat}, {@link GithubOpenQuery},
- * {@link GithubStaleClaimRemoval} and {@link GithubIndexRepair}, every one unmodified — wired
- * against a WireMock server whose answers reflect one shared {@link FixtureIssueRegistry}, behind
- * the {@link GithubTrackerFixtureAdapter} that translates the contract suite's fixture refs. Owned
- * here, apart from {@code GithubTrackerContractSpec}, so the spec binds the contract's seams and
- * this class owns the wiring and the out-of-band edits a human makes in the tracker UI.
+ * The REAL production {@link GithubTracker}, every collaborator unmodified, wired by {@link
+ * GithubIssueStandIn} against a WireMock server whose answers reflect one shared {@link
+ * FixtureIssueRegistry}, behind the {@link GithubTrackerFixtureAdapter} that translates the contract
+ * suite's fixture refs. Owned here, apart from {@code GithubTrackerContractSpec}, so the spec binds
+ * the contract's seams and this class owns the out-of-band edits a human makes in the tracker UI.
  *
  * <p>The dynamic transformer is what makes the 12-way concurrent {@code claim} race correct: every
  * racing caller's claim-comment POST and verify-read GET goes through the SAME registry, whose
@@ -41,58 +28,25 @@ import java.time.InstantSource
  */
 class GithubContractTracker {
 
-    static final String OWNER = 'acme'
-    static final String REPO = 'widgets'
+    static final String OWNER = GithubIssueStandIn.OWNER
+    static final String REPO = GithubIssueStandIn.REPO
     static final String INSTANCE_ID = 'gnomish-factory-contract'
     static final String HOLDER_INSTANCE_ID = 'instance-a'
-    /**
-     * The configured {@code tracker.github.designators.base} rule (FR3 of add-base-ref-resolution).
-     * The optional {@code -<n>} suffix lets one issue present the same candidate value twice —
-     * GitHub refuses a duplicate label name — so the "equal duplicates collapse" property has a
-     * fixture a real issue could hold.
-     */
-    static final String DESIGNATOR_RULE = 'base(?:-[0-9]+)?:(.+)'
-
-    /**
-     * The tracker's "now": virtual time that moves one second per read, so successive writes carry
-     * distinct stamps the way a live tracker's do, without real time (FR18, FR20 of
-     * supervise-daemon-loops-and-embed-dashboard).
-     */
-    private static final VirtualClock CLOCK = new VirtualClock(Instant.parse('2026-07-20T12:00:00Z'))
-    private static final InstantSource TICKING = {
-        -> CLOCK.advance(Duration.ofSeconds(1)); CLOCK.instant()
-    } as InstantSource
+    /** The configured condition label (FR16 of add-subscription-limit-gate). */
+    static final String CONDITION_LABEL = FixtureSeeder.CONDITION_LABEL
+    /** The configured {@code tracker.github.designators.base} rule, the stand-in's. */
+    static final String DESIGNATOR_RULE = GithubIssueStandIn.DESIGNATOR_RULE
 
     final WireMockServer wireMock
     final GithubTrackerFixtureAdapter adapter
-    private final FixtureIssueRegistry registry = new FixtureIssueRegistry()
+    private final GithubIssueStandIn standIn = new GithubIssueStandIn()
+    private final FixtureIssueRegistry registry = standIn.registry
 
     GithubContractTracker() {
-        def labels = new GithubStateLabels(FixtureSeeder.READY_LABEL, FixtureSeeder.WORKING_LABEL,
-                FixtureSeeder.NEEDS_HUMAN_LABEL, FixtureSeeder.DELIVERED_LABEL)
-        wireMock = new WireMockServer(WireMockConfiguration.options()
-                .dynamicPort()
-                .extensions(new FixtureGithubTransformer(registry)))
-        wireMock.start()
-        def httpClient = new GithubHttpClient(GithubTestEndpoints.loopback(URI.create(wireMock.baseUrl())), 'contract-test-token', fastRetryConfig())
-        def cache = new GithubConditionalRequestCache(httpClient)
-        def labelOps = new GithubLabelOps(httpClient)
-        def realTracker = new GithubTracker(
-                new GithubFeedQuery(cache, OWNER, REPO, FixtureSeeder.READY_LABEL),
-                new GithubTaskFetcher(cache, FixtureSeeder.WORKING_LABEL, FixtureSeeder.NEEDS_HUMAN_LABEL,
-                FixtureSeeder.DELIVERED_LABEL, GithubDesignatorRules.from([designators: [base: DESIGNATOR_RULE]])),
-                new GithubClaimLease(httpClient, labelOps, FixtureSeeder.READY_LABEL, FixtureSeeder.WORKING_LABEL, TICKING),
-                new GithubStateWrites(httpClient, labelOps, markerWriter(httpClient),
-                FixtureSeeder.WORKING_LABEL, FixtureSeeder.NEEDS_HUMAN_LABEL,
-                FixtureSeeder.DELIVERED_LABEL, FixtureSeeder.READY_LABEL),
-                new GithubCorrespondence(markerWriter(httpClient)),
-                new GithubDecisions(httpClient, markerWriter(httpClient), TICKING),
-                new GithubHeartbeat(httpClient, HOLDER_INSTANCE_ID, TICKING),
-                new GithubOpenQuery(cache, OWNER, REPO, labels),
-                new GithubStaleClaimRemoval(httpClient, labelOps, markerWriter(httpClient),
-                FixtureSeeder.WORKING_LABEL, FixtureSeeder.READY_LABEL, TICKING),
-                new GithubIndexRepair(httpClient, labelOps, markerWriter(httpClient), labels, TICKING))
-        adapter = new GithubTrackerFixtureAdapter(realTracker, registry, wireMock.baseUrl(), OWNER, REPO, INSTANCE_ID)
+        wireMock = standIn.wireMock
+        def tenures = new ContractClaimTenures()
+        adapter = new GithubTrackerFixtureAdapter(standIn.tracker(INSTANCE_ID, HOLDER_INSTANCE_ID, tenures), tenures, registry,
+                wireMock.baseUrl(), OWNER, REPO, INSTANCE_ID)
     }
 
     void stop() {
@@ -113,20 +67,36 @@ class GithubContractTracker {
         issue.addLabel(FixtureSeeder.WORKING_LABEL)
     }
 
-    private static RetryConfig fastRetryConfig() {
-        RetryConfig.custom()
-                .maxAttempts(2)
-                .intervalFunction(IntervalFunction.of(10))
-                // Matches everything rather than naming the adapter's package-private
-                // GithubHttpUncheckedIOException (illegal cross-package access from this package,
-                // see FeedAutomatonOutageIntegrationSpec) -- harmless here since the only
-                // exception this predicate ever actually sees is a real transport failure.
-                .retryOnException({ true })
-                .retryOnResult({ HttpResponse<?> r -> r.statusCode() >= 500 })
-                .build()
+    /** The fixture issue behind the condition task {@code ref}, as a human sees it in GitHub. */
+    FixtureIssue conditionIssue(ConditionRef ref) {
+        registry.issueFor(GithubTaskId.parse(ref.id()).issueNumber())
     }
 
-    private static GithubMarkerWriter markerWriter(GithubHttpClient httpClient) {
-        new GithubMarkerWriter(new GithubCommentUpsert(httpClient), ClaimEpochSource.NONE, INSTANCE_ID, TICKING)
+    /**
+     * The canonical id of an issue of the configured repository that the fixture never served and
+     * never will: its number is drawn from the repository's own sequence, so no later create takes
+     * it, and an update of it is answered {@code 404}, as GitHub answers for an issue that does not
+     * exist. Touches no issue.
+     */
+    ConditionRef unknownConditionRef() {
+        new ConditionRef(GithubTaskId.build(wireMock.baseUrl(), OWNER, REPO, registry.nextIssueNumber()).canonicalId())
+    }
+
+    /** Every fixture issue of the repository, open or closed, in issue-number order. */
+    Collection<FixtureIssue> allIssues() {
+        registry.allIssues()
+    }
+
+    /**
+     * Runs {@code action} and returns the requests it made for one issue or for its comments — the
+     * reads of one task (tracker-port, "Listing conditions costs no read per task", "The held fact
+     * costs no extra read"). A {@code 304} answer counts: the request was made. The request journal
+     * is reset first, so only the action's own requests are counted.
+     */
+    int taskReadsDuring(Closure<?> action) {
+        wireMock.resetRequests()
+        action.call()
+        wireMock.findAll(WireMock.getRequestedFor(
+                        WireMock.urlPathMatching("/repos/${OWNER}/${REPO}/issues/[0-9]+(/comments)?"))).size()
     }
 }

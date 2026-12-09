@@ -58,6 +58,19 @@ class ModelScopeSpec extends Specification {
         ]
     }
 
+    def "D7, D18: a blank model id — a round with no configured model — is covered by the all-model scope only (#families, '#modelId')"() {
+        expect:
+        new ModelScope(families).covers(modelId) == expected
+
+        where:
+        families | modelId || expected
+        [] | '' || true
+        [] | ' ' || true
+        ['opus'] | '' || false
+        ['opus'] | ' ' || false
+        ['sonnet', 'opus'] | '' || false
+    }
+
     def "FR3: ALL is the empty scope"() {
         expect:
         ModelScope.ALL.families().isEmpty()

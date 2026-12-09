@@ -3,6 +3,11 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRecord
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef
+import com.github.oinsio.gnomish.app.port.tracker.ConditionTask
+import com.github.oinsio.gnomish.app.port.tracker.ConditionText
 import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask
@@ -16,7 +21,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerFacts
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
 
 /**
- * A strict read-only {@link Tracker} fake: {@code listReady}/{@code listOpen} are recorded and
+ * A strict read-only {@link Tracker} fake: {@code listReady}/{@code listOpen}/{@code listConditions} are recorded and
  * answered from fixed data; every write/coordination method throws, so a read-only code path
  * ({@link BoardCommand}, {@link DashboardCommand}) that ever calls one fails the test immediately
  * rather than silently passing (NG3 of add-board-command).
@@ -27,6 +32,8 @@ class RecordingReadOnlyTracker implements Tracker {
     private final List<OpenTask> open
     int listReadyCalls = 0
     int listOpenCalls = 0
+    int listConditionsCalls = 0
+    List<ConditionTask> conditions = []
     Integer lastLimit
 
     RecordingReadOnlyTracker(List<ReadyTask> ready, List<OpenTask> open) {
@@ -119,5 +126,35 @@ class RecordingReadOnlyTracker implements Tracker {
     @Override
     RepairIndexResult repairIndex(TaskRef ref, TrackerFacts observedFacts) {
         throw notReadOnly('repairIndex')
+    }
+
+    /**
+     * A read the board makes once per invocation (FR9 of add-subscription-limit-gate: a held task is
+     * judged by the open conditions), answered from {@link #conditions}.
+     */
+    @Override
+    List<ConditionTask> listConditions() {
+        listConditionsCalls++
+        conditions
+    }
+
+    @Override
+    ConditionRef recordCondition(ConditionRef open, ConditionRecord record, ConditionText text) {
+        throw notReadOnly('recordCondition')
+    }
+
+    @Override
+    void closeCondition(ConditionRef ref) {
+        throw notReadOnly('closeCondition')
+    }
+
+    @Override
+    void callHumanOnCondition(ConditionRef ref) {
+        throw notReadOnly('callHumanOnCondition')
+    }
+
+    @Override
+    void markHeld(TaskRef ref, ConditionIdentity condition, String note) {
+        throw notReadOnly('markHeld')
     }
 }

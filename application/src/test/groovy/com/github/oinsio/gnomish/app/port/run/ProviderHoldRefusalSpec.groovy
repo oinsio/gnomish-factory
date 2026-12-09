@@ -25,6 +25,9 @@ class ProviderHoldRefusalSpec extends Specification {
         refusal.reason() == InfrastructureReason.QUOTA
         refusal.resetsAt() == RESET
         refusal.scope() == new ModelScope(['opus'])
+
+        and: 'FR14: the same facts as one value, which the take result carries'
+        refusal.hold() == new ProviderHold('acme', InfrastructureReason.QUOTA, RESET, new ModelScope(['opus']))
     }
 
     def "FR4: the operator line names the executor, the reason, #what"() {

@@ -79,7 +79,7 @@ class TakeRefDispatchSpec extends Specification implements RunChainFakes {
         def heartbeat = TakeHeartbeat.forRun(tracker, TRACKER_CONFIG, VirtualTimeEquipment.on(new VirtualClock(), { Duration d -> } as Sleeper))
         TakeRefDispatch.run(dispatcher(assemblyRunning(null), heartbeat, git),
                 new TakeArguments(CLONE_DIR, refs, null, false, false),
-                new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, TRACKER_CONFIG, factory, tracker, INSTANCE),
+                new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, TRACKER_CONFIG, factory, tracker, INSTANCE, ProviderHoldFixture.ACCOUNTS),
                 SERVE_PROPERTIES, LOG)
     }
 
@@ -89,7 +89,8 @@ class TakeRefDispatchSpec extends Specification implements RunChainFakes {
         when:
         dispatch([])
 
-        then:
+        then: 'the open provider conditions are read once before the queue (FR7, FR9 of add-subscription-limit-gate)'
+        1 * tracker.listConditions() >> []
         1 * tracker.listReady(_) >> []
         1 * tracker.listOpen() >> []
         0 * tracker.fetchTask(_)

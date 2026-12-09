@@ -45,6 +45,7 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.ReadResult
 import com.github.oinsio.gnomish.executorcontract.ResultFileReader
 import com.github.oinsio.gnomish.executorcontract.ResultSource
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.httpegress.OperatorEgress
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -72,7 +73,7 @@ class PendingPollCheckRoundSpec extends Specification {
     @TempDir
     Path resultDir
 
-    WireMockServer scm = new WireMockServer(0)
+    WireMockServer scm = LoopbackWireMock.server()
     def clock = new VirtualClock()
     def sleeper = new VirtualSleeper(clock)
 

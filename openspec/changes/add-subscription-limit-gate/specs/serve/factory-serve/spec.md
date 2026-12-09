@@ -56,3 +56,23 @@ task: ahead of fresh work and outside the WIP limit.
 #### Scenario: The interrupted task is first after the hold
 - **WHEN** the condition holding a task is closed and fresh tasks are ready
 - **THEN** the held task is claimed before any fresh one and resumes with the attempt number it had
+
+### Requirement: The head-zone pick never puts a fresh task before a returned one
+The feed and bare `take` SHALL draw their head-zone pick among the returned candidates while
+any is eligible, and among the fresh candidates only when none is. A fresh task SHALL never be
+the first claim candidate while a returned one is eligible, whatever the draw and whether or
+not the WIP limit admits fresh work.
+**Implements**: FR19, M3, M4 of add-subscription-limit-gate; FR6, FR9 of add-factory-serve
+**Notes**: The pick is the random choice among the first K eligible tasks that keeps several instances from reaching for one head (`tracker/tracker-take`, "Bare auto mode takes the head of the queue"); a held task given back is a returned one.
+
+#### Scenario: A returned task leads whatever the draw
+- **WHEN** one returned task and five fresh tasks are eligible, the WIP limit admits fresh work, and the pick draws each value it can
+- **THEN** the returned task is the first claim candidate every time
+
+#### Scenario: Several returned tasks are drawn among themselves
+- **WHEN** three returned tasks and five fresh tasks are eligible
+- **THEN** the first claim candidate is one of the three returned tasks, the other two follow, and every fresh task comes after them
+
+#### Scenario: Fresh tasks are drawn when nothing is returned
+- **WHEN** only fresh tasks are eligible and the WIP limit admits them
+- **THEN** the first claim candidate is drawn among the first K fresh tasks

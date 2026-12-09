@@ -4,6 +4,11 @@ import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRecord
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef
+import com.github.oinsio.gnomish.app.port.tracker.ConditionTask
+import com.github.oinsio.gnomish.app.port.tracker.ConditionText
 import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask
@@ -113,5 +118,30 @@ abstract class DelegatingTracker implements Tracker {
     @Override
     RepairIndexResult repairIndex(TaskRef ref, TrackerFacts observedFacts) {
         delegate.repairIndex(ref, observedFacts)
+    }
+
+    @Override
+    List<ConditionTask> listConditions() {
+        delegate.listConditions()
+    }
+
+    @Override
+    ConditionRef recordCondition(ConditionRef open, ConditionRecord record, ConditionText text) {
+        delegate.recordCondition(open, record, text)
+    }
+
+    @Override
+    void closeCondition(ConditionRef ref) {
+        delegate.closeCondition(ref)
+    }
+
+    @Override
+    void callHumanOnCondition(ConditionRef ref) {
+        delegate.callHumanOnCondition(ref)
+    }
+
+    @Override
+    void markHeld(TaskRef ref, ConditionIdentity condition, String note) {
+        delegate.markHeld(ref, condition, note)
     }
 }

@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.board
 
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimVersion
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask
@@ -29,7 +30,7 @@ class BoardModelSpec extends Specification {
 
     private static BoardModel build(List<ReadyTask> ready, List<OpenTask> open, boolean truncated) {
         BoardModel.build(ready, open, truncated, GENERATED_AT,
-                new EligibilityInputs(BackoffPolicy.DEFAULT_BASE, BackoffPolicy.DEFAULT_CAP, open.size(), WIP_LIMIT))
+                new EligibilityInputs(BackoffPolicy.DEFAULT_BASE, BackoffPolicy.DEFAULT_CAP, open.size(), WIP_LIMIT, FeedProviderConditions.emptyView()))
     }
 
     private static ReadyTask ready(String id, boolean returned = false) {
@@ -57,7 +58,7 @@ class BoardModelSpec extends Specification {
 
         then: 'the Ready column carries both rows and the summary counts the fetched window'
         model.readyRows().size() == 2
-        model.summary() == new ReadySummary(2, 2, 0, 0, 0)
+        model.summary() == new ReadySummary(2, 2, 0, 0, 0, 0)
         model.workingRows().isEmpty()
         model.awaitingHumanRows().isEmpty()
     }
@@ -179,7 +180,7 @@ class BoardModelSpec extends Specification {
 
         when: 'the model is built against a limit the open front reaches'
         def model = BoardModel.build([ready('github:o/r#1')], openTasks, false, GENERATED_AT,
-        new EligibilityInputs(BackoffPolicy.DEFAULT_BASE, BackoffPolicy.DEFAULT_CAP, 3, 3))
+        new EligibilityInputs(BackoffPolicy.DEFAULT_BASE, BackoffPolicy.DEFAULT_CAP, 3, 3, FeedProviderConditions.emptyView()))
 
         then: 'the row is WIP-held by exactly the limit the model carries'
         model.readyRows()[0].eligibilityReason() == new EligibilityReason.WipHeld()
@@ -222,7 +223,7 @@ class BoardModelSpec extends Specification {
         model.readyRows().isEmpty()
         model.workingRows().isEmpty()
         model.awaitingHumanRows().isEmpty()
-        model.summary() == new ReadySummary(0, 0, 0, 0, 0)
+        model.summary() == new ReadySummary(0, 0, 0, 0, 0, 0)
     }
 
     // FR4, FR5: an OpenTask carrying a state listOpen must never return (Ready/Finished/Gone) is

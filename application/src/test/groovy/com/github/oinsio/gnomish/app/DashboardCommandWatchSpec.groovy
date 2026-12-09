@@ -1,9 +1,11 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
+import java.time.ZoneOffset
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -79,7 +81,7 @@ class DashboardCommandWatchSpec extends Specification implements ApplicationArgu
         new RunExitCodeMapper().getExitCode(disabled) == 1
 
         and: 'the runner prints nothing more: the loop already logged its give-up ERROR'
-        RunExceptionReporting.calmLine(disabled) == ''
+        RunExceptionReporting.calmLine(disabled, new ProviderHoldLine(ZoneOffset.UTC), ProviderAccounts.gradedAtLoad([:])) == ''
     }
 
     @Timeout(5)

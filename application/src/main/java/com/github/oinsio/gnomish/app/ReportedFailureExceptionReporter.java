@@ -25,6 +25,6 @@ public final class ReportedFailureExceptionReporter implements SpringBootExcepti
 
     @Override
     public boolean reportException(Throwable failure) {
-        return RunExceptionReporting.calmLine(failure) != null;
+        return RunExceptionReporting.reports(failure);
     }
 }

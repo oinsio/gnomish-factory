@@ -13,7 +13,7 @@ import java.util.Objects;
  * real, unmodified production class) derives the exact {@link
  * TrackerTaskState}/{@link AbortFacts} the {@code TrackerContract} suite's
  * {@code seedTask}/{@code seedReply} calls request (task 4.16). Split out of
- * {@link GithubTrackerFixtureAdapter} to keep that class focused on ref
+ * {@code GithubTrackerFixtureAdapter} (a spec-side class) to keep that class focused on ref
  * translation; this class owns only the wire-shape knowledge (label names,
  * marker kinds, boundary ordering) needed to build a fixture issue's state.
  *
@@ -40,6 +40,12 @@ record FixtureSeeder(FixtureIssueRegistry registry, String instanceId) {
     static final String WORKING_LABEL = "gnomish:working";
     static final String NEEDS_HUMAN_LABEL = "gnomish:needs-human";
     static final String DELIVERED_LABEL = "gnomish:delivered";
+    /** The condition label (FR16 of add-subscription-limit-gate). */
+    static final String CONDITION_LABEL = "gnomish:condition";
+
+    /** The five default names as the adapter's one label value. */
+    static final GithubStateLabels LABELS =
+            new GithubStateLabels(READY_LABEL, WORKING_LABEL, NEEDS_HUMAN_LABEL, DELIVERED_LABEL, CONDITION_LABEL);
 
     /**
      * Base instant the auto-ticked synthetic clock ({@link #postMarker(FixtureIssue,

@@ -288,6 +288,75 @@ terms) live in `.claude/rules/process-invariants.md`.
   branch after every attempt.
 - **Round** — one iteration of the factory's execution loop for a task; round
   boundaries are where claim-loss and staleness decisions take effect.
+- **Provider hold** — what an executor reports when its model provider refuses
+  the request for the account itself: a `failed/infrastructure` result whose
+  reason is `quota` (a usage limit reached) or `credit` (no balance left),
+  with the instant the provider said the hold ends when it named one and the
+  model scope it covers (empty for every model). The Claude dialect reads it
+  from the CLI's typed rate-limit event, never from text. A hold is not a
+  verdict: no attempt is burned, no escalation follows, the round is not
+  recorded; the run ends with exit 17 and, under a tracker, the hold is
+  recorded as a **condition task**. Types: `ProviderHold` (the contract's
+  wire detail, and the run's facts of one hold), carried out of the run by
+  `ProviderHoldRefusal`. Introduced by `add-subscription-limit-gate` (D1–D4).
+  *Not:* a provider outage, overload or an expired credential — those stay
+  ordinary infrastructure failures (NG6 of `add-subscription-limit-gate`).
+  *Never:* quota error.
+- **Provider condition** — one limit of one executor's **provider account**,
+  as the factory reads it: the open **condition tasks** of one **condition
+  identity** folded into one (the latest reset instant, the highest strike
+  count, a called human when any called one). It is in force for a factory
+  when its executor is one the factory's pipeline declares, its account is
+  the factory's account for that executor, and its reset instant plus a
+  60-second margin is still ahead, or it names no reset instant, or it has
+  called a human. No request probes it: once its time has come it stays open
+  and stops holding, and the first round it covers decides — a completed
+  round closes it, a hold of its own scope renews it with one more strike,
+  and the third strike calls a human. A human closing its condition tasks
+  ends it at any time. One in force over every model holds every autonomous
+  claim; any one in force holds a round it covers. Type: `ProviderCondition`,
+  built by `ConditionFold`; whether one is in force is answered by
+  `ProviderConditions` alone. Introduced by `add-subscription-limit-gate`
+  (D5, D6, D7, D10, D20). *Not:* a **daemon condition** (Base ref
+  resolution). *Never:* quota condition.
+- **Condition task** — a tracker item the factory writes to record a
+  **provider hold**: that one executor's account is held by its model
+  provider. Its record names the
+  executor, the account, the reason, the model scope, the reset instant, the
+  strike count, the instance that wrote it and when; it is keyed by the pair
+  (executor, account) and named by its **condition identity**. A human ends
+  the hold by closing it. Never a task: no
+  task listing reports it, no claim takes it, and a fetch of its reference as
+  a task answers `Gone`. The tracker port lists, records, closes and calls a
+  human on condition tasks raw (`ConditionTracker`, `ConditionTask`,
+  `ConditionRecord`, `ConditionKey`, `ConditionIdentity`); folding the
+  condition tasks of one identity into one condition, and judging whether it
+  is in force, is core policy (`add-subscription-limit-gate`, D5, D10, D20);
+  the result of that fold is a **provider condition**.
+  *Not:* a **daemon condition** — that one lives in one daemon's memory and
+  is closed by a probe.
+- **Condition identity** — what names one provider condition: the key of a
+  **condition task** (executor, account) and the model scope of the limit.
+  A provider holds an account by several limits at once — a five-hour one
+  over every model, a weekly one over a family — and each is its own
+  condition, with its own reset instant and strikes: the condition tasks of
+  one identity fold into one condition, and tasks of one key with different
+  scopes are different conditions. The held fact of a task names it, so a
+  task held by one limit is told apart from one held by another limit of the
+  same account. Type: `ConditionIdentity`, read off a `ConditionRecord`
+  (`identity()`). Introduced by `add-subscription-limit-gate` (D20).
+  *Never:* condition key for the pair with its scope — the key is the
+  (executor, account) half alone.
+- **Provider account** — the account an executor runs under at its model
+  provider, the second half of a **condition task**'s key. Named by the
+  operator setting `factory.provider-accounts.<executor name>` and `default`
+  when the operator named none; no executor reports it (NG8 of
+  `add-subscription-limit-gate`), and no value derived from a credential is
+  ever one. A condition token (`ConditionKey.isToken`); graded at startup
+  against the startup law, where a name no built-in has and the law does not
+  declare is a located configuration error. Type: `ProviderAccounts`, the one
+  owner of the default and of the resolution (`keyOf`). Introduced by
+  `add-subscription-limit-gate` (FR12, D5).
 - **GitHub marker fields** — the wire form of a GitHub structural marker: the
   hidden JSON a marker comment carries, as data alone (kind, instance,
   timestamp, format version, and the optional park reason, content identity
@@ -1434,7 +1503,12 @@ trusted/task tier split, and the law-root rule.
   floor, the tracker's egress, the runtime's free space (`RUNTIME_DISK`). While any is open the feed claims nothing and reads nothing from the
   tracker; each is probed by the check that opened it, and only a passing probe
   closes it. Owned by `DaemonConditions`; opened only by a typed refusal. ADR
-  0019. *Not:* a task failure — no abort is charged.
+  0019. *Not:* a task failure — no abort is charged. *Not:* a **provider
+  condition** (Task coordination) — a daemon condition is one instance's own,
+  held in its memory, opened by its own refusal and closed only by its probe;
+  a provider condition belongs to a model provider's account, is recorded once
+  in the tracker for every instance, is never probed, and ends by its time
+  and a completed round, or by a human.
 - **Operator precondition** — something the factory needs from the operator's
   setup and cannot fix itself (a reftable clone, a reachable container runtime,
   an image with this factory's contract and git floor, enough free space in the

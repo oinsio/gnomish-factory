@@ -67,6 +67,21 @@ public interface StageExecutor {
     ExecutionResult poll(Request request, PendingTurn turn);
 
     /**
+     * Whether {@link #execute} for {@code request} would answer from the record without starting an
+     * executor: a question with no side effect, asked by the engine before it asks the round port
+     * (design D19 of add-subscription-limit-gate). No by default; a relay forwards it as it forwards
+     * {@code execute}, and a relay that does not is asked like any round — the refusing direction.
+     *
+     * <p>Implements FR8, NFR-C1 of add-subscription-limit-gate.
+     *
+     * @param request the round's inputs, as {@link #execute} would take them; never null
+     * @return true only when {@code execute} would start no executor for {@code request}
+     */
+    default boolean answersFromRecord(Request request) {
+        return false;
+    }
+
+    /**
      * The inputs of one execution round. Carries the task's {@link TaskContext}
      * (identity and human decisions, passed through verbatim), the
      * {@link StageDefinition} being run, the opaque {@link Workspace} the round

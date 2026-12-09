@@ -113,9 +113,13 @@ class ApplicationBeanInventorySpec extends Specification {
         'processLaunchAssessment',
         'projectCommand',
         'projectScope',
+        // FR14, UX4 of add-subscription-limit-gate: the hold renderer over the operator's zone, and the
+        // run's exception reporting built over it
+        'providerHoldLine',
         'refFormatDoctorCheck',
         'registrationDoctorCheck',
         'reportCommands',
+        'runExceptionReporting',
         'runExitCodeMapper',
         'runtimeDiskProbe',
         'sandboxImageDoctorCheck',

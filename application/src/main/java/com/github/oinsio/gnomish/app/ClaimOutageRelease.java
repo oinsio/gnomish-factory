@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.condition.ProviderHoldRecorder;
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind;
@@ -19,7 +21,9 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * <p>An operator precondition refused after the claim is released by the same owner, ending {@link
  * TakeResult.OperatorPreconditionUnmet} instead (design D18 of add-sandbox-base-image), so the
  * fenced return {@code add-claim-return} brings here covers both arms; its consumer is {@link
- * ClaimedRunFailureDispatch}.
+ * ClaimedRunFailureDispatch}. A provider hold the claimed run met is released by the same owner,
+ * ending {@link TakeResult.ProviderHeld} (design D4 of add-subscription-limit-gate); its consumer is
+ * the same dispatch.
  *
  * <p>The release is best-effort: a tracker that cannot be written is itself a plausible part of
  * the outage, and it must not turn the classified release into an escaping exception (NFR-R2 of
@@ -27,7 +31,8 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * deciding layer owns the log line and its catalog code — one code, one call site
  * ({@code .claude/rules/logging.md}).
  *
- * <p>Implements FR9 of add-base-ref-resolution; FR14 of add-sandbox-base-image.
+ * <p>Implements FR9 of add-base-ref-resolution; FR14 of add-sandbox-base-image; FR5, FR14, NFR-R1
+ * of add-subscription-limit-gate.
  */
 final class ClaimOutageRelease {
 
@@ -90,6 +95,46 @@ final class ClaimOutageRelease {
                 UntrustedText.factory("Task " + ref.id() + " claim released (the reaper returns it to Ready after"
                         + " the claim TTL): " + refusal),
                 kind);
+    }
+
+    /**
+     * Records the provider hold the claimed run met, marks the task as held by it, then releases
+     * {@code ref} plain and composes the result (design D4, D10 of add-subscription-limit-gate): no
+     * abort marker, backoff or fuse charge, no park. The order is the sequence's whole point
+     * (NFR-R1): the condition and the marker are constructive and come first, the release last, so a
+     * kill between any two steps leaves the stale claim the reaper returns. The recorder reports its
+     * own failed steps and never throws for one, so the release always follows. A round the round
+     * gate refused ({@link ProviderHoldRefusal#byCondition()}) met no provider: its condition is
+     * already recorded, so only the marker is written (design D7, D18).
+     *
+     * @param tracker the tracker the claim is held through
+     * @param ref the claimed task
+     * @param held the refusal the run ended on; the line names its facts as the recorder's texts render
+     *     them (UX4), never provider text
+     * @param recorder the slot's recorder of steps 1 and 2: the condition and the held marker
+     * @param onFailure where a failed release is reported
+     * @return the result the take ends on
+     */
+    static TakeResult.ProviderHeld held(
+            Tracker tracker,
+            TaskRef ref,
+            ProviderHoldRefusal held,
+            ProviderHoldRecorder recorder,
+            ReleaseFailure onFailure) {
+        if (held.byCondition()) {
+            // A recorded condition refused the round before it started (D7, D18): mark, record nothing.
+            recorder.markHeld(ref, held.hold());
+        } else {
+            recorder.record(ref, held.hold());
+        }
+        releasePlain(tracker, ref, onFailure);
+        // The hold's clause is composed by the factory from the hold's typed facts, under the account
+        // the condition is recorded under (UX4), so the sentence is minted in the factory's family,
+        // as the two sentences above are.
+        return new TakeResult.ProviderHeld(
+                UntrustedText.factory("Task " + ref.id() + " claim released (the reaper returns it to Ready after"
+                        + " the claim TTL): " + recorder.takeLine(held)),
+                held.hold());
     }
 
     private static void releasePlain(Tracker tracker, TaskRef ref, ReleaseFailure onFailure) {
