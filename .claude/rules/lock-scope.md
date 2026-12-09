@@ -150,16 +150,6 @@ step: the host cleanup is now built from objects through `GitObjectsTerminalComm
 (a private index, no worktree), so the ref transaction is the first and only lock two writers
 share; its step table is the model, and `DeliveredCleanupRaceSpec` is the race spec.
 
-A medium may offer no compare-and-swap at all. Then no step decides a winner, and the design
-makes the duplicate harmless instead: every reader folds what both writers wrote into one value,
-and the one action that ends it ends every copy. The provider condition is the model of that
-case: the tracker has no compare-and-swap on "the one open condition of an account", so two
-instances recording one hold may each create a condition task, and every reader folds the two
-into one condition whose close closes both (`add-subscription-limit-gate`, design D10, its
-writers' table). `ConditionRecordRaceSpec` is its race spec: two recorders on real threads, both
-orders that decide the outcome made by the spec, against the in-memory adapter and the GitHub
-stand-in.
-
 ## Specs
 
 The property is invisible to a single-threaded spec — the one that would catch it drives real
