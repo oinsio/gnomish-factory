@@ -142,6 +142,7 @@ class ConformanceKitCoreSpec extends Specification {
         noPoll.lines().contains('n/a  pending-repoll: the describe declares no poll capability')
     }
 
+    // Scenario: executor/conformance-kit / Quota-hold case needs the hold settings
     // FR3 of add-subscription-limit-gate: only the operator can name the settings under which a candidate
     //     reports a hold, so without them the case asks nothing
     def "FR3: without hold settings the quota-hold case is not applicable and sends no request"() {

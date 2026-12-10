@@ -39,6 +39,7 @@ class ExecutorVerifyCommandSpec extends Specification {
     }
 
     // Scenario: executor/conformance-kit / Reference executor passes every case
+    // Scenario: executor/conformance-kit / Reference executor passes the quota-hold case
     // FR3 of add-subscription-limit-gate: the hold settings reach the quota-hold case
     def "UX2, FR3: the reference executor gets fourteen pass lines and the command returns, exit code zero"() {
         given:

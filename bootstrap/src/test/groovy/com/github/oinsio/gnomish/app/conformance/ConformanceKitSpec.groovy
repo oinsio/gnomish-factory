@@ -17,6 +17,7 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
 
     // Scenario: executor/conformance-kit / Reference executor passes every case
     // Scenario: executor/wire-contract / Older executor survives a new optional field
+    // Scenario: executor/conformance-kit / Reference executor passes the quota-hold case
     // FR3 of add-subscription-limit-gate: the quota-hold case passes under the hold settings
     def "FR12, M4, FR3: the reference executor passes all fourteen cases under its pending and hold settings"() {
         when:
@@ -39,6 +40,7 @@ class ConformanceKitSpec extends ConformanceKitProgramSpecBase {
     }
 
     // Scenario: executor/conformance-kit / Misbehaving fake fails each case it is told to break
+    // Scenario: executor/conformance-kit / Fake that reports an unreadable hold fails the quota-hold case
     def "FR12, M4: the fake told to break #kase.word fails exactly that case, naming the violation"() {
         when:
         def report = verify(StandIn.executor("break-${kase.word()}"), DEFER, HOLD)
