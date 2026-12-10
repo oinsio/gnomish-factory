@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.app.port.git.DivergedBranchException
 import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Path
 import spock.lang.Specification
@@ -77,11 +78,13 @@ class DeliveredCleanupCrossCloneSpec extends Specification {
         def exit = new DeliveredCleanupEntries(b).take()
         quiet.detach()
 
-        then: 'it reads Delivered, writes nothing and runs no push — a push of that line would be refused with a WARN'
+        then: 'it reads Delivered, writes nothing and runs no push — a push of that line would be refused with a WARN; the one WARN is the skip the take reports'
         exit == 15
         b.shape() == 'Delivered'
         b.footprint().subMap('tip', 'register', 'originTip', 'originRegister') == lost.subMap('tip', 'register', 'originTip', 'originRegister')
-        quiet.list.isEmpty()
+        quiet.list*.formattedMessage == [
+            OperatorEvent.TAKE_SKIPPED.head() + "take skipped: Task ${TASK} is already done (Finished) — nothing to take." as String
+        ]
     }
 
     // Scenario: git/git-task-persistence / A diverged adopted head is left standing by every reader

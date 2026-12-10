@@ -14,8 +14,10 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.githubapi.GithubConditionalRequestCache
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.matching.RequestPatternBuilder
 import io.github.resilience4j.core.IntervalFunction
@@ -43,7 +45,7 @@ class GithubMarkerInstantSpec extends Specification {
     GithubHttpClient httpClient
 
     def setup() {
-        wireMock = new WireMockServer(0)
+        wireMock = LoopbackWireMock.server()
         wireMock.start()
         httpClient = new GithubHttpClient(GithubTestEndpoints.loopback(URI.create(wireMock.baseUrl())), 'tok', RetryConfig.custom()
                 .maxAttempts(2)
@@ -73,7 +75,8 @@ class GithubMarkerInstantSpec extends Specification {
     }
 
     private void claim() {
-        new GithubClaimLease(httpClient, new GithubLabelOps(httpClient), 'gnomish:ready', 'gnomish:working', clock)
+        new GithubClaimLease(httpClient, new GithubLabelOps(httpClient),
+                new GithubIssueReader(new GithubConditionalRequestCache(httpClient)), FixtureSeeder.LABELS, clock)
                 .claim(ref(), INSTANCE)
     }
 

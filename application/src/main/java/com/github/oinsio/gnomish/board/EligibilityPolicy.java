@@ -1,10 +1,13 @@
 package com.github.oinsio.gnomish.board;
 
+import com.github.oinsio.gnomish.app.condition.ProviderCondition;
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask;
 import com.github.oinsio.gnomish.app.take.BackoffPolicy;
+import com.github.oinsio.gnomish.app.take.HeldTaskPolicy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -13,8 +16,11 @@ import org.jspecify.annotations.Nullable;
  * reimplementing it (design D7): in backoff (via {@link
  * BackoffPolicy#isBackedOff}, with the deadline materialized as {@code
  * lastAbortAt + delay(count, base, cap)} per design D3) → {@code finished}
- * (terminal, the feed's defensive drop) → WIP-held (a fresh task while
- * {@code openFrontCount >= wipLimit}; returned tasks never hit this gate).
+ * (terminal, the feed's defensive drop) → held (a provider condition in
+ * force for this factory holds the task, through the one held-task
+ * predicate {@link HeldTaskPolicy}, as the feed's selection asks it) →
+ * WIP-held (a fresh task while {@code openFrontCount >= wipLimit}; returned
+ * tasks — {@link HeldTaskPolicy#givenBack} — never hit this gate).
  * {@code null} means none of these apply — the feed would claim the task
  * now.
  *
@@ -24,7 +30,8 @@ import org.jspecify.annotations.Nullable;
  * evaluation instant beside it, rather than reading configuration or the tracker
  * itself; resolving those values is the caller's job.
  *
- * <p>Implements FR2 of add-board-command; FR6 of add-parameter-count-gate.
+ * <p>Implements FR2 of add-board-command; FR6 of add-parameter-count-gate; FR9 of
+ * add-subscription-limit-gate.
  */
 final class EligibilityPolicy {
 
@@ -54,7 +61,13 @@ final class EligibilityPolicy {
         if (task.finished()) {
             return new EligibilityReason.Finished();
         }
-        if (!task.returned() && inputs.openFrontCount() >= inputs.wipLimit()) {
+        Optional<ProviderCondition> holding = HeldTaskPolicy.holdingCondition(task, inputs.conditions());
+        if (holding.isPresent()) {
+            ProviderCondition condition = holding.get();
+            return new EligibilityReason.Held(
+                    condition.identity(), condition.calledHuman() ? null : condition.resetsAt());
+        }
+        if (!HeldTaskPolicy.givenBack(task) && inputs.openFrontCount() >= inputs.wipLimit()) {
             return new EligibilityReason.WipHeld();
         }
         return null;

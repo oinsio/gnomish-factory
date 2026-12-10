@@ -1,9 +1,11 @@
 package com.github.oinsio.gnomish.app.serve;
 
+import com.github.oinsio.gnomish.app.condition.ProviderConditionView;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult;
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.take.FeedPolicy;
+import com.github.oinsio.gnomish.app.take.FeedSelection;
 import com.github.oinsio.gnomish.app.take.FinishedDecline;
 import com.github.oinsio.gnomish.app.take.OpenFrontGate;
 import com.github.oinsio.gnomish.logtext.MdcAwareThread;
@@ -27,10 +29,7 @@ import org.slf4j.LoggerFactory;
  * carry the log-plane latches that keep a repeating poll from repeating its lines.
  *
  * <p>Both {@link #poll} and {@link #claimOrAbandon} run their tracker calls through {@link
- * FeedOutageRetry} (NFR-R3): a sustained tracker outage is caught, logged, and retried with
- * backoff instead of propagating out of the shared cycle — since both {@link FeedAutomaton#step()}
- * and {@link FeedAutomaton#drain()} call through this one class, the outage tolerance covers both
- * automatically.
+ * FeedOutageRetry} (NFR-R3), so a sustained outage is retried with backoff in both automaton paths.
  *
  * <p>The claim walk also guards the one shape the zombie fence cannot: a candidate that still
  * occupies a local slot (its claim was self-reaped after an abnormal heartbeat death while the old
@@ -38,23 +37,22 @@ import org.slf4j.LoggerFactory;
  * fix-reaper-idle-liveness, design D6).
  *
  * <p>{@link #held} drives {@link DaemonConditions#probeDue} forward every cycle — whether or
- * not the poll yields any claim candidates, so each condition's schedule advances during Idle cycles too
- * — and {@link #claimOrAbandon} consults {@link DaemonConditions#anyOpen} before it ever calls
- * {@link FeedTracker#claim}: an open gate abandons the reserved permit with NO tracker claim call
- * at all (FR14, NFR-R3 of add-base-ref-resolution), so a dead remote burns zero tracker traffic for
- * the whole outage.
+ * not the poll yields any claim candidates — and both it and {@link #claimOrAbandon} ask the
+ * cycle's one hold question, {@link FeedHold#holds} (D7, D11 of add-subscription-limit-gate): a
+ * held cycle abandons the reserved permit with NO tracker claim call at all (FR14, NFR-R3 of
+ * add-base-ref-resolution), and the provider conditions are listed once per cycle (NFR-P1).
  *
  * <p>Implements FR5, FR9, D1, D2, D5, NFR-R3 of add-factory-serve. Implements FR2 of
- * fix-reaper-idle-liveness (design D6). Implements FR14, NFR-R3 of add-base-ref-resolution.
+ * fix-reaper-idle-liveness (design D6). Implements FR14, NFR-R3 of add-base-ref-resolution; FR7, NFR-P1
+ * of add-subscription-limit-gate.
  *
  * @param feed the tracker, with the instance identity every claim is made under
  * @param slotLedger the WIP permit ledger this cycle acquires, assigns and abandons against
  * @param slotRunner what a claimed task is handed to, on a virtual thread of its own
  * @param selection the constants a feed read is graded against, and the two gradings themselves
  * @param stateLogger the once-per-transition feed-state log plane (NFR-O1, UX2)
- * @param resilience the cycle's outage-handling collaborators — tracker-outage retry, terminal-
- *     status sweep, and the remote outage gate (FR14, NFR-R3 of add-base-ref-resolution) — grouped
- *     so this record's own constructor stays under the parameter-count limit
+ * @param resilience the cycle's outage retry, terminal-status sweep, and the daemon's and the
+ *     provider conditions (FR14 of add-base-ref-resolution, FR7 of add-subscription-limit-gate)
  */
 record FeedCycle(
         FeedTracker feed,
@@ -69,40 +67,53 @@ record FeedCycle(
     /** One poll's raw feed plus the eligibility-filtered candidates. */
     record Poll(List<ReadyTask> readyTasks, int openFrontCount, Instant now, List<ReadyTask> candidates) {}
 
-    /**
-     * Advances every due probe and answers whether a condition holds the feed (FR14 of
-     * add-base-ref-resolution; D19 of add-sandbox-base-image as amended 2026-10-25). Asked before
-     * the tracker is read, every cycle: the probes are tracker-free and run outside {@code
-     * outageRetry}, and a held cycle reads nothing from the tracker.
-     *
-     * @return true when any condition is open
-     */
-    boolean held() {
-        resilience.conditions().probeDue();
-        return resilience.conditions().anyOpen();
+    /** A fresh hold question for one cycle: the cycle asks it in {@link #held} and {@link #claimOrAbandon}. */
+    FeedHold cycleHold() {
+        return resilience.cycleHold();
     }
 
     /**
-     * Polls the tracker once and applies the eligibility filter (design D2), at instant {@code
-     * now}. The reads run through {@link FeedOutageRetry} (NFR-R3): an outage retries with backoff,
-     * and an operator precondition refusal opens its condition and reads as an empty poll (FR18 of
-     * migrate-verify-to-executor-contract). Every observed {@code finished} entry is declined
-     * best-effort ({@link FinishedDecline#declineObserved}, design D4 of enforce-finish-terminality).
+     * Advances every due probe and asks the cycle's hold question (FR14 of add-base-ref-resolution;
+     * D19 of add-sandbox-base-image as amended 2026-10-25; FR7 of add-subscription-limit-gate). Asked
+     * before the ready listing, every cycle: the probes are tracker-free, and a cycle a daemon
+     * condition holds reads nothing from the tracker.
+     *
+     * @param hold this cycle's hold question; never null
+     * @return true when the cycle must claim nothing
+     * @throws InterruptedException if the feed thread is interrupted mid-outage-retry of the listing
+     */
+    boolean held(FeedHold hold) throws InterruptedException {
+        resilience.conditions().probeDue();
+        return hold.holds();
+    }
+
+    /**
+     * Polls the tracker once and applies the eligibility filter (design D2) at {@code now}, over
+     * {@code hold}'s view of the provider conditions, so a held task is skipped (FR9 of
+     * add-subscription-limit-gate). The reads run through {@link FeedOutageRetry} (NFR-R3); a
+     * refusal opens its condition and reads as an empty poll (FR18 of
+     * migrate-verify-to-executor-contract), as does a refused listing of the conditions (D11).
+     * Every observed {@code finished} entry is declined best-effort ({@link FinishedDecline}).
      *
      * @throws InterruptedException if the feed thread is interrupted mid-outage-retry (FR11)
      */
-    Poll poll(Instant now) throws InterruptedException {
+    Poll poll(Instant now, FeedHold hold) throws InterruptedException {
         Poll held = new Poll(List.of(), 0, now, List.of());
+        ProviderConditionView conditions = hold.conditions();
+        if (conditions == null) {
+            return held;
+        }
         return Objects.requireNonNull(resilience
                 .outageRetry()
-                .runHolding("feed poll", () -> read(now), resilience.conditions()::reportRefusal, held));
+                .runHolding("feed poll", () -> read(now, conditions), resilience.conditions()::reportRefusal, held));
     }
 
-    private Poll read(Instant now) {
+    private Poll read(Instant now, ProviderConditionView conditions) {
         List<ReadyTask> readyTasks = feed.listReady();
         resilience.finishedDecline().declineObserved(feed.tracker(), readyTasks);
         int openFrontCount = feed.openFrontCount();
-        return new Poll(readyTasks, openFrontCount, now, selection.candidates(readyTasks, now, openFrontCount));
+        return new Poll(
+                readyTasks, openFrontCount, now, selection.candidates(readyTasks, conditions, now, openFrontCount));
     }
 
     /**
@@ -118,11 +129,12 @@ record FeedCycle(
      * refusal of the walk opens its condition and abandons the permit (FR18 of
      * migrate-verify-to-executor-contract).
      *
+     * @param hold this cycle's hold question, the one {@link #held} asked; never null
      * @throws InterruptedException if the feed thread is interrupted mid-outage-retry (FR11)
      */
-    void claimOrAbandon(List<ReadyTask> candidates) throws InterruptedException {
-        // FR14, NFR-R3 of add-base-ref-resolution: an open gate abandons the permit with no claim.
-        if (resilience.conditions().anyOpen()) {
+    void claimOrAbandon(List<ReadyTask> candidates, FeedHold hold) throws InterruptedException {
+        // FR14, NFR-R3 of add-base-ref-resolution: a held cycle abandons the permit with no claim.
+        if (hold.holds()) {
             resilience.conditions().claimReleasedWhileOpen();
             slotLedger.abandon();
             return;
@@ -140,15 +152,9 @@ record FeedCycle(
             // the last slot" into "a slot is free", and the FULL line is silently lost (observed as
             // a CI-only flake in FeedAutomatonSpec).
             int freeSlotsAfterClaim = slotLedger.freeSlots();
-            // FR2 of harden-logging-observability: the claim anchor is emitted before the slot
-            // thread starts, so it precedes every engine event of that task in the file — the
-            // "claim is the first correlated line" scenario. Both claim paths call the same
-            // AnchorLog method, so the two never word the same event differently.
-            // Under the task's own MDC (FR8): the anchor is written on the feed thread, which owns
-            // no task, so without the scope the very first line of a task's story is the one line a
-            // `grep taskId=<id>` misses (UX2). The scope closes before the slot starts — the slot
-            // thread sets the key itself, and a context left open across the launch would leak the
-            // finished task's id into the feed thread's next cycle.
+            // FR2, FR8 of harden-logging-observability: the claim anchor precedes every engine
+            // event of the task and carries its taskId (UX2); the scope closes before the slot
+            // starts, so the finished task's id never leaks into the feed thread's next cycle.
             try (var ignored = MdcAwareThread.taskScope(claimed.id())) {
                 AnchorLog.claimAcquired(claimed.id(), freeSlotsAfterClaim, slotLedger.totalSlots());
             }

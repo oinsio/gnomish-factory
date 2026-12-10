@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.executorcontract;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.github.oinsio.gnomish.pendingkey.PendingKey;
@@ -12,8 +13,9 @@ import org.jspecify.annotations.Nullable;
  * The outcome of one executor run: a status from the closed taxonomy, an optional answer, the usage
  * and the denials the run met. Wire shape ({@code executor-result.schema.json}): {@code {"status",
  * "failureClass"?, "pendingKey"?, "reason"?, "answer"?, "usage", "denials"?, "pollAfterMillis"?,
- * "pendingState"?, "details"?, "infrastructureReason"?}}; {@code failureClass} is present exactly when
- * the status is {@code failed}, {@code pendingKey} exactly when it is {@code pending}.
+ * "pendingState"?, "details"?, "infrastructureReason"?, "resumeAt"?, "modelScope"?}}; {@code
+ * failureClass} is present exactly when the status is {@code failed}, {@code pendingKey} exactly
+ * when it is {@code pending}.
  *
  * <p>A {@code pending} result may carry the two facts the engine decides on (design D19 of
  * migrate-verify-to-executor-contract): {@code pollAfterMillis}, the <em>wait hint</em> — a relative
@@ -28,7 +30,9 @@ import org.jspecify.annotations.Nullable;
  * <p>A {@code failed/infrastructure} result may carry its {@link InfrastructureReason}, named by the
  * component that observed the failure (design D13 of add-decision-arbiter); the constructor refuses
  * it on any other status or class, and a result with none — one read from an executor's own file —
- * stays constructible.
+ * stays constructible. Beside {@code quota} or {@code credit} it may carry a {@link ProviderHold},
+ * unwrapped into {@code resumeAt} and {@code modelScope}; the constructor refuses it beside any
+ * other reason (design D2 of add-subscription-limit-gate).
  *
  * <p>The answer is carried as the JSON document the executor wrote, unread: its kinds and their
  * malformed cases are the answer type's to judge, so a malformed answer never fails the read of the
@@ -39,13 +43,11 @@ import org.jspecify.annotations.Nullable;
  * {@link UntrustedText}, minted in the family of the file it was read from; such a result is read
  * through {@link ResultFileReader} only (FR6, NFR-S2).
  *
- * <p>A result is read through {@link ResultReading}, which applies the unknown-token arms of {@link
- * Status} and {@link FailureClass}: a status the taxonomy lacks, a {@code failed} with no known
- * class and a {@code pending} with no key each read as {@code failed/infrastructure} with a reason
- * naming what was wrong.
+ * <p>A result is read through {@link ResultReading}, the owner of its unknown-token arms.
  *
  * <p>Implements FR1, FR2, FR6, NFR-R3, NFR-S2 of define-executor-contract; FR2, FR5, NFR-R2 of
- * migrate-verify-to-executor-contract; FR11 of add-decision-arbiter.
+ * migrate-verify-to-executor-contract; FR11 of add-decision-arbiter; FR3 of
+ * add-subscription-limit-gate.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonDeserialize(converter = ResultReading.class)
@@ -60,7 +62,8 @@ public record ExecutorResult(
         @Nullable Long pollAfterMillis,
         @Nullable PendingState pendingState,
         @Nullable UntrustedText details,
-        @Nullable InfrastructureReason infrastructureReason) {
+        @Nullable InfrastructureReason infrastructureReason,
+        @JsonUnwrapped @Nullable ProviderHold providerHold) {
 
     /** The longest wait hint a result may carry: one day. */
     public static final long MAX_POLL_AFTER_MILLIS = 86_400_000L;
@@ -68,8 +71,9 @@ public record ExecutorResult(
     /**
      * Refuses a class without {@code failed}, a key without {@code pending}, and their absence there;
      * a wait hint or a pending state on any status but {@code pending}; and a wait hint outside 0 to
-     * {@link #MAX_POLL_AFTER_MILLIS}; and an infrastructure reason on a result that is not {@code
-     * failed/infrastructure}.
+     * {@link #MAX_POLL_AFTER_MILLIS}; an infrastructure reason on a result that is not {@code
+     * failed/infrastructure}; and a provider hold beside any reason but {@code quota} or {@code
+     * credit}.
      */
     public ExecutorResult {
         if ((status == Status.FAILED) != (failureClass != null)) {
@@ -89,6 +93,9 @@ public record ExecutorResult(
         if (infrastructureReason != null && failureClass != FailureClass.INFRASTRUCTURE) {
             throw new IllegalArgumentException(
                     "infrastructureReason is present only when the result is failed/infrastructure");
+        }
+        if (providerHold != null && !ProviderHoldReading.isHold(infrastructureReason)) {
+            throw new IllegalArgumentException("providerHold is present only beside the reason quota or credit");
         }
         denials = List.copyOf(denials);
     }
@@ -119,6 +126,7 @@ public record ExecutorResult(
                 pollAfterMillis,
                 pendingState,
                 details,
+                null,
                 null);
     }
 
@@ -134,7 +142,7 @@ public record ExecutorResult(
             @Nullable JsonNode answer,
             Usage usage,
             List<Denial> denials) {
-        this(status, failureClass, pendingKey, reason, answer, usage, denials, null, null, null, null);
+        this(status, failureClass, pendingKey, reason, answer, usage, denials, null, null, null, null, null);
     }
 
     // @DoNotMutate, JVMTI redefinition limit (testing.md): PIT's "replaced return value with null"
@@ -160,7 +168,8 @@ public record ExecutorResult(
                 pollAfterMillis,
                 pendingState,
                 details,
-                infrastructureReason);
+                infrastructureReason,
+                providerHold);
     }
 
     // @DoNotMutate, JVMTI redefinition limit (testing.md): the same RUN_ERROR as withAnswer's for the
@@ -184,6 +193,7 @@ public record ExecutorResult(
                 pollAfterMillis,
                 pendingState,
                 details,
-                infrastructureReason);
+                infrastructureReason,
+                providerHold);
     }
 }

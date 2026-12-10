@@ -8,6 +8,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 import com.github.oinsio.gnomish.executorcontract.FailureClass
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import spock.lang.Specification
 
@@ -20,7 +21,7 @@ import spock.lang.Specification
  */
 class GithubActionsLogEgressSpec extends Specification {
 
-    WireMockServer platform = new WireMockServer(0)
+    WireMockServer platform = LoopbackWireMock.server()
 
     def setup() {
         platform.start()

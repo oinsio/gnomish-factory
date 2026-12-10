@@ -31,6 +31,8 @@ import java.util.List;
  * @param tracker the live tracker every consumer below the command works with — in {@code serve},
  *     the health-wrapped one ({@link #withTracker})
  * @param instanceId this invocation's minted instance id
+ * @param accounts the factory's provider accounts, graded against {@code definition} at startup
+ *     (FR12 of add-subscription-limit-gate)
  */
 record BoundTracker(
         PipelineDefinition definition,
@@ -38,7 +40,8 @@ record BoundTracker(
         TrackerConfig trackerConfig,
         TrackerAdapterFactory factory,
         Tracker tracker,
-        InstanceId instanceId) {
+        InstanceId instanceId,
+        ProviderAccounts accounts) {
 
     /** The credential variable names the bound adapter declares, scrubbed from agent environments. */
     List<String> credentialEnvVars() {
@@ -51,6 +54,6 @@ record BoundTracker(
      * receives the raw one.
      */
     BoundTracker withTracker(Tracker decorated) {
-        return new BoundTracker(definition, trustedBase, trackerConfig, factory, decorated, instanceId);
+        return new BoundTracker(definition, trustedBase, trackerConfig, factory, decorated, instanceId, accounts);
     }
 }

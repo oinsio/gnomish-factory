@@ -130,7 +130,7 @@ class ReaperRepairSpec extends Specification {
     def "a ghost claim on a ready-labeled task is swept through the ready feed and retired"() {
         given:
         def ghost = new ClaimFacts.Live('inst-1', VERSION)
-        def entry = new ReadyTask(REF, AbortFacts.none(), false, false, UntrustedText.tracker('title'), ghost)
+        def entry = new ReadyTask(REF, AbortFacts.none(), false, false, UntrustedText.tracker('title'), ghost, null)
 
         when:
         reaper.reapOnce([])
@@ -223,7 +223,7 @@ class ReaperRepairSpec extends Specification {
         def own = new TaskRef('T-own')
         def ghost = new ClaimFacts.Live('inst-1', VERSION)
         tracker.listReady(_) >> [
-            new ReadyTask(own, AbortFacts.none(), false, false, UntrustedText.tracker('title'), ghost)
+            new ReadyTask(own, AbortFacts.none(), false, false, UntrustedText.tracker('title'), ghost, null)
         ]
 
         when:
@@ -436,7 +436,7 @@ class ReaperRepairSpec extends Specification {
 
     private static List<ReadyTask> readyPage(int size) {
         (1..size).collect {
-            new ReadyTask(new TaskRef("T-$it"), AbortFacts.none(), false, false, UntrustedText.tracker('title'), new ClaimFacts.None())
+            new ReadyTask(new TaskRef("T-$it"), AbortFacts.none(), false, false, UntrustedText.tracker('title'), new ClaimFacts.None(), null)
         }
     }
 

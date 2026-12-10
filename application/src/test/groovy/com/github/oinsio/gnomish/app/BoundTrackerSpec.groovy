@@ -19,7 +19,7 @@ class BoundTrackerSpec extends Specification implements RunChainFakes {
     def "the credential names are the bound adapter's names for the bound config"() {
         given:
         def factory = Mock(TrackerAdapterFactory)
-        def bound = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, CONFIG, factory, Stub(Tracker), INSTANCE)
+        def bound = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, CONFIG, factory, Stub(Tracker), INSTANCE, ProviderHoldFixture.ACCOUNTS)
 
         when:
         def names = bound.credentialEnvVars()
@@ -37,7 +37,7 @@ class BoundTrackerSpec extends Specification implements RunChainFakes {
         def factory = Stub(TrackerAdapterFactory)
         def raw = Stub(Tracker)
         def decorated = Stub(Tracker)
-        def bound = new BoundTracker(definition, DEFAULT_TRUSTED_BASE, CONFIG, factory, raw, INSTANCE)
+        def bound = new BoundTracker(definition, DEFAULT_TRUSTED_BASE, CONFIG, factory, raw, INSTANCE, ProviderHoldFixture.ACCOUNTS)
 
         when:
         def served = bound.withTracker(decorated)

@@ -68,8 +68,15 @@ import org.slf4j.LoggerFactory;
  * dead-holder {@code Claimed} the TTL reaps. The race-winning write is the last one, so a frozen
  * window never wins a lease it did not verify.
  *
+ * <p>A condition issue is never claimed (FR15, design D9 of add-subscription-limit-gate): before
+ * the first write, the issue is read through the shared {@link GithubIssueReader} — a free {@code
+ * 304} after a fetch of the same issue — and an issue wearing the condition label is refused by a
+ * {@link GithubClaimException} with nothing written, as a reference that names no issue is refused
+ * by the failed label write. No caller reaches it: the listings omit a condition issue and a fetch
+ * reports it gone.
+ *
  * <p>Implements FR6, NFR-R1 of add-tracker-port; FR11, FR12, FR13, UX3 of
- * harden-task-branch-contract.
+ * harden-task-branch-contract; FR15 of add-subscription-limit-gate.
  */
 // Not a record: this is a behavior-bearing claim service (a collaborator holding an HttpClient and
 // label ops, not immutable data), kept as a plain final class for parity with its documented
@@ -83,31 +90,36 @@ public final class GithubClaimLease {
 
     private final GithubHttpClient httpClient;
     private final GithubLabelOps labelOps;
-    private final String readyLabel;
-    private final String workingLabel;
+    private final GithubIssueReader issues;
+    private final GithubStateLabels labels;
     /** The time source every stamp this collaborator writes is read from (FR20 of supervise-daemon-loops-and-embed-dashboard). */
     private final InstantSource clock;
 
     public GithubClaimLease(
             GithubHttpClient httpClient,
             GithubLabelOps labelOps,
-            String readyLabel,
-            String workingLabel,
+            GithubIssueReader issues,
+            GithubStateLabels labels,
             InstantSource clock) {
         this.httpClient = httpClient;
         this.labelOps = labelOps;
-        this.readyLabel = readyLabel;
-        this.workingLabel = workingLabel;
+        this.issues = issues;
+        this.labels = labels;
         this.clock = clock;
     }
 
     /** Implements {@code Tracker.claim} for GitHub (FR6, NFR-R1, FR12). */
     public ClaimResult claim(TaskRef ref, String instanceId) {
         GithubTaskId id = GithubTaskId.parse(ref.id());
+        if (issues.read(id)
+                .filter(issue -> labels.isCondition(issue.labelNames()))
+                .isPresent()) {
+            throw new GithubClaimException("%s names a condition issue, which is no task".formatted(ref.id()));
+        }
         GithubCommentIdentity identity = claimIdentityOf(id, instanceId);
         // Step 1 of the sweep-universe order (FR12): the working label first, so every later kill
         // window freezes a task the sweep's own listing enumerates.
-        labelOps.transition(id.owner(), id.repo(), id.issueNumber(), readyLabel, workingLabel);
+        labelOps.transition(id.owner(), id.repo(), id.issueNumber(), labels.ready(), labels.working());
 
         long ownCommentId = postClaimComment(id, instanceId, identity);
         GithubClaimWindow window = listCommentsOrCleanUp(id, ownCommentId);

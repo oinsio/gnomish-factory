@@ -25,15 +25,16 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.stereotype.Component;
 
 /**
- * {@code gnomish executor verify <program> [--pending-settings=<json>]} (FR12, UX2 of
- * define-executor-contract; design D19): the conformance kit against a candidate program, one line
+ * {@code gnomish executor verify <program> [--pending-settings=<json>] [--hold-settings=<json>]}
+ * (FR12, UX2 of define-executor-contract; design D19; the hold settings FR3 of
+ * add-subscription-limit-gate): the conformance kit against a candidate program, one line
  * per case on stdout, and {@link ExecutorVerifyFailedException} — exit code 1 — when a case failed.
  * The candidate runs as the factory runs a declared program on the host: through {@link
  * ProgramCandidate}, which wraps it in the factory's own adapter, each case in a git repository of
  * its own under one scratch directory, which is removed afterwards. Its child environment is the host
  * base set alone, its values from the secrets port: the candidate is granted no credential.
  *
- * <p>Implements FR12, UX2 of define-executor-contract.
+ * <p>Implements FR12, UX2 of define-executor-contract; FR3 of add-subscription-limit-gate.
  */
 @NullMarked
 @Component
@@ -80,7 +81,9 @@ public final class ExecutorVerifyCommand {
             var candidate = new ProgramCandidate(
                     List.of(arguments.program()), arguments.pendingSettings(), scratchRoot, equipment);
             report = new ConformanceKit(
-                            arguments.pendingSettings(), equipment.time().sleeper())
+                            arguments.pendingSettings(),
+                            arguments.holdSettings(),
+                            equipment.time().sleeper())
                     .run(candidate);
         } finally {
             remove(scratchRoot);

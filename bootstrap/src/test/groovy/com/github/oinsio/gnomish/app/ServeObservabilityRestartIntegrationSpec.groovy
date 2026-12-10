@@ -45,6 +45,9 @@ implements AppAssemblyFixture, ServeObservabilityFixture, BareGitRepoFixture {
     Tracker tracker = Mock()
 
     def setup() {
+        // FR7, FR9 of add-subscription-limit-gate: serve's startup and each feed cycle read the open
+        // provider conditions; none is open in these scenarios.
+        tracker.listConditions() >> []
         // FR5, FR13 of add-base-ref-resolution: a real serve startup resolves and refreshes its
         // base against a real 'origin' remote, never a bare directory or the clone's local HEAD.
         projectDir = initWorkingRepo(tempDir, 'project')

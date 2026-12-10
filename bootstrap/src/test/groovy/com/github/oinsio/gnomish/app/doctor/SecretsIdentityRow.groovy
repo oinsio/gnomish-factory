@@ -5,7 +5,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import static com.github.tomakehurst.wiremock.client.WireMock.get
 import static com.github.tomakehurst.wiremock.client.WireMock.post
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 
 import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.adapter.secrets.EnvFileSecretsProvider
@@ -19,6 +18,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import java.nio.file.Files
 import java.nio.file.Path
@@ -40,7 +40,7 @@ final class SecretsIdentityRow {
     private SecretsIdentityRow() {}
 
     static IdentityRow.Case secrets(Path dir, boolean present) {
-        def github = new WireMockServer(options().dynamicPort())
+        def github = new WireMockServer(LoopbackWireMock.options())
         github.start()
         try {
             github.stubFor(get(urlPathEqualTo('/repos/acme/widgets/labels')).willReturn(aResponse().withStatus(200).withBody('[]')))

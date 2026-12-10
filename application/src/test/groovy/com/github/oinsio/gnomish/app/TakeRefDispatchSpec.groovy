@@ -1,9 +1,6 @@
 package com.github.oinsio.gnomish.app
 
 import ch.qos.logback.classic.Level
-import ch.qos.logback.classic.Logger
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.core.read.ListAppender
 import com.github.oinsio.gnomish.ServeProperties
 import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
@@ -15,12 +12,14 @@ import com.github.oinsio.gnomish.app.port.secrets.fake.MapSecretsProvider
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
+import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
+import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
@@ -58,14 +57,18 @@ class TakeRefDispatchSpec extends Specification implements RunChainFakes {
     Tracker tracker = Mock(Tracker)
     TrackerAdapterFactory factory = Stub(TrackerAdapterFactory)
 
-    /** Captures what the dispatch logged, so the batch summary's presence is assertable. */
-    ListAppender<ILoggingEvent> logged = new ListAppender<>()
+    /**
+     * Captures what the dispatch logged, so the batch summary's presence is assertable. The summary
+     * is written through the logger the dispatch is HANDED, not one of its own.
+     */
+    LogCaptureSupport logged
 
     def setup() {
-        // The summary is written through the logger the dispatch is HANDED, not one of its own.
-        def summaryLogger = (Logger) LOG
-        logged.start()
-        summaryLogger.addAppender(logged)
+        logged = LogCaptureSupport.attach(TakeRefDispatchSpec)
+    }
+
+    def cleanup() {
+        logged.detach()
     }
 
     private TakeDispatcher dispatcher(RunAssembly assembly, TakeHeartbeat heartbeat, TaskGit git = bareGit()) {
@@ -79,7 +82,7 @@ class TakeRefDispatchSpec extends Specification implements RunChainFakes {
         def heartbeat = TakeHeartbeat.forRun(tracker, TRACKER_CONFIG, VirtualTimeEquipment.on(new VirtualClock(), { Duration d -> } as Sleeper))
         TakeRefDispatch.run(dispatcher(assemblyRunning(null), heartbeat, git),
                 new TakeArguments(CLONE_DIR, refs, null, false, false),
-                new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, TRACKER_CONFIG, factory, tracker, INSTANCE),
+                new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, TRACKER_CONFIG, factory, tracker, INSTANCE, ProviderHoldFixture.ACCOUNTS),
                 SERVE_PROPERTIES, LOG)
     }
 
@@ -89,7 +92,8 @@ class TakeRefDispatchSpec extends Specification implements RunChainFakes {
         when:
         dispatch([])
 
-        then:
+        then: 'the open provider conditions are read once before the queue (FR7, FR9 of add-subscription-limit-gate)'
+        1 * tracker.listConditions() >> []
         1 * tracker.listReady(_) >> []
         1 * tracker.listOpen() >> []
         0 * tracker.fetchTask(_)
@@ -154,6 +158,36 @@ class TakeRefDispatchSpec extends Specification implements RunChainFakes {
         coded[0].level == Level.ERROR
         coded[0].formattedMessage.contains('CLONE_REF_FORMAT')
         coded[0].formattedMessage.contains('git refs migrate')
+    }
+
+    // FR9, FR15 of add-tracker-port; FR15 of add-subscription-limit-gate: a single-shot take that
+    // ends skipped writes the skip's reason as the command's one coded WARN before exit 15 — a
+    // closed or nonexistent task (a condition task among them) and a finished one alike. The batch
+    // path names the skip in its checklist summary instead; serve, in its slot line.
+    def "a single-ref take that is skipped writes its reason as one coded line and exits 15 (#state)"() {
+        when:
+        dispatch(['github:o/r#1'])
+
+        then:
+        1 * tracker.fetchTask(REF) >> trackerTask(trackerState)
+        0 * tracker.claim(_, _)
+
+        and:
+        def ex = thrown(TakeExitCodeException)
+        ex.exitCode() == 15
+
+        and:
+        def coded = logged.list.findAll {
+            it.formattedMessage.startsWith(OperatorEvent.TAKE_SKIPPED.head())
+        }
+        coded.size() == 1
+        coded[0].level == Level.WARN
+        coded[0].formattedMessage.contains(reason)
+
+        where:
+        state | trackerState || reason
+        'gone' | new TrackerTaskState.Gone() || 'Task github:o/r#1 is closed or does not exist.'
+        'finished' | new TrackerTaskState.Finished() || 'Task github:o/r#1 is already done (Finished)'
     }
 
     // FR2, FR3, D2: two or more refs means BATCH mode — every ref goes through the disposition

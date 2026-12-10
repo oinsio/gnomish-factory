@@ -140,7 +140,8 @@ public final class GithubStateWrites {
                         record.category().wireValue(),
                         tenure,
                         record.instance(),
-                        record.at()));
+                        record.at(),
+                        null));
         labelOps.transition(id.owner(), id.repo(), id.issueNumber(), workingLabel, readyLabel);
     }
 

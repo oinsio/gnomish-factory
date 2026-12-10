@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import static com.github.tomakehurst.wiremock.client.WireMock.get
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED
 
 import com.github.oinsio.gnomish.adapter.scm.ScmConnectionReader
@@ -29,6 +28,7 @@ import com.github.oinsio.gnomish.domain.pipeline.Threshold
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.httpegress.HttpCheckExchange
 import com.github.oinsio.gnomish.httpegress.OperatorEgress
 import com.github.tomakehurst.wiremock.WireMockServer
@@ -59,7 +59,7 @@ class RemoteBuiltInConformanceSpec extends Specification {
     private static final String JOB = 'https://ci.example.invalid/job'
 
     @Shared
-    WireMockServer server = new WireMockServer(wireMockConfig().dynamicPort())
+    WireMockServer server = new WireMockServer(LoopbackWireMock.options())
 
     @TempDir
     Path scratch
@@ -147,7 +147,7 @@ class RemoteBuiltInConformanceSpec extends Specification {
             ? AttemptCommitWorkspaces.at(kase == KitCase.PENDING_POLL ? WAITING : kase == KitCase.PENDING_REPOLL ? REPOLL : DONE)
             : new DirectoryWorkspace(workingCopy), VerifyingStages.of([]))
         } as CaseBinding
-        new ConformanceKit(pendingSettings, { Duration d ->
+        new ConformanceKit(pendingSettings, [:], { Duration d ->
             waits << d
         } as Sleeper)
         .run(new BuiltInCandidate(entry.describe(), binding, settings, scratch))
@@ -171,13 +171,14 @@ class RemoteBuiltInConformanceSpec extends Specification {
         report.verdicts()[KitCase.SETTINGS_SCHEMA] instanceof CaseVerdict.Passed
         report.verdicts()[KitCase.UNKNOWN_ROLE] instanceof CaseVerdict.Passed
 
-        and: 'only the wire cases and the roles a verdict built-in does not list are not applicable'
+        and: 'only the wire cases, the roles a verdict built-in does not list and the quota-hold case, given no hold settings, are not applicable'
         notApplicable(report) == (KitCase.values().findAll {
             it.wireOnly()
         } + [
             KitCase.TRANSFORM,
             KitCase.DECISION,
-            KitCase.MALFORMED_ANSWER
+            KitCase.MALFORMED_ANSWER,
+            KitCase.QUOTA_HOLD
         ]) as Set
 
         and: 'the pending start was polled once to its verdict, with no wait before the first poll'

@@ -39,7 +39,13 @@ import java.util.List;
  * The earlier rule that dropped a working-labeled issue with no claim footprint as a human mislabel
  * is exactly what hid the claim sequence's own kill window from every sweep.
  *
- * <p>Implements FR5, NFR-P1 of add-claim-heartbeat; FR19 of harden-task-branch-contract.
+ * <p>An entry wearing the condition label is a condition task — a called human puts the needs-human
+ * label on one — and no task: it is dropped by the labels the listing response already carries,
+ * before its comments would be read, so it counts against no open front and reaches no reaper
+ * (FR15, design D9 of add-subscription-limit-gate; {@link GithubStateLabels#isCondition}).
+ *
+ * <p>Implements FR5, NFR-P1 of add-claim-heartbeat; FR19 of harden-task-branch-contract; FR15 of
+ * add-subscription-limit-gate.
  */
 public final class GithubOpenQuery {
 
@@ -56,7 +62,8 @@ public final class GithubOpenQuery {
      *     ETag survives between calls (NFR-P1)
      * @param owner the configured repository owner
      * @param repo the configured repository name
-     * @param labels the four configured label names, for the presence facts each entry reports
+     * @param labels the configured label names, for the presence facts each entry reports and the
+     *     condition label that drops an entry
      */
     public GithubOpenQuery(GithubConditionalRequestCache cache, String owner, String repo, GithubStateLabels labels) {
         this.cache = cache;
@@ -95,7 +102,9 @@ public final class GithubOpenQuery {
                         yield fresh.body();
                     }
                 };
-        return GithubIssueFeedParser.parseIssues(body);
+        return GithubIssueFeedParser.parseIssues(body).stream()
+                .filter(issue -> !labels.isCondition(issue.labels()))
+                .toList();
     }
 
     // FR7, NFR-P1 of add-board-command: title rides the same list-issues response that named this

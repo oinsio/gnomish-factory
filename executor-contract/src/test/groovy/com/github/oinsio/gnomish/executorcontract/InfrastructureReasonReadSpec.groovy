@@ -23,10 +23,10 @@ class InfrastructureReasonReadSpec extends Specification {
     }
 
     // Scenario: executor/wire-contract / A reason an executor may name survives its result file
-    def "FR11: a result carrying the reason #reason, written as a result file, reads back with it"() {
+    def "FR11, FR3: a result carrying the reason #reason, written as a result file, reads back with it"() {
         given:
         def written = new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, t('r'), null,
-                Usage.absent(), [], null, null, null, reason)
+                Usage.absent(), [], null, null, null, reason, null)
         def json = WireJson.writeValueAsString(written)
 
         expect:
@@ -38,6 +38,42 @@ class InfrastructureReasonReadSpec extends Specification {
         reason << InfrastructureReason.values().findAll {
             it != InfrastructureReason.ENVIRONMENT
         }
+    }
+
+    // FR3 of add-subscription-limit-gate (design D2): the set above is computed, so pin that it
+    // reaches the two provider holds an executor reports.
+    def "FR3: every reason but environment survives an executor's file, the provider holds among them"() {
+        expect:
+        InfrastructureReason.values().findAll {
+            it != InfrastructureReason.ENVIRONMENT
+        } as Set == [
+            InfrastructureReason.NO_RESULT,
+            InfrastructureReason.DEADLINE,
+            InfrastructureReason.REFUSED,
+            InfrastructureReason.QUOTA,
+            InfrastructureReason.CREDIT
+        ] as Set
+    }
+
+    // Scenario: executor/wire-contract / An executor's own quota claim is kept
+    def "FR3: an executor's own result file claiming #token reads with the reason #token"() {
+        given:
+        def json = infrastructure('"infrastructureReason":"' + token + '"')
+
+        when:
+        def result = read(json)
+
+        then: 'the schema accepts the token, and the reading keeps it'
+        WireSchemas.judge(WireDocument.RESULT, json).isEmpty()
+        result.status() == Status.FAILED
+        result.failureClass() == FailureClass.INFRASTRUCTURE
+        result.reason() == t('r')
+        result.infrastructureReason() == expected
+
+        where:
+        token | expected
+        'quota' | InfrastructureReason.QUOTA
+        'credit' | InfrastructureReason.CREDIT
     }
 
     // Scenario: executor/wire-contract / Unknown reason token reads as no reason
@@ -111,7 +147,7 @@ class InfrastructureReasonReadSpec extends Specification {
     def "FR11: the record refuses a reason on #why"() {
         when:
         new ExecutorResult(status, failureClass, key, null, null, Usage.absent(), [], null, null, null,
-        InfrastructureReason.NO_RESULT)
+        InfrastructureReason.NO_RESULT, null)
 
         then:
         def refused = thrown(IllegalArgumentException)
@@ -128,7 +164,7 @@ class InfrastructureReasonReadSpec extends Specification {
     def "FR11: the record builds failed/infrastructure with a reason or with none, and its copies keep it"() {
         given:
         def named = new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, t('r'), null,
-                Usage.absent(), [], null, null, t('d'), InfrastructureReason.DEADLINE)
+                Usage.absent(), [], null, null, t('d'), InfrastructureReason.DEADLINE, null)
         def answer = WireJson.readTree('{"kind":"select","chosen":"a"}')
 
         expect:

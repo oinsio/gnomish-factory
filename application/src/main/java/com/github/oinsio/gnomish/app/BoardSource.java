@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.FactoryProperties;
+import com.github.oinsio.gnomish.app.condition.ProviderConditions;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig;
 
@@ -18,5 +19,11 @@ import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig;
  *     never null
  * @param trackerProperties the factory-wide tracker settings, supplying the abort backoff; never
  *     null
+ * @param conditions the provider conditions of the same tracker, a held task is judged by (FR9 of
+ *     add-subscription-limit-gate); never null
  */
-public record BoardSource(Tracker tracker, TrackerConfig trackerConfig, FactoryProperties.Tracker trackerProperties) {}
+public record BoardSource(
+        Tracker tracker,
+        TrackerConfig trackerConfig,
+        FactoryProperties.Tracker trackerProperties,
+        ProviderConditions conditions) {}

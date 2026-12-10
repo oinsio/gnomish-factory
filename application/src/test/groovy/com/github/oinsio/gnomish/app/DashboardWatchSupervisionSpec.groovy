@@ -54,7 +54,7 @@ class DashboardWatchSupervisionSpec extends Specification {
     private DashboardWatch newWatch(RecordingReadOnlyTracker tracker, Sleeper sleeper) {
         watch = new DashboardWatch(FactoryHome.at(homeDir).project(new ProjectName('widgets')), 'nightly',
                 homeDir.resolve('dashboard.html'),
-                new BoardSource(tracker, new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null)),
+                new BoardSource(tracker, new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null), FeedProviderConditions.none()),
                 VirtualTimeEquipment.on(clock, sleeper))
     }
 

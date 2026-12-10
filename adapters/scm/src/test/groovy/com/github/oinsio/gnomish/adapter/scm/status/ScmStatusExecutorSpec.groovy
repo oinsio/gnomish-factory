@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.SarifLevel
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.UsageProvenance
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.tomakehurst.wiremock.WireMockServer
 import spock.lang.Specification
@@ -23,7 +24,7 @@ import spock.lang.Specification
  */
 class ScmStatusExecutorSpec extends Specification {
 
-    WireMockServer scm = new WireMockServer(0)
+    WireMockServer scm = LoopbackWireMock.server()
 
     def setup() {
         scm.start()

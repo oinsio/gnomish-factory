@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app.serve;
 
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask;
 import com.github.oinsio.gnomish.app.take.BackoffPolicy;
+import com.github.oinsio.gnomish.app.take.FeedSelection;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;

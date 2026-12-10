@@ -49,7 +49,8 @@ record AgentProgressEmitter(AgentProgressListener progressListener, TokenUsageMa
      * {@link TokenUsageMapper} the same way {@link
      * AgentRoundResultExtractor}'s telemetry is, using {@code roundInit} for
      * the flat-{@code usage} fallback's model key. A {@link
-     * AgentEvent.UserEvent} implies no progress event.
+     * AgentEvent.UserEvent} and an {@link AgentEvent.RateLimitRejectedEvent} imply no
+     * progress event.
      *
      * @param roundInit the round's {@link AgentEvent.InitEvent} recognized so
      *     far by the caller's parse loop, or {@code null} if none has been
@@ -89,6 +90,10 @@ record AgentProgressEmitter(AgentProgressListener progressListener, TokenUsageMa
             }
             case AgentEvent.UserEvent ignored -> {
                 // tool results carry no progress signal of their own (FR7)
+            }
+            case AgentEvent.RateLimitRejectedEvent ignored -> {
+                // a rejected limit is the round's status, read by the dialect, not progress (D1 of
+                // add-subscription-limit-gate)
             }
         }
         return progress;

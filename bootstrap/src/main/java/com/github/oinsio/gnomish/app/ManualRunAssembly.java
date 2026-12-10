@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.FactoryProperties;
+import com.github.oinsio.gnomish.app.condition.ConditionWiring;
 import com.github.oinsio.gnomish.app.console.DialogConsole;
 import com.github.oinsio.gnomish.app.console.SystemConsoleIO;
 import com.github.oinsio.gnomish.app.port.TaskRepository;
@@ -87,6 +88,9 @@ public final class ManualRunAssembly implements RunAssembly {
     // Attached by every run on a task branch (FR5, FR8, D7, D9 of add-decision-arbiter): the one decision
     // append an arbiter's decision lands through, and its advisory note; the in-place run keeps it in memory.
     final @Nullable DecisionLog decisionLog;
+    // NONE by default (design D18 of add-subscription-limit-gate): `run` consults no condition; take and
+    // serve attach their binding, from which each run's round port is built over the task's own law.
+    final ConditionWiring conditions;
     // The composition root's host workspace realization (finding F119, design D12 of
     // tighten-spec-contract): every host run path opens its worktree through workspaceAt.
     final WorkspaceFactory workspaces;
@@ -117,17 +121,11 @@ public final class ManualRunAssembly implements RunAssembly {
         this.hostRun = null;
         this.pipelineSource = null;
         this.decisionLog = null;
+        this.conditions = ConditionWiring.NONE;
     }
 
-    /** Copy construction: {@code base}'s collaborators carried over, the six optional seams supplied. */
-    private ManualRunAssembly(
-            ManualRunAssembly base,
-            @Nullable EngineEventListener extraListener,
-            @Nullable SandboxRunPieces sandbox,
-            HostGitRounds hostGitPush,
-            @Nullable RunRound hostRun,
-            @Nullable PipelineSource pipelineSource,
-            @Nullable DecisionLog decisionLog) {
+    /** Copy construction: {@code base}'s collaborators carried over, the optional seams {@code seams}'. */
+    private ManualRunAssembly(ManualRunAssembly base, ManualRunSeams seams) {
         this.systemConsoleIO = base.systemConsoleIO;
         this.errorConsole = base.errorConsole;
         this.checks = base.checks;
@@ -135,12 +133,13 @@ public final class ManualRunAssembly implements RunAssembly {
         this.factoryProperties = base.factoryProperties;
         this.sandboxProperties = base.sandboxProperties;
         this.workspaces = base.workspaces;
-        this.extraListener = extraListener;
-        this.sandbox = sandbox;
-        this.hostGitPush = hostGitPush;
-        this.hostRun = hostRun;
-        this.pipelineSource = pipelineSource;
-        this.decisionLog = decisionLog;
+        this.extraListener = seams.extraListener;
+        this.sandbox = seams.sandbox;
+        this.hostGitPush = seams.hostGitPush;
+        this.hostRun = seams.hostRun;
+        this.pipelineSource = seams.pipelineSource;
+        this.decisionLog = seams.decisionLog;
+        this.conditions = seams.conditions;
     }
 
     /**
@@ -152,7 +151,9 @@ public final class ManualRunAssembly implements RunAssembly {
      */
     @Override
     public ManualRunAssembly withExtraListener(EngineEventListener listener) {
-        return new ManualRunAssembly(this, listener, sandbox, hostGitPush, hostRun, pipelineSource, decisionLog);
+        return new ManualRunAssembly(
+                this,
+                new ManualRunSeams(listener, sandbox, hostGitPush, hostRun, pipelineSource, decisionLog, conditions));
     }
 
     /**
@@ -188,7 +189,10 @@ public final class ManualRunAssembly implements RunAssembly {
      */
     @Override
     public ManualRunAssembly withSandbox(SandboxRunPieces pieces) {
-        return new ManualRunAssembly(this, extraListener, pieces, hostGitPush, hostRun, pipelineSource, decisionLog);
+        return new ManualRunAssembly(
+                this,
+                new ManualRunSeams(
+                        extraListener, pieces, hostGitPush, hostRun, pipelineSource, decisionLog, conditions));
     }
 
     /**
@@ -205,7 +209,9 @@ public final class ManualRunAssembly implements RunAssembly {
      */
     @Override
     public ManualRunAssembly withHostGitPush(HostGitRounds decoration, RunRound run) {
-        return new ManualRunAssembly(this, extraListener, sandbox, decoration, run, pipelineSource, decisionLog);
+        return new ManualRunAssembly(
+                this,
+                new ManualRunSeams(extraListener, sandbox, decoration, run, pipelineSource, decisionLog, conditions));
     }
 
     /**
@@ -220,7 +226,15 @@ public final class ManualRunAssembly implements RunAssembly {
     @Override
     public ManualRunAssembly withDecisionLog(TaskRepository repository, AdvisoryNote note) {
         return new ManualRunAssembly(
-                this, extraListener, sandbox, hostGitPush, hostRun, pipelineSource, new DecisionLog(repository, note));
+                this,
+                new ManualRunSeams(
+                        extraListener,
+                        sandbox,
+                        hostGitPush,
+                        hostRun,
+                        pipelineSource,
+                        new DecisionLog(repository, note),
+                        conditions));
     }
 
     /**
@@ -232,7 +246,24 @@ public final class ManualRunAssembly implements RunAssembly {
      */
     @Override
     public ManualRunAssembly withPipelineSource(PipelineSource source) {
-        return new ManualRunAssembly(this, extraListener, sandbox, hostGitPush, hostRun, source, decisionLog);
+        return new ManualRunAssembly(
+                this,
+                new ManualRunSeams(extraListener, sandbox, hostGitPush, hostRun, source, decisionLog, conditions));
+    }
+
+    /**
+     * Returns a copy of this assembly whose runs build their round port from {@code wiring} over the
+     * law each run is bound to (design D18 of add-subscription-limit-gate); see {@link
+     * RunAssembly#withConditionWiring}.
+     *
+     * @param wiring the invocation's condition wiring; never null
+     * @return a new assembly identical but for the condition wiring; never null
+     */
+    @Override
+    public ManualRunAssembly withConditionWiring(ConditionWiring wiring) {
+        return new ManualRunAssembly(
+                this,
+                new ManualRunSeams(extraListener, sandbox, hostGitPush, hostRun, pipelineSource, decisionLog, wiring));
     }
 
     /**

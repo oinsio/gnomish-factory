@@ -10,6 +10,8 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
+import com.github.oinsio.gnomish.executorcontract.ProviderHold
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Usage
@@ -28,7 +30,10 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
  * answers {@code pending} with the key {@link #PENDING_KEY}, whatever the settings, and every poll of
  * that key, a re-poll of the ended run included, answers the role. A poll with a key it did not issue
  * is refused. Broken for {@code pending-repoll}, it forgets the run its first poll ended: a later poll
- * in that working copy is refused, as the stand-in fake's is.
+ * in that working copy is refused, as the stand-in fake's is. A start whose settings ask {@code hold}
+ * reports a quota hold with a {@code resumeAt} and a {@code modelScope}, as the stand-in reference
+ * does (FR3 of add-subscription-limit-gate); broken for {@code quota-hold}, its hold names no {@code
+ * resumeAt}.
  *
  * <p>{@link #breaking} gives the misbehaving variant: told the name of one conformance case, it breaks
  * that case only, recognising it as the stand-in fake does, by the request's workspace path ending in
@@ -52,6 +57,7 @@ class InProcessExecutorDouble implements Executor {
         'unknown-role',
         'pending-poll',
         'pending-repoll',
+        'quota-hold',
         'malformed-answer'
     ]
 
@@ -108,6 +114,12 @@ class InProcessExecutorDouble implements Executor {
                     'pending-repoll'
                 ]) {
             return new ExecutorResult(Status.PENDING, null, new PendingKey(PENDING_KEY), null, null, Usage.absent(), [])
+        }
+        if (request.settings().path('hold').asBoolean(false)) {
+            Long resumeAt = broken == 'quota-hold' && kase == 'quota-hold' ? null : 1_800_000_000L
+            return new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null,
+                    UntrustedText.subprocess('the weekly limit for this model family is reached'), null, Usage.absent(), [],
+                    null, null, null, InfrastructureReason.QUOTA, new ProviderHold(resumeAt, ['opus']))
         }
         answer(request, kase)
     }

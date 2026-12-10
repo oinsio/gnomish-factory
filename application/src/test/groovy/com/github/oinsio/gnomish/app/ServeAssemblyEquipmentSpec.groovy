@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.ServeProperties
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.serve.ForwardingDirtyNotifier
@@ -55,7 +56,7 @@ class ServeAssemblyEquipmentSpec extends Specification implements RunChainFakes 
     private ServeAssembly assemblyFor(String project, String instanceName) {
         def clone = RegisteredCloneFixture.unregistered(homeDir, homeDir.resolve("clones/${project}"), project)
         new ServeAssembly(testProperties(instanceName: instanceName), SERVE_PROPERTIES, VirtualTimeEquipment.on(clock, new InterruptOnlySleeper()),
-        RegisteredCloneFixture.provider(clone))
+        RegisteredCloneFixture.provider(clone), new ProviderHoldLine(ZoneOffset.UTC))
     }
 
     private static SnapshotSources sourcesOver(SlotLedger slotLedger) {

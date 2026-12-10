@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.domain.pipeline.ConfigError;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
@@ -12,16 +11,17 @@ import java.util.regex.Pattern;
  * Validates the {@code tracker.github.labels} map (FR17 of add-tracker-port,
  * design D5): the whole map is optional (unconfigured logical states fall
  * back to the adapter's built-in defaults), but every key present must be one
- * of the four logical states, and every configured entry must be a well-formed
+ * of the four logical states or {@code condition}, the label of a condition task (FR16 of
+ * add-subscription-limit-gate), and every configured entry must be a well-formed
  * {@code {name, color}} object with a 6-digit hex color (no leading {@code
  * #}, matching GitHub's label-color API field per the github-tracker spec's
  * defaults example, e.g. {@code 2ea44f}).
  *
- * <p>Implements FR17 of add-tracker-port.
+ * <p>Implements FR17 of add-tracker-port; FR16 of add-subscription-limit-gate.
  */
 final class GithubLabelsValidator {
 
-    private static final Set<String> KNOWN_KEYS = Set.of("ready", "working", "needs-human", "delivered");
+    private static final List<String> KNOWN_KEYS = List.of("ready", "working", "needs-human", "delivered", "condition");
     private static final Pattern HEX_COLOR = Pattern.compile("[0-9a-fA-F]{6}");
 
     private GithubLabelsValidator() {}
@@ -47,8 +47,7 @@ final class GithubLabelsValidator {
                 errors.add(new ConfigError(
                         file,
                         entryWhere,
-                        "unknown label key '%s'; expected one of ready, working, needs-human, delivered"
-                                .formatted(key)));
+                        "unknown label key '%s'; expected one of %s".formatted(key, String.join(", ", KNOWN_KEYS))));
                 continue;
             }
             validateEntry(file, entryWhere, entry.getValue(), errors);

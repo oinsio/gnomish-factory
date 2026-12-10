@@ -64,7 +64,7 @@ class TrustedTierStartupSpec extends Specification {
         def base = BaseDefinition.none()
 
         when:
-        def law = TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, REGISTRY)
+        def law = TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, REGISTRY, [:])
 
         then:
         1 * baseRefs.discoverDefaultBranch(DIR) >> new DefaultBranchDiscovery.Discovered(new DefaultBranch('develop'))
@@ -87,7 +87,7 @@ class TrustedTierStartupSpec extends Specification {
         def logs = LogCaptureSupport.attach(TrustedTierStartup)
 
         when:
-        TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, REGISTRY)
+        TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, REGISTRY, [:])
 
         then:
         1 * baseRefs.discoverDefaultBranch(DIR) >> outcome
@@ -123,7 +123,7 @@ class TrustedTierStartupSpec extends Specification {
         def logs = LogCaptureSupport.attach(TrustedTierStartup)
 
         when:
-        TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, REGISTRY)
+        TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, REGISTRY, [:])
 
         then:
         1 * baseRefs.refresh(DIR, 'develop') >> outcome
@@ -163,7 +163,7 @@ class TrustedTierStartupSpec extends Specification {
         def logs = LogCaptureSupport.attach(TrustedTierStartup)
 
         when:
-        TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, REGISTRY)
+        TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, REGISTRY, [:])
 
         then:
         def error = thrown(PipelineLoadFailedException)

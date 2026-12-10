@@ -94,7 +94,7 @@ class TakeRefDispatchContainerBatchSpec extends Specification implements RunChai
         ]))
         TakeRefDispatch.run(dispatcher(repositories, assembly, heartbeat),
                 new TakeArguments(CLONE_DIR, refs, null, false, false),
-                new BoundTracker(completingPipeline(), DEFAULT_TRUSTED_BASE, TRACKER_CONFIG, factory, tracker, INSTANCE),
+                new BoundTracker(completingPipeline(), DEFAULT_TRUSTED_BASE, TRACKER_CONFIG, factory, tracker, INSTANCE, ProviderHoldFixture.ACCOUNTS),
                 SERVE_PROPERTIES, LoggerFactory.getLogger(TakeRefDispatchContainerBatchSpec))
     }
 

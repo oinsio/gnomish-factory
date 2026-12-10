@@ -7,9 +7,11 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.TaskSnapshot
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
+import com.github.oinsio.gnomish.app.take.FeedSelection
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
+import java.time.InstantSource
 
 /**
  * The fixture both {@link TakeBareAutoSpec} (the walk over the queue) and {@link
@@ -44,7 +46,8 @@ abstract class TakeBareAutoSpecBase extends TakeResumeSpecBase {
         // fresh claim's base resolution; setup() wires a real 'origin' remote (TakeResumeSpecBase),
         // so this spec's claimed scenarios need the clone's actual default branch instead — which
         // is the trusted tier the fixture's slot wiring carries.
-        new TakeBareAuto(slotWiring(newAssembly(FakeAgentSupport.propertiesFor('plain-round'), TakeCommands.slotTime(NOW)), TaskGitFixture.real()), BASE, CAP, wipLimit, random)
+        new TakeBareAuto(slotWiring(newAssembly(FakeAgentSupport.propertiesFor('plain-round'), TakeCommands.slotTime(NOW)), TaskGitFixture.real()),
+                new FeedSelection(BASE, CAP, wipLimit, random), FeedProviderConditions.none(InstantSource.fixed(NOW)))
     }
 
     protected static ReadyTask ready(String taskId, AbortFacts facts = AbortFacts.none(), boolean returned = false) {

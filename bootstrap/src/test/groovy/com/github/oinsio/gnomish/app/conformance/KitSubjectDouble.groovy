@@ -10,6 +10,8 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson
 import com.github.oinsio.gnomish.executorcontract.ExecutorRequest
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
+import com.github.oinsio.gnomish.executorcontract.ProviderHold
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Usage
@@ -111,6 +113,12 @@ class KitSubjectDouble implements KitSubject {
     static ExecutorResult failed(String reason) {
         new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null,
                 reason == null ? null : UntrustedText.subprocess(reason), null, Usage.absent(), [])
+    }
+
+    /** A {@code failed/infrastructure} result with {@code reason}, and {@code hold} beside a provider hold. */
+    static ExecutorResult held(InfrastructureReason reason, ProviderHold hold = null) {
+        new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, UntrustedText.subprocess('held'), null,
+                Usage.absent(), [], null, null, null, reason, hold)
     }
 
     static JsonNode tree(String json) {

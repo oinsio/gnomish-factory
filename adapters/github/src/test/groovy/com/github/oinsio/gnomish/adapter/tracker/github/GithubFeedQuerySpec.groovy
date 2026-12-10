@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.githubapi.GithubConditionalRequestCache
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.http.RequestMethod
 import io.github.resilience4j.core.IntervalFunction
@@ -31,7 +32,7 @@ class GithubFeedQuerySpec extends Specification {
     WireMockServer wireMock
 
     def setup() {
-        wireMock = new WireMockServer(0)
+        wireMock = LoopbackWireMock.server()
         wireMock.start()
     }
 
@@ -52,10 +53,10 @@ class GithubFeedQuerySpec extends Specification {
                 .build()
     }
 
-    private GithubFeedQuery newFeedQuery(String owner = 'acme', String repo = 'widgets', String readyLabel = 'gnomish:ready') {
+    private GithubFeedQuery newFeedQuery(String owner = 'acme', String repo = 'widgets') {
         def httpClient = new GithubHttpClient(GithubTestEndpoints.loopback(URI.create(wireMock.baseUrl())), 'tok', fastRetryConfig())
         def cache = new GithubConditionalRequestCache(httpClient)
-        new GithubFeedQuery(cache, owner, repo, readyLabel)
+        new GithubFeedQuery(cache, owner, repo, FixtureSeeder.LABELS)
     }
 
     def "queries List Issues with state=open, ready label, ascending by creation"() {

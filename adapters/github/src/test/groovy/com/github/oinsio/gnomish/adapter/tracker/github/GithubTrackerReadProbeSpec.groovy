@@ -44,7 +44,8 @@ class GithubTrackerReadProbeSpec extends GithubLabelRepoSpecification {
         verdict == new TrackerReadVerdict.ReadConfirmed([
             'gnomish:ready',
             'gnomish:needs-human',
-            'gnomish:delivered'
+            'gnomish:delivered',
+            'gnomish:condition'
         ])
         wireMock.verify(1, getRequestedFor(urlEqualTo(LISTING)).withHeader('Authorization', equalTo('Bearer tok-1')))
         wireMock.verify(0, postRequestedFor(anyUrl()))
@@ -53,7 +54,7 @@ class GithubTrackerReadProbeSpec extends GithubLabelRepoSpecification {
 
     def "FR3: the probe reports the configured label names, the ones create provisions"() {
         given:
-        listingAnswers(200, '[{"name":"gnomish:ready"},{"name":"gnomish:working"},{"name":"gnomish:needs-human"},{"name":"gnomish:delivered"}]')
+        listingAnswers(200, '[{"name":"gnomish:ready"},{"name":"gnomish:working"},{"name":"gnomish:needs-human"},{"name":"gnomish:delivered"},{"name":"gnomish:condition"}]')
 
         expect:
         probe(configWith(labels: [ready: [name: 'custom:ready']])) == new TrackerReadVerdict.ReadConfirmed(['custom:ready'])

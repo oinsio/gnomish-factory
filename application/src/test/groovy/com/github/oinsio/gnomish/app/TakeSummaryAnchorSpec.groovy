@@ -110,7 +110,7 @@ class TakeSummaryAnchorSpec extends Specification implements RunChainFakes {
         TakeRefDispatch.run(dispatcher(assemblyRunning(new ScriptedExecutor([completedRound()])), heartbeat),
         new TakeArguments(cloneDir, refs, null, false, false),
         new BoundTracker(completingPipeline(), DEFAULT_TRUSTED_BASE, TRACKER_CONFIG, Stub(TrackerAdapterFactory), tracker,
-        INSTANCE), SERVE_PROPERTIES, LOG)
+        INSTANCE, ProviderHoldFixture.ACCOUNTS), SERVE_PROPERTIES, LOG)
     }
 
     /** The rendered {@code wall=} field of the one captured summary line. */
@@ -148,6 +148,7 @@ class TakeSummaryAnchorSpec extends Specification implements RunChainFakes {
     // modes" has to mean inside a single mode too.
     def "a bare take that delivers ends in the same summary line"() {
         given:
+        tracker.listConditions() >> []
         tracker.listReady(_) >> [
             new ReadyTask(REF, AbortFacts.none(), true, false, UntrustedText.tracker('title'))
         ]

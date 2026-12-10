@@ -24,7 +24,7 @@ class ConformanceKitRepollSpec extends Specification {
             !r.workspace().path().endsWith('/pending-repoll') ? conforming(r)
             : k == null ? result(Status.PENDING, null, 'k1') : queue.poll().call(k)
         })
-        new ConformanceKit([defer: true], { Duration d -> } as Sleeper).run(subject).verdicts()[KitCase.PENDING_REPOLL]
+        new ConformanceKit([defer: true], [:], { Duration d -> } as Sleeper).run(subject).verdicts()[KitCase.PENDING_REPOLL]
     }
 
     private List<String> repolled() {
@@ -93,7 +93,7 @@ class ConformanceKitRepollSpec extends Specification {
         subject = new KitSubjectDouble()
 
         when:
-        def verdict = new ConformanceKit([defer: true], { Duration d -> } as Sleeper).run(subject).verdicts()[KitCase.PENDING_REPOLL]
+        def verdict = new ConformanceKit([defer: true], [:], { Duration d -> } as Sleeper).run(subject).verdicts()[KitCase.PENDING_REPOLL]
 
         then:
         verdict.line(KitCase.PENDING_REPOLL) == 'FAIL pending-repoll: a start under the pending settings answered completed instead of pending'
@@ -115,7 +115,7 @@ class ConformanceKitRepollSpec extends Specification {
         })
 
         when:
-        def verdict = new ConformanceKit([defer: true], { Duration d -> } as Sleeper).run(subject).verdicts()[KitCase.PENDING_REPOLL]
+        def verdict = new ConformanceKit([defer: true], [:], { Duration d -> } as Sleeper).run(subject).verdicts()[KitCase.PENDING_REPOLL]
 
         then:
         verdict == new CaseVerdict.Failed(planted.detail())
@@ -139,7 +139,7 @@ class ConformanceKitRepollSpec extends Specification {
         subject = new KitSubjectDouble(described: new KitSubject.Described(describeOf(LIVE, []), null, [], []))
 
         when:
-        def report = new ConformanceKit([defer: true], { Duration d -> } as Sleeper).run(subject)
+        def report = new ConformanceKit([defer: true], [:], { Duration d -> } as Sleeper).run(subject)
 
         then:
         report.lines().contains('n/a  pending-repoll: the describe declares no poll capability')

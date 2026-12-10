@@ -82,14 +82,16 @@ final class TrackerWiring implements RefResolution, BoardReaders {
 
     /**
      * Binds the trusted tier from the refreshed default branch of the clone at {@code dir} (FR13,
-     * D14/D15 of add-base-ref-resolution) — see {@link TrustedTierStartup#bind}.
+     * D14/D15 of add-base-ref-resolution), grading the provider accounts against it (FR12 of
+     * add-subscription-limit-gate) — see {@link TrustedTierStartup#bind}.
      *
      * @throws DefaultBranchUnboundException if the default branch cannot be established or refreshed
-     * @throws PipelineLoadFailedException if the definition at the refreshed tip fails to load
+     * @throws PipelineLoadFailedException if the definition fails to load or the accounts to grade
      * @throws IOException if the law cannot be read at all
      */
-    TrustedTierStartup.StartupLaw bindStartupLaw(Path dir, BaseRefGit baseRefs) throws IOException {
-        return TrustedTierStartup.bind(dir, baseRefs, pipelineSource, registry);
+    TrustedTierStartup.StartupLaw bindStartupLaw(Path dir, BaseRefGit baseRefs, Map<String, String> configuredAccounts)
+            throws IOException {
+        return TrustedTierStartup.bind(dir, baseRefs, pipelineSource, registry, configuredAccounts);
     }
 
     /**
@@ -147,7 +149,7 @@ final class TrackerWiring implements RefResolution, BoardReaders {
         PipelineDefinition definition = TakeCommandSupport.loadPipeline(dir, pipelineSource);
         TrackerConfig trackerConfig = TakeCommandSupport.requireTrackerConfig(definition);
         Tracker tracker = plainReader(resolveFactory(trackerConfig), trackerConfig, readerId);
-        return new ReadOnlyTrackerResolution(trackerConfig, tracker);
+        return new ReadOnlyTrackerResolution(definition, trackerConfig, tracker);
     }
 
     /** Over {@code bound}'s own factory and configuration — no {@code .gnomish/} reload (D11). */

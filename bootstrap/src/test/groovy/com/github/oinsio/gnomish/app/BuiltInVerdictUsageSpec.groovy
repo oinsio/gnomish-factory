@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import static com.github.tomakehurst.wiremock.client.WireMock.get
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
 
 import com.github.oinsio.gnomish.adapter.agent.program.ProgramResultMapping
 import com.github.oinsio.gnomish.adapter.agent.program.ProgramRoundEquipment
@@ -44,6 +43,7 @@ import com.github.oinsio.gnomish.executorcontract.RoleInputs
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Usage
 import com.github.oinsio.gnomish.executorcontract.Workspace
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.httpegress.HttpCheckExchange
 import com.github.oinsio.gnomish.httpegress.OperatorEgress
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
@@ -69,7 +69,7 @@ class BuiltInVerdictUsageSpec extends Specification {
     private static final String SHA = 'a' * 40
 
     @Shared
-    WireMockServer server = new WireMockServer(wireMockConfig().dynamicPort())
+    WireMockServer server = new WireMockServer(LoopbackWireMock.options())
 
     @TempDir
     Path workingCopy

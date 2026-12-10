@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
 import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
+import com.github.oinsio.gnomish.executorcontract.ProviderHold
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -95,12 +96,15 @@ class InfrastructureRetryReportSpec extends Specification {
         retried.result().reason()?.raw() == reason
         retried.result().pendingKey() == last.pendingKey()
         retried.result().infrastructureReason() == last.infrastructureReason()
+        // FR3 of add-subscription-limit-gate: the hold's time and scope survive the copy.
+        retried.result().providerHold() == last.providerHold()
 
         where:
         outcome | last || reason
         'no-result' | infrastructure(InfrastructureReason.NO_RESULT, 'no answer file') || 'after 2 tries: no answer file'
         'with no reason' | infrastructure(null, 'down') || 'after 2 tries: down'
         'with no reason text' | infrastructure(InfrastructureReason.NO_RESULT, null) || 'after 2 tries: the last try gave no reason'
+        'a provider hold' | new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, UntrustedText.agent('weekly limit'), null, usage(1), [], null, null, null, InfrastructureReason.QUOTA, new ProviderHold(1_800_000_000L, ['opus'])) || 'after 2 tries: weekly limit'
         'quality' | new ExecutorResult(Status.FAILED, FailureClass.QUALITY, null, UntrustedText.agent('red'), null, usage(1), []) || 'after 2 tries: red'
         'pending' | new ExecutorResult(Status.PENDING, null, new PendingKey('k'), UntrustedText.agent('queued'), null, usage(1), []) || 'queued'
     }

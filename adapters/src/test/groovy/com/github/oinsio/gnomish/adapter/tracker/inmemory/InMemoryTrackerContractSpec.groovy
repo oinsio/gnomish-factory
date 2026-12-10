@@ -1,33 +1,23 @@
 package com.github.oinsio.gnomish.adapter.tracker.inmemory
 
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
-import com.github.oinsio.gnomish.app.port.tracker.Designator
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply
-import com.github.oinsio.gnomish.app.port.tracker.TaskDesignators
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.TaskSnapshot
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
-import com.github.oinsio.gnomish.app.port.tracker.contract.TrackerCirculationContract
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText
+import com.github.oinsio.gnomish.app.port.tracker.contract.TrackerConditionContract
 
 /**
- * Wires the production {@link InMemoryTracker} (via {@link
- * InMemoryTrackerHarness}) into the full port contract suite (task 2.4/2.7,
- * 1.2 of add-factory-serve; FR3, FR4, FR5, M1, M2): {@link
- * TrackerCirculationContract} — the most-derived link in the chain —
- * transitively runs every property from {@code TrackerContract}, {@code
- * TrackerMarkerContract}, {@code TrackerFetchContract}, {@code
- * TrackerLeaseContract}, {@code TrackerHeartbeatContract}, {@code
- * TrackerReapContract}, and itself against this one adapter, with zero
- * adapter-specific exemptions.
+ * Wires the production {@link InMemoryTracker} (via {@link InMemoryTrackerHarness}) into the full
+ * port contract suite (task 2.4/2.7, 1.2 of add-factory-serve; FR3, FR4, FR5, M1, M2): {@link
+ * TrackerConditionContract}, the last link of the chain, runs every property of every link against
+ * this one adapter, with zero adapter-specific exemptions.
  *
- * <p>Spock instantiates a fresh spec instance per feature method by default,
- * so {@link #arrange} runs once per property and the {@link #harness} field
- * it sets is always the harness for the adapter instance that same property's
- * {@code seedTask}/{@code seedReply}/{@code seedWorkingWithClaim} calls receive
- * back as {@code adapter} — no cross-feature sharing, matching the precedent in
- * {@code InMemoryAttemptPersistenceContractSpec}.
+ * <p>Spock builds a fresh spec instance per feature, so {@link #arrange} runs once per property and
+ * {@link #harness} is always the harness of the adapter that property's seams receive. The states
+ * no harness operation names directly are {@link InMemoryContractSeeds}'.
  *
  * <p>Implements FR3, FR4, FR5 of add-tracker-port and add-claim-heartbeat;
  * M1 of add-claim-heartbeat (the extended contract passes on this adapter).
@@ -91,15 +81,34 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 // Scenario: tracker/tracker-port / A reaped claim is not a park
 // Scenario: tracker/tracker-port / Tenure boundary survives a claim on every adapter
 // Scenario: tracker/tracker-port / Every tenure boundary kind is reported on every adapter
-class InMemoryTrackerContractSpec extends TrackerCirculationContract {
+// Scenario: tracker/tracker-port / Both adapters pass the condition contract
+// Scenario: tracker/tracker-port / A recorded condition is listed
+// Scenario: tracker/tracker-port / A closed condition is not listed
+// Scenario: tracker/tracker-port / Closing twice equals closing once
+// Scenario: tracker/tracker-port / Two records of one account are both listed
+// Scenario: tracker/tracker-port / A called human is visible on the listing
+// Scenario: tracker/tracker-port / Listing conditions costs no read per task
+// Scenario: tracker/tracker-port / A condition that called a human is not an open task
+// Scenario: tracker/tracker-port / A condition wearing the ready state is not a ready task
+// Scenario: tracker/tracker-port / A condition task fetched as a task is gone
+// Scenario: tracker/tracker-port / A claim never acquires a condition task
+// Scenario: tracker/tracker-port / A record aimed at a closed condition is listed as a new one
+// Scenario: tracker/tracker-port / A record aimed at an unknown condition is listed as a new one
+// Scenario: tracker/tracker-port / A held task is listed with its condition
+// Scenario: tracker/tracker-port / A later claim clears the held fact
+// Scenario: tracker/tracker-port / Marking changes no state
+// Scenario: tracker/tracker-port / The held fact costs no extra read
+class InMemoryTrackerContractSpec extends TrackerConditionContract {
 
     private InMemoryTrackerHarness harness
+    private InMemoryContractSeeds seeds
 
     @Override
     protected Optional<Tracker> arrange() {
         // FR13 of harden-task-branch-contract: no tenure record is handed in — the reference
         // adapter stamps no epochs, and the claim-token links of this suite still bind it.
         harness = new InMemoryTrackerHarness(new InMemoryTracker())
+        seeds = new InMemoryContractSeeds(harness)
         Optional.of(harness.tracker())
     }
 
@@ -120,31 +129,17 @@ class InMemoryTrackerContractSpec extends TrackerCirculationContract {
 
     @Override
     protected void seedWorkingWithoutClaim(Tracker adapter, TaskRef ref) {
-        // The reference adapter's own working state carries no marker unless one is established,
-        // so seeding the state alone IS the claimless window.
-        harness.seed(ref, new TaskSnapshot(ref.id(), UntrustedText.tracker('fixture title'), UntrustedText.tracker('fixture body')),
-                new TrackerTaskState.Working('instance-a'), AbortFacts.none())
+        seeds.seedWorkingWithoutClaim(ref)
     }
 
     @Override
     protected void seedWorkingWithDeadClaim(Tracker adapter, TaskRef ref, String holder) {
-        // The reference adapter's dead footprint is a claim whose marker a release cleared while
-        // the task stays working: both steps are its own port operations.
-        harness.seed(ref, new TaskSnapshot(ref.id(), UntrustedText.tracker('fixture title'), UntrustedText.tracker('fixture body')),
-                new TrackerTaskState.Ready(), AbortFacts.none())
-        adapter.claim(ref, holder)
-        adapter.release(ref)
+        seeds.seedWorkingWithDeadClaim(adapter, ref, holder)
     }
 
     @Override
     protected void rewindIndexToWorking(Tracker adapter, TaskRef ref) {
-        // A state edit under the tracker's own lock: the recorded thread stays as it was.
-        def tracker = harness.adapter()
-        tracker.withLock({
-            ->
-            tracker.store.get(ref).state(new TrackerTaskState.Working('instance-a'))
-            null
-        })
+        seeds.rewindIndexToWorking(ref)
     }
 
     @Override
@@ -164,9 +159,32 @@ class InMemoryTrackerContractSpec extends TrackerCirculationContract {
 
     @Override
     protected void seedDesignatorCandidates(Tracker adapter, TaskRef ref, String kind, List<String> values) {
-        // The reference tracker has no labels and no native fields to derive candidates from, so
-        // its own "representation" of them is the port's shared classification applied directly —
-        // which is exactly the obligation every adapter carries: classify, never resolve.
-        harness.seedDesignators(ref, TaskDesignators.of(kind, Designator.classify(values)))
+        seeds.seedDesignatorCandidates(ref, kind, values)
+    }
+
+    @Override
+    protected int taskReadsDuring(Tracker adapter, Closure<?> action) {
+        seeds.taskReadsDuring(action)
+    }
+
+    @Override
+    protected void closeConditionAsHuman(Tracker adapter, ConditionRef ref) {
+        new InMemoryConditionHarness(harness.adapter()).closeAsHuman(ref)
+    }
+
+    @Override
+    protected ConditionRef unknownConditionRef(Tracker adapter) {
+        InMemoryContractSeeds.unknownConditionRef()
+    }
+
+    @Override
+    protected void putReadyStateOnCondition(Tracker adapter, ConditionRef ref) {
+        new InMemoryConditionHarness(harness.adapter()).putReadyState(ref)
+    }
+
+    @Override
+    protected TaskRef asTaskRef(Tracker adapter, ConditionRef ref) {
+        // One namespace of references: the reference adapter names a condition task's item by its id.
+        new TaskRef(ref.id())
     }
 }

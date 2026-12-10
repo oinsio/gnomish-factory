@@ -2,6 +2,9 @@ package com.github.oinsio.gnomish.domain.engine
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.domain.engine.port.DecisionRound
+import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
+import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
+import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -9,7 +12,8 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 /**
  * The edges of the NeedsDecision transition (FR4, FR5, FR6, NFR-R1 of add-decision-arbiter; design
  * D1, D12): no arbiter or another stop routes exactly as before; a failed round commit consults no
- * further; a decision append that fails ends the run aborted with one ERROR.
+ * further; a decision append that fails ends the run aborted with one ERROR; a run-ending refusal met in
+ * the consult leaves the engine as itself (FR4, D3 of add-subscription-limit-gate).
  */
 class DecisionTransitionEdgeSpec extends DecisionTransitionSpecBase {
 
@@ -105,5 +109,23 @@ class DecisionTransitionEdgeSpec extends DecisionTransitionSpecBase {
         then:
         def consult = (outcome.report() as EscalationReport.DecisionNeeded).consults()[0].outcome() as RecordedConsult.CannotConsult
         consult.reason().forLog() == DecisionRound.NO_ARBITER
+    }
+
+    // FR4, D3 of add-subscription-limit-gate: a run-ending refusal met in the consult is the run's, not a
+    // consult that could not be consulted — nothing is recorded, nothing escalated
+    def "FR4: a consult that meets a run-ending refusal leaves the engine with the refusal, the round unrecorded"() {
+        given:
+        executor.scripted << asks()
+        def refused = new RuntimeDiskRefusedException(new DiskHeadroom(1, 1000, 1, 1000, DiskThresholds.DEFAULTS))
+        arbiter.outcomes << refused
+
+        when:
+        run(pipeline(stage('plan')))
+
+        then:
+        def thrown = thrown(RuntimeDiskRefusedException)
+        thrown.is(refused)
+        persistence.entries.isEmpty()
+        arbiter.recorded.isEmpty()
     }
 }

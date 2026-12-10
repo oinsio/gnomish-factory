@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.serveobservability
 
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
+import com.github.oinsio.gnomish.app.take.ProviderHeldSample
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorRole
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -133,5 +134,11 @@ class TaskOutcomeLineAssemblerSpec extends Specification {
         expect:
         TaskOutcomeLineAssembler.assemble(INSTANCE, TASK_ID, new TakeResult.EmptyQueue(), STARTED_AT, FINISHED_AT) == null
         TaskOutcomeLineAssembler.assemble(INSTANCE, TASK_ID, new TakeResult.Skipped(UntrustedText.tracker('lost claim race')), STARTED_AT, FINISHED_AT) == null
+    }
+
+    // FR14, D4, NG10 of add-subscription-limit-gate: a provider hold writes no ledger outcome line
+    def "maps a provider hold to no line at all"() {
+        expect:
+        TaskOutcomeLineAssembler.assemble(INSTANCE, TASK_ID, ProviderHeldSample.held(), STARTED_AT, FINISHED_AT) == null
     }
 }

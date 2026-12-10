@@ -27,8 +27,11 @@ public sealed interface PipelineLoadOutcome {
      * @param definition the validated, immutable pipeline model
      * @param workspace the workspace constructed from {@code --dir}, for the runner to
      *     proceed with (FR1, D3)
+     * @param accounts the factory's provider accounts, graded against {@code definition} (FR12 of
+     *     add-subscription-limit-gate)
      */
-    record Loaded(PipelineDefinition definition, Workspace workspace) implements PipelineLoadOutcome {}
+    record Loaded(PipelineDefinition definition, Workspace workspace, ProviderAccounts accounts)
+            implements PipelineLoadOutcome {}
 
     /**
      * The {@code .gnomish/} tree failed to load: every {@link com.github.oinsio.gnomish.domain

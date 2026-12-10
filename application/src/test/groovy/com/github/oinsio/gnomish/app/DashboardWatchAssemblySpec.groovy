@@ -30,7 +30,7 @@ class DashboardWatchAssemblySpec extends Specification {
 
     private DashboardWatch newWatch(Path out = homeDir.resolve('dashboard.html')) {
         new DashboardWatch(layout, 'nightly', out,
-                new BoardSource(tracker, new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null)),
+                new BoardSource(tracker, new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null), FeedProviderConditions.none()),
                 VirtualTimeEquipment.on(new VirtualClock(Instant.parse('2026-08-06T00:00:00Z')), Stub(Sleeper)))
     }
 

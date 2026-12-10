@@ -18,14 +18,16 @@ import java.util.Map;
  * <p>Mirrors {@link TaskOutcomeLineAssembler}'s vocabulary derivation from {@link TakeResult}
  * (design D6): only the four variants carrying a {@code finalState} — {@code Delivered}, {@code
  * AwaitingHuman}, {@code Aborted}, {@code Revoked} — contribute; {@code EmptyQueue}/{@code
- * Skipped}/{@code InfrastructureUnavailable} are no-ops, matching "engine run happened iff spend
+ * Skipped}/{@code InfrastructureUnavailable}/{@code OperatorPreconditionUnmet}/{@code ProviderHeld}
+ * are no-ops, matching "engine run happened iff spend
  * happened". The tokens are each task's usage snapshot per model, added across the tasks by the
  * one {@link UsageFold} (design D15 of define-executor-contract), never by a sum of this class's
  * own. {@link #counts()} and
  * {@link #tokensByModel()} are read once, at the {@code runSummary} write point, when the drain
  * run completes — the ledger is never read back to build them (design D5).
  *
- * <p>Implements FR13, D6 of add-serve-observability; FR17 of define-executor-contract.
+ * <p>Implements FR13, D6 of add-serve-observability; FR17 of define-executor-contract; FR14 of
+ * add-subscription-limit-gate.
  */
 public final class RunSummaryAccumulator {
 
@@ -38,7 +40,7 @@ public final class RunSummaryAccumulator {
     /**
      * Records {@code result}'s contribution to the run's totals, or does nothing for {@link
      * TakeResult.EmptyQueue}/{@link TakeResult.Skipped}/{@link TakeResult.InfrastructureUnavailable}/{@link
-     * TakeResult.OperatorPreconditionUnmet}.
+     * TakeResult.OperatorPreconditionUnmet}/{@link TakeResult.ProviderHeld}.
      * Safe to call from any number of concurrently-finishing slot threads.
      *
      * @param result the slot's terminal result; never null
@@ -65,7 +67,8 @@ public final class RunSummaryAccumulator {
                     case TakeResult.EmptyQueue _,
                             TakeResult.Skipped _,
                             TakeResult.InfrastructureUnavailable _,
-                            TakeResult.OperatorPreconditionUnmet _ -> null;
+                            TakeResult.OperatorPreconditionUnmet _,
+                            TakeResult.ProviderHeld _ -> null;
                 };
         if (finalState == null) {
             return;

@@ -111,8 +111,8 @@ final class TakeCommand {
             TakeArguments takeArguments = argumentsParser.parse(args, scope.registeredClone());
             // FR13, D14/D15 of add-base-ref-resolution: the definition comes from the refreshed
             // default branch of origin, read from git objects — never from the clone's checkout.
-            TrustedTierStartup.StartupLaw startupLaw =
-                    trackerWiring.bindStartupLaw(takeArguments.dir(), git.baseRefs());
+            TrustedTierStartup.StartupLaw startupLaw = trackerWiring.bindStartupLaw(
+                    takeArguments.dir(), git.baseRefs(), factoryProperties.providerAccounts());
             PipelineDefinition definition = startupLaw.definition();
             // FR13, D15 of add-base-ref-resolution: bound once here, threaded to every fresh
             // claim this invocation makes — never re-read per claim.
@@ -126,7 +126,8 @@ final class TakeCommand {
             Tracker tracker = trackerWiring.resolveTracker(factory, trackerConfig, instanceId, git.epochs());
             // FR8, design D8 of collapse-composition-roots: what this invocation bound, as one value
             // from here to the last relay of the dispatch chain.
-            var bound = new BoundTracker(definition, trustedBase, trackerConfig, factory, tracker, instanceId);
+            var bound = new BoundTracker(
+                    definition, trustedBase, trackerConfig, factory, tracker, instanceId, startupLaw.accounts());
 
             // Task 6.1 of add-claim-heartbeat (FR1): the instance heartbeat is built once per
             // invocation over this run's tracker and beat/TTL config; its progress listener is fanned
@@ -140,7 +141,12 @@ final class TakeCommand {
             // bare and batch mode. One abort handler for the invocation — it is a stateless record
             // over the tracker and clock, and the tracker is the same for every ref. Built before the
             // reaper starts, so its MDC key is in hand for the finally that clears it.
-            SlotWiring wiring = slotWiringFactory.slotWiring(bound, git, heartbeat);
+            // FR8, FR13, D7, D8 of add-subscription-limit-gate: a named task (one ref or a batch) is the
+            // operator's statement that a hold is over, so its rounds are admitted whatever is in force;
+            // bare take's rounds meet the gate that refuses.
+            SlotWiring wiring = takeArguments.refs().isEmpty()
+                    ? slotWiringFactory.slotWiring(bound, git, heartbeat)
+                    : slotWiringFactory.explicitSlotWiring(bound, git, heartbeat);
             try {
                 // fix-reaper-idle-liveness FR1, FR5: the standing reaper runs on its own thread for
                 // the whole invocation, independent of the heartbeat tick, so a stale-claim sweep is

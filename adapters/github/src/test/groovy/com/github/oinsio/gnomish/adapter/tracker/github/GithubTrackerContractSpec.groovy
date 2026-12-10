@@ -2,12 +2,13 @@ package com.github.oinsio.gnomish.adapter.tracker.github
 
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.TaskSnapshot
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
-import com.github.oinsio.gnomish.app.port.tracker.contract.TrackerCirculationContract
+import com.github.oinsio.gnomish.app.port.tracker.contract.TrackerConditionContract
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 
@@ -17,7 +18,7 @@ import java.time.Instant
  * {@link GithubStateWrites}, {@link GithubCorrespondence}, {@link
  * GithubDecisions} — every one of them unmodified) against a WireMock server
  * into the full port contract suite (task 4.16 / task 3.5 / 1.2 of
- * add-factory-serve, FR4, M1, M2): {@link TrackerCirculationContract} — the
+ * add-factory-serve, FR4, M1, M2): {@link TrackerConditionContract} — the
  * most-derived link in the chain — transitively runs every property from
  * {@code TrackerContract}, {@code TrackerMarkerContract}, {@code
  * TrackerFetchContract}, {@code TrackerLeaseContract}, {@code
@@ -67,7 +68,24 @@ import java.time.Instant
 // Scenario: tracker/tracker-port / The suite covers index repair
 // Scenario: tracker/tracker-port / Tenure boundary survives a claim on every adapter
 // Scenario: tracker/tracker-port / Every tenure boundary kind is reported on every adapter
-class GithubTrackerContractSpec extends TrackerCirculationContract {
+// Scenario: tracker/tracker-port / A recorded condition is listed
+// Scenario: tracker/tracker-port / A closed condition is not listed
+// Scenario: tracker/tracker-port / Closing twice equals closing once
+// Scenario: tracker/tracker-port / Two records of one account are both listed
+// Scenario: tracker/tracker-port / A called human is visible on the listing
+// Scenario: tracker/tracker-port / Listing conditions costs no read per task
+// Scenario: tracker/tracker-port / A condition that called a human is not an open task
+// Scenario: tracker/tracker-port / A condition wearing the ready state is not a ready task
+// Scenario: tracker/tracker-port / A condition task fetched as a task is gone
+// Scenario: tracker/tracker-port / A claim never acquires a condition task
+// Scenario: tracker/tracker-port / A record aimed at a closed condition is listed as a new one
+// Scenario: tracker/tracker-port / A record aimed at an unknown condition is listed as a new one
+// Scenario: tracker/tracker-port / A held task is listed with its condition
+// Scenario: tracker/tracker-port / A later claim clears the held fact
+// Scenario: tracker/tracker-port / Marking changes no state
+// Scenario: tracker/tracker-port / The held fact costs no extra read
+// Scenario: tracker/tracker-port / Both adapters pass the condition contract
+class GithubTrackerContractSpec extends TrackerConditionContract {
 
     private GithubContractTracker github
     private GithubTrackerFixtureAdapter fixtureAdapter
@@ -138,5 +156,30 @@ class GithubTrackerContractSpec extends TrackerCirculationContract {
     @Override
     protected void seedDesignatorCandidates(Tracker adapter, TaskRef ref, String kind, List<String> values) {
         fixtureAdapter.seedDesignatorCandidates(ref, kind, values)
+    }
+
+    @Override
+    protected int taskReadsDuring(Tracker adapter, Closure<?> action) {
+        github.taskReadsDuring(action)
+    }
+
+    @Override
+    protected void closeConditionAsHuman(Tracker adapter, ConditionRef ref) {
+        github.conditionIssue(ref).close()
+    }
+
+    @Override
+    protected ConditionRef unknownConditionRef(Tracker adapter) {
+        github.unknownConditionRef()
+    }
+
+    @Override
+    protected void putReadyStateOnCondition(Tracker adapter, ConditionRef ref) {
+        github.conditionIssue(ref).addLabel(FixtureSeeder.READY_LABEL)
+    }
+
+    @Override
+    protected TaskRef asTaskRef(Tracker adapter, ConditionRef ref) {
+        fixtureAdapter.taskRefOf(ref)
     }
 }

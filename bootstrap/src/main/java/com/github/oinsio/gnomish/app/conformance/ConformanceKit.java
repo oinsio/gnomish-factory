@@ -22,19 +22,21 @@ import org.jspecify.annotations.Nullable;
  * what describing the candidate yielded ({@link DescribeCases}); every other case opens a run of its
  * own and starts one request — in its role, in a role the describe does not list, or in the first
  * role it lists — judged by {@link CaseJudgement}, the two pending cases continuing their run by poll
- * ({@link PendingCases}). A role the describe does not list, a pending case of a candidate without
- * {@code poll}, and a wire-only case of a subject off the wire are not
- * applicable; when the factory refused the describe answer, no run reaches the candidate. An
+ * ({@link PendingCases}), the quota-hold case judged by {@link QuotaHoldCase}. A role the describe
+ * does not list, a pending case of a candidate without {@code poll}, the quota-hold case when no hold
+ * settings were given, and a wire-only case of a subject off the wire are not applicable; when the factory refused the describe answer, no run reaches the candidate. An
  * executor that throws from {@code start} or {@code poll} fails the case: the contract reports every
  * outcome as a result.
  *
- * <p>The pending cases start under the operator's pending settings. Every other request carries the
+ * <p>The pending cases start under the operator's pending settings, the quota-hold case under the
+ * operator's hold settings: no request reveals which case it serves, so only the operator can name
+ * the settings under which the candidate goes pending or reports a hold. Every other request carries the
  * subject's ordinary settings — empty for a program; an in-process built-in's own, which its
  * settings-schema case judges in place of the pending settings a program's is judged against (design
  * D18 of migrate-verify-to-executor-contract).
  *
  * <p>Implements FR8, FR12, FR23, FR24, M4 of define-executor-contract; FR1, FR11, FR12, FR13 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR3 of add-subscription-limit-gate.
  */
 @NullMarked
 public final class ConformanceKit {
@@ -45,15 +47,19 @@ public final class ConformanceKit {
             List.of(Role.EFFECT, Role.TRANSFORM, Role.VERDICT, Role.DECISION);
 
     private final Map<String, Object> pendingSettings;
+    private final Map<String, Object> holdSettings;
     private final PendingCases pending;
 
     /**
      * @param pendingSettings the settings under which the candidate goes pending, the command's
      *     {@code --pending-settings}; never null, possibly empty
+     * @param holdSettings the settings under which the candidate reports a quota hold, the command's
+     *     {@code --hold-settings}; never null, empty when the quota-hold case is not to run
      * @param sleeper the wait between two polls; never null
      */
-    public ConformanceKit(Map<String, ?> pendingSettings, Sleeper sleeper) {
+    public ConformanceKit(Map<String, ?> pendingSettings, Map<String, ?> holdSettings, Sleeper sleeper) {
         this.pendingSettings = Map.<String, Object>copyOf(pendingSettings);
+        this.holdSettings = Map.<String, Object>copyOf(holdSettings);
         this.pending = new PendingCases(sleeper);
     }
 
@@ -104,6 +110,9 @@ public final class ConformanceKit {
         if (kase.pending() && !answer.capabilities().contains(Capability.POLL)) {
             return new CaseVerdict.NotApplicable("the describe declares no poll capability");
         }
+        if (kase == KitCase.QUOTA_HOLD && holdSettings.isEmpty()) {
+            return new CaseVerdict.NotApplicable("no hold settings were given");
+        }
         Role role = role(kase, answer);
         if (role == null) {
             return new CaseVerdict.NotApplicable(
@@ -115,9 +124,7 @@ public final class ConformanceKit {
                                             : kase.role().wire()));
         }
         try (KitSubject.CaseRun run = subject.open(kase, answer)) {
-            ObjectNode settings = kase.pending()
-                    ? ExecutorContractJson.settingsTree(pendingSettings)
-                    : ExecutorContractJson.settingsTree(subject.settings());
+            ObjectNode settings = ExecutorContractJson.settingsTree(settings(subject, kase));
             ExecutorRequest request = CaseJudgement.request(role, run.workspace(), settings);
             ExecutorResult result;
             try {
@@ -134,8 +141,19 @@ public final class ConformanceKit {
             if (kase.pending()) {
                 return pending.judge(kase, run, request, result);
             }
+            if (kase == KitCase.QUOTA_HOLD) {
+                return QuotaHoldCase.judge(result, run.violations());
+            }
             return CaseJudgement.judge(request, result, run.violations());
         }
+    }
+
+    /** The settings a case's request carries: the operator's for the pending and quota-hold cases. */
+    private Map<String, Object> settings(KitSubject subject, KitCase kase) {
+        if (kase.pending()) {
+            return pendingSettings;
+        }
+        return kase == KitCase.QUOTA_HOLD ? holdSettings : subject.settings();
     }
 
     private static @Nullable Role role(KitCase kase, Describe answer) {

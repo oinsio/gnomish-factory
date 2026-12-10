@@ -8,6 +8,7 @@
     "inBackoffCount" : 1,
     "finishedCount" : 1,
     "wipHeldCount" : 1,
+    "heldCount" : 0,
     "openFrontCount" : 5,
     "wipLimit" : 3,
     "rows" : [ {
@@ -17,7 +18,8 @@
       "eligibility" : {
         "eligible" : false,
         "reason" : "inBackoff",
-        "deadline" : "2026-08-05T09:01:00Z"
+        "deadline" : "2026-08-05T09:01:00Z",
+        "condition" : null
       }
     }, {
       "id" : "github:g/r#2",
@@ -26,7 +28,8 @@
       "eligibility" : {
         "eligible" : false,
         "reason" : "finished",
-        "deadline" : null
+        "deadline" : null,
+        "condition" : null
       }
     }, {
       "id" : "github:g/r#3",
@@ -35,7 +38,8 @@
       "eligibility" : {
         "eligible" : false,
         "reason" : "wipHeld",
-        "deadline" : null
+        "deadline" : null,
+        "condition" : null
       }
     }, {
       "id" : "github:g/r#4",
@@ -44,7 +48,8 @@
       "eligibility" : {
         "eligible" : true,
         "reason" : null,
-        "deadline" : null
+        "deadline" : null,
+        "condition" : null
       }
     } ]
   },

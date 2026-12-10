@@ -18,9 +18,6 @@ import java.util.concurrent.TimeUnit
  * adapter's own queue order with no prioritization, and two declines racing over one reopened
  * finished task leave it terminal.
  *
- * <p>The last link of the chain {@link TrackerContract} describes: the concrete adapter specs
- * extend this class, so the whole suite runs against every adapter.
- *
  * <p>Implements FR2 of add-tracker-port; FR6, FR7 of add-factory-serve; FR4, NFR-R2 of
  * enforce-finish-terminality.
  */

@@ -38,6 +38,7 @@ class ApplicationLayeringSpec extends Specification {
         'com.github.oinsio.gnomish.app',
         'com.github.oinsio.gnomish.app.base',
         'com.github.oinsio.gnomish.app.branch',
+        'com.github.oinsio.gnomish.app.condition',
         'com.github.oinsio.gnomish.app.console',
         'com.github.oinsio.gnomish.app.daemon',
         'com.github.oinsio.gnomish.app.describe',

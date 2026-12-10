@@ -288,6 +288,75 @@ terms) live in `.claude/rules/process-invariants.md`.
   branch after every attempt.
 - **Round** — one iteration of the factory's execution loop for a task; round
   boundaries are where claim-loss and staleness decisions take effect.
+- **Provider hold** — what an executor reports when its model provider refuses
+  the request for the account itself: a `failed/infrastructure` result whose
+  reason is `quota` (a usage limit reached) or `credit` (no balance left),
+  with the instant the provider said the hold ends when it named one and the
+  model scope it covers (empty for every model). The Claude dialect reads it
+  from the CLI's typed rate-limit event, never from text. A hold is not a
+  verdict: no attempt is burned, no escalation follows, the round is not
+  recorded; the run ends with exit 17 and, under a tracker, the hold is
+  recorded as a **condition task**. Types: `ProviderHold` (the contract's
+  wire detail, and the run's facts of one hold), carried out of the run by
+  `ProviderHoldRefusal`. Introduced by `add-subscription-limit-gate` (D1–D4).
+  *Not:* a provider outage, overload or an expired credential — those stay
+  ordinary infrastructure failures (NG6 of `add-subscription-limit-gate`).
+  *Never:* quota error.
+- **Provider condition** — one limit of one executor's **provider account**,
+  as the factory reads it: the open **condition tasks** of one **condition
+  identity** folded into one (the latest reset instant, the highest strike
+  count, a called human when any called one). It is in force for a factory
+  when its executor is one the factory's pipeline declares, its account is
+  the factory's account for that executor, and its reset instant plus a
+  60-second margin is still ahead, or it names no reset instant, or it has
+  called a human. No request probes it: once its time has come it stays open
+  and stops holding, and the first round it covers decides — a completed
+  round closes it, a hold of its own scope renews it with one more strike,
+  and the third strike calls a human. A human closing its condition tasks
+  ends it at any time. One in force over every model holds every autonomous
+  claim; any one in force holds a round it covers. Type: `ProviderCondition`,
+  built by `ConditionFold`; whether one is in force is answered by
+  `ProviderConditions` alone. Introduced by `add-subscription-limit-gate`
+  (D5, D6, D7, D10, D20). *Not:* a **daemon condition** (Base ref
+  resolution). *Never:* quota condition.
+- **Condition task** — a tracker item the factory writes to record a
+  **provider hold**: that one executor's account is held by its model
+  provider. Its record names the
+  executor, the account, the reason, the model scope, the reset instant, the
+  strike count, the instance that wrote it and when; it is keyed by the pair
+  (executor, account) and named by its **condition identity**. A human ends
+  the hold by closing it. Never a task: no
+  task listing reports it, no claim takes it, and a fetch of its reference as
+  a task answers `Gone`. The tracker port lists, records, closes and calls a
+  human on condition tasks raw (`ConditionTracker`, `ConditionTask`,
+  `ConditionRecord`, `ConditionKey`, `ConditionIdentity`); folding the
+  condition tasks of one identity into one condition, and judging whether it
+  is in force, is core policy (`add-subscription-limit-gate`, D5, D10, D20);
+  the result of that fold is a **provider condition**.
+  *Not:* a **daemon condition** — that one lives in one daemon's memory and
+  is closed by a probe.
+- **Condition identity** — what names one provider condition: the key of a
+  **condition task** (executor, account) and the model scope of the limit.
+  A provider holds an account by several limits at once — a five-hour one
+  over every model, a weekly one over a family — and each is its own
+  condition, with its own reset instant and strikes: the condition tasks of
+  one identity fold into one condition, and tasks of one key with different
+  scopes are different conditions. The held fact of a task names it, so a
+  task held by one limit is told apart from one held by another limit of the
+  same account. Type: `ConditionIdentity`, read off a `ConditionRecord`
+  (`identity()`). Introduced by `add-subscription-limit-gate` (D20).
+  *Never:* condition key for the pair with its scope — the key is the
+  (executor, account) half alone.
+- **Provider account** — the account an executor runs under at its model
+  provider, the second half of a **condition task**'s key. Named by the
+  operator setting `factory.provider-accounts.<executor name>` and `default`
+  when the operator named none; no executor reports it (NG8 of
+  `add-subscription-limit-gate`), and no value derived from a credential is
+  ever one. A condition token (`ConditionKey.isToken`); graded at startup
+  against the startup law, where a name no built-in has and the law does not
+  declare is a located configuration error. Type: `ProviderAccounts`, the one
+  owner of the default and of the resolution (`keyOf`). Introduced by
+  `add-subscription-limit-gate` (FR12, D5).
 - **GitHub marker fields** — the wire form of a GitHub structural marker: the
   hidden JSON a marker comment carries, as data alone (kind, instance,
   timestamp, format version, and the optional park reason, content identity
@@ -1124,11 +1193,16 @@ external; the decisions are ADR 0020.
   failure: `environment` (the container runtime could not create the
   request's box, or the box's guard was not running around the request),
   `no-result` (no result the factory could read or verify), `deadline` (a time
-  bound the factory enforces ended the run) or `refused` (a rule or a failed
-  protection check a repeat would meet again or a human must inspect).
-  `environment` is the one reason anything acts on — the **retry** — so only
-  factory code names it: read from an executor's own result file it is no
-  reason, and a site in doubt names another. An unknown token reads as no
+  bound the factory enforces ended the run), `refused` (a rule or a failed
+  protection check a repeat would meet again or a human must inspect),
+  `quota` (the provider's account is out of a quota that resets by itself) or
+  `credit` (the provider's account is out of prepaid credit). Three reasons are
+  acted on. `environment` drives the **retry**, so only factory code names it:
+  read from an executor's own result file it is no reason, and a site in doubt
+  names another. `quota` and `credit` are a **provider hold**: an executor
+  reports them in its own result file, and they end the run as a hold, never
+  as an escalation (`add-subscription-limit-gate`, design D2, D3; ADR 0023).
+  An unknown token reads as no
   reason; on any other status the field is ignored. The reason is no field of
   the engine's result: it reaches reports as the token opening the failure's
   reason ("environment: …"). Type: `InfrastructureReason` (`:executor-contract`).
@@ -1256,28 +1330,36 @@ external; the decisions are ADR 0020.
   conformance case — `describe`, `settings-schema`, `transform`, `verdict`,
   `decision` (each declared role; an undeclared one is not applicable),
   `unknown-role`, `oversized-output`, `stderr-noise`, `non-json-stdout`,
-  `pending-poll`, `pending-repoll`, `unknown-request-fields`,
-  `malformed-answer` — thirteen cases, one line per case. The `pending-poll`
+  `pending-poll`, `pending-repoll`, `quota-hold`, `unknown-request-fields`,
+  `malformed-answer` — fourteen cases, one line per case. The `pending-poll`
   and `pending-repoll` cases run only against a candidate whose describe
   declares `poll`, under the settings the command's `--pending-settings` option
   carries (a JSON object; the reference executor's is `{"defer":true}`), and are
   not applicable otherwise; `pending-repoll` polls the key that ended the run
   once more and passes only when the run's terminal status and answer come back
-  unchanged (the idempotent re-poll). There is no `cancel` case: `cancel` is a declared
-  capability without an operation (ADR 0020, decision 5). Its core drives the
+  unchanged (the idempotent re-poll). The `quota-hold` case runs only under the
+  settings the command's `--hold-settings` option carries (a JSON object; the
+  reference executor's is `{"hold":true}`), and is not applicable without them:
+  a start under them passes only when it answers a provider hold the factory
+  reads whole — `failed/infrastructure` with the reason `quota`, a `resumeAt`
+  and a non-empty `modelScope`, the result schema accepting the document.
+  There is no `cancel` case: `cancel` is a declared capability without an
+  operation (ADR 0020, decision 5). Its core drives the
   **mirror interface**, so a built-in executor runs the same cases in process.
   Type of the case list: `KitCase`. Introduced by `define-executor-contract`
   (design D2, D18, D19); the re-poll case by `migrate-verify-to-executor-contract`
-  (design D11); ADR 0020, decisions 2 and 5.
+  (design D11); the quota-hold case by `add-subscription-limit-gate` (design
+  D2); ADR 0020, decisions 2 and 5.
 - **Reference executor / misbehaving fake** — the two executors the factory's
   own specs run, both committed **stand-in** presets of the `executor` table
   (`StandIn.executor('reference')`, `StandIn.executor('break-<case>')`) with no
   factory dependency. The reference executor passes every case of the
   **conformance kit** and is the executor of the end-to-end suite: it answers
-  `describe`, `start` for the three live roles, and `pending` then `poll` under
-  the settings `{"defer":true}`; it answers no `cancel` and declares no
+  `describe`, `start` for the three live roles, `pending` then `poll` under
+  the settings `{"defer":true}`, and a quota hold under the settings
+  `{"hold":true}`; it answers no `cancel` and declares no
   `cancel` capability, and refuses a role it does not list. Each preset of the
-  misbehaving fake breaks exactly one of the kit's thirteen named cases; there is
+  misbehaving fake breaks exactly one of the kit's fourteen named cases; there is
   no `break-cancel`. Introduced by `define-executor-contract` (design D18). *Not:* a shipped artefact — executor
   authors run the kit against their own program.
 - **Verdict executor** — an executor run in role `verdict` for a **verify
@@ -1426,7 +1508,12 @@ trusted/task tier split, and the law-root rule.
   floor, the tracker's egress, the runtime's free space (`RUNTIME_DISK`). While any is open the feed claims nothing and reads nothing from the
   tracker; each is probed by the check that opened it, and only a passing probe
   closes it. Owned by `DaemonConditions`; opened only by a typed refusal. ADR
-  0019. *Not:* a task failure — no abort is charged.
+  0019. *Not:* a task failure — no abort is charged. *Not:* a **provider
+  condition** (Task coordination) — a daemon condition is one instance's own,
+  held in its memory, opened by its own refusal and closed only by its probe;
+  a provider condition belongs to a model provider's account, is recorded once
+  in the tracker for every instance, is never probed, and ends by its time
+  and a completed round, or by a human.
 - **Operator precondition** — something the factory needs from the operator's
   setup and cannot fix itself (a reftable clone, a reachable container runtime,
   an image with this factory's contract and git floor, enough free space in the

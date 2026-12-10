@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.board;
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask;
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState;
+import com.github.oinsio.gnomish.app.take.HeldTaskPolicy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -89,7 +90,8 @@ public record BoardModel(
      * Builds a {@code BoardModel} with real Ready-row eligibility annotations
      * (design D7, task 2.2): each row's {@link ReadyRow#eligibilityReason()}
      * is resolved by {@link EligibilityPolicy#resolve} in the feed's own
-     * precedence — in backoff, then {@code finished}, then WIP-held —
+     * precedence — in backoff, then {@code finished}, then held by a provider
+     * condition in force, then WIP-held —
      * without reimplementing {@code FeedPolicy}'s claim-selection logic.
      * Open rows route by {@link TrackerTaskState}: {@code Working} entries
      * become {@link WorkingRow}s, {@code AwaitingHuman} entries become {@link
@@ -122,7 +124,7 @@ public record BoardModel(
         List<ReadyRow> readyRows = new ArrayList<>(ready.size());
         for (ReadyTask task : ready) {
             EligibilityReason reason = EligibilityPolicy.resolve(task, eligibility, generatedAt);
-            readyRows.add(new ReadyRow(task.ref(), task.title(), task.returned(), reason));
+            readyRows.add(new ReadyRow(task.ref(), task.title(), HeldTaskPolicy.givenBack(task), reason));
         }
 
         List<WorkingRow> workingRows = new ArrayList<>();

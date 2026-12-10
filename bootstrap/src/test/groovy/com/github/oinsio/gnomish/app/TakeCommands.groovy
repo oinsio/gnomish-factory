@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.app.port.git.TaskGit
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -9,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import java.time.Instant
+import java.time.ZoneOffset
 
 /**
  * Builds a {@link TakeCommand} for the take specs the way the composition root does — through the
@@ -83,7 +85,7 @@ final class TakeCommands {
             SandboxLifecyclePass sandboxLifecyclePass, ContainerTakeSupport containerTakeSupport) {
         def resolvedClone = RegisteredCloneFixture.provider(scope.registeredClone())
         def slotWiringFactory = new SlotWiringFactory(
-                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource())
+                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource(), new ProviderHoldLine(ZoneOffset.UTC))
         new TakeCommand(slotWiringFactory, git, factoryProperties, scope, trackerWiring,
                 TakeCommandSeams.defaults(beatTime(assembly), LiveConsoleIO.onStdout()), sandboxLifecyclePass)
     }
@@ -97,7 +99,7 @@ final class TakeCommands {
             SandboxLifecyclePass sandboxLifecyclePass, ContainerTakeSupport containerTakeSupport) {
         def resolvedClone = RegisteredCloneFixture.provider(clone)
         def slotWiringFactory = new SlotWiringFactory(
-                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource())
+                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource(), new ProviderHoldLine(ZoneOffset.UTC))
         new TakeCommand(slotWiringFactory, git, factoryProperties, RegisteredCloneFixture.projectScope(resolvedClone, factoryProperties),
                 trackerWiring, seams.call(beatTime(assembly)), sandboxLifecyclePass)
     }

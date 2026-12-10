@@ -117,7 +117,7 @@ final class GithubTrackerFacts {
             case PARK -> BoundaryKind.PARK;
             case FINISH -> BoundaryKind.FINISH;
             case STALE_CLAIM_REMOVED -> BoundaryKind.STALE_CLAIM_REMOVED;
-            case CLAIM, ACK, NOTE, PROGRESS, INDEX_REPAIR -> null;
+            case CLAIM, ACK, NOTE, PROGRESS, INDEX_REPAIR, HELD -> null;
         };
     }
 }

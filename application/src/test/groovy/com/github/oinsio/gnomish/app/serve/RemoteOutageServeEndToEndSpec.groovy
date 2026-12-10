@@ -3,7 +3,9 @@ package com.github.oinsio.gnomish.app.serve
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTrackerHarness
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
@@ -19,6 +21,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import spock.lang.Specification
@@ -152,8 +155,10 @@ class RemoteOutageServeEndToEndSpec extends Specification {
         and: 'three slots, three ready tasks, a WIP limit that never blocks this scenario'
         def ledger = new SlotLedger(3, new VirtualClock())
         def automaton = new FeedAssembly(
-                VirtualTimeEquipment.on(clock, sleeper), new IdleTiming(IDLE, BACKOFF_BASE, BACKOFF_CAP, new FixedRandom()), WIP_LIMIT)
-                .feedAutomaton(tracker, INSTANCE, ledger, runner, DirtyNotifier.NOOP, new DaemonConditions(gate, []))
+                VirtualTimeEquipment.on(clock, sleeper), new IdleTiming(IDLE, BACKOFF_BASE, BACKOFF_CAP, new FixedRandom()), WIP_LIMIT,
+                new ProviderHoldLine(ZoneOffset.UTC))
+                .feedAutomaton(tracker, INSTANCE, ledger, runner, DirtyNotifier.NOOP, new DaemonConditions(gate, []),
+                FeedProviderConditions.none(new VirtualClock()))
 
         when: 'the feed fills all three slots — the only claims the outage costs the tracker (G5)'
         3.times { automaton.step() }

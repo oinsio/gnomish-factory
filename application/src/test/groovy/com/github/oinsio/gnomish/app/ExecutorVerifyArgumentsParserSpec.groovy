@@ -4,36 +4,44 @@ import spock.lang.Specification
 
 /**
  * FR12, UX2 of define-executor-contract: {@code gnomish executor verify <program>
- * [--pending-settings=<json>]}. The verb and the program are the only two positional words; the
- * pending settings are one JSON object read into plain values, empty when absent; anything else is
- * a usage error naming the form.
+ * [--pending-settings=<json>] [--hold-settings=<json>]}. The verb and the program are the only two
+ * positional words; the pending settings and the hold settings (FR3 of add-subscription-limit-gate)
+ * are each one JSON object read into plain values, empty when absent; anything else is a usage error
+ * naming the form.
  */
 class ExecutorVerifyArgumentsParserSpec extends Specification implements ApplicationArgumentsFixture {
 
     // FR12: the program, and the pending settings when given
     def "FR12: #argv parses to program #program with pending settings #settings"() {
         expect:
-        new ExecutorVerifyArgumentsParser().parse(args(argv as String[])) == new ExecutorVerifyArguments(program, settings)
+        new ExecutorVerifyArgumentsParser().parse(args(argv as String[])) == new ExecutorVerifyArguments(program, settings, hold)
 
         where:
-        argv || program | settings
+        argv || program | settings | hold
         [
             'executor',
             'verify',
             '/opt/acme/run'
-        ] || '/opt/acme/run' | [:]
+        ] || '/opt/acme/run' | [:] | [:]
         [
             'executor',
             'verify',
             'acme',
             '--pending-settings={"defer":true,"n":2,"tags":["a"]}'
-        ] || 'acme' | [defer: true, n: 2, tags: ['a']]
+        ] || 'acme' | [defer: true, n: 2, tags: ['a']] | [:]
         [
             '--pending-settings={}',
             'executor',
             'verify',
             'acme'
-        ] || 'acme' | [:]
+        ] || 'acme' | [:] | [:]
+        [
+            'executor',
+            'verify',
+            'acme',
+            '--pending-settings={"defer":true}',
+            '--hold-settings={"hold":true,"family":"opus"}'
+        ] || 'acme' | [defer: true] | [hold: true, family: 'opus']
     }
 
     // UX2: a malformed command line is refused with the form, before anything runs
@@ -92,12 +100,43 @@ class ExecutorVerifyArgumentsParserSpec extends Specification implements Applica
             'acme',
             '--pending-settings'
         ] || '--pending-settings requires a value'
+        [
+            'executor',
+            'verify',
+            'acme',
+            '--pending-settings=[1]'
+        ] || """--pending-settings='{"defer":true}'"""
+        [
+            'executor',
+            'verify',
+            'acme',
+            '--hold-settings=[1]'
+        ] || """--hold-settings must be one JSON object, e.g. --hold-settings='{"hold":true}'"""
+        [
+            'executor',
+            'verify',
+            'acme',
+            '--hold-settings={"hold":'
+        ] || '--hold-settings is not JSON'
+        [
+            'executor',
+            'verify',
+            'acme',
+            '--hold-settings={"hold":null}'
+        ] || "--hold-settings sets 'hold' to null"
+        [
+            'executor',
+            'verify',
+            'acme',
+            '--hold-settings'
+        ] || '--hold-settings requires a value'
+        ['executor', 'verify'] || '[--hold-settings=<json object>]'
     }
 
     // FR12: the arguments refuse a blank program, whoever builds them
     def "FR12: a blank program is refused"() {
         when:
-        new ExecutorVerifyArguments(' ', [:])
+        new ExecutorVerifyArguments(' ', [:], [:])
 
         then:
         thrown(IllegalArgumentException)

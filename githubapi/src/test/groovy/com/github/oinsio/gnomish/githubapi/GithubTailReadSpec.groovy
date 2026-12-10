@@ -23,7 +23,7 @@ class GithubTailReadSpec extends Specification {
     @Shared
     String oversized = ('x' * (GithubHttpClient.MAX_BODY_BYTES + 1024 * 1024)) + '\nthe last line'
 
-    WireMockServer wireMock = new WireMockServer(0)
+    WireMockServer wireMock = LoopbackWireMock.server()
 
     def setup() {
         wireMock.start()

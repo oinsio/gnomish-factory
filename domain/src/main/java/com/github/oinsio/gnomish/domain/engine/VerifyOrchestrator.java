@@ -1,7 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
-import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
+import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.Severity;
@@ -43,7 +43,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Implements FR2, FR3, FR4, FR7, NFR-R3, NFR-O1 of add-stage-engine; FR5 of split-logtext-leaves; FR1, FR2, FR7,
  * NFR-O1, UX3 of migrate-verify-to-executor-contract; FR4, M3 of extract-agent-round-runner; FR6, FR8, FR14 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR4 of add-subscription-limit-gate.
  */
 final class VerifyOrchestrator {
 
@@ -145,8 +145,8 @@ final class VerifyOrchestrator {
      * throws is caught, logged at ERROR at the point of capture, and turned into a {@link
      * VerdictAnswer.InfrastructureFailure} carrying the full stack trace in its details, which the derivation reads
      * as {@link Verdict.CannotVerify} (FR4, NFR-O1) — a check that could not run is an infrastructure failure, not a
-     * quality one; a {@link RuntimeDiskRefusedException} is the run's and is rethrown first (FR14 of
-     * harden-verification-integrity). No {@code default} arm, so a new variant fails to compile. The check's {@link
+     * quality one; a {@link RunEndingRefusal} is the run's and is rethrown first (FR14 of
+     * harden-verification-integrity; D3 of add-subscription-limit-gate). No {@code default} arm, so a new variant fails to compile. The check's {@link
      * CheckOutcome} rides beside the verdict, a thrown adapter's as {@code failed/infrastructure}; {@code ref} names
      * the check in the ERROR line, {@code votes} accumulates the run's judge {@code verdict} entries.
      */
@@ -165,8 +165,8 @@ final class VerifyOrchestrator {
             }
             UnverifiedCheckLines.warnIfCannotVerify(log, check, ref, verdict);
             return new Ran(verdict, polled.outcome());
-        } catch (RuntimeDiskRefusedException refused) {
-            throw refused; // the run's operator precondition, never the check's failure (D17 as amended)
+        } catch (RunEndingRefusal refused) {
+            throw refused; // the run's refusal, never the check's failure (D3 of add-subscription-limit-gate)
         } catch (RuntimeException ex) {
             log.error(OperatorEvent.CHECK_ADAPTER_THREW.head() + "check adapter threw for {}", ref, ex);
             // The trace quotes whatever the failing adapter captured — a command's stderr, a

@@ -125,7 +125,10 @@ final class RunAssembler {
                 // failed-round gate asks — the run's runtime's, none for a host run.
                 sandbox == null ? RuntimeDiskProbe.noRuntime() : sandbox.diskProbe(),
                 // FR7, D2 of add-decision-arbiter: the arbiter consult over the same registry.
-                stageRounds.consults());
+                stageRounds.consults(),
+                // FR8, D18 of add-subscription-limit-gate: the round port, built per run over the law
+                // the run was bound to at its claim — the task's own — from the invocation's binding.
+                assembly.conditions.gateFor(definition));
 
         var loop = new RunnerOutcomeLoop(new Engine(), console, assembly.errorConsole);
         return new Run(loop, ports);

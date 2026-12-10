@@ -3,6 +3,11 @@ package com.github.oinsio.gnomish.adapter.tracker.github;
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts;
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRecord;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionTask;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionText;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimFacts;
 import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult;
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply;
@@ -18,9 +23,9 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerFacts;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.NullMarked;
 
 /**
@@ -70,11 +75,13 @@ final class GithubTrackerFixtureAdapter implements Tracker {
     private final String repo;
     private final Map<TaskRef, TaskRef> fixtureToCanonical = new ConcurrentHashMap<>();
     private final Map<TaskRef, TaskRef> canonicalToFixture = new ConcurrentHashMap<>();
-    private final AtomicInteger nextIssueNumber = new AtomicInteger(1);
+    private final ContractClaimTenures tenures;
 
     GithubTrackerFixtureAdapter(
-            Tracker realTracker, FixtureIssueRegistry registry, String apiUrl, String owner, String repo, String instanceId) {
+            Tracker realTracker, ContractClaimTenures tenures, FixtureIssueRegistry registry, String apiUrl, String owner,
+            String repo, String instanceId) {
         this.delegate = realTracker;
+        this.tenures = tenures;
         this.registry = registry;
         this.seeder = new FixtureSeeder(registry, instanceId);
         this.apiUrl = apiUrl;
@@ -85,12 +92,24 @@ final class GithubTrackerFixtureAdapter implements Tracker {
     /** Resolves (assigning if new) the synthetic canonical ref for a fixture ref. */
     TaskRef canonicalRefFor(TaskRef fixtureRef) {
         return fixtureToCanonical.computeIfAbsent(fixtureRef, ref -> {
-            int issueNumber = nextIssueNumber.getAndIncrement();
+            int issueNumber = registry.nextIssueNumber();
             TaskRef canonical = new TaskRef(
                     GithubTaskId.build(apiUrl, owner, repo, issueNumber).canonicalId());
             canonicalToFixture.put(canonical, ref);
             return canonical;
         });
+    }
+
+    /**
+     * The task reference naming the condition issue {@code ref} (FR15 of add-subscription-limit-gate):
+     * its canonical id, registered as its own fixture ref, so a call through this adapter reaches
+     * that issue instead of a newly numbered one.
+     */
+    TaskRef taskRefOf(ConditionRef ref) {
+        TaskRef canonical = new TaskRef(ref.id());
+        fixtureToCanonical.putIfAbsent(canonical, canonical);
+        canonicalToFixture.putIfAbsent(canonical, canonical);
+        return canonical;
     }
 
     private TaskRef toFixture(TaskRef canonicalRef) {
@@ -113,7 +132,13 @@ final class GithubTrackerFixtureAdapter implements Tracker {
     public List<ReadyTask> listReady(int limit) {
         return delegate.listReady(limit).stream()
                 .map(rt -> new ReadyTask(
-                        toFixture(rt.ref()), rt.abortFacts(), rt.returned(), rt.finished(), rt.title(), rt.claim()))
+                        toFixture(rt.ref()),
+                        rt.abortFacts(),
+                        rt.returned(),
+                        rt.finished(),
+                        rt.title(),
+                        rt.claim(),
+                        rt.heldBy()))
                 .toList();
     }
 
@@ -143,12 +168,20 @@ final class GithubTrackerFixtureAdapter implements Tracker {
 
     @Override
     public ClaimResult claim(TaskRef ref, String callerInstanceId) {
-        return delegate.claim(canonicalRefFor(ref), callerInstanceId);
+        TaskRef canonical = canonicalRefFor(ref);
+        ClaimResult result = delegate.claim(canonical, callerInstanceId);
+        if (result instanceof ClaimResult.Acquired(var epoch)) {
+            tenures.issued(canonical.id(), epoch);
+        }
+        return result;
     }
 
     @Override
     public void release(TaskRef ref) {
-        delegate.release(canonicalRefFor(ref));
+        TaskRef canonical = canonicalRefFor(ref);
+        var held = tenures.epochFor(canonical.id());
+        delegate.release(canonical);
+        tenures.ended(canonical.id(), held);
     }
 
     @Override
@@ -199,7 +232,13 @@ final class GithubTrackerFixtureAdapter implements Tracker {
     @Override
     public HeartbeatResult heartbeat(TaskRef ref, String progressPayload) {
         // HeartbeatResult (Beaten/ClaimGone) carries no TaskRef, so only the input ref is translated.
-        return delegate.heartbeat(canonicalRefFor(ref), progressPayload);
+        TaskRef canonical = canonicalRefFor(ref);
+        var beaten = tenures.epochFor(canonical.id());
+        HeartbeatResult result = delegate.heartbeat(canonical, progressPayload);
+        if (result instanceof HeartbeatResult.ClaimGone) {
+            tenures.ended(canonical.id(), beaten);
+        }
+        return result;
     }
 
     @Override
@@ -318,5 +357,30 @@ final class GithubTrackerFixtureAdapter implements Tracker {
      */
     List<String> postedTexts(TaskRef ref) {
         return issueFor(ref).comments().stream().map(FixtureIssue.FixtureComment::body).toList();
+    }
+
+    @Override
+    public List<ConditionTask> listConditions() {
+        return delegate.listConditions();
+    }
+
+    @Override
+    public ConditionRef recordCondition(@Nullable ConditionRef open, ConditionRecord record, ConditionText text) {
+        return delegate.recordCondition(open, record, text);
+    }
+
+    @Override
+    public void closeCondition(ConditionRef ref) {
+        delegate.closeCondition(ref);
+    }
+
+    @Override
+    public void callHumanOnCondition(ConditionRef ref) {
+        delegate.callHumanOnCondition(ref);
+    }
+
+    @Override
+    public void markHeld(TaskRef ref, ConditionIdentity condition, String note) {
+        delegate.markHeld(canonicalRefFor(ref), condition, note);
     }
 }

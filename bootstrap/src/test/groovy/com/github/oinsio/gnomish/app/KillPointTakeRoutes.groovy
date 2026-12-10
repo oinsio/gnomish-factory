@@ -124,7 +124,7 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
         new SlotWiring(assembly, git, clone, MDC_KEY,
                 new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [], support,
                 new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(clone.clonePath()))))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(clone.clonePath()))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
     }
 
     /**

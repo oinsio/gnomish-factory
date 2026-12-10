@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.githubapi.GithubConditionalRequestCache
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import io.github.resilience4j.core.IntervalFunction
 import io.github.resilience4j.retry.RetryConfig
@@ -29,13 +30,12 @@ trait GithubTrackerWireMockFixture {
 
     static final int ISSUE_NUMBER = 50
 
-    static final GithubStateLabels LABELS =
-    new GithubStateLabels('gnomish:ready', 'gnomish:working', 'gnomish:needs-human', 'gnomish:delivered')
+    static final GithubStateLabels LABELS = FixtureSeeder.LABELS
 
     WireMockServer wireMock
 
     def setup() {
-        wireMock = new WireMockServer(0)
+        wireMock = LoopbackWireMock.server()
         wireMock.start()
         // The find half of the FR11 find-then-upsert primitive: every factory comment write reads
         // the thread first. Specs that need a populated thread add their own, more recent stub.
@@ -69,10 +69,9 @@ trait GithubTrackerWireMockFixture {
         // non-claim marker write goes through the same GithubMarkerWriter (see its own javadoc).
         def marker = markerWriter(httpClient, 'gnomish-factory-x7k2q1')
         new GithubTracker(
-                new GithubFeedQuery(cache, 'acme', 'widgets', 'gnomish:ready'),
-                new GithubTaskFetcher(cache, 'gnomish:working', 'gnomish:needs-human', 'gnomish:delivered',
-                GithubDesignatorRules.none()),
-                new GithubClaimLease(httpClient, labelOps, 'gnomish:ready', 'gnomish:working', new VirtualClock()),
+                new GithubFeedQuery(cache, 'acme', 'widgets', LABELS),
+                new GithubTaskFetcher(cache, LABELS, GithubDesignatorRules.none()),
+                new GithubClaimLease(httpClient, labelOps, new GithubIssueReader(cache), LABELS, new VirtualClock()),
                 new GithubStateWrites(httpClient, labelOps, marker,
                 'gnomish:working', 'gnomish:needs-human', 'gnomish:delivered', 'gnomish:ready'),
                 new GithubCorrespondence(marker),
@@ -81,7 +80,8 @@ trait GithubTrackerWireMockFixture {
                 new GithubOpenQuery(cache, 'acme', 'widgets', LABELS),
                 new GithubStaleClaimRemoval(httpClient, labelOps, marker,
                 'gnomish:working', 'gnomish:ready', new VirtualClock()),
-                new GithubIndexRepair(httpClient, labelOps, marker, LABELS, new VirtualClock()))
+                new GithubIndexRepair(httpClient, labelOps, marker, LABELS, new VirtualClock()),
+                new GithubConditions(new GithubIssues(cache, new GithubRepoRef('acme', 'widgets')), labelOps, LABELS))
     }
 
     TaskRef ref() {

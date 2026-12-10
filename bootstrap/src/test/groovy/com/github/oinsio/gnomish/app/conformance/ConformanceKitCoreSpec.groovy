@@ -4,6 +4,8 @@ import static com.github.oinsio.gnomish.app.conformance.KitSubjectDouble.*
 
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.executorcontract.Capability
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
+import com.github.oinsio.gnomish.executorcontract.ProviderHold
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.SettingsSchema
 import com.github.oinsio.gnomish.executorcontract.Status
@@ -20,8 +22,8 @@ class ConformanceKitCoreSpec extends Specification {
 
     private final Sleeper sleeper = { Duration d -> } as Sleeper
 
-    private KitReport run(KitSubjectDouble subject, Map<String, Object> pending = [:]) {
-        new ConformanceKit(pending, sleeper).run(subject)
+    private KitReport run(KitSubjectDouble subject, Map<String, Object> pending = [:], Map<String, Object> hold = [:]) {
+        new ConformanceKit(pending, hold, sleeper).run(subject)
     }
 
     private static String asked(KitSubjectDouble subject) {
@@ -33,11 +35,12 @@ class ConformanceKitCoreSpec extends Specification {
     def "FR12: a conforming subject passes every case; each case asks once, in its own role, workspace and settings"() {
         given:
         def subject = new KitSubjectDouble(answer: { r, k ->
-            k == null && r.settings().path('defer').asBoolean() ? result(Status.PENDING, null, 'k1') : conforming(r)
+            r.settings().path('hold').asBoolean() ? held(InfrastructureReason.QUOTA, new ProviderHold(1_800_000_000L, ['opus']))
+            : k == null && r.settings().path('defer').asBoolean() ? result(Status.PENDING, null, 'k1') : conforming(r)
         })
 
         when:
-        def report = run(subject, [defer: true])
+        def report = run(subject, [defer: true], [hold: true])
 
         then:
         report.failures() == 0 && report.verdicts().values().every {
@@ -46,20 +49,29 @@ class ConformanceKitCoreSpec extends Specification {
         asked(subject) == 'transform:start:transform verdict:start:verdict decision:start:decision unknown-role:start:effect ' +
                 'oversized-output:start:transform stderr-noise:start:transform non-json-stdout:start:transform ' +
                 'pending-poll:start:transform pending-poll:poll:transform pending-repoll:start:transform ' +
-                'pending-repoll:poll:transform pending-repoll:poll:transform unknown-request-fields:start:transform ' +
+                'pending-repoll:poll:transform pending-repoll:poll:transform quota-hold:start:transform ' +
+                'unknown-request-fields:start:transform ' +
                 'malformed-answer:start:decision'
         subject.asked.every {
             it.request.workspace().path() == (it.op == 'poll' ? "/w/poll/${it.kase.word()}" : "/w/${it.kase.word()}").toString()
         }
         subject.asked.collect {
             it.request.settings().toString()
-        }.toSet() == ['{}', '{"defer":true}'] as Set
+        }.toSet() == [
+            '{}',
+            '{"defer":true}',
+            '{"hold":true}'
+        ] as Set
         subject.asked.findAll {
             it.request.settings().size() > 0
         }*.kase.unique() == [
             KitCase.PENDING_POLL,
-            KitCase.PENDING_REPOLL
+            KitCase.PENDING_REPOLL,
+            KitCase.QUOTA_HOLD
         ]
+        subject.asked.find {
+            it.kase == KitCase.QUOTA_HOLD
+        }.request.settings().toString() == '{"hold":true}'
         subject.asked.findAll {
             it.op == 'poll'
         }*.key == [new PendingKey('k1')] * 3
@@ -70,7 +82,7 @@ class ConformanceKitCoreSpec extends Specification {
 
     def "FR8, D19: off the wire exactly the four wire-only cases are not applicable"() {
         when:
-        def report = run(new KitSubjectDouble(wire: false))
+        def report = run(new KitSubjectDouble(wire: false), [:], [hold: true])
 
         then:
         report.verdicts().findAll {
@@ -128,6 +140,39 @@ class ConformanceKitCoreSpec extends Specification {
         noPoll.lines().contains('n/a  pending-poll: the describe declares no poll capability')
         none.lines().contains('n/a  pending-repoll: the describe lists no role transform, verdict or decision')
         noPoll.lines().contains('n/a  pending-repoll: the describe declares no poll capability')
+    }
+
+    // Scenario: executor/conformance-kit / Quota-hold case needs the hold settings
+    // FR3 of add-subscription-limit-gate: only the operator can name the settings under which a candidate
+    //     reports a hold, so without them the case asks nothing
+    def "FR3: without hold settings the quota-hold case is not applicable and sends no request"() {
+        given:
+        def subject = new KitSubjectDouble()
+
+        when:
+        def report = run(subject, [defer: true])
+
+        then:
+        report.verdicts()[KitCase.QUOTA_HOLD] == new CaseVerdict.NotApplicable('no hold settings were given')
+        report.lines().contains('n/a  quota-hold: no hold settings were given')
+        !subject.asked.any { it.kase == KitCase.QUOTA_HOLD }
+    }
+
+    // FR3 of add-subscription-limit-gate: the case is judged on the start's answer and the run's breaches
+    def "FR3: the quota-hold case judges the start under the hold settings: #expected"() {
+        given:
+        def subject = new KitSubjectDouble(answer: { r, k -> answer })
+
+        when:
+        def verdict = run(subject, [:], [hold: true]).verdicts()[KitCase.QUOTA_HOLD]
+
+        then:
+        verdict.line(KitCase.QUOTA_HOLD) == expected
+
+        where:
+        answer || expected
+        held(InfrastructureReason.QUOTA, new ProviderHold(1L, ['opus'])) || 'pass quota-hold'
+        held(InfrastructureReason.DEADLINE) || 'FAIL quota-hold: a start under the hold settings answered failed/infrastructure: held with the reason deadline instead of failed/infrastructure with the reason quota'
     }
 
     def "FR12, FR24: a refused describe answer reaches no run; describe says '#describeLine', settings-schema '#settingsLine'"() {

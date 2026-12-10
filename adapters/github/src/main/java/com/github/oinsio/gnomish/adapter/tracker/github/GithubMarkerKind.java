@@ -17,7 +17,12 @@ import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
  * stale-claim-removal boundary marker; design D12 of add-claim-heartbeat), and {@code
  * index_repair} (a reaper's record that it brought a task's labels back to what its recorded truth
  * implies — deliberately NOT a claim boundary, since it implies no state of its own and must never
- * displace the boundary whose flip it completes; FR19 of harden-task-branch-contract).
+ * displace the boundary whose flip it completes; FR19 of harden-task-branch-contract), and {@code
+ * held} (a note under the claim naming the condition that holds the task, its executor and account
+ * in the marker's own fields — no claim boundary and no transition; the ready listing's held fact
+ * is the newest one no claim follows; FR9 of add-subscription-limit-gate). An instance older than
+ * {@code held} drops it as an unknown kind, with a warning, and reads the task as an ordinary
+ * returned one.
  *
  * <p>{@code park} and {@code finish} are structurally distinct kinds rather
  * than a single dual-use marker discriminated by an optional field, because
@@ -36,7 +41,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
  * per-constant override with no observable benefit.
  *
  * <p>Implements FR7 of add-tracker-port, FR4 of add-claim-heartbeat, FR1 FR2
- * of enforce-finish-terminality.
+ * of enforce-finish-terminality, FR9 of add-subscription-limit-gate.
  */
 public enum GithubMarkerKind {
     CLAIM,
@@ -47,7 +52,8 @@ public enum GithubMarkerKind {
     FINISH,
     PROGRESS,
     STALE_CLAIM_REMOVED,
-    INDEX_REPAIR;
+    INDEX_REPAIR,
+    HELD;
 
     /** The lowercase wire value used in the structural JSON's {@code kind} field. */
     String wireValue() {

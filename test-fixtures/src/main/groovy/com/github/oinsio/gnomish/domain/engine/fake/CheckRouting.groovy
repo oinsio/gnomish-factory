@@ -81,4 +81,10 @@ class CheckRouting implements StageExecutor {
     ExecutionResult poll(StageExecutor.Request request, PendingTurn turn) {
         request.check() == null ? stages.poll(request, turn) : checks.poll(request, turn)
     }
+
+    /** A stage request's question goes to {@link #stages}, as the production route forwards it (D19 of add-subscription-limit-gate). */
+    @Override
+    boolean answersFromRecord(StageExecutor.Request request) {
+        request.check() == null && stages.answersFromRecord(request)
+    }
 }

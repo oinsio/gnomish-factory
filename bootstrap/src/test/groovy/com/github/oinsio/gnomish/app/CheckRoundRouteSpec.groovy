@@ -20,7 +20,9 @@ import spock.lang.TempDir
 /**
  * FR1, FR2 of migrate-verify-to-executor-contract (design D18 as amended 2026-11-12): the engine's one
  * port routes a request that names a check to the run's check dispatch and every other request to the
- * stage chain — a check round reaches no stage executor, and a stage round no check.
+ * stage chain — a check round reaches no stage executor, and a stage round no check. FR8 of
+ * add-subscription-limit-gate (design D19): the question whether a request is answered from the record
+ * is forwarded as {@code execute} is — a stage request's to the stage chain, a check request's answered no.
  */
 class CheckRoundRouteSpec extends Specification {
 
@@ -60,6 +62,31 @@ class CheckRoundRouteSpec extends Specification {
         then:
         1 * stages.execute(request) >> done
         result.is(done)
+    }
+
+    def "D19: a stage request's record question is the stage chain's answer"() {
+        given:
+        def request = new StageExecutor.Request(context, stage, new DirectoryWorkspace(workingCopy), 0, [])
+
+        when:
+        def answer = route.answersFromRecord(request)
+
+        then:
+        1 * stages.answersFromRecord(request) >> chain
+        answer == chain
+
+        where:
+        chain << [true, false]
+    }
+
+    def "D19: a check request is never answered from the record, and the stage chain is not asked"() {
+        when:
+        def answer = route.answersFromRecord(new StageExecutor.Request(context, stage, new DirectoryWorkspace(workingCopy), 0, [],
+        check, CheckRef.of(0, check)))
+
+        then:
+        !answer
+        0 * stages._
     }
 
     def "a route over no stage chain or no dispatch is refused at construction"() {

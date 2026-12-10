@@ -100,4 +100,21 @@ final class FactoryPropertyDefaults {
                 copy.put(name, content == null ? Map.of() : Map.copyOf(IndexedLists.inSubsection(content))));
         return Map.copyOf(copy);
     }
+
+    /**
+     * Resolves the unset case to an empty map (every executor under the default account) and defends
+     * the map's immutability. Nothing is graded here: whether a key names an executor is a question
+     * of the startup law, and the value's grammar is graded beside it by {@code ProviderAccounts}, so
+     * every problem is one located error of one pass (FR12 of add-subscription-limit-gate). A key the
+     * operator wrote with no value binds as an absent value; it is kept as an empty one, so the
+     * grading names it rather than the binder failing on it.
+     */
+    static Map<String, String> providerAccounts(@Nullable Map<String, @Nullable String> accounts) {
+        if (accounts == null) {
+            return Map.of();
+        }
+        var copy = new LinkedHashMap<String, String>();
+        accounts.forEach((executor, account) -> copy.put(executor, account == null ? "" : account));
+        return Map.copyOf(copy);
+    }
 }

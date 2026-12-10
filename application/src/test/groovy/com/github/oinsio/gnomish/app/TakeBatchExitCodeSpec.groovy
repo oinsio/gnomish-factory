@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
+import com.github.oinsio.gnomish.app.take.ProviderHeldSample
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -60,6 +61,24 @@ class TakeBatchExitCodeSpec extends Specification {
         expect:
         TakeBatchExitCode.aggregate(outcomes) == 8
         outcomes[1].describe().startsWith('released (operator precondition CLONE_REF_FORMAT unmet): Task PROJ-9')
+    }
+
+    // FR14 of add-subscription-limit-gate: a provider hold is in the >= 10 family, so a park
+    // (10) outranks it and it outranks a skip (15).
+    def "a provider hold aggregates as 17 in the legitimate-outcome family"() {
+        given:
+        def outcomes = [
+            new TakeBatchOutcome('42', new TakeResult.Skipped(UntrustedText.tracker('held by another instance'))),
+            new TakeBatchOutcome('43', ProviderHeldSample.held()),
+        ]
+
+        expect:
+        TakeBatchExitCode.aggregate(outcomes) == 15
+        TakeBatchExitCode.aggregate([
+            outcomes[1],
+            new TakeBatchOutcome('44', new TakeResult.Delivered(STATE, 'shipped'))
+        ]) == 17
+        outcomes[1].describe().startsWith('released (provider hold quota): Task PROJ-9')
     }
 
     // Delta spec scenario "Tool failure dominates": WHEN one ref fails with a pipeline load

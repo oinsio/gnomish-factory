@@ -42,13 +42,15 @@ import java.util.Optional;
  * <p>A reader that needs a fact of the status asks this class rather than reading the status itself
  * (design D21, D22 of migrate-verify-to-executor-contract, human decision 2026-11-12, keeping G4 of
  * define-executor-contract): {@link #verifiable} for the host snapshot, {@link #pending} for the
- * poll, {@link #failure} for a check round's answer. Each query is the table read once, never a
- * second table.
+ * poll, {@link #failure} for a check round's answer, {@link #completed} for the provider-condition
+ * closer's proof (design D18 of add-subscription-limit-gate). Each query is the table read once,
+ * never a second table.
  *
  * <p>Pure and stateless (NFR-R1).
  *
  * <p>Implements FR7, FR2 of define-executor-contract; FR2, FR19 of migrate-verify-to-executor-contract;
- * FR10 of extract-agent-round-runner.
+ * FR10 of extract-agent-round-runner;
+ * FR10 of add-subscription-limit-gate.
  */
 public final class ExecutorOutcomeClassifier {
 
@@ -72,6 +74,18 @@ public final class ExecutorOutcomeClassifier {
      */
     public static boolean verifiable(ExecutionResult result) {
         return classify(result) instanceof AttemptAccounting.Proceed;
+    }
+
+    /**
+     * Whether the round completed — a decision request included, which {@link #verifiable} excludes:
+     * the closer of provider conditions takes a completed round as proof the provider answers
+     * (design D18 of add-subscription-limit-gate).
+     *
+     * @param result the round's result; never null
+     * @return true exactly when the status is {@code completed}
+     */
+    public static boolean completed(ExecutionResult result) {
+        return result.status() instanceof ExecutionResult.Completed;
     }
 
     /**

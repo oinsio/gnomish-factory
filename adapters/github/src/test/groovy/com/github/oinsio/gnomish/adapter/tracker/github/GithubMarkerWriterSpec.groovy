@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import io.github.resilience4j.core.IntervalFunction
 import io.github.resilience4j.retry.RetryConfig
@@ -39,7 +40,7 @@ class GithubMarkerWriterSpec extends Specification {
     WireMockServer wireMock
 
     def setup() {
-        wireMock = new WireMockServer(0)
+        wireMock = LoopbackWireMock.server()
         wireMock.start()
         wireMock.stubFor(post(urlEqualTo(COMMENTS))
                 .willReturn(aResponse().withStatus(201).withBody('{"id":700}')))
@@ -180,7 +181,7 @@ class GithubMarkerWriterSpec extends Specification {
 
         when:
         writerHolding(new ClaimEpoch(1234)).write(taskId(), new GithubMarkerWrite(GithubMarkerKind.ABORT, '1234',
-                '🤖 gnomish: aborted: build failed', null, new ClaimEpoch(1234), 'gnomish-factory-other', abortedAt))
+                '🤖 gnomish: aborted: build failed', null, new ClaimEpoch(1234), 'gnomish-factory-other', abortedAt, null))
 
         then:
         def parsed = GithubMarker.parse(postedBody(wireMock, COMMENTS)).get()

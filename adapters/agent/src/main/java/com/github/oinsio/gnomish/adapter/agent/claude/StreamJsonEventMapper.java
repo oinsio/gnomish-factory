@@ -17,9 +17,12 @@ import org.slf4j.LoggerFactory;
  * variant requires (e.g. no {@code session_id}) all degrade to "no event",
  * never an exception (FR4, D3). Split out of {@link StreamJsonParser} to keep
  * each file under the project's size cap and to isolate the one piece of real
- * dispatch logic from the line-reading loop around it.
+ * dispatch logic from the line-reading loop around it. A {@code rate_limit_event} line is
+ * read by {@link StreamJsonProviderSignals}: kept when its limit rejected the round, skipped at
+ * DEBUG otherwise; a result line keeps its {@code is_error} flag, and a result or assistant line
+ * its top-level {@code error} category (FR1, FR2, D1 of add-subscription-limit-gate).
  *
- * <p>Implements FR4, D3 of add-agent-executor.
+ * <p>Implements FR4, D3 of add-agent-executor; FR1, FR2, D1 of add-subscription-limit-gate.
  */
 final class StreamJsonEventMapper {
 
@@ -59,15 +62,13 @@ final class StreamJsonEventMapper {
             case "assistant" -> toAssistant(wire, sessionId);
             case "user" -> toUser(wire, sessionId);
             case "result" -> toResult(wire, sessionId);
+            case "rate_limit_event" -> StreamJsonProviderSignals.toRateLimitEvent(wire, sessionId);
             default -> skip(wire, "unrecognized type");
         };
     }
 
-    // M4 documented exception, same rationale as toEvent above: the
-    // EmptyObjectReturnValsMutator on `return skip(wire, "system line
-    // without subtype=init or model")` leaves the skip() call (and its log
-    // line) intact and only swaps the already-Optional.empty() return value
-    // for an equal literal — no test can observe the difference.
+    // M4 documented exception, same rationale as toEvent above: the mutated `return skip(...)`
+    // swaps an already-empty Optional for an equal literal, the log line intact.
     @DoNotMutate
     private static Optional<AgentEvent> toInit(StreamJsonLine wire, UntrustedText sessionId) {
         String model = wire.model();
@@ -83,18 +84,16 @@ final class StreamJsonEventMapper {
                 sessionId,
                 wire.parent_tool_use_id(),
                 model == null ? null : UntrustedText.agent(model),
-                contentOf(wire)));
+                contentOf(wire),
+                StreamJsonProviderSignals.errorCategoryOf(wire)));
     }
 
     private static Optional<AgentEvent> toUser(StreamJsonLine wire, UntrustedText sessionId) {
         return present(new AgentEvent.UserEvent(sessionId, wire.parent_tool_use_id(), contentOf(wire)));
     }
 
-    // M4 documented exception, same rationale as toEvent/toInit above: the
-    // EmptyObjectReturnValsMutator on `return skip(wire, "result line
-    // without a result field")` leaves the skip() call (and its log line)
-    // intact and only swaps the already-Optional.empty() return value for
-    // an equal literal — no test can observe the difference.
+    // M4 documented exception, same rationale as toEvent above: the mutated `return skip(...)`
+    // swaps an already-empty Optional for an equal literal, the log line intact.
     @DoNotMutate
     private static Optional<AgentEvent> toResult(StreamJsonLine wire, UntrustedText sessionId) {
         if (!isResultEvent(wire)) {
@@ -106,7 +105,9 @@ final class StreamJsonEventMapper {
                 UntrustedText.agent(resultTextOf(wire)),
                 wire.usage(),
                 wire.modelUsage(),
-                wire.structured_output()));
+                wire.structured_output(),
+                Boolean.TRUE.equals(wire.is_error()),
+                StreamJsonProviderSignals.errorCategoryOf(wire)));
     }
 
     /**
@@ -114,13 +115,17 @@ final class StreamJsonEventMapper {
      * is a line of a round the CLI ended on an error or a limit ({@code error_max_turns}, {@code
      * error_during_execution}, ...), which by the CLI's contract carries none — the final text
      * exists only on {@code success}. Dropping that line would turn a round that ended on a named
-     * subtype into a missing-result infrastructure failure (FR4).
+     * subtype into a missing-result infrastructure failure (FR4). A line flagged {@code is_error}
+     * is the round's result event too, with or without a text, so its flag reaches the dialect.
      *
-     * <p>Implements FR4 of add-agent-executor; FR15 of fix-operator-blockers.
+     * <p>Implements FR4 of add-agent-executor; FR15 of fix-operator-blockers; FR2 of
+     * add-subscription-limit-gate.
      */
     private static boolean isResultEvent(StreamJsonLine wire) {
         String subtype = wire.subtype();
-        return wire.result() != null || (subtype != null && subtype.startsWith(ERROR_SUBTYPE_PREFIX));
+        return wire.result() != null
+                || Boolean.TRUE.equals(wire.is_error())
+                || (subtype != null && subtype.startsWith(ERROR_SUBTYPE_PREFIX));
     }
 
     /** The line's result text, empty for a limit-ended round's line that carries none. */
@@ -182,7 +187,7 @@ final class StreamJsonEventMapper {
         return Optional.of(event);
     }
 
-    private static Optional<AgentEvent> skip(StreamJsonLine wire, String reason) {
+    static Optional<AgentEvent> skip(StreamJsonLine wire, String reason) {
         // FR6: the type is the agent's own token, not a value this side chose.
         log.debug("stream-json: skipping line of type '{}' ({})", LogText.forLog(String.valueOf(wire.type())), reason);
         return Optional.empty();

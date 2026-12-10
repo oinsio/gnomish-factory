@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app.serve
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
+import com.github.oinsio.gnomish.app.take.ProviderHeldSample
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -55,6 +56,20 @@ class DrainReportSpec extends Specification {
         then:
         report.summary() == 'drain worked 1 task(s): github:o/r#9 -> released (operator precondition' +
                 ' CLONE_REF_FORMAT unmet): Task PROJ-9 claim released: re-clone on reftable'
+    }
+
+    // FR14, D4 of add-subscription-limit-gate: a provider hold is named by its reason in the
+    // closing report, as a released result, not a crash.
+    def "records a provider hold naming its reason"() {
+        given:
+        def report = new DrainReport()
+
+        when:
+        report.record(new TaskRef('github:o/r#9'), ProviderHeldSample.held())
+
+        then:
+        report.summary() == 'drain worked 1 task(s): github:o/r#9 -> released (provider hold quota): ' +
+                ProviderHeldSample.REASON
     }
 
     // FR10, NFR-O2: several worked tasks are all named, in the order they finished.

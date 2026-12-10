@@ -5,13 +5,18 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTrackerHarness
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
+import com.github.oinsio.gnomish.app.port.tracker.ConditionKey
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRecord
+import com.github.oinsio.gnomish.app.port.tracker.ConditionText
 import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.TaskSnapshot
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
+import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import spock.lang.Specification
@@ -27,10 +32,12 @@ import spock.lang.Timeout
  * writes into the claim (the heartbeat is real and its listener sees the engine's events), the
  * {@code taskOutcome} line in the ledger (the ledger writer is attached to the slot runner), and
  * the {@code tracker} section of the snapshot (the feed polls through the health decorator the
- * snapshot reads), and the {@code roundOutcome} line (the slots' engines fan into the round writer).
+ * snapshot reads), and the {@code roundOutcome} line (the slots' engines fan into the round writer),
+ * and an unclaimed ready task under a provider condition covering every model (the feed's hold
+ * question lists the served tracker's conditions).
  *
  * <p>Implements FR13 of add-factory-serve. Implements FR8, FR11 of add-serve-observability. Implements
- * NFR-O2, UX3 of define-executor-contract.
+ * NFR-O2, UX3 of define-executor-contract. Implements FR7 of add-subscription-limit-gate.
  */
 @Timeout(120)
 class ServeRuntimeWiringSpec extends Specification
@@ -147,5 +154,21 @@ implements BareGitRepoFixture, AppAssemblyFixture, ApplicationArgumentsFixture, 
         def tracker = readJson(ObservabilityPaths.snapshotFile(serveDir())).get('tracker')
         !tracker.get('lastSuccessAt').isNull()
         tracker.get('consecutiveFailures').asInt() == 0
+    }
+
+    // FR7 of add-subscription-limit-gate: the feed's hold question reads the provider conditions of
+    //     the served tracker, judged by the startup law and the factory's accounts (no setting: the
+    //     stage's claude runs under 'default'). With the feed built over none, the task is delivered.
+    def "FR7: the feed of a real serve claims nothing under a provider condition covering every model"() {
+        given: 'one Ready task, and a condition with no reset instant on the account the factory runs claude under'
+        seedReadyTask()
+        tracker.recordCondition(null, new ConditionRecord(new ConditionKey('claude', 'default'), 'quota', ModelScope.ALL,
+                null, 0, 'another-instance', Instant.parse('2026-12-09T12:00:00Z')), new ConditionText('provider hold', 'held'))
+
+        when:
+        drain('plain-round')
+
+        then: 'the drain stopped on the held feed: the task was never claimed'
+        tracker.fetchTask(REF).state() instanceof TrackerTaskState.Ready
     }
 }

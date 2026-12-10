@@ -92,7 +92,7 @@ class RuntimeDiskMidRunE2ESpec extends Specification {
         ContainerE2eDocker.taskObjects(world.taskId + '-v').isEmpty()
 
         when: 'the claimed run ends on it'
-        def result = new ClaimedRunFailureDispatch(new TakeCrashAbort(new AbortFuse(new AbortHandler(tracker, new VirtualClock()), 3)))
+        def result = new ClaimedRunFailureDispatch(new TakeCrashAbort(new AbortFuse(new AbortHandler(tracker, new VirtualClock()), 3)), ProviderHoldFixture.recorder(tracker, new VirtualClock()))
                 .onFailure(new TakeOrder(new RunOrder(world.cloneDir, null, new PipelineDefinition('1', new AutonomyLimits(3), []), false),
                 tracker.fetchTask(ref()), tracker, INSTANCE), refused)
 

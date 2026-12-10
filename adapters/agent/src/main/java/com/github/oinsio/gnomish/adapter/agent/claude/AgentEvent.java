@@ -2,8 +2,6 @@ package com.github.oinsio.gnomish.adapter.agent.claude;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -12,11 +10,12 @@ import org.jspecify.annotations.Nullable;
  * One recognized line of the Claude Code CLI's {@code --output-format
  * stream-json --verbose} protocol (design D3): the {@code system}/{@code init}
  * event, an {@code assistant} or {@code user} message event, or the round's
- * {@code result} event. {@link StreamJsonParser} is the only producer of this
- * type — it dispatches a parsed line to the matching variant when {@code type}
- * (and {@code subtype} where relevant) matches, and silently drops everything
- * else (unknown types, malformed lines) rather than surfacing a fifth,
- * catch-all variant (FR4).
+ * {@code result} event, or a {@code rate_limit_event} whose limit rejected the
+ * round. {@link StreamJsonParser} is the only producer of this type — it
+ * dispatches a parsed line to the matching variant when {@code type} (and
+ * {@code subtype} or status where relevant) matches, and silently drops
+ * everything else (unknown types, malformed lines, rate-limit events that
+ * rejected nothing) rather than surfacing a catch-all variant (FR4).
  *
  * <p>A sealed hierarchy over one flat "event" record: the four kinds carry
  * disjoint fields (only {@code assistant}/{@code user} carry {@code
@@ -29,9 +28,13 @@ import org.jspecify.annotations.Nullable;
  * {@link StreamJsonEventMapper} as the line is recognized (design D3, D4 of
  * type-untrusted-text). The wire tokens beside them stay plain: {@code subtype} is a
  * protocol constant the parser switches on, and {@code parentToolUseId} is an id the
- * trace correlates by, never text a reader sees.
+ * trace correlates by, never text a reader sees. The provider's typed signals
+ * (design D1 of add-subscription-limit-gate) follow the same split: the error
+ * category and the limit type are words the CLI wrote, so they are untrusted
+ * text; the error flag is a boolean and the reset instant a number.
  *
- * <p>Implements FR4, D3 of add-agent-executor; FR1, FR7 of type-untrusted-text.
+ * <p>Implements FR4, D3 of add-agent-executor; FR1, FR7 of type-untrusted-text;
+ * FR1, FR2, D1 of add-subscription-limit-gate.
  */
 public sealed interface AgentEvent {
 
@@ -48,8 +51,8 @@ public sealed interface AgentEvent {
     record InitEvent(UntrustedText sessionId, UntrustedText model) implements AgentEvent {
 
         public InitEvent {
-            sessionId = requireNonBlank(sessionId, "sessionId");
-            model = requireNonBlank(model, "model");
+            sessionId = AgentEventFields.requireNonBlank(sessionId, "sessionId");
+            model = AgentEventFields.requireNonBlank(model, "model");
         }
     }
 
@@ -69,16 +72,20 @@ public sealed interface AgentEvent {
      *     the message carried none
      * @param content the message's content blocks in wire order; defensively
      *     copied and unmodifiable, possibly empty
+     * @param errorCategory the line's top-level {@code error} category ({@code
+     *     rate_limit}, {@code billing_error}, ...) when the CLI wrote one as text,
+     *     or {@code null}
      */
     record AssistantEvent(
             UntrustedText sessionId,
             @Nullable String parentToolUseId,
             @Nullable UntrustedText model,
-            List<ContentBlock> content)
+            List<ContentBlock> content,
+            @Nullable UntrustedText errorCategory)
             implements AgentEvent {
 
         public AssistantEvent {
-            sessionId = requireNonBlank(sessionId, "sessionId");
+            sessionId = AgentEventFields.requireNonBlank(sessionId, "sessionId");
             content = List.copyOf(content);
         }
     }
@@ -102,7 +109,7 @@ public sealed interface AgentEvent {
             implements AgentEvent {
 
         public UserEvent {
-            sessionId = requireNonBlank(sessionId, "sessionId");
+            sessionId = AgentEventFields.requireNonBlank(sessionId, "sessionId");
             content = List.copyOf(content);
         }
     }
@@ -123,6 +130,11 @@ public sealed interface AgentEvent {
      * @param structuredOutput the {@code structured_output} the CLI validated against the {@code
      *     --json-schema} it was handed, or {@code null} when it reported none; the agent's JSON,
      *     judged and minted only by the dialect's answer step (FR3 of extract-agent-round-runner)
+     * @param isError whether the line's top-level {@code is_error} flag is {@code true}, whatever
+     *     its subtype — the CLI ends a round an API error terminated with {@code success} and this
+     *     flag (FR2 of add-subscription-limit-gate)
+     * @param errorCategory the line's top-level {@code error} category when the CLI wrote one as
+     *     text, or {@code null}
      */
     record ResultEvent(
             UntrustedText sessionId,
@@ -130,64 +142,39 @@ public sealed interface AgentEvent {
             UntrustedText result,
             @Nullable Map<String, Object> usage,
             @Nullable Map<String, Object> modelUsage,
-            @Nullable JsonNode structuredOutput)
+            @Nullable JsonNode structuredOutput,
+            boolean isError,
+            @Nullable UntrustedText errorCategory)
             implements AgentEvent {
 
         public ResultEvent {
-            sessionId = requireNonBlank(sessionId, "sessionId");
-            result = requireNonNull(result, "ResultEvent.result");
-            usage = copyOfPresent(usage);
-            modelUsage = copyOfPresent(modelUsage);
+            sessionId = AgentEventFields.requireNonBlank(sessionId, "sessionId");
+            result = AgentEventFields.requireNonNull(result, "ResultEvent.result");
+            usage = AgentEventFields.copyOfPresent(usage);
+            modelUsage = AgentEventFields.copyOfPresent(modelUsage);
         }
     }
 
     /**
-     * Fails fast on a blank {@code sessionId} shared by every variant: an event
-     * with no session identity cannot be correlated to a round. Kept as an
-     * explicit static method rather than inline in a compact constructor: PIT's
-     * record filter suppresses all mutations inside a record's canonical
-     * constructor, which would silently exempt this validation from the 100%
-     * mutation gate.
+     * A {@code rate_limit_event} whose {@code rate_limit_info.status} is {@code rejected}: the
+     * provider refused the round on a usage limit (FR1, design D1 of
+     * add-subscription-limit-gate). Events of any other status — {@code allowed} on every
+     * ordinary round — are not recognized, so a round that merely reported its usage carries
+     * none of these.
+     *
+     * @param sessionId the CLI's session id for this round; never blank
+     * @param resetsAt the limit's reset instant in epoch seconds, or {@code null} when the event
+     *     carried no usable one (absent, not a whole non-negative number)
+     * @param rateLimitType the limit's type ({@code five_hour}, {@code seven_day_opus}, ...) when
+     *     the CLI wrote one as text, or {@code null}
      */
-    private static UntrustedText requireNonBlank(UntrustedText value, String component) {
-        if (value.isBlank()) {
-            throw new IllegalArgumentException("AgentEvent." + component + " must not be blank");
-        }
-        return value;
-    }
+    record RateLimitRejectedEvent(
+            UntrustedText sessionId,
+            @Nullable Long resetsAt,
+            @Nullable UntrustedText rateLimitType) implements AgentEvent {
 
-    /**
-     * Defensively copies a raw wire object into an unmodifiable map, dropping the keys the CLI
-     * reported as JSON {@code null} ({@code "fallback_credit": null} in Claude Code 2.1.x's
-     * {@code usage}). {@link Map#copyOf} rejects null values, so copying such a line verbatim threw
-     * on every round and failed it as an executor error. A null-valued key and an absent one read
-     * the same to every consumer ({@code Map.get} returns null for both), so nothing is lost. A
-     * null map stays null — the absent-vs-present signal {@link TokenUsageMapper} falls back on.
-     * Same explicit-static-method rationale as {@link #requireNonBlank}.
-     */
-    private static @Nullable Map<String, Object> copyOfPresent(@Nullable Map<String, Object> wire) {
-        if (wire == null) {
-            return null;
+        public RateLimitRejectedEvent {
+            sessionId = AgentEventFields.requireNonBlank(sessionId, "sessionId");
         }
-        Map<String, Object> present = new LinkedHashMap<>();
-        wire.forEach((key, value) -> {
-            if (value != null) {
-                present.put(key, value);
-            }
-        });
-        return Collections.unmodifiableMap(present);
-    }
-
-    /**
-     * Fails fast on a null {@code result}: the CLI may report an empty string
-     * but never omits the field entirely — a null here signals a mapping bug,
-     * not wire data. Same explicit-static-method rationale as {@link
-     * #requireNonBlank}.
-     */
-    private static UntrustedText requireNonNull(UntrustedText value, String component) {
-        if (value == null) {
-            throw new NullPointerException("AgentEvent." + component + " must not be null");
-        }
-        return value;
     }
 }

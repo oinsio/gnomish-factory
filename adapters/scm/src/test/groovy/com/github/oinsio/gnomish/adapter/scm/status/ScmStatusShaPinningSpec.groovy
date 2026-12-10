@@ -6,6 +6,7 @@ import static com.github.oinsio.gnomish.adapter.scm.status.ScmStatusRig.run
 import static com.github.oinsio.gnomish.adapter.scm.status.ScmStatusRig.status
 
 import com.github.oinsio.gnomish.executorcontract.Status
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.tomakehurst.wiremock.WireMockServer
 import spock.lang.Specification
@@ -19,7 +20,7 @@ import spock.lang.Specification
  */
 class ScmStatusShaPinningSpec extends Specification {
 
-    WireMockServer scm = new WireMockServer(0)
+    WireMockServer scm = LoopbackWireMock.server()
 
     def setup() {
         scm.start()

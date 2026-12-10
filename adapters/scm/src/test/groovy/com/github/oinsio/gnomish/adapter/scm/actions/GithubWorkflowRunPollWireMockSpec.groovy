@@ -6,6 +6,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 
 import com.github.oinsio.gnomish.domain.engine.PollStatus
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.untrustedtext.Provenance
 import com.github.tomakehurst.wiremock.WireMockServer
 import spock.lang.Specification
@@ -28,7 +29,7 @@ class GithubWorkflowRunPollWireMockSpec extends Specification {
     WireMockServer wireMock
 
     def setup() {
-        wireMock = new WireMockServer(0)
+        wireMock = LoopbackWireMock.server()
         wireMock.start()
     }
 

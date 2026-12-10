@@ -2,12 +2,14 @@ package com.github.oinsio.gnomish.app
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.check.PendingAdoption
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.executorcontract.Executor
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
 import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
+import com.github.oinsio.gnomish.executorcontract.ProviderHold
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -67,7 +69,7 @@ class CheckRoundRetrySpec extends CheckRoundRetrySpecBase {
         where:
         outcome | failure
         'with no-result' | new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, UntrustedText.factory('no answer file'),
-                null, usage(1), [], null, null, null, InfrastructureReason.NO_RESULT)
+                null, usage(1), [], null, null, null, InfrastructureReason.NO_RESULT, null)
         'with no reason' | new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, UntrustedText.subprocess('down'),
                 null, usage(1), [])
     }
@@ -122,5 +124,23 @@ class CheckRoundRetrySpec extends CheckRoundRetrySpecBase {
         then:
         1 * executor.start(_) >> environment()
         (result.status() as ExecutionResult.Failed).failureClass() == ExecutionResult.FailureClass.INFRASTRUCTURE
+    }
+
+    // FR4, D3 of add-subscription-limit-gate: the check round takes a provider hold from the one mapping,
+    //     after its box's release, and never issues it again
+    def "FR4: a check whose executor answers a quota hold is released once, then leaves as the run's refusal"() {
+        given:
+        def held = new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, UntrustedText.agent('weekly limit'),
+                null, usage(1), [], null, null, null, InfrastructureReason.QUOTA, new ProviderHold(1_800_000_000L, ['opus']))
+
+        when:
+        round([held]).execute(request())
+
+        then:
+        def refused = thrown(ProviderHoldRefusal)
+        refused.reason() == InfrastructureReason.QUOTA
+        bound == 1
+        released == 1
+        sleeper.slept.isEmpty()
     }
 }

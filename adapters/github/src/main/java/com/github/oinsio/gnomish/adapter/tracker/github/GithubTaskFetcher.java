@@ -76,31 +76,29 @@ import java.util.Optional;
  * TrackerTaskState.Gone} result carries no designators for the same reason it carries no abort
  * facts: a closed or missing issue has no labels to read.
  *
+ * <p>An open issue wearing the condition label is a condition task, and no task: it is reported as
+ * a {@link TrackerTaskState.Gone} with no reason, like a missing issue, and its comments are not
+ * read (FR15, design D9 of add-subscription-limit-gate; {@link GithubStateLabels#isCondition}).
+ *
  * <p>Implements FR2, FR5, FR15, NFR-P1 of add-tracker-port; FR3 of add-base-ref-resolution; FR1,
- * NFR-C1 of fix-terminal-receipt-convergence.
+ * NFR-C1 of fix-terminal-receipt-convergence; FR15 of add-subscription-limit-gate.
  *
  * @param cache the shared conditional-request cache; reused across polls so this fetcher's
  *     per-issue and per-comment-thread ETags survive between round-boundary checks (NFR-P1)
- * @param workingLabel the configured working-label name (e.g. {@code gnomish:working})
- * @param needsHumanLabel the configured needs-human-label name (e.g. {@code gnomish:needs-human})
- * @param deliveredLabel the configured delivered-label name (e.g. {@code gnomish:delivered}), mapped to
- *     {@link TrackerTaskState.Finished}
+ * @param labels the configured label names: working, needs-human and delivered map to the
+ *     logical state, and the condition label makes the issue no task
  * @param designatorRules the compiled {@code tracker.github.designators} rules whose candidates this
  *     fetcher derives from the issue's labels (FR3 of add-base-ref-resolution); {@link
  *     GithubDesignatorRules#none()} when the subsection declares none
  */
 public record GithubTaskFetcher(
-        GithubConditionalRequestCache cache,
-        String workingLabel,
-        String needsHumanLabel,
-        String deliveredLabel,
-        GithubDesignatorRules designatorRules) {
+        GithubConditionalRequestCache cache, GithubStateLabels labels, GithubDesignatorRules designatorRules) {
 
     /** Implements {@code Tracker.fetchTask} for GitHub (FR2, FR5). */
     public TrackerTask fetchTask(TaskRef ref) {
         GithubTaskId id = GithubTaskId.parse(ref.id());
-        Optional<GithubIssueDetail> issue = fetchIssueDetail(id);
-        if (issue.isEmpty()) {
+        Optional<GithubIssueDetail> issue = new GithubIssueReader(cache).read(id);
+        if (issue.isEmpty() || labels.isCondition(issue.get().labelNames())) {
             return new TrackerTask(ref, goneSnapshot(ref), new TrackerTaskState.Gone(), AbortFacts.none(), false);
         }
         GithubIssueDetail detail = issue.get();
@@ -139,7 +137,7 @@ public record GithubTaskFetcher(
     }
 
     private TrackerTaskState stateFrom(GithubIssueDetail detail, List<ParsedMarker> markers) {
-        if (detail.labelNames().contains(workingLabel)) {
+        if (detail.labelNames().contains(labels.working())) {
             // FR19 of harden-task-branch-contract: a working label with no active claim marker is a
             // fact, not an error — it is the claim sequence's own kill window, and a fetch that
             // threw on it turned a swept, repairable shape into a crash on every reader's path.
@@ -150,36 +148,13 @@ public record GithubTaskFetcher(
                     .orElseGet(() -> lastClaimHolder(markers));
             return new TrackerTaskState.Working(holder);
         }
-        if (detail.labelNames().contains(needsHumanLabel)) {
+        if (detail.labelNames().contains(labels.needsHuman())) {
             return new TrackerTaskState.AwaitingHuman(GithubParkReason.latest(markers));
         }
-        if (detail.labelNames().contains(deliveredLabel)) {
+        if (detail.labelNames().contains(labels.delivered())) {
             return new TrackerTaskState.Finished();
         }
         return new TrackerTaskState.Ready();
-    }
-
-    /**
-     * Returns empty for a 404 (missing issue); never throws for that case. Goes through the
-     * conditional cache, so an unchanged issue re-read at a round boundary is a free {@code 304}.
-     */
-    private Optional<GithubIssueDetail> fetchIssueDetail(GithubTaskId id) {
-        String path = "/repos/%s/%s/issues/%d".formatted(id.owner(), id.repo(), id.issueNumber());
-        String cacheKey = "issue:%s/%s#%d".formatted(id.owner(), id.repo(), id.issueNumber());
-        return switch (cache.get(cache.httpClient().newRequest(path), cacheKey)) {
-            case GithubConditionalRequestCache.NotModified notModified ->
-                Optional.of(GithubIssueDetailParser.parse(notModified.previousBody()));
-            case GithubConditionalRequestCache.Fresh fresh -> {
-                if (fresh.statusCode() == 404) {
-                    yield Optional.empty();
-                }
-                if (fresh.statusCode() / 100 != 2) {
-                    throw new GithubFeedQueryException("Failed to fetch issue %s/%s#%d: HTTP %d"
-                            .formatted(id.owner(), id.repo(), id.issueNumber(), fresh.statusCode()));
-                }
-                yield Optional.of(GithubIssueDetailParser.parse(fresh.body()));
-            }
-        };
     }
 
     private static TaskSnapshot goneSnapshot(TaskRef ref) {

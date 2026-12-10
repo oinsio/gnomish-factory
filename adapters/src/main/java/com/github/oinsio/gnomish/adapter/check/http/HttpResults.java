@@ -74,7 +74,8 @@ final class HttpResults {
                 null,
                 null,
                 details == null || details.isBlank() ? null : details,
-                InfrastructureReason.NO_RESULT);
+                InfrastructureReason.NO_RESULT,
+                null);
     }
 
     /** One failed response as an {@code error} result; its texts quote the endpoint's answer. */

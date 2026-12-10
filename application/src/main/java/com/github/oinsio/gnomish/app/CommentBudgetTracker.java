@@ -3,6 +3,11 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimFacts;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRecord;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionTask;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionText;
 import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult;
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply;
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask;
@@ -18,6 +23,7 @@ import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.status.TrackerCommentLimit;
 import com.github.oinsio.gnomish.untrustedtext.TextSafety;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,9 +39,10 @@ import org.slf4j.LoggerFactory;
  * <p>Every text-carrying operation of the port passes through here: {@code park} (the report),
  * {@code finish} (the summary), {@code declineFinished} (the message), {@code recordAbort} (the
  * cause, which {@code AbortCauseBudget} already fits on its own), {@code acknowledgeDecision} (the
- * decision text), {@code postNote} (the text) and {@code heartbeat} (the progress payload written
- * into the claim marker). The other operations carry no text the factory composes — an instance id,
- * a ref, the facts an adapter renders itself — and are forwarded as they are.
+ * decision text), {@code postNote} (the text), {@code heartbeat} (the progress payload written
+ * into the claim marker), {@code markHeld} (the note) and {@code recordCondition} (the condition
+ * task's text; FR16 of add-subscription-limit-gate). The other operations carry no text the factory
+ * composes — an id, a ref, a short title, the facts an adapter renders — and are forwarded as is.
  *
  * <p>Wrapped around the adapter itself, under every other decorator, by the one funnel a claiming
  * command resolves its tracker through ({@link TrackerWiring#resolveTracker}), so every caller,
@@ -58,17 +65,17 @@ final class CommentBudgetTracker implements Tracker {
 
     @Override
     public void park(TaskRef ref, ParkReason reason, String report) {
-        delegate.park(ref, reason, fitted("park", ref, report));
+        delegate.park(ref, reason, fitted("park", ref.id(), report));
     }
 
     @Override
     public void finish(TaskRef ref, String summary) {
-        delegate.finish(ref, fitted("finish", ref, summary));
+        delegate.finish(ref, fitted("finish", ref.id(), summary));
     }
 
     @Override
     public void declineFinished(TaskRef ref, String message) {
-        delegate.declineFinished(ref, fitted("declineFinished", ref, message));
+        delegate.declineFinished(ref, fitted("declineFinished", ref.id(), message));
     }
 
     @Override
@@ -79,41 +86,53 @@ final class CommentBudgetTracker implements Tracker {
             return;
         }
         var cut = record.cause().cappedTo(TrackerCommentLimit.BUDGET_CHARS);
-        warn("recordAbort", ref, length, cut.length());
+        warn("recordAbort", ref.id(), length, cut.length());
         delegate.recordAbort(ref, new AbortRecord(cut, record.instance(), record.at(), record.category()));
     }
 
     @Override
     public void acknowledgeDecision(TaskRef ref, String decisionText) {
-        delegate.acknowledgeDecision(ref, fitted("acknowledgeDecision", ref, decisionText));
+        delegate.acknowledgeDecision(ref, fitted("acknowledgeDecision", ref.id(), decisionText));
     }
 
     @Override
     public void postNote(TaskRef ref, String text) {
-        delegate.postNote(ref, fitted("postNote", ref, text));
+        delegate.postNote(ref, fitted("postNote", ref.id(), text));
     }
 
     @Override
     public HeartbeatResult heartbeat(TaskRef ref, String progressPayload) {
-        return delegate.heartbeat(ref, fitted("heartbeat", ref, progressPayload));
+        return delegate.heartbeat(ref, fitted("heartbeat", ref.id(), progressPayload));
+    }
+
+    @Override
+    public void markHeld(TaskRef ref, ConditionIdentity condition, String note) {
+        delegate.markHeld(ref, condition, fitted("markHeld", ref.id(), note));
+    }
+
+    @Override
+    public ConditionRef recordCondition(@Nullable ConditionRef open, ConditionRecord record, ConditionText text) {
+        String subject = open != null ? open.id() : record.key().executor();
+        String fit = fitted("recordCondition", subject, text.text());
+        return delegate.recordCondition(open, record, new ConditionText(text.title(), fit));
     }
 
     /** {@code text} itself within the budget, else its head and tail around the removed length's line. */
-    private static String fitted(String operation, TaskRef ref, String text) {
+    private static String fitted(String operation, String subject, String text) {
         String cut = TextSafety.capHeadTail(text, TrackerCommentLimit.BUDGET_CHARS);
         if (cut.length() != text.length()) {
-            warn(operation, ref, text.length(), cut.length());
+            warn(operation, subject, text.length(), cut.length());
         }
         return cut;
     }
 
-    private static void warn(String operation, TaskRef ref, int length, int published) {
+    private static void warn(String operation, String subject, int length, int published) {
         log.warn(
                 OperatorEvent.TRACKER_TEXT_CUT_TO_BUDGET.head()
                         + "tracker {} of {} carried {} characters, over the comment budget of {}; published {}"
                         + " — its head and tail around one line naming the removed length",
                 operation,
-                ref.id(),
+                subject,
                 length,
                 TrackerCommentLimit.BUDGET_CHARS,
                 published);
@@ -162,5 +181,20 @@ final class CommentBudgetTracker implements Tracker {
     @Override
     public RepairIndexResult repairIndex(TaskRef ref, TrackerFacts observedFacts) {
         return delegate.repairIndex(ref, observedFacts);
+    }
+
+    @Override
+    public List<ConditionTask> listConditions() {
+        return delegate.listConditions();
+    }
+
+    @Override
+    public void closeCondition(ConditionRef ref) {
+        delegate.closeCondition(ref);
+    }
+
+    @Override
+    public void callHumanOnCondition(ConditionRef ref) {
+        delegate.callHumanOnCondition(ref);
     }
 }

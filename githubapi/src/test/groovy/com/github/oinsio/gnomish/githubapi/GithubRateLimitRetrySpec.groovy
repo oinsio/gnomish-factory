@@ -21,7 +21,7 @@ class GithubRateLimitRetrySpec extends Specification {
 
     private static final String PATH = '/repos/acme/widgets/commits/abc/status'
 
-    WireMockServer wireMock = new WireMockServer(0)
+    WireMockServer wireMock = LoopbackWireMock.server()
 
     private final List<Long> waits = []
 

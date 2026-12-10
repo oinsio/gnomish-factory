@@ -106,7 +106,7 @@ abstract class TakeResumeSpecBase extends ResumeSpecFixtureBase {
         new SlotWiring(assembly, git, registeredClone, 'taskId',
                 new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), ABORT_THRESHOLD),
                 credentialEnvVarsToScrub, ContainerTakeSupportFixture.hostOnly(), tenure,
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
     }
 
     /**

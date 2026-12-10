@@ -173,7 +173,7 @@ class TrackerWiringSpec extends Specification {
         def daemonTracker = Mock(Tracker)
         def bound = new BoundTracker(new PipelineDefinition('1', new AutonomyLimits(3), []),
         new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch('main')), boundConfig, factory, daemonTracker,
-        InstanceId.generate('gnomish-factory'))
+        InstanceId.generate('gnomish-factory'), ProviderHoldFixture.ACCOUNTS)
         def source = Mock(PipelineSource)
         def reader = Mock(Tracker)
         def readerId = InstanceId.generate('widgets-reader-instance')
@@ -296,7 +296,7 @@ class TrackerWiringSpec extends Specification {
         def definition = new PipelineDefinition('1', new AutonomyLimits(3), [])
 
         when:
-        def law = wiring([:], source).bindStartupLaw(projectDir, baseRefs)
+        def law = wiring([:], source).bindStartupLaw(projectDir, baseRefs, [:])
 
         then:
         1 * baseRefs.discoverDefaultBranch(projectDir) >> new DefaultBranchDiscovery.Discovered(new DefaultBranch('develop'))

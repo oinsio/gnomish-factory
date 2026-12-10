@@ -8,7 +8,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
-import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 
 import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.adapter.tracker.github.GithubTrackerAdapterFactory
@@ -17,6 +16,7 @@ import com.github.oinsio.gnomish.app.RegisteredCloneFixture
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO
 import com.github.oinsio.gnomish.app.project.ProjectResolution
 import com.github.oinsio.gnomish.app.project.RegisteredClone
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
 import java.nio.file.Files
 import java.nio.file.Path
@@ -40,7 +40,7 @@ class TrackerReadProbeGithubSpec extends Specification {
     @TempDir
     Path tempDir
 
-    WireMockServer github = new WireMockServer(options().dynamicPort())
+    WireMockServer github = new WireMockServer(LoopbackWireMock.options())
     ConsoleIO console = Mock()
     Path projectDir
     boolean failed
@@ -110,7 +110,7 @@ class TrackerReadProbeGithubSpec extends Specification {
 
         and: 'the line confirms reading, names the labels startup will create, and leaves write access open'
         lines[0] == 'ok  tracker read probe: reading confirmed; startup will create gnomish:ready, gnomish:needs-human, ' +
-                'gnomish:delivered; write access is not verified'
+                'gnomish:delivered, gnomish:condition; write access is not verified'
         lines.size() == 2
         !failed
     }

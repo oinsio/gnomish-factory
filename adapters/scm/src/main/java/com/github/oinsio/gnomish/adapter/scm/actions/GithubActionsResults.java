@@ -72,7 +72,8 @@ final class GithubActionsResults {
                 null,
                 null,
                 null,
-                InfrastructureReason.NO_RESULT);
+                InfrastructureReason.NO_RESULT,
+                null);
     }
 
     /**

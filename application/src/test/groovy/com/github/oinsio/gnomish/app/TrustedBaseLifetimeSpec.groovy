@@ -67,7 +67,7 @@ class TrustedBaseLifetimeSpec extends Specification {
 
     /** One start: discovery, the refresh of the default branch, and the definition at its tip. */
     private TrustedBaseContext start() {
-        def law = TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, [:])
+        def law = TrustedTierStartup.bind(DIR, baseRefs, pipelineSource, [:], [:])
         new TrustedBaseContext(law.base(), law.defaultBranch())
     }
 

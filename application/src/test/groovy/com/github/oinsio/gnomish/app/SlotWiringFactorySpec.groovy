@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
@@ -41,6 +42,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 import spock.lang.Specification
 
 /**
@@ -68,10 +70,10 @@ class SlotWiringFactorySpec extends Specification implements RunChainFakes {
         def adapterFactory = Stub(TrackerAdapterFactory) {
             credentialEnvVars(CONFIG) >> ['GNOMISH_GITHUB_TOKEN']
         }
-        def bound = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, CONFIG, adapterFactory, tracker, INSTANCE)
+        def bound = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, CONFIG, adapterFactory, tracker, INSTANCE, ProviderHoldFixture.ACCOUNTS)
         def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
         def heartbeat = TakeHeartbeat.forRun(tracker, CONFIG, VirtualTimeEquipment.on(FIXED_CLOCK, { Duration d -> } as Sleeper))
-        def factory = new SlotWiringFactory(plain, RegisteredCloneFixture.provider(CLONE), 'taskId', support, source)
+        def factory = new SlotWiringFactory(plain, RegisteredCloneFixture.provider(CLONE), 'taskId', support, source, new ProviderHoldLine(ZoneOffset.UTC))
 
         when:
         def wiring = factory.slotWiring(bound, git, heartbeat)
@@ -123,7 +125,7 @@ class SlotWiringFactorySpec extends Specification implements RunChainFakes {
                 }
         def support = new ContainerTakeSupport(ContainerTakeSupportFixture.hostOnly().modeSelector(), recording)
         def tracker = Mock(Tracker)
-        def bound = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, CONFIG, Stub(TrackerAdapterFactory), tracker, INSTANCE)
+        def bound = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, CONFIG, Stub(TrackerAdapterFactory), tracker, INSTANCE, ProviderHoldFixture.ACCOUNTS)
         def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
         def heartbeat = TakeHeartbeat.forRun(tracker, CONFIG, VirtualTimeEquipment.on(FIXED_CLOCK, { Duration d -> } as Sleeper))
         def time = VirtualTimeEquipment.create()
@@ -136,7 +138,7 @@ class SlotWiringFactorySpec extends Specification implements RunChainFakes {
         def plain = Stub(RunAssembly) {
             withExtraListener(_) >> listened
         }
-        def factory = new SlotWiringFactory(plain, RegisteredCloneFixture.provider(CLONE), 'taskId', support, Stub(PipelineSource))
+        def factory = new SlotWiringFactory(plain, RegisteredCloneFixture.provider(CLONE), 'taskId', support, Stub(PipelineSource), new ProviderHoldLine(ZoneOffset.UTC))
 
         when:
         def wiring = factory.slotWiring(bound, git, heartbeat)
@@ -159,10 +161,10 @@ class SlotWiringFactorySpec extends Specification implements RunChainFakes {
             }
         }
         def tracker = Stub(Tracker)
-        def bound = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, CONFIG, Stub(TrackerAdapterFactory), tracker, INSTANCE)
+        def bound = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, CONFIG, Stub(TrackerAdapterFactory), tracker, INSTANCE, ProviderHoldFixture.ACCOUNTS)
         def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
         def heartbeat = TakeHeartbeat.forRun(tracker, CONFIG, VirtualTimeEquipment.on(FIXED_CLOCK, { Duration d -> } as Sleeper))
-        def factory = new SlotWiringFactory(plain, RegisteredCloneFixture.provider(CLONE), 'taskId', ContainerTakeSupportFixture.hostOnly(), Stub(PipelineSource))
+        def factory = new SlotWiringFactory(plain, RegisteredCloneFixture.provider(CLONE), 'taskId', ContainerTakeSupportFixture.hostOnly(), Stub(PipelineSource), new ProviderHoldLine(ZoneOffset.UTC))
         def ledgered = []
         EngineEventListener slotListener = null
 
@@ -206,11 +208,11 @@ class SlotWiringFactorySpec extends Specification implements RunChainFakes {
                 recorded << (args[1] as AbortRecord)
             }
         }
-        def bound_ = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, CONFIG, Stub(TrackerAdapterFactory), tracker, INSTANCE)
+        def bound_ = new BoundTracker(pipeline(), DEFAULT_TRUSTED_BASE, CONFIG, Stub(TrackerAdapterFactory), tracker, INSTANCE, ProviderHoldFixture.ACCOUNTS)
         def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
         def heartbeat = TakeHeartbeat.forRun(tracker, CONFIG, VirtualTimeEquipment.on(FIXED_CLOCK, { Duration d -> } as Sleeper))
         def dispatch = new SlotWiringFactory(assembly, RegisteredCloneFixture.provider(CLONE), 'taskId',
-                ContainerTakeSupportFixture.hostOnly(), Stub(PipelineSource)).slotWiring(bound_, git, heartbeat).outcomeDispatch()
+                ContainerTakeSupportFixture.hostOnly(), Stub(PipelineSource), new ProviderHoldLine(ZoneOffset.UTC)).slotWiring(bound_, git, heartbeat).outcomeDispatch()
         def transitions = new TerminalTransitions(
                 new ParkTransition.Fresh({
                     new ParkDeliveryVerdict.Delivered()

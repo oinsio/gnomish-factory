@@ -1,5 +1,8 @@
 package com.github.oinsio.gnomish.app.serve;
 
+import com.github.oinsio.gnomish.app.condition.ProviderConditions;
+import com.github.oinsio.gnomish.app.condition.ProviderHoldTexts;
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine;
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.take.FinishedDecline;
@@ -24,7 +27,7 @@ import com.github.oinsio.gnomish.logtext.RepeatSuppressor;
  * ServeRuntimeWiringSpec} and {@code FeedAutomatonOutageIntegrationSpec} in {@code :bootstrap} drive
  * it on the real flow.
  *
- * <p>Implements FR6 of add-parameter-count-gate.
+ * <p>Implements FR6 of add-parameter-count-gate; FR7, NFR-O1 of add-subscription-limit-gate.
  *
  * @param time the feed's time equipment: the automaton's Idle state and outage backoff sleep on its
  *     sleeper, every poll is stamped on its clock (design D20 of
@@ -32,8 +35,11 @@ import com.github.oinsio.gnomish.logtext.RepeatSuppressor;
  * @param idleTiming the Idle interval and jitter, and the backoff bounds and random source the
  *     feed's selection grades against
  * @param wipLimit the WIP limit W (FR6 of add-factory-serve)
+ * @param holdLine the renderer of a provider hold's facts over the operator's zone, which the
+ *     daemon's line about a holding provider condition names its reset time through (NFR-O1 of
+ *     add-subscription-limit-gate)
  */
-public record FeedAssembly(TimeEquipment time, IdleTiming idleTiming, int wipLimit) {
+public record FeedAssembly(TimeEquipment time, IdleTiming idleTiming, int wipLimit, ProviderHoldLine holdLine) {
 
     /**
      * Builds the feed automaton over {@code tracker}, claiming as {@code instanceId}.
@@ -43,6 +49,9 @@ public record FeedAssembly(TimeEquipment time, IdleTiming idleTiming, int wipLim
      * @param conditions the daemon's conditions the feed's {@link FeedCycle} consults and advances
      *     every cycle (FR14, NFR-R3 of add-base-ref-resolution; D19 of add-sandbox-base-image) — the
      *     SAME set a slot's git decorations signal
+     * @param providerConditions the provider conditions the feed's hold question lists once per
+     *     cycle (FR7, NFR-P1 of add-subscription-limit-gate), over the startup law and the factory's
+     *     accounts
      */
     public FeedAutomaton feedAutomaton(
             Tracker tracker,
@@ -50,14 +59,20 @@ public record FeedAssembly(TimeEquipment time, IdleTiming idleTiming, int wipLim
             SlotLedger slotLedger,
             SlotRunner slotRunner,
             DirtyNotifier dirtyNotifier,
-            DaemonConditions conditions) {
+            DaemonConditions conditions,
+            ProviderConditions providerConditions) {
         // NFR-R3: the outage backoff reuses the Idle state's jittered interval, not a separate policy.
         // FR4: the retry's edge logging and the finished-decline latch measure on the feed's own
         //     clock (FR18 of supervise-daemon-loops-and-embed-dashboard): one time source per feed.
         var outageRetry = new FeedOutageRetry(
                 time.sleeper(), idleTiming::jittered, RepeatSuppressor.withDefaultRollUp(time.clock()));
         var resilience = new FeedResilience(
-                outageRetry, new FinishedDecline(RepeatSuppressor.withDefaultRollUp(time.clock())), conditions);
+                outageRetry,
+                new FinishedDecline(RepeatSuppressor.withDefaultRollUp(time.clock())),
+                conditions,
+                providerConditions,
+                // NFR-O1 of add-subscription-limit-gate: the hold's edges, on the feed's own clock.
+                new ProviderHoldLog(RepeatSuppressor.withDefaultRollUp(time.clock()), new ProviderHoldTexts(holdLine)));
         var cycle = new FeedCycle(
                 new FeedTracker(tracker, instanceId),
                 slotLedger,

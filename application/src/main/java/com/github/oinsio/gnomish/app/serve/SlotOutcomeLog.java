@@ -23,7 +23,8 @@ import org.slf4j.Logger;
  * <p>Takes the runner's own {@link Logger} rather than declaring one, so every line stays
  * attributed to the slot class an operator greps for.
  *
- * <p>Implements FR3, FR9 of harden-logging-observability; FR14 of add-sandbox-base-image.
+ * <p>Implements FR3, FR9 of harden-logging-observability; FR14 of add-sandbox-base-image; FR14 of
+ * add-subscription-limit-gate.
  */
 final class SlotOutcomeLog {
 
@@ -66,6 +67,11 @@ final class SlotOutcomeLog {
      * fix: under {@code serve} the daemon condition the slot reports writes the one opening WARN
      * (design D19 of add-sandbox-base-image), so a WARN here would be its second line.
      *
+     * <p>{@code ProviderHeld} takes the same DEBUG line, naming the executor and the hold: the
+     * feed's one WARN "held by a provider condition", through the repeat suppressor, is the
+     * operator's line under {@code serve} (NFR-O1 of add-subscription-limit-gate), and a hold met by
+     * every slot of one account would otherwise be one WARN per slot.
+     *
      * @param claimed the task the slot ran; never null
      * @param result the terminal result of that run; never null
      */
@@ -105,6 +111,12 @@ final class SlotOutcomeLog {
                         claimed.id(),
                         unmet.kind(),
                         unmet.reason().forLog());
+            case TakeResult.ProviderHeld held ->
+                log.debug(
+                        "slot for task {} released on a provider hold of executor '{}': {}",
+                        claimed.id(),
+                        held.condition().executor(),
+                        held.reason().forLog());
             case TakeResult.EmptyQueue _ ->
                 log.debug("slot for task {} reported an unexpected empty-queue result", claimed.id());
         }
@@ -113,7 +125,7 @@ final class SlotOutcomeLog {
     /**
      * FR3: the canonical task summary, emitted last so a {@code grep taskId=<id>} ends on it.
      * {@code EmptyQueue}/{@code Skipped}/{@code InfrastructureUnavailable}/{@code
-     * OperatorPreconditionUnmet} assemble to no summary —
+     * OperatorPreconditionUnmet}/{@code ProviderHeld} assemble to no summary —
      * no run happened, so there is nothing to summarize (the same boundary the ledger draws).
      *
      * @param result the terminal result to summarize; never null

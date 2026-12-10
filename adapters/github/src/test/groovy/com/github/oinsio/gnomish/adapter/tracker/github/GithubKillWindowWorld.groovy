@@ -11,8 +11,8 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.githubapi.GithubConditionalRequestCache
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration
 import com.github.tomakehurst.wiremock.http.RequestMethod
 import io.github.resilience4j.core.IntervalFunction
 import io.github.resilience4j.retry.RetryConfig
@@ -59,7 +59,7 @@ class GithubKillWindowWorld {
         tenure = null
         def registry = new FixtureIssueRegistry()
         faults = new KillAfterWrites(new FixtureGithubTransformer(registry))
-        wireMock = new WireMockServer(WireMockConfiguration.options().dynamicPort().extensions(faults))
+        wireMock = new WireMockServer(LoopbackWireMock.options().extensions(faults))
         wireMock.start()
         issue = registry.issueFor(ISSUE)
         issue.title('a task')
@@ -153,8 +153,7 @@ class GithubKillWindowWorld {
     }
 
     private Tracker newTracker(GithubDesignatorRules rules) {
-        def labels = new GithubStateLabels(FixtureSeeder.READY_LABEL, FixtureSeeder.WORKING_LABEL,
-                FixtureSeeder.NEEDS_HUMAN_LABEL, FixtureSeeder.DELIVERED_LABEL)
+        def labels = FixtureSeeder.LABELS
         def httpClient = new GithubHttpClient(GithubTestEndpoints.loopback(URI.create(wireMock.baseUrl())), 'kill-window-token', fastRetryConfig())
         def cache = new GithubConditionalRequestCache(httpClient)
         def labelOps = new GithubLabelOps(httpClient)
@@ -166,10 +165,9 @@ class GithubKillWindowWorld {
         } as ClaimEpochSource
         def markers = new GithubMarkerWriter(new GithubCommentUpsert(httpClient), epochs, KILLER, clock)
         new GithubTracker(
-                new GithubFeedQuery(cache, OWNER, REPO, FixtureSeeder.READY_LABEL),
-                new GithubTaskFetcher(cache, FixtureSeeder.WORKING_LABEL, FixtureSeeder.NEEDS_HUMAN_LABEL,
-                FixtureSeeder.DELIVERED_LABEL, rules),
-                new GithubClaimLease(httpClient, labelOps, FixtureSeeder.READY_LABEL, FixtureSeeder.WORKING_LABEL, clock),
+                new GithubFeedQuery(cache, OWNER, REPO, labels),
+                new GithubTaskFetcher(cache, labels, rules),
+                new GithubClaimLease(httpClient, labelOps, new GithubIssueReader(cache), labels, clock),
                 new GithubStateWrites(httpClient, labelOps, markers, FixtureSeeder.WORKING_LABEL,
                 FixtureSeeder.NEEDS_HUMAN_LABEL, FixtureSeeder.DELIVERED_LABEL, FixtureSeeder.READY_LABEL),
                 new GithubCorrespondence(markers),
@@ -178,7 +176,8 @@ class GithubKillWindowWorld {
                 new GithubOpenQuery(cache, OWNER, REPO, labels),
                 new GithubStaleClaimRemoval(httpClient, labelOps, markers, FixtureSeeder.WORKING_LABEL,
                 FixtureSeeder.READY_LABEL, clock),
-                new GithubIndexRepair(httpClient, labelOps, markers, labels, clock))
+                new GithubIndexRepair(httpClient, labelOps, markers, labels, clock),
+                new GithubConditions(new GithubIssues(cache, new GithubRepoRef(OWNER, REPO)), labelOps, labels))
     }
 
     private static RetryConfig fastRetryConfig() {

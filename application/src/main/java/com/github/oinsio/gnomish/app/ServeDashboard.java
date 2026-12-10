@@ -1,6 +1,9 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.FactoryProperties;
+import com.github.oinsio.gnomish.app.condition.DeclaredExecutors;
+import com.github.oinsio.gnomish.app.condition.ProviderConditions;
+import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import java.util.Optional;
 
@@ -57,10 +60,15 @@ final class ServeDashboard {
         if (!serveArguments.dashboard()) {
             return Optional.empty();
         }
+        Tracker reader = boardReaders.boardReader(bound, scope.instanceId());
         BoardSource source = new BoardSource(
-                boardReaders.boardReader(bound, scope.instanceId()),
+                reader,
                 bound.trackerConfig(),
-                factoryProperties.tracker());
+                factoryProperties.tracker(),
+                // FR9 of add-subscription-limit-gate: the board judges a held task as the feed does,
+                // over the conditions the reader lists, the startup law and the factory's accounts.
+                new ProviderConditions(
+                        reader, bound.accounts(), DeclaredExecutors.of(bound.definition()), time.clock()));
         return Optional.of(new DashboardWatch(
                 scope.registeredClone().layout(),
                 factoryProperties.instanceName(),

@@ -56,7 +56,7 @@ public final class TakeClaimAndWork {
             SlotWiring wiring, TakeResumeRunner resumeRunner, TakeContainerResumeRunner containerResumeRunner) {
         this.git = wiring.git();
         this.heartbeat = wiring.tenure().beat();
-        this.failures = new ClaimedRunFailureDispatch(new TakeCrashAbort(wiring.abort()));
+        this.failures = new ClaimedRunFailureDispatch(new TakeCrashAbort(wiring.abort()), wiring.providerHolds());
         this.router = new TakeWorkRouter(wiring, resumeRunner, containerResumeRunner);
     }
 

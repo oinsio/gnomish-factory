@@ -70,7 +70,9 @@ final class BoardTextRenderer {
                 + summary.finishedCount()
                 + " finished, "
                 + summary.wipHeldCount()
-                + " WIP-held";
+                + " WIP-held, "
+                + summary.heldCount()
+                + " held";
     }
 
     private void appendWorking(StringBuilder out, BoardModel model) {

@@ -45,6 +45,9 @@ class TakeCommandSpec extends Specification implements BareGitRepoFixture, TakeC
     List<OpenTask> openTasks = []
 
     def setup() {
+        // FR7, FR9 of add-subscription-limit-gate: a bare take reads the open provider conditions once;
+        // none is open in these scenarios.
+        tracker.listConditions() >> []
         // A real git repo (not just a bare .gnomish/ tree): explicit-mode's fresh claim goes
         // through TakeFreshClaim -> GitFreshTaskSupport, which creates a task branch off the
         // clone's current HEAD (mirrors TakeResumeSpecBase's own setup).

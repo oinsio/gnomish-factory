@@ -145,7 +145,7 @@ class PollCopySpec extends Specification {
         def candidate = new BuiltInCandidate(describeOf([Role.VERDICT], [Capability.POLL]), binding, [:], kitScratch)
 
         when:
-        def report = new ConformanceKit([defer: true], { Duration d -> } as Sleeper).run(candidate)
+        def report = new ConformanceKit([defer: true], [:], { Duration d -> } as Sleeper).run(candidate)
 
         then:
         report.verdicts()[KitCase.PENDING_POLL] instanceof CaseVerdict.Passed

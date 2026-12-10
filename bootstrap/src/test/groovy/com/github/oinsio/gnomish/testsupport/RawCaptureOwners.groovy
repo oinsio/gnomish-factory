@@ -84,6 +84,10 @@ class RawCaptureOwners {
             'TRACKER (transport): body is parsed into label names',
         ],
         [
+            'adapters/github/src/main/java/com/github/oinsio/gnomish/adapter/tracker/github/GithubIssues.java',
+            'TRACKER (transport): a write\'s body is parsed into an issue number or state; a listing\'s title and body are minted as TRACKER carriers by GithubIssueJson',
+        ],
+        [
             'adapters/github/src/main/java/com/github/oinsio/gnomish/adapter/tracker/github/GithubLabelProvisioner.java',
             'TRACKER (transport): body is parsed into label names',
         ],

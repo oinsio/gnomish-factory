@@ -1,7 +1,10 @@
 package com.github.oinsio.gnomish.board.json
 
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimVersion
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity
+import com.github.oinsio.gnomish.app.port.tracker.ConditionKey
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask
@@ -10,7 +13,11 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.take.BackoffPolicy
 import com.github.oinsio.gnomish.board.BoardModel
 import com.github.oinsio.gnomish.board.EligibilityInputs
+import com.github.oinsio.gnomish.board.EligibilityReason
+import com.github.oinsio.gnomish.board.ReadyRow
+import com.github.oinsio.gnomish.board.ReadySummary
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -41,7 +48,7 @@ class BoardJsonMapperSpec extends Specification {
     }
 
     private static BoardModel boardOf(List<ReadyTask> ready, List<OpenTask> open, boolean truncated) {
-        BoardModel.build(ready, open, truncated, NOW, new EligibilityInputs(BASE, CAP, open.size(), WIP_LIMIT))
+        BoardModel.build(ready, open, truncated, NOW, new EligibilityInputs(BASE, CAP, open.size(), WIP_LIMIT, FeedProviderConditions.emptyView()))
     }
 
     // Scenario: observability/tracker-board / Truncated window is honest
@@ -73,7 +80,7 @@ class BoardJsonMapperSpec extends Specification {
         row.id() == 'github:o/r#1'
         row.title() == 'title for github:o/r#1'
         !row.returned()
-        row.eligibility() == new EligibilityDto(true, null, null)
+        row.eligibility() == new EligibilityDto(true, null, null, null)
     }
 
     // Scenario: observability/tracker-board / JSON is versioned and self-describing
@@ -91,7 +98,7 @@ class BoardJsonMapperSpec extends Specification {
         def eligibility = mapper.toDto(model).ready().rows()[0].eligibility()
 
         then:
-        eligibility == new EligibilityDto(false, 'inBackoff', deadline.toString())
+        eligibility == new EligibilityDto(false, 'inBackoff', deadline.toString(), null)
     }
 
     def "a finished Ready row renders reason finished with no deadline"() {
@@ -105,7 +112,7 @@ class BoardJsonMapperSpec extends Specification {
         def eligibility = mapper.toDto(model).ready().rows()[0].eligibility()
 
         then:
-        eligibility == new EligibilityDto(false, 'finished', null)
+        eligibility == new EligibilityDto(false, 'finished', null, null)
     }
 
     // Scenario: observability/tracker-board / JSON needs no factory configuration to interpret
@@ -117,13 +124,13 @@ class BoardJsonMapperSpec extends Specification {
         def open = [
             new OpenTask(new TaskRef('github:o/r#10'), new TrackerTaskState.Working('holder-a'), null, UntrustedText.tracker('working title'))
         ]
-        def model = BoardModel.build(ready, open, false, NOW, new EligibilityInputs(BASE, CAP, 1, 1))
+        def model = BoardModel.build(ready, open, false, NOW, new EligibilityInputs(BASE, CAP, 1, 1, FeedProviderConditions.emptyView()))
 
         when:
         def dto = mapper.toDto(model)
 
         then: 'both numbers are the model\'s: the limit eligibility used and the open front it observed'
-        dto.ready().rows()[0].eligibility() == new EligibilityDto(false, 'wipHeld', null)
+        dto.ready().rows()[0].eligibility() == new EligibilityDto(false, 'wipHeld', null, null)
         dto.ready().openFrontCount() == model.openFrontCount()
         dto.ready().openFrontCount() == 1
         dto.ready().wipLimit() == model.wipLimit()
@@ -213,5 +220,27 @@ class BoardJsonMapperSpec extends Specification {
         then:
         json.contains('"version" : 1')
         json.contains('"generatedAt" : "' + NOW + '"')
+    }
+
+    // FR9 of add-subscription-limit-gate: a held row materializes its reason, the condition that
+    // holds it and that condition's reset instant (none when it holds until a human closes it)
+    def "a held Ready row renders reason held with its condition and reset instant (#resetsAt)"() {
+        given:
+        def row = new ReadyRow(new TaskRef('github:o/r#1'), UntrustedText.tracker('t'), true, new EligibilityReason.Held(
+                        new ConditionIdentity(new ConditionKey('claude', 'team-a'), new ModelScope(['opus'])), resetsAt))
+        def model = new BoardModel([row], [], [], ReadySummary.tally([row]), WIP_LIMIT, false, NOW)
+
+        when:
+        def dto = new BoardJsonMapper().toDto(model)
+
+        then:
+        dto.ready().rows()[0].eligibility() ==
+                new EligibilityDto(false, 'held', deadline, new HeldConditionDto('claude', 'team-a', ['opus']))
+        dto.ready().heldCount() == 1
+
+        where:
+        resetsAt || deadline
+        Instant.parse('2026-08-05T10:00:00Z') || '2026-08-05T10:00:00Z'
+        null || null
     }
 }

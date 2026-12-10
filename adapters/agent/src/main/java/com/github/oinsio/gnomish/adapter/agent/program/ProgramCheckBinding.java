@@ -7,7 +7,7 @@ import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableExcep
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptCommitWorkspace;
-import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
+import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.executorcontract.InfrastructureReason;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -39,7 +39,7 @@ import org.jspecify.annotations.Nullable;
  * a cannot-verify the operator sees, never an exception out of the check round.
  *
  * <p>Implements FR1, FR3, FR11, NFR-S1 of migrate-verify-to-executor-contract; FR15 of
- * extract-agent-round-runner; FR7 of add-decision-arbiter.
+ * extract-agent-round-runner; FR7 of add-decision-arbiter; FR4 of add-subscription-limit-gate.
  */
 public final class ProgramCheckBinding {
 
@@ -104,8 +104,8 @@ public final class ProgramCheckBinding {
         CheckEnvironmentSource.Acquired box;
         try {
             box = open.apply(commit, egress);
-        } catch (RuntimeDiskRefusedException refused) {
-            throw refused; // the run's operator precondition, never this request's answer (D17 as amended)
+        } catch (RunEndingRefusal refused) {
+            throw refused; // the run's refusal, never this request's answer (D3 of add-subscription-limit-gate)
         } catch (RuntimeException e) {
             // The source disposed what it built; the failure is this request's answer, reported by
             // the check round's outcome — one failure, one log, at the engine's decision.

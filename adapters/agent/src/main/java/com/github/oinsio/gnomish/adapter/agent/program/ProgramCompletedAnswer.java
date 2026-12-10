@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.agent.program;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.github.oinsio.gnomish.app.port.check.SarifResultReading;
 import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult;
@@ -8,9 +9,11 @@ import com.github.oinsio.gnomish.domain.engine.ToolTrace;
 import com.github.oinsio.gnomish.domain.engine.VerdictAnswer;
 import com.github.oinsio.gnomish.executorcontract.Answer;
 import com.github.oinsio.gnomish.executorcontract.AnswerReading;
+import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.ExecutorResult;
 import com.github.oinsio.gnomish.executorcontract.Role;
 import com.github.oinsio.gnomish.executorcontract.SarifRun;
+import com.github.oinsio.gnomish.executorcontract.Status;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +34,7 @@ import org.jspecify.annotations.Nullable;
  * before the mapping (design D22, human decision 2026-11-12), so the two cannot disagree.
  *
  * <p>Implements FR3, FR6 of define-executor-contract; FR1, FR5, FR6, FR19 of
- * migrate-verify-to-executor-contract.
+ * migrate-verify-to-executor-contract; FR17 of add-subscription-limit-gate.
  */
 final class ProgramCompletedAnswer {
 
@@ -66,6 +69,21 @@ final class ProgramCompletedAnswer {
     /** The contract's one reading of the result's answer, or {@code null} when it gave none. */
     static @Nullable AnswerReading readingOf(ExecutorResult result) {
         return result.answer() == null ? null : Answer.read(result.answer(), UntrustedText::subprocess);
+    }
+
+    /**
+     * The decision request a {@code completed} result asks, as the round's answer file states it (design
+     * D13 of add-subscription-limit-gate): the request its answer reads as, restated without the
+     * continuation key no reader takes, so an agent round's document is the one its result already
+     * carries ({@code AnswerOutcome.keyless}) and a program's states the same question and options; or
+     * {@code null} when the result is not completed or its answer is absent or no decision request.
+     */
+    static @Nullable JsonNode askedOf(ExecutorResult result) {
+        if (result.status() == Status.COMPLETED
+                && readingOf(result) instanceof AnswerReading.Parsed(Answer.DecisionRequest asked)) {
+            return ExecutorContractJson.answerTree(new Answer.DecisionRequest(asked.question(), asked.options(), null));
+        }
+        return null;
     }
 
     /**

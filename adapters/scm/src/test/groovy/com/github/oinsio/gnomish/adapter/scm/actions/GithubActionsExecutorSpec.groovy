@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.executorcontract.RoleInputs
 import com.github.oinsio.gnomish.executorcontract.SarifLevel
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.UsageProvenance
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.tomakehurst.wiremock.WireMockServer
 import spock.lang.Specification
@@ -27,7 +28,7 @@ import spock.lang.Specification
  */
 class GithubActionsExecutorSpec extends Specification {
 
-    WireMockServer platform = new WireMockServer(0)
+    WireMockServer platform = LoopbackWireMock.server()
 
     def setup() {
         platform.start()

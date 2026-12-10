@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimVersion;
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,8 +41,22 @@ public final class BoardLabels {
             case null -> null;
             case EligibilityReason.InBackoff inBackoff -> "in backoff until " + inBackoff.deadline();
             case EligibilityReason.Finished ignored -> "finished";
+            case EligibilityReason.Held held -> heldAnnotation(held);
             case EligibilityReason.WipHeld ignored -> "WIP-held";
         };
+    }
+
+    /**
+     * Names the provider condition that holds a row (FR9 of add-subscription-limit-gate): its
+     * executor, account and model scope, and until when it holds.
+     */
+    private static String heldAnnotation(EligibilityReason.Held held) {
+        List<String> families = held.condition().scope().families();
+        Instant resetsAt = held.resetsAt();
+        return "held by " + held.condition().key().executor() + " under account "
+                + held.condition().key().account() + " ("
+                + (families.isEmpty() ? "every model" : String.join(", ", families)) + ") "
+                + (resetsAt == null ? "until a human closes its condition task" : "until " + resetsAt);
     }
 
     /**

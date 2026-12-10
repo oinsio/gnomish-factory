@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.condition.ConditionWiring;
 import com.github.oinsio.gnomish.app.console.DialogConsole;
 import com.github.oinsio.gnomish.app.port.TaskRepository;
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds;
@@ -205,6 +206,16 @@ public interface RunAssembly {
      * @return a new assembly identical but for the attached source; never null
      */
     RunAssembly withPipelineSource(PipelineSource pipelineSource);
+
+    /**
+     * Returns a copy of this assembly whose runs build their round port from {@code wiring}, over the
+     * law each run is bound to (design D18 of add-subscription-limit-gate): {@code take} and {@code
+     * serve} attach their binding where they attach the pipeline source; {@code run} attaches none.
+     *
+     * @param wiring the invocation's condition wiring; never null
+     * @return a new assembly identical but for the condition wiring; never null
+     */
+    RunAssembly withConditionWiring(ConditionWiring wiring);
 
     /**
      * Reads the task tier of the law {@code binding} names — the definition that governs one task,

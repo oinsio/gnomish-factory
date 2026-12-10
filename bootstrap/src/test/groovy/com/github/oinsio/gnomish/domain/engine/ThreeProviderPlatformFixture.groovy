@@ -10,8 +10,8 @@ import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration
 import java.nio.file.Path
 import java.time.Duration
 import java.time.InstantSource
@@ -62,8 +62,7 @@ class ThreeProviderPlatformFixture {
         redSha = attempts.attempt('red')
         def keystore = LoopbackTlsFixture.keystore(tempDir)
         previousSslContext = LoopbackTlsFixture.install(keystore)
-        wireMock = new WireMockServer(WireMockConfiguration.options()
-                .dynamicPort()
+        wireMock = new WireMockServer(LoopbackWireMock.options()
                 .dynamicHttpsPort()
                 .keystorePath(keystore.toString())
                 .keystoreType('PKCS12')

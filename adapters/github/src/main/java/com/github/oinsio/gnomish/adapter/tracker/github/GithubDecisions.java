@@ -80,7 +80,8 @@ public final class GithubDecisions {
                         null,
                         tenure,
                         markerWriter.instanceId(),
-                        clock.instant()));
+                        clock.instant(),
+                        null));
     }
 
     /** Returns the index (in comment order) of the latest ACK-kind marker, or empty if none is present. */

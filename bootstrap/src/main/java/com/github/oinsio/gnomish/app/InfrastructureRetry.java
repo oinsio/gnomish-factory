@@ -123,7 +123,8 @@ final class InfrastructureRetry {
                 last.pollAfterMillis(),
                 last.pendingState(),
                 last.details(),
-                last.infrastructureReason());
+                last.infrastructureReason(),
+                last.providerHold());
     }
 
     /** The last try's reason headed by the count; factory words only, the token left to the mapping. */

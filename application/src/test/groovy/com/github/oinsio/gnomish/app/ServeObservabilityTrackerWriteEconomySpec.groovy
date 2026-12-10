@@ -4,6 +4,11 @@ import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRecord
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef
+import com.github.oinsio.gnomish.app.port.tracker.ConditionTask
+import com.github.oinsio.gnomish.app.port.tracker.ConditionText
 import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
@@ -144,6 +149,17 @@ class ServeObservabilityTrackerWriteEconomySpec extends Specification {
         RepairIndexResult repairIndex(TaskRef ref, TrackerFacts observedFacts) {
             null
         }
+
+        List<ConditionTask> listConditions() {
+            []
+        }
+
+        ConditionRef recordCondition(ConditionRef open, ConditionRecord record, ConditionText text) {
+            null
+        }
+        void closeCondition(ConditionRef ref) { }
+        void callHumanOnCondition(ConditionRef ref) { }
+        void markHeld(TaskRef ref, ConditionIdentity condition, String note) { }
     }
 
     private static TakeResult.Delivered scriptedResult() {

@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.ServeProperties
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO
 import com.github.oinsio.gnomish.app.port.git.TaskGit
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.run.SandboxImageReadiness
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
@@ -11,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
 import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
+import java.time.ZoneOffset
 
 /**
  * Builds a {@link ServeCommand} for the serve specs the way the composition root does — through
@@ -43,12 +45,13 @@ final class ServeCommands {
         def resolvedClone = RegisteredCloneFixture.provider(clone)
         def scope = RegisteredCloneFixture.projectScope(resolvedClone, factoryProperties)
         def slotWiringFactory = new SlotWiringFactory(
-                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource())
+                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource(), new ProviderHoldLine(ZoneOffset.UTC))
         def runtimeAssembly = new ServeRuntimeAssembly(
                 slotWiringFactory,
                 // One time equipment for the whole daemon, the assembly's, as the root hands its one
                 // bean to both (design D20 of supervise-daemon-loops-and-embed-dashboard).
-                new ServeAssembly(factoryProperties, serveProperties, assembly.timeEquipment(), resolvedClone),
+                new ServeAssembly(factoryProperties, serveProperties, assembly.timeEquipment(), resolvedClone,
+                new ProviderHoldLine(ZoneOffset.UTC)),
                 git,
                 sandboxLifecyclePass,
                 // The host-only sandbox config every caller's bundle was built with: the bundle no
@@ -67,7 +70,8 @@ final class ServeCommands {
                 new SandboxProperties('gnomish/fixture-image', null, null, null, null, false, null, null, null, null, null, null), { endpoint -> } as com.github.oinsio.gnomish.app.EgressProbe, {
                     -> new DiskHeadroom(100, 100, 100, 100, DiskThresholds.DEFAULTS)
                 } as RuntimeDiskProbe),
-                errorConsole)
+                errorConsole,
+                factoryProperties.providerAccounts())
         new ServeCommand(runtimeAssembly, startupGates, scope, serveProperties, trackerWiring, starter, errorConsole)
     }
 }

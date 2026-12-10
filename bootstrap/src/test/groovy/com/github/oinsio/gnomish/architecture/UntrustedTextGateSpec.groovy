@@ -275,6 +275,17 @@ class UntrustedTextGateSpec extends Specification {
         ' mint again in the agent family',
         'com.github.oinsio.gnomish.adapter.agent.claude.TokenUsageMapper':
         'the round\'s model id into a telemetry key, held to ModelIdSyntax',
+        // FR1, design D1 of add-subscription-limit-gate (task 3.2): the scope a rejected rate-limit
+        //     event's limit type names.
+        'com.github.oinsio.gnomish.adapter.agent.claude.RateLimitScope':
+        'a rejected rate-limit event\'s limit type into a ModelScope whose one word is held to the' +
+        ' contract\'s family grammar (ProviderHold.FAMILY_PATTERN)',
+        // FR5, NFR-S1 of add-subscription-limit-gate (task 7.3): the record line of a condition issue,
+        //     whose body a human may edit.
+        'com.github.oinsio.gnomish.adapter.tracker.github.GithubConditionRecord':
+        'a condition issue body\'s first line into a ConditionRecord whose executor, account, reason and' +
+        ' families are held to one token grammar, its instance to InstanceIdSyntax and its instants to' +
+        ' ISO-8601, or into Unreadable',
         // FR11, NFR-S4 of define-executor-contract: the working-copy-unchanged check's view, read
         // once BoundedCapture minted it at capture instead of handing the check a String.
         'com.github.oinsio.gnomish.adapter.agent.program.StatusEntries':

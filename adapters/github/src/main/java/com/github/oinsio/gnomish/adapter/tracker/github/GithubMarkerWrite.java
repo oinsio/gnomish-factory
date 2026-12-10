@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.tracker.github;
 
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity;
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
@@ -10,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  * more-than-7-parameters rule of {@code .claude/rules/process-invariants.md}: the flat signature
  * held four adjacent {@code String} parameters, a transposition hazard named components remove.
  *
- * <p>Implements FR11 of harden-task-branch-contract.
+ * <p>Implements FR11 of harden-task-branch-contract, FR9 of add-subscription-limit-gate.
  *
  * @param kind the marker kind
  * @param scope the occurrence this write belongs to, appended to the kind in the content identity
@@ -22,6 +23,9 @@ import org.jspecify.annotations.Nullable;
  * @param at the marker's own timestamp — the recorded fact's time where the caller has one (an
  *     {@code AbortRecord}'s {@code at}, which the abort-facts fold reads back), not the moment the
  *     write happens to be re-driven
+ * @param held the condition a {@code held} marker names, its key and model scope (FR9, D20 of
+ *     add-subscription-limit-gate), or
+ *     {@code null} on every other kind
  */
 public record GithubMarkerWrite(
         GithubMarkerKind kind,
@@ -30,4 +34,5 @@ public record GithubMarkerWrite(
         @Nullable String reason,
         @Nullable ClaimEpoch epoch,
         String author,
-        Instant at) {}
+        Instant at,
+        @Nullable ConditionIdentity held) {}

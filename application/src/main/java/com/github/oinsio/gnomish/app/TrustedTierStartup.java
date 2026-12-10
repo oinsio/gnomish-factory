@@ -53,9 +53,15 @@ final class TrustedTierStartup {
      * @param defaultBranch the branch origin named as its default, typed so no later holder can
      *     stand in a value origin never reported (FR4, FR10, M2)
      * @param lawCommit the refreshed tip the definition was read from
+     * @param accounts the factory's provider accounts, graded against {@code definition} (FR12 of
+     *     add-subscription-limit-gate)
      */
     record StartupLaw(
-            PipelineDefinition definition, BaseDefinition base, DefaultBranch defaultBranch, ObjectId lawCommit) {}
+            PipelineDefinition definition,
+            BaseDefinition base,
+            DefaultBranch defaultBranch,
+            ObjectId lawCommit,
+            ProviderAccounts accounts) {}
 
     /**
      * Binds the trusted tier from the refreshed default branch of the clone at {@code dir}.
@@ -65,14 +71,21 @@ final class TrustedTierStartup {
      * @param pipelineSource where the definition is read from by binding; never null
      * @param registry known tracker adapter factories, asked which designator kinds the configured
      *     adapter extracts once the {@code tracker} section is mapped; never null
+     * @param configuredAccounts the operator's {@code factory.provider-accounts}, graded against the
+     *     loaded definition; never null
      * @return the bound startup law; never null
      * @throws DefaultBranchUnboundException if the default branch cannot be established or
      *     refreshed
-     * @throws PipelineLoadFailedException if the definition at the refreshed tip fails to load
+     * @throws PipelineLoadFailedException if the definition at the refreshed tip fails to load, or
+     *     the operator's provider accounts name an executor it does not know or an invalid account
      * @throws IOException if the law cannot be read at all — an I/O fault
      */
     static StartupLaw bind(
-            Path dir, BaseRefGit baseRefs, PipelineSource pipelineSource, Map<String, TrackerAdapterFactory> registry)
+            Path dir,
+            BaseRefGit baseRefs,
+            PipelineSource pipelineSource,
+            Map<String, TrackerAdapterFactory> registry,
+            Map<String, String> configuredAccounts)
             throws IOException {
         DefaultBranch branch = discover(dir, baseRefs);
         String tip = refresh(dir, baseRefs, branch);
@@ -80,7 +93,12 @@ final class TrustedTierStartup {
                 LawBinding.atRevision(dir, tip), ConfiguredDesignatorKinds.fromRegistry(registry));
         return switch (bound.outcome()) {
             case LoadOutcome.Loaded(var definition) ->
-                new StartupLaw(definition, bound.base(), branch, bound.lawCommit());
+                new StartupLaw(
+                        definition,
+                        bound.base(),
+                        branch,
+                        bound.lawCommit(),
+                        ProviderAccounts.graded(configuredAccounts, definition));
             case LoadOutcome.Invalid(List<ConfigError> errors) ->
                 throw new PipelineLoadFailedException(errors.stream()
                         .map(error -> error.render().forConsole())

@@ -124,7 +124,8 @@ final class ScmStatusResults {
                 null,
                 null,
                 null,
-                InfrastructureReason.NO_RESULT);
+                InfrastructureReason.NO_RESULT,
+                null);
     }
 
     private static ExecutorResult pending(

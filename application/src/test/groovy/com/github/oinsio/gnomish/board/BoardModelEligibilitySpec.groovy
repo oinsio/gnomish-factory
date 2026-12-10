@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.board
 
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
@@ -44,7 +45,7 @@ class BoardModelEligibilitySpec extends Specification {
         ]
 
         when: 'the model is built with the scenario\'s WIP parameters'
-        def model = BoardModel.build(readyTasks, [], false, NOW, new EligibilityInputs(BASE, CAP, openFrontCount, wipLimit))
+        def model = BoardModel.build(readyTasks, [], false, NOW, new EligibilityInputs(BASE, CAP, openFrontCount, wipLimit, FeedProviderConditions.emptyView()))
 
         then: 'the row carries exactly the expected reason'
         model.readyRows()[0].eligibilityReason() == expectedReason

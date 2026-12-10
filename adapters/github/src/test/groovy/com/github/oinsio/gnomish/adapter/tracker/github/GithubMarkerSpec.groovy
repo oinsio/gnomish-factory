@@ -1,6 +1,9 @@
 package com.github.oinsio.gnomish.adapter.tracker.github
 
 import ch.qos.logback.classic.Level
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity
+import com.github.oinsio.gnomish.app.port.tracker.ConditionKey
+import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -56,8 +59,11 @@ class GithubMarkerSpec extends Specification {
         def at = Instant.parse('2026-07-20T12:00:00Z')
         def humanText = '🤖 gnomish: ' + (kind as GithubMarkerKind).name().toLowerCase()
 
-        when:
-        def body = GithubMarker.render(kind as GithubMarkerKind, 'gnomish-factory-x7k2q1', at, humanText)
+        when: 'a held marker carries the condition it names, without which it does not parse'
+        def held = kind == GithubMarkerKind.HELD ? new ConditionIdentity(new ConditionKey('claude', 'default'), new ModelScope(['fable'])) : null
+        def body = GithubMarker.render(
+                GithubMarkerJson.fields(kind as GithubMarkerKind, 'gnomish-factory-x7k2q1', at, null, null, null, held),
+                humanText)
         def parsed = GithubMarker.parse(body)
 
         then:
@@ -69,6 +75,7 @@ class GithubMarkerSpec extends Specification {
         // Compared as a carrier: the round trip is about the bytes, and the human text is
         // legitimately multi-line, which the log exit would flatten.
         parsed.get().humanText() == UntrustedText.tracker(humanText)
+        parsed.get().held() == held
 
         where:
         kind << GithubMarkerKind.values()

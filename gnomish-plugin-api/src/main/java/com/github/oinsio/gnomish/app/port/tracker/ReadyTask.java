@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app.port.tracker;
 
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One entry of {@code listReady}: a task's identity in adapter queue order,
@@ -33,10 +34,16 @@ import java.util.Objects;
  * claim marker (FR19 of harden-task-branch-contract). It rides the per-issue enrichment read the
  * feed already performs and costs no additional tracker call.
  *
+ * <p>{@code heldBy} is the held fact (design D7 of add-subscription-limit-gate): the identity of
+ * the condition the task's latest held marker names — its key and model scope (design D20) —
+ * when no claim followed that marker, and null otherwise. Like {@code returned}, it is derived from the history the listing already reads and
+ * costs no extra request; whether the condition still holds, and for which factory, is core policy.
+ *
  * <p>Implements FR1, FR10 of add-tracker-port. Implements FR7 of
  * add-factory-serve. Implements FR1 of enforce-finish-terminality (the {@code
  * finished} fact). Implements FR7, NFR-P1 of add-board-command (the {@code
- * title} component).
+ * title} component). Implements FR9, FR16 of add-subscription-limit-gate (the
+ * {@code heldBy} component).
  *
  * @param ref the task's canonical identity; never null
  * @param abortFacts the task's abort history as reported by the adapter; never null
@@ -49,9 +56,17 @@ import java.util.Objects;
  * @param claim the entry's claim footprint, resolved from the enrichment read the feed already
  *     performs — a ready-labeled task still carrying one is a ghost the sweep repairs, never a
  *     cleanly claimable task; never null
+ * @param heldBy the identity of the condition the task's latest held marker names when no claim
+ *     followed that marker, or {@code null} when the task is not held
  */
 public record ReadyTask(
-        TaskRef ref, AbortFacts abortFacts, boolean returned, boolean finished, UntrustedText title, ClaimFacts claim) {
+        TaskRef ref,
+        AbortFacts abortFacts,
+        boolean returned,
+        boolean finished,
+        UntrustedText title,
+        ClaimFacts claim,
+        @Nullable ConditionIdentity heldBy) {
 
     public ReadyTask {
         Objects.requireNonNull(title, "title");
@@ -59,7 +74,8 @@ public record ReadyTask(
     }
 
     /**
-     * The entry as a reader with no claim observation of its own builds it: no claim footprint.
+     * The entry as a reader with no claim observation and no held marker of its own builds it: no
+     * claim footprint, held by nothing.
      *
      * @param ref the task's canonical identity; never null
      * @param abortFacts the task's abort history; never null
@@ -68,6 +84,6 @@ public record ReadyTask(
      * @param title the task's title; never null
      */
     public ReadyTask(TaskRef ref, AbortFacts abortFacts, boolean returned, boolean finished, UntrustedText title) {
-        this(ref, abortFacts, returned, finished, title, new ClaimFacts.None());
+        this(ref, abortFacts, returned, finished, title, new ClaimFacts.None(), null);
     }
 }

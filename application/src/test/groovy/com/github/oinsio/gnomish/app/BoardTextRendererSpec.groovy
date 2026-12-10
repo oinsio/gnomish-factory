@@ -134,7 +134,7 @@ class BoardTextRendererSpec extends Specification {
         def text = renderer.render(board)
 
         then:
-        text.contains('7 queued, 3 eligible, 2 in backoff, 1 finished, 1 WIP-held')
+        text.readLines().contains('Ready (7 queued, 3 eligible, 2 in backoff, 1 finished, 1 WIP-held, 0 held)')
     }
 
     // spec scenario "Returned task is distinguished"

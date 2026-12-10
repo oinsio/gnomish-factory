@@ -39,3 +39,9 @@
 
 [pending-bad-hint]
 {"status":"pending","pendingKey":"reference-deferred","pollAfterMillis":-1,"usage":{"provenance":"ABSENT"}}
+
+[quota-hold]
+{"status":"failed","failureClass":"infrastructure","reason":"the weekly limit for this model family is reached","infrastructureReason":"quota","resumeAt":1800000000,"modelScope":["opus"],"usage":{"provenance":"ABSENT"}}
+
+[quota-hold-dated]
+{"status":"failed","failureClass":"infrastructure","reason":"the weekly limit for this model family is reached","infrastructureReason":"quota","resumeAt":"2027-01-15T00:00:00Z","modelScope":["opus"],"usage":{"provenance":"ABSENT"}}

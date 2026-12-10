@@ -13,9 +13,12 @@ import java.util.List;
  * Transitions between {@link TrackerTaskState}s are initiated only by the factory or by a human
  * in the tracker UI, never by the gnome (FR2). Methods carrying a report or note accept finished
  * text plus structural fields, never an engine domain model (FR1).
- * <p>Implements FR1 of add-tracker-port.
+ *
+ * <p>It extends {@link ConditionTracker}, the condition-task surface (FR16 of add-subscription-limit-gate);
+ * no task operation here reports, fetches or claims a condition task (FR15 of the same change).
+ * <p>Implements FR1 of add-tracker-port. Implements FR15, FR16 of add-subscription-limit-gate.
  */
-public interface Tracker {
+public interface Tracker extends ConditionTracker {
 
     /**
      * Returns up to {@code limit} unclaimed tasks in adapter queue order, each

@@ -212,7 +212,7 @@ class GithubTrackerSubsectionValidatorSpec extends Specification {
         then:
         errors == [
             new ConfigError(FILE, 'tracker.github.labels.bogus',
-            "unknown label key 'bogus'; expected one of ready, working, needs-human, delivered")
+            "unknown label key 'bogus'; expected one of ready, working, needs-human, delivered, condition")
         ]
     }
 
@@ -269,7 +269,7 @@ class GithubTrackerSubsectionValidatorSpec extends Specification {
             new ConfigError(FILE, 'tracker.github.labels.ready.color',
             "'nothex' is not a valid 6-digit hex color (e.g. '2ea44f', no leading '#')"),
             new ConfigError(FILE, 'tracker.github.labels.bogus2',
-            "unknown label key 'bogus2'; expected one of ready, working, needs-human, delivered")
+            "unknown label key 'bogus2'; expected one of ready, working, needs-human, delivered, condition")
         ] as Set
     }
 

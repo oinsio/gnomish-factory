@@ -142,6 +142,31 @@ public final class TrackerHealthTracker implements Tracker {
         return call(() -> delegate.repairIndex(ref, observedFacts));
     }
 
+    @Override
+    public List<ConditionTask> listConditions() {
+        return call(delegate::listConditions);
+    }
+
+    @Override
+    public ConditionRef recordCondition(@Nullable ConditionRef open, ConditionRecord record, ConditionText text) {
+        return call(() -> delegate.recordCondition(open, record, text));
+    }
+
+    @Override
+    public void closeCondition(ConditionRef ref) {
+        call(() -> delegate.closeCondition(ref));
+    }
+
+    @Override
+    public void callHumanOnCondition(ConditionRef ref) {
+        call(() -> delegate.callHumanOnCondition(ref));
+    }
+
+    @Override
+    public void markHeld(TaskRef ref, ConditionIdentity condition, String note) {
+        call(() -> delegate.markHeld(ref, condition, note));
+    }
+
     /** Runs a void delegate call through the same success/failure accounting as {@link #call}. */
     private void call(Runnable op) {
         call(() -> {

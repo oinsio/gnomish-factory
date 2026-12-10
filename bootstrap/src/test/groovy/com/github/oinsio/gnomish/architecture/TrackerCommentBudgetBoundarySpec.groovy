@@ -63,6 +63,7 @@ class TrackerCommentBudgetBoundarySpec extends Specification {
      * </ul>
      */
     private static final List<String> HAND_BUILT_CLAIMING_TRACKERS = [
+        'application/src/test/groovy/com/github/oinsio/gnomish/app/lease/EpochRecordingTrackerConditionSpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/lease/EpochRecordingTrackerSpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/lease/EpochRecordingTrackerTenureSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/TakeDispositionSpec.groovy',

@@ -39,7 +39,7 @@ class DashboardWatchSpec extends Specification {
 
     private DashboardWatch newWatch(Path out = homeDir.resolve('dashboard.html'), RecordingReadOnlyTracker source = tracker) {
         new DashboardWatch(layout, 'nightly', out,
-                new BoardSource(source, new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null)),
+                new BoardSource(source, new TrackerConfig('github', 3), new FactoryProperties.Tracker(null, null), FeedProviderConditions.none()),
                 VirtualTimeEquipment.on(clock, Stub(Sleeper)))
     }
 

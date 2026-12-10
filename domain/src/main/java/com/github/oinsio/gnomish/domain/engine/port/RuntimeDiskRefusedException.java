@@ -9,18 +9,19 @@ import java.util.Locale;
  * condition, thrown before a box is created when the free bytes or inodes stay under the
  * thresholds after the factory disposed its own unowned leftovers.
  *
- * <p>Declared here, beside the engine, because the engine's catch sites rethrow it by its type
- * before they classify anything (the round runner, the verify orchestrator, and the check bindings
- * one layer out): met anywhere in a run it ends the run as an unmet operator precondition, never as
- * a round's or a check's infrastructure failure. {@code OperatorPreconditionRefusals} names it the
- * {@code RUNTIME_DISK} precondition.
+ * <p>A {@link RunEndingRefusal}: the engine's catch sites rethrow it by that supertype before they
+ * classify anything (the round runner, the verify orchestrator, and the check bindings one layer
+ * out; design D3 of add-subscription-limit-gate): met anywhere in a run it ends the run as an unmet
+ * operator precondition, never as a round's or a check's infrastructure failure.
+ * {@code OperatorPreconditionRefusals} names it, by this concrete type, the {@code RUNTIME_DISK}
+ * precondition.
  *
  * <p>Its message is the operator's line: the free and the required space, and the command that
  * shows what holds it.
  *
- * <p>Implements FR14, UX3 of harden-verification-integrity.
+ * <p>Implements FR14, UX3 of harden-verification-integrity; FR4 of add-subscription-limit-gate.
  */
-public final class RuntimeDiskRefusedException extends RuntimeException {
+public final class RuntimeDiskRefusedException extends RunEndingRefusal {
 
     @Serial
     private static final long serialVersionUID = 1L;

@@ -39,7 +39,8 @@ import org.jspecify.annotations.Nullable;
  * <p>The {@code Workspace} cast mirrors {@link MidRoundPushRounds}: host requests carry a {@link
  * DirectoryWorkspace} by construction.
  *
- * <p>Implements FR19 of migrate-verify-to-executor-contract; FR10 of extract-agent-round-runner.
+ * <p>Implements FR19 of migrate-verify-to-executor-contract; FR10 of extract-agent-round-runner; FR8 of
+ * add-subscription-limit-gate.
  */
 final class SnapshottingStageExecutor implements StageExecutor {
 
@@ -76,6 +77,17 @@ final class SnapshottingStageExecutor implements StageExecutor {
         ExecutionResult result = delegate.poll(request, turn);
         return snapshotted(
                 request, result, ExecutorOutcomeClassifier.verifiable(result) ? RoundClose.VERIFIABLE : null);
+    }
+
+    /**
+     * The record question, forwarded down the chain as {@code execute} is (design D19 of
+     * add-subscription-limit-gate): the chain below holds no executor answering from the record, so the
+     * answer is its no — forwarded all the same, since a relay that answers for its delegate is the
+     * defect {@code DelegatingDecoratorCompletenessSpec} gates.
+     */
+    @Override
+    public boolean answersFromRecord(Request request) {
+        return delegate.answersFromRecord(request);
     }
 
     private ExecutionResult snapshotted(Request request, ExecutionResult result, @Nullable RoundClose close) {

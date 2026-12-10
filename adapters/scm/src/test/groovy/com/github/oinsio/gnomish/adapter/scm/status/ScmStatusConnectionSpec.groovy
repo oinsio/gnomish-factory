@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.app.port.secrets.SecretsProvider
 import com.github.oinsio.gnomish.domain.egress.EgressRefusal
 import com.github.oinsio.gnomish.domain.egress.EgressRefusedException
 import com.github.oinsio.gnomish.executorcontract.Status
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.httpegress.EgressAdmission
 import com.github.oinsio.gnomish.httpegress.EgressAllowlist
 import com.github.oinsio.gnomish.httpegress.OperatorEgress
@@ -30,7 +31,7 @@ class ScmStatusConnectionSpec extends Specification {
 
     private static final String KEY = 'factory.check.scm-status.api-url'
 
-    WireMockServer scm = new WireMockServer(0)
+    WireMockServer scm = LoopbackWireMock.server()
 
     def setup() {
         scm.start()

@@ -24,7 +24,7 @@ class PipelineStartupSpec extends Specification {
     private final PipelineStartup startup = new PipelineStartup(TrackerValidatorStub.plainSource(), { Path root ->
         opened << root
         new DirectoryWorkspace(root)
-    } as WorkspaceFactory)
+    } as WorkspaceFactory, new com.github.oinsio.gnomish.FactoryProperties('test-instance', null, null, null))
 
     private void write(String relative, String text) {
         GnomishProjectFixture.writeGnomishFile(projectRoot, relative, text)

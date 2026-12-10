@@ -13,8 +13,8 @@ import com.github.oinsio.gnomish.app.port.secrets.SecretsProvider
 import com.github.oinsio.gnomish.app.project.FactoryHome
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -37,7 +37,7 @@ class GithubTokenSourceSpec extends Specification {
     WireMockServer github
 
     def setup() {
-        github = new WireMockServer(WireMockConfiguration.options().dynamicPort())
+        github = new WireMockServer(LoopbackWireMock.options())
         github.start()
         github.stubFor(get(urlMatching('/repos/acme/widgets/labels.*')).willReturn(aResponse().withStatus(200).withBody('[]')))
         github.stubFor(post(urlMatching('/repos/acme/widgets/labels')).willReturn(aResponse().withStatus(201).withBody('{}')))

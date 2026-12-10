@@ -4,16 +4,24 @@ import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.git.CloneRefFormatRefusedException
 import com.github.oinsio.gnomish.app.port.git.DivergedBranchException
 import com.github.oinsio.gnomish.app.port.git.SampleBoundaryViolation
+import com.github.oinsio.gnomish.app.port.run.ProviderHold
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldRefusal
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity
+import com.github.oinsio.gnomish.app.port.tracker.ConditionKey
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.app.take.TakeCrashAbort
 import com.github.oinsio.gnomish.app.take.TakeResult
+import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
+import java.time.Instant
 import spock.lang.Specification
 import spock.lang.Unroll
 
@@ -32,7 +40,15 @@ import spock.lang.Unroll
 class ClaimedRunFailureDispatchSpec extends Specification implements RunChainFakes {
 
     private ClaimedRunFailureDispatch dispatch(Tracker tracker) {
-        new ClaimedRunFailureDispatch(new TakeCrashAbort(new AbortFuse(new AbortHandler(tracker, new VirtualClock()), 3)))
+        new ClaimedRunFailureDispatch(new TakeCrashAbort(new AbortFuse(new AbortHandler(tracker, new VirtualClock()), 3)), ProviderHoldFixture.recorder(tracker, new VirtualClock()))
+    }
+
+    /** A tracker mock that lists no condition and names the condition task a record creates. */
+    private Tracker heldTracker() {
+        Mock(Tracker) {
+            listConditions() >> []
+            recordCondition(*_) >> new ConditionRef('condition-1')
+        }
     }
 
     // FR9, D16: a deliberate, dedicated-exit-code failure of a CLAIMED run keeps its exit code —
@@ -138,6 +154,99 @@ class ClaimedRunFailureDispatchSpec extends Specification implements RunChainFak
 
         cleanup:
         logs.detach()
+    }
+
+    // FR14, D4 of add-subscription-limit-gate: a provider hold the claimed run met is the
+    // account's, not the task's; FR5, NFR-R1 (design D10): the condition is recorded and the task
+    // marked before the release.
+    // account's, not the task's. The claim is released plain — no abort marker, no park — and the
+    // run ends on the typed result carrying the hold's facts and the factory's sentence around the
+    // recorder's take line (its wording is ProviderHoldTextsSpec's).
+    @Unroll
+    def "FR14: a #reason hold ends the claimed run on the provider-held result after a plain release"() {
+        given:
+        def tracker = heldTracker()
+        def refused = new ProviderHoldRefusal('claude', reason, resetsAt, ModelScope.ALL)
+
+        when:
+        def result = dispatch(tracker).onFailure(takeOrder(readyTask(), tracker), refused)
+
+        then: 'the condition is recorded first'
+        1 * tracker.recordCondition(null, _, _) >> new ConditionRef('condition-1')
+
+        then: 'the task is marked as held by it'
+        1 * tracker.markHeld(REF, new ConditionIdentity(new ConditionKey('claude', 'default'), ModelScope.ALL), _)
+
+        then: 'the claim is released last'
+        1 * tracker.release(REF)
+        0 * tracker.recordAbort(_, _)
+        0 * tracker.park(_, _, _)
+
+        and:
+        result instanceof TakeResult.ProviderHeld
+        def held = (TakeResult.ProviderHeld) result
+        held.condition() == new ProviderHold('claude', reason, resetsAt, ModelScope.ALL)
+        held.reason().forLog() == "Task ${REF.id()} claim released (the reaper returns it to Ready after the claim TTL): " +
+                ProviderHoldFixture.recorder(tracker, new VirtualClock()).takeLine(refused)
+
+        where:
+        reason | resetsAt
+        InfrastructureReason.QUOTA | Instant.parse('2027-01-15T08:00:00Z')
+        InfrastructureReason.CREDIT | null
+    }
+
+    // FR14, D4 of add-subscription-limit-gate; NFR-R2 of add-tracker-port: a release the tracker
+    // refuses is the dispatch's one coded ERROR, and the run still ends on the typed result.
+    def "FR14: a failed release of a provider hold is logged and the result still returned"() {
+        given:
+        def tracker = heldTracker()
+        def logs = LogCaptureSupport.attach(ClaimedRunFailureDispatch)
+
+        when:
+        def result = dispatch(tracker).onFailure(takeOrder(readyTask(), tracker),
+                new ProviderHoldRefusal('claude', InfrastructureReason.QUOTA, null, ModelScope.ALL))
+
+        then:
+        1 * tracker.release(REF) >> {
+            throw new IllegalStateException('tracker is down')
+        }
+
+        and:
+        result instanceof TakeResult.ProviderHeld
+
+        and:
+        def errors = logs.list.findAll { it.level == Level.ERROR }
+        errors.size() == 1
+        errors[0].formattedMessage.startsWith(OperatorEvent.PROVIDER_HOLD_CLAIM_RELEASE_FAILED.head())
+        errors[0].formattedMessage.contains(REF.id())
+        errors[0].throwableProxy.message == 'tracker is down'
+        logs.list.findAll { it.level == Level.WARN }.isEmpty()
+
+        cleanup:
+        logs.detach()
+    }
+
+    // FR14, D4 of add-subscription-limit-gate: the hold is charged to no fuse. The dispatch holds
+    // the slot's real abort fuse (trip at 3); three holds in a row write no abort and no park.
+    // Scenario: tracker/tracker-take / The hold is charged to no fuse
+    def "FR14: three consecutive holds of one task count no abort and trip no fuse"() {
+        given:
+        def tracker = heldTracker()
+        def slot = dispatch(tracker)
+
+        when:
+        def results = (1..3).collect {
+            slot.onFailure(takeOrder(readyTask(), tracker),
+            new ProviderHoldRefusal('claude', InfrastructureReason.QUOTA, null, ModelScope.ALL))
+        }
+
+        then:
+        3 * tracker.release(REF)
+        0 * tracker.recordAbort(_, _)
+        0 * tracker.park(_, _, _)
+
+        and:
+        results.every { it instanceof TakeResult.ProviderHeld }
     }
 
     // FR23 of harden-verification-integrity (design D28 rule 4): a boundary violation that reaches

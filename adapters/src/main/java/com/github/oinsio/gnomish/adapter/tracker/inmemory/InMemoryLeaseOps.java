@@ -46,11 +46,11 @@ final class InMemoryLeaseOps {
 
     HeartbeatResult heartbeat(TaskRef ref, String progressPayload) {
         return tracker.withLock(() -> {
-            TrackedTask task = tracker.store.get(ref);
+            TrackedTask task = tracker.lookup.find(ref);
             if (task == null) {
                 // A task the tracker no longer holds is the strongest form of "claim gone":
                 // there is nothing left to beat. Report the protocol signal, never throw — the
-                // lease ops deliberately do NOT go through requireTask (which is right for the
+                // lease ops deliberately do NOT go through lookup.require (which is right for the
                 // v1 operations, where an unknown ref is a programming error), matching fetchTask's
                 // "unknown task → Gone, not an exception" and the GitHub adapter's 404-on-listing
                 // (the issue itself is gone) mapping, so the reference adapter stays observably
@@ -63,7 +63,7 @@ final class InMemoryLeaseOps {
 
     RepairIndexResult repairIndex(TaskRef ref, TrackerFacts observedFacts) {
         return tracker.withLock(() -> {
-            TrackedTask task = tracker.store.get(ref);
+            TrackedTask task = tracker.lookup.find(ref);
             if (task == null) {
                 // A task the tracker no longer holds has no index to repair: report the observation
                 // back unchanged, converging exactly as removeStaleClaim does for a vanished task.
@@ -79,7 +79,7 @@ final class InMemoryLeaseOps {
             gate.run();
         }
         return tracker.withLock(() -> {
-            TrackedTask task = tracker.store.get(ref);
+            TrackedTask task = tracker.lookup.find(ref);
             if (task == null) {
                 // No task ⇒ the claim is already gone: a safe no-op reporting an absent live
                 // version (Mismatch(null)), exactly as a claim comment already deleted does on the

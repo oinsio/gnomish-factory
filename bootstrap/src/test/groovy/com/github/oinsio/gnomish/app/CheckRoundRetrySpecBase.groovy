@@ -53,7 +53,7 @@ abstract class CheckRoundRetrySpecBase extends Specification {
 
     static ExecutorResult environment(Usage usage = usage(1)) {
         new ExecutorResult(Status.FAILED, FailureClass.INFRASTRUCTURE, null, UntrustedText.factory('the guard of box-1 is not running'),
-                null, usage, [], null, null, null, InfrastructureReason.ENVIRONMENT)
+                null, usage, [], null, null, null, InfrastructureReason.ENVIRONMENT, null)
     }
 
     static ExecutorResult passing(Usage usage = usage(10)) {

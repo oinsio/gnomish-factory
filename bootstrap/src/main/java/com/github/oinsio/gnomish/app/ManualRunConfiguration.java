@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.app.lease.ClaimEpochBook;
 import com.github.oinsio.gnomish.app.port.console.ConsoleIO;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.pipeline.PipelineSource;
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine;
 import com.github.oinsio.gnomish.app.port.secrets.SecretsProvider;
 import com.github.oinsio.gnomish.app.port.workspace.WorkspaceFactory;
 import com.github.oinsio.gnomish.app.project.FactoryHome;
@@ -28,6 +29,7 @@ import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.httpegress.OperatorEgress;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
 import java.time.InstantSource;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.Random;
 import org.springframework.beans.factory.ObjectProvider;
@@ -263,6 +265,32 @@ public class ManualRunConfiguration {
     @Bean
     public ConsoleIO errorConsoleIO() {
         return new SystemConsoleIO(System.in, System.err);
+    }
+
+    /**
+     * The renderer of a provider hold over the operator's time zone (UX4 of
+     * add-subscription-limit-gate): the one place a hold's reset time is rendered for a human, in the
+     * operator's zone and in UTC. The zone is the process's default, which the JVM reads from the
+     * operator's environment ({@code TZ}, the system zone), and it is read here once; every reader of
+     * a hold's line receives this bean.
+     */
+    @Bean
+    public ProviderHoldLine providerHoldLine() {
+        return new ProviderHoldLine(ZoneId.systemDefault());
+    }
+
+    /**
+     * The run's exception reporting (UX3 of add-manual-run), over the error console, the hold renderer
+     * and the operator's accounts, which a hold's line names (FR14, UX4 of add-subscription-limit-gate):
+     * the same {@code factory.provider-accounts} map the run's load grades before any round.
+     */
+    @Bean
+    RunExceptionReporting runExceptionReporting(
+            @Qualifier("errorConsoleIO") ConsoleIO errorConsoleIO,
+            ProviderHoldLine providerHoldLine,
+            FactoryProperties factoryProperties) {
+        return new RunExceptionReporting(
+                errorConsoleIO, providerHoldLine, ProviderAccounts.gradedAtLoad(factoryProperties.providerAccounts()));
     }
 
     /**

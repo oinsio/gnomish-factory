@@ -2,7 +2,7 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity;
-import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException;
+import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
@@ -50,7 +50,7 @@ import java.util.List;
  * fix-denial-report-attachment; FR1 of fix-denial-attribution-durability; FR5 of split-logtext-leaves; FR5 of
  * make-checkpoint-gate-durable; FR20 of fix-terminal-receipt-convergence; FR7 of define-executor-contract; FR20 of
  * migrate-verify-to-executor-contract; FR10, NFR-O2, UX3 of extract-agent-round-runner; FR14 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR4 of add-subscription-limit-gate.
  */
 final class RoundExecution {
 
@@ -84,7 +84,7 @@ final class RoundExecution {
      * Engine#resumedFrom} view; the feedback is the failed check results of all prior attempts (FR4). A {@link
      * RuntimeException} the requests throw is caught, logged at ERROR naming the round key, and classified as the
      * {@code failed/infrastructure} result it stands for (FR10, NFR-O1), with no denials — but a {@link
-     * RuntimeDiskRefusedException}, which is rethrown first. {@code state} is the last persisted state: the round's
+     * RunEndingRefusal}, which is rethrown first (D3 of add-subscription-limit-gate). {@code state} is the last persisted state: the round's
      * and the verify chain's pending writes carry it unchanged but for their entries (D21 item 12 of
      * migrate-verify-to-executor-contract).
      *
@@ -111,8 +111,8 @@ final class RoundExecution {
         try {
             run = transform.run(
                     new StageExecutor.Request(context, stage, workspace, key.attempt(), feedback), key, state, token);
-        } catch (RuntimeDiskRefusedException refused) {
-            throw refused; // the run's operator precondition, never the round's failure (D17 as amended)
+        } catch (RunEndingRefusal refused) {
+            throw refused; // the run's refusal, never the round's failure (D3 of add-subscription-limit-gate)
         } catch (RuntimeException ex) {
             var failed = RoundFailures.thrown(key, ex);
             var thrown = new PendingRun(failed, null, null, List.of(failed.usage()));

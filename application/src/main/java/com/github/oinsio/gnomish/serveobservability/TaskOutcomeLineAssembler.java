@@ -16,10 +16,12 @@ import org.jspecify.annotations.Nullable;
  * (design D6, FR11): only the four variants carrying a {@code finalState} —
  * {@link TakeResult.Delivered}, {@link TakeResult.AwaitingHuman}, {@link TakeResult.Aborted},
  * {@link TakeResult.Revoked} — map to a {@link TaskOutcomeLine}; {@link TakeResult.EmptyQueue},
- * {@link TakeResult.Skipped}, {@link TakeResult.InfrastructureUnavailable} and {@link
- * TakeResult.OperatorPreconditionUnmet} map to {@code null} since no engine run happened, so no
- * line is written for them ("engine run happened iff spend happened iff line exists", design D6;
- * the last two added by design D9 of `add-base-ref-resolution` and D18 of `add-sandbox-base-image`).
+ * {@link TakeResult.Skipped}, {@link TakeResult.InfrastructureUnavailable}, {@link
+ * TakeResult.OperatorPreconditionUnmet} and {@link TakeResult.ProviderHeld} map to {@code null}
+ * since no engine run happened, or the one that did recorded nothing, so no line is written for
+ * them ("engine run happened iff spend happened iff line exists", design D6; the last three added
+ * by design D9 of `add-base-ref-resolution`, D18 of `add-sandbox-base-image` and D4 of
+ * `add-subscription-limit-gate`, NG10: a provider hold writes no ledger line).
  *
  * <p>{@code stage}, {@code attemptsUsed} and {@code tokensByModel} are not derived here: they come
  * from {@link TaskSummaryAssembler}, the one extraction of a terminal result's facts, which the
@@ -47,7 +49,7 @@ public final class TaskOutcomeLineAssembler {
     /**
      * Assembles a {@link TaskOutcomeLine} for {@code result}, or returns {@code null} for the
      * variants with no {@code finalState} to derive a line from — {@code EmptyQueue}, {@code Skipped},
-     * {@code InfrastructureUnavailable} and {@code OperatorPreconditionUnmet} (the ones {@link
+     * {@code InfrastructureUnavailable}, {@code OperatorPreconditionUnmet} and {@code ProviderHeld} (the ones {@link
      * TaskSummaryAssembler} summarizes to {@code null}).
      *
      * @param instance the writing process's identity; never null

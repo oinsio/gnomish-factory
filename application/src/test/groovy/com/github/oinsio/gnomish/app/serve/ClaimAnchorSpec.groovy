@@ -1,12 +1,14 @@
 package com.github.oinsio.gnomish.app.serve
 
 import ch.qos.logback.classic.Level
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
+import com.github.oinsio.gnomish.app.take.FeedSelection
 import com.github.oinsio.gnomish.app.take.FinishedDecline
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.BudgetedVirtualSleeper
@@ -66,7 +68,7 @@ class ClaimAnchorSpec extends Specification {
         } as SlotRunner
 
         when:
-        cycle(tracker, ledger, runner).claimOrAbandon([ready('task-9')])
+        claim(cycle(tracker, ledger, runner), [ready('task-9')])
 
         then: 'the slot ran'
         slotEntered.await(5, TimeUnit.SECONDS)
@@ -93,7 +95,7 @@ class ClaimAnchorSpec extends Specification {
             }] as Tracker
 
         when: 'the claim is announced and the slot launched, all on this thread'
-        cycle(tracker, ledger, { TaskRef ref -> } as SlotRunner).claimOrAbandon([ready('task-9')])
+        claim(cycle(tracker, ledger, { TaskRef ref -> } as SlotRunner), [ready('task-9')])
 
         then: 'the scope closed with it: the next cycle\'s lines belong to no task (FR8, leak-free MDC)'
         MDC.get(MdcAwareThread.TASK_ID_KEY) == null
@@ -111,9 +113,15 @@ class ClaimAnchorSpec extends Specification {
         }, RepeatSuppressorFixture.quiet())
 
         def gate = DaemonConditionFixtures.closedGate()
-        def resilience = new FeedResilience(outageRetry, new FinishedDecline(RepeatSuppressorFixture.quiet()), new DaemonConditions(gate, []))
+        def resilience = new FeedResilience(outageRetry, new FinishedDecline(RepeatSuppressorFixture.quiet()), new DaemonConditions(gate, []),
+        FeedProviderConditions.none(new VirtualClock()), DaemonConditionFixtures.holdLog())
         new FeedCycle(new FeedTracker(tracker, INSTANCE), ledger, runner,
                 new FeedSelection(Duration.ofMinutes(2), Duration.ofHours(1), 2, new Random(0)),
                 new FeedStateLogger(), resilience)
+    }
+
+    /** One cycle's claim walk under that cycle's own hold question, as the automaton asks it. */
+    private static void claim(FeedCycle cycle, List<ReadyTask> candidates) {
+        cycle.claimOrAbandon(candidates, cycle.cycleHold())
     }
 }

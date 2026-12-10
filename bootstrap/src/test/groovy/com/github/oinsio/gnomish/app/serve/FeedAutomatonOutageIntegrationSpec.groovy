@@ -6,6 +6,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo
 
 import com.github.oinsio.gnomish.adapter.tracker.github.GithubFeedQuery
+import com.github.oinsio.gnomish.adapter.tracker.github.GithubStateLabels
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
@@ -17,8 +18,8 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.githubapi.GithubConditionalRequestCache
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration
 import com.github.tomakehurst.wiremock.http.Fault
 import io.github.resilience4j.core.IntervalFunction
 import io.github.resilience4j.retry.RetryConfig
@@ -52,12 +53,14 @@ class FeedAutomatonOutageIntegrationSpec extends Specification {
     private static final String OWNER = 'acme'
     private static final String REPO = 'widgets'
     private static final String READY_LABEL = 'gnomish:ready'
+    private static final GithubStateLabels LABELS = new GithubStateLabels(
+    READY_LABEL, 'gnomish:working', 'gnomish:needs-human', 'gnomish:delivered', 'gnomish:condition')
     private static final InstanceId INSTANCE = InstanceId.generate('gnome')
 
     private WireMockServer wireMock
 
     def setup() {
-        wireMock = new WireMockServer(WireMockConfiguration.options().dynamicPort())
+        wireMock = new WireMockServer(LoopbackWireMock.options())
         wireMock.start()
     }
 
@@ -105,7 +108,7 @@ class FeedAutomatonOutageIntegrationSpec extends Specification {
         and: 'a FeedAutomaton whose listReady goes through the real GithubFeedQuery over WireMock'
         def httpClient = new GithubHttpClient(GithubTestEndpoints.loopback(URI.create(wireMock.baseUrl())), 'outage-test-token', noInternalRetryConfig())
         def cache = new GithubConditionalRequestCache(httpClient)
-        def feedQuery = new GithubFeedQuery(cache, OWNER, REPO, READY_LABEL)
+        def feedQuery = new GithubFeedQuery(cache, OWNER, REPO, LABELS)
         def claimed = new CopyOnWriteArrayList<TaskRef>()
         def slotRan = new CountDownLatch(1)
         Tracker tracker = [
@@ -165,7 +168,7 @@ class FeedAutomatonOutageIntegrationSpec extends Specification {
                 .willReturn(aResponse().withStatus(200).withBody('[]')))
         def httpClient = new GithubHttpClient(GithubTestEndpoints.loopback(URI.create(wireMock.baseUrl())), 'outage-test-token', noInternalRetryConfig())
         def cache = new GithubConditionalRequestCache(httpClient)
-        def feedQuery = new GithubFeedQuery(cache, OWNER, REPO, READY_LABEL)
+        def feedQuery = new GithubFeedQuery(cache, OWNER, REPO, LABELS)
         Tracker tracker = [
             listReady: { int limit -> feedQuery.listReady(limit) },
             listOpen : { -> [] },

@@ -11,8 +11,8 @@ import com.github.oinsio.gnomish.app.FixedTrackerAdapterContext
 import com.github.oinsio.gnomish.app.port.secrets.SecretsProvider
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.tomakehurst.wiremock.WireMockServer
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration
 import java.nio.file.Files
 import java.nio.file.Path
 import spock.lang.Specification
@@ -45,7 +45,7 @@ class GithubTrackerSecretsBackendSwitchSpec extends Specification {
     WireMockServer wireMock
 
     def setup() {
-        wireMock = new WireMockServer(WireMockConfiguration.options().dynamicPort())
+        wireMock = new WireMockServer(LoopbackWireMock.options())
         wireMock.start()
     }
 

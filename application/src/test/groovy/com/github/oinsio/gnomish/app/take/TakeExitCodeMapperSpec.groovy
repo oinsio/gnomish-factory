@@ -8,7 +8,8 @@ import spock.lang.Specification
 /**
  * FR9, FR10, FR15, D16 of add-tracker-port: every {@link TakeResult} variant (and every
  * {@link ParkReason} for {@link TakeResult.AwaitingHuman}) maps to its documented exit code,
- * per the tracker-take spec's "Exit codes by take result" table.
+ * per the tracker-take spec's "Exit codes by take result" table; FR14 of add-subscription-limit-gate:
+ * a provider hold exits 17.
  */
 class TakeExitCodeMapperSpec extends Specification {
 
@@ -45,5 +46,20 @@ class TakeExitCodeMapperSpec extends Specification {
 
         where:
         kind << DaemonConditionKind.values()
+    }
+
+    // FR14, D4 of add-subscription-limit-gate: a provider hold is a legitimate outcome that is not
+    // completion, so it joins the >= 10 family with its own code, 17.
+    def "FR14: a provider hold after the claim exits 17"() {
+        expect:
+        TakeExitCodeMapper.exitCodeFor(ProviderHeldSample.held()) == 17
+    }
+
+    def "FR14: a provider held result refuses a blank reason"() {
+        when:
+        new TakeResult.ProviderHeld(UntrustedText.factory(' '), ProviderHeldSample.HOLD)
+
+        then:
+        thrown(IllegalArgumentException)
     }
 }

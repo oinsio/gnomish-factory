@@ -63,8 +63,11 @@ class ProgramRoundPromptSpec extends Specification {
     private ExecutionResult execute(Path program, StageExecutor.Request request) {
         def described = new DescribedProgram(ProgramFixtures.declaration([program.toString()]),
         ProgramFixtures.describe(), ['ACME_API_KEY'])
+        // A round always has an answer path, in the host round's scratch area (the round that asks
+        //     has its request written there before the close: D13 of add-subscription-limit-gate).
         def round = Mock(RoundEnvironmentSource.Round) {
             environment() >> host
+            answerFilePath() >> Path.of(host.scratchRoot(), 'round-answer.json')
         }
         def rounds = Stub(RoundEnvironmentSource) {
             openRound(_) >> round

@@ -20,7 +20,18 @@ import org.jspecify.annotations.Nullable;
  * <p>Kept private to the package: adapters outside {@code adapter.agent} see
  * only {@link AgentEvent}, never this wire-shaped intermediate.
  *
- * <p>Implements FR4, D3 of add-agent-executor.
+ * <p>The provider's typed signals (design D1 of add-subscription-limit-gate) are bound beside
+ * them: {@code is_error}, the result line's error flag; {@code error}, the top-level error
+ * category the CLI writes on a line an API error ended ({@code rate_limit}, {@code
+ * billing_error}, ...), bound on every line type because which line carries it is not part of
+ * the CLI's contract; and {@code rate_limit_info} of a {@code rate_limit_event} line. The
+ * category and the rate-limit fields are bound as raw JSON nodes, so a value of an unexpected
+ * shape is read as absent by {@link StreamJsonProviderSignals} instead of failing the whole
+ * line; {@code is_error} is bound as a boolean, so an unreadable flag drops its result line and
+ * the round reads as broken, never as completed. An {@code is_error} nested in a content block
+ * ({@code tool_result}) is a tool's outcome and is not this field.
+ *
+ * <p>Implements FR4, D3 of add-agent-executor; FR1, FR2, D1 of add-subscription-limit-gate.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 record StreamJsonLine(
@@ -33,7 +44,22 @@ record StreamJsonLine(
         @Nullable String result,
         @Nullable Map<String, Object> usage,
         @Nullable Map<String, Object> modelUsage,
-        @Nullable JsonNode structured_output) {
+        @Nullable JsonNode structured_output,
+        @Nullable Boolean is_error,
+        @Nullable JsonNode error,
+        @Nullable RateLimitInfo rate_limit_info) {
+
+    /**
+     * The {@code rate_limit_info} object of a {@code rate_limit_event} line: the limit's {@code
+     * status} ({@code allowed}, {@code rejected}, ...), its reset instant in epoch seconds and its
+     * {@code rateLimitType} ({@code five_hour}, {@code seven_day_opus}, ...). Every other key
+     * ({@code overageStatus}, {@code unifiedWindows}) is ignored.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record RateLimitInfo(
+            @Nullable JsonNode status,
+            @Nullable JsonNode resetsAt,
+            @Nullable JsonNode rateLimitType) {}
 
     /**
      * The {@code message} object of an {@code assistant}/{@code user} line:

@@ -158,6 +158,7 @@ pass a decision. The same line goes to the log at `INFO` with the task id.
 | 11        | paused at a manual checkpoint after the named stage | inspect the branch, then `gnomish run --dir=<dir> --resume=<task>` — the resume approves the checkpoint                                                    |
 | 12        | aborted                                             | read the error output and the log; resuming refuses, so fix the cause and start a new task                                                                 |
 | 2         | usage error, named on stderr                        | correct the flags; nothing was written to the branch                                                                                                       |
+| 17        | provider hold; the `[GF207]` line names the account, the executor, the reason and the reset time | wait for the reset time, then `gnomish run --dir=<dir> --resume=<task>`; nothing was recorded for the held round and no attempt was burned               |
 
 A recorded question cannot be skipped: `--resume` without `--decision` over it exits 10
 again with the question restated and no round run. An escalation without a question
@@ -188,6 +189,9 @@ The process exit code reports the outcome — anything `>= 10` means the engine 
 | 10   | escalated (attempts exhausted / undecidable); parked on the branch in git mode                                                                                                      |
 | 11   | paused at a manual checkpoint, awaiting approval; parked on the branch in git mode                                                                                                  |
 | 12   | aborted                                                                                                                                                                             |
+| 15   | `admit` only: the admission was refused — nothing was written (see [*Answering with edits*](operator-guide.md#answering-with-edits-gnomish-admit))                                  |
+| 16   | `admit` only: the admitted pair did not reach `origin`; run the command again                                                                                                       |
+| 17   | provider hold — the model provider's account is out of quota or credit; one `[GF207]` line names the account, the executor, the reason, the models and the reset time in your zone and in UTC; the round is not recorded, no attempt is burned, and no condition task is recorded (`run` has no tracker) — see [*Provider Holds and Condition Tasks*](operator-guide.md#provider-holds-and-condition-tasks) |
 
 For an exit 2, 3 or 8, `gnomish doctor --dir=<clone>` lists every such problem of the
 machine and the clone in one run, each `fail` line with its fix, and changes nothing — see

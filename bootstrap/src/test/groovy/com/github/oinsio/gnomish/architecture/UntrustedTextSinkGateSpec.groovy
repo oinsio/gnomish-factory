@@ -57,8 +57,9 @@ class UntrustedTextSinkGateSpec extends Specification {
      * Production throwables {@link CarrierSinkScan#THROWABLE} cannot match, each listed with the reason its
      * construction is not a text sink at all. Empty since {@code ExecutorFailure}, its one entry,
      * was deleted (task 7.4 of define-executor-contract: the agent round reports its failure as a
-     * result). A throwable that carries text must wear one of the three suffixes instead of
-     * joining this list, which is what the feature below enforces.
+     * result). A throwable that carries text must wear one of the three suffixes, or be named in
+     * the pattern's own arm as the run-ending refusals of add-subscription-limit-gate are, instead
+     * of joining this list, which is what the feature below enforces.
      */
     private static final Set<String> TEXTLESS_THROWABLES = [] as Set
 
@@ -149,6 +150,7 @@ class UntrustedTextSinkGateSpec extends Specification {
         sink | code
         'log call' | 'log.warn("stage command failed: {}", result.stderr());'
         'throwable constructor' | 'throw new GitPersistFailedException(result.stderr());'
+        'run-ending refusal constructor' | 'throw new ProviderHoldRefusal(result.stderr());'
         'console print' | 'console.print(detail);'
         'console machine print' | 'console.printMachine(detail);'
         'tracker park' | 'tracker.park(ref, reason, detail);'
@@ -332,6 +334,11 @@ class UntrustedTextSinkGateSpec extends Specification {
         // `Answer.Select`, `ConsultOutcome.Decided` and `RecordedConsult.Decided` (the consult's own
         // words), plain Strings on `StateConsultDto.Decided`, the `state.json` wire record the
         // recorded consult is written into — the carrier/wire-DTO twin `cause` and `bound` are.
+        // Task 3.2 of add-subscription-limit-gate (design D1) added `detail`: a carrier on
+        // `RoundStatus.ProviderHold` (what the provider's rate-limit signal said, read from the
+        // stream by the dialect — the agent's text), a plain String on the factory's own composed
+        // facts that answer to the same name — `EgressRefusal.detail()`, `DoctorVerdict`, the
+        // conformance kit's `WireBreach` and `CaseVerdict.Failed` — none of which holds a capture.
         // What this list no longer means is "rule (c) is silent here": since the qualified
         // vocabulary landed, a name on it is still decided wherever the receiver's type is
         // declared in the same source (`CarrierAccessors.qualifiedNamesIn`, the three features
@@ -345,6 +352,7 @@ class UntrustedTextSinkGateSpec extends Specification {
             'chosen',
             'content',
             'current',
+            'detail',
             'details',
             'executor',
             'humanText',

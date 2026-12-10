@@ -158,6 +158,7 @@ public final class DiffScopeExecutor implements Executor {
                 null,
                 null,
                 details,
-                why);
+                why,
+                null);
     }
 }

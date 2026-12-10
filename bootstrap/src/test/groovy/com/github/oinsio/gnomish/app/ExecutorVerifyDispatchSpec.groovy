@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.app.conformance.KitCase
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
@@ -47,7 +48,7 @@ class ExecutorVerifyDispatchSpec extends Specification implements AppAssemblyFix
         then:
         thrown(ExecutorVerifyFailedException)
         def lines = out.toString('UTF-8').readLines()
-        lines.size() == 13
+        lines.size() == KitCase.values().size()
         lines.contains('FAIL verdict: completed with no answer, although role verdict needs one')
     }
 

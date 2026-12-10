@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app.take;
 
+import com.github.oinsio.gnomish.app.port.run.ProviderHold;
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -21,19 +22,22 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * lookup (finding F6 of tighten-spec-contract) — and the type task 7.3's remote outage gate
  * consults to learn a slot hit an infrastructure failure); {@link OperatorPreconditionUnmet} — an
  * operator precondition refused the claimed run before any engine run (FR14 of
- * add-sandbox-base-image), so the claim was released plain, as for an outage.
+ * add-sandbox-base-image), so the claim was released plain, as for an outage; {@link ProviderHeld} — a
+ * round, a check or a consult of the claimed run met a provider hold (FR14 of
+ * add-subscription-limit-gate), so the claim was released plain and the round is started again at
+ * the next pickup.
  *
  * <p>This is deliberately a runner-level type, not a {@code TaskOutcome} variant
  * (design D2): the engine knows nothing about trackers, claims, or revocation: those
  * are external events of the run, layered on top by {@code app.take}. Every variant
  * carries the final {@link TaskState} it was produced from (except {@link EmptyQueue},
- * {@link Skipped}, {@link InfrastructureUnavailable} and {@link OperatorPreconditionUnmet}, which have none, since no engine run
- * happened) so a later reporting step (task 5.11) can render a summary from the result alone,
+ * {@link Skipped}, {@link InfrastructureUnavailable}, {@link OperatorPreconditionUnmet} and {@link
+ * ProviderHeld}, which have none: no engine run happened, or the one that did recorded nothing) so a later reporting step (task 5.11) can render a summary from the result alone,
  * mirroring how {@code TaskOutcome} carries {@code finalState} for the same reason.
  *
  * <p>Inert value data compared by content.
  *
- * <p>Implements FR18, D2, D3 of add-tracker-port.
+ * <p>Implements FR18, D2, D3 of add-tracker-port; FR14 of add-subscription-limit-gate.
  */
 public sealed interface TakeResult
         permits TakeResult.Delivered,
@@ -43,7 +47,8 @@ public sealed interface TakeResult
                 TakeResult.EmptyQueue,
                 TakeResult.Skipped,
                 TakeResult.InfrastructureUnavailable,
-                TakeResult.OperatorPreconditionUnmet {
+                TakeResult.OperatorPreconditionUnmet,
+                TakeResult.ProviderHeld {
 
     /**
      * The engine reached {@code Completed}: the task was (or is about to be)
@@ -209,6 +214,29 @@ public sealed interface TakeResult
     }
 
     /**
+     * A round, a check or a consult of the claimed run met a provider hold — the executor answered
+     * {@code failed/infrastructure} with the reason {@code quota} or {@code credit} — so the claim
+     * was released plain, with no abort marker, backoff or fuse charge and no park (design D4 of
+     * add-subscription-limit-gate). Distinct from {@link OperatorPreconditionUnmet}: the hold is an
+     * account's, it usually ends by itself, and no probe closes it. Carries no {@link TaskState}:
+     * the round that met the hold was not recorded, so the next pickup starts it again under the
+     * same attempt number.
+     *
+     * <p>Implements FR14 of add-subscription-limit-gate.
+     *
+     * @param reason the release and the hold, carried: the factory's sentence around the refusal's
+     *     own line; never blank
+     * @param condition the hold's facts — the executor, the reason, the reset instant and the
+     *     models it covers — which the condition is recorded from; never null
+     */
+    record ProviderHeld(UntrustedText reason, ProviderHold condition) implements TakeResult {
+
+        public ProviderHeld {
+            reason = requireNonBlank(reason, "reason");
+        }
+    }
+
+    /**
      * Fails fast on a blank {@link AwaitingHuman#report} or {@link Delivered#summary}: every
      * {@link TakeResult} variant's free-text field must describe what happened, since a caller
      * renders a report from it alone (FR18). Kept as a shared static method rather than inline in
@@ -224,7 +252,7 @@ public sealed interface TakeResult
     }
 
     /**
-     * The carrier twin of the validator above, for the five variants whose free text embeds
+     * The carrier twin of the validator above, for the six variants whose free text embeds
      * captured text and therefore travels as {@code UntrustedText} (design D4 of
      * type-untrusted-text). {@link AwaitingHuman#report} and {@link Delivered#summary} deliberately
      * keep the {@code String} form: each is a report builder's finished output, already rendered

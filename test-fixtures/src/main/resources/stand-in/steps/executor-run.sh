@@ -1,7 +1,9 @@
 # The reference executor's answer to an operation that reads the request (design D18 of
 # define-executor-contract): `start` and `poll` take the request on standard input and write the
 # result over the file GNOMISH_RESULT_FILE names; `describe` reaches this step only from the fake. The answers are sections of ../data, chosen here, never written as shell text:
-#   start   with settings `"defer":true`: `pending` with its key, otherwise the role's answer —
+#   start   with settings `"hold":true`: a quota hold, `failed/infrastructure` with the reason
+#           `quota`, a `resumeAt` and a `modelScope`, whatever the role; with settings
+#           `"defer":true`: `pending` with its key, otherwise the role's answer —
 #           `transform` completed, `verdict` an empty SARIF log, `decision` a `select` of the first
 #           option; a request in a role the describe does not list is refused (exit 2, a line on
 #           stderr, no result)
@@ -13,8 +15,9 @@
 # The misbehaving fake: BROKEN, which the [break] preset exports as its link's name `break-<case>`,
 # names the one conformance case to break, and only that case's run breaks — the kit runs each case
 # in a workspace named after it, so a start breaks when its request's workspace ends in `/<case>`.
-# The thirteen cases are the conformance kit's (task 8.2 of define-executor-contract; the re-poll case
-# task 4.7 of migrate-verify-to-executor-contract), which owns the names; this list follows them. Kept in sync with
+# The fourteen cases are the conformance kit's (task 8.2 of define-executor-contract; the re-poll case
+# task 4.7 of migrate-verify-to-executor-contract; the quota-hold case task 2.4 of
+# add-subscription-limit-gate), which owns the names; this list follows them. Kept in sync with
 # bootstrap/src/main/java/com/github/oinsio/gnomish/app/conformance/KitCase.java: the names below and
 # the BROKEN switch are exactly its cases (KitCaseScriptIdentitySpec):
 #   describe                the describe answer carries an enforcement level no schema accepts
@@ -33,6 +36,7 @@
 #                           every working copy, the one file this script writes besides the result
 #                           file), and a poll from a working copy listed there is refused (exit 2, a
 #                           line on stderr naming the key, no result)
+#   quota-hold              the quota hold writes its `resumeAt` as a date, not epoch seconds
 #   unknown-request-fields  the start refuses a request carrying the kit's probe field (exit 2, a
 #                           line on stderr) and answers one without it as the reference does
 #   malformed-answer        the start answers a decision request with one option
@@ -53,8 +57,8 @@ if [ -n "${BROKEN:-}" ]; then
     broken=${BROKEN#break-}
     case "$broken" in
         describe | settings-schema | transform | verdict | decision | unknown-role | oversized-output | \
-            stderr-noise | non-json-stdout | pending-poll | pending-repoll | unknown-request-fields | \
-            malformed-answer) ;;
+            stderr-noise | non-json-stdout | pending-poll | pending-repoll | quota-hold | \
+            unknown-request-fields | malformed-answer) ;;
         *)
             echo "stand-in: '$BROKEN' names no conformance case (steps/executor-run.sh)" >&2
             exit 97
@@ -105,10 +109,13 @@ case "$broken" in
     transform) exit 0 ;;
     verdict) section executor-result transform > "$GNOMISH_RESULT_FILE"; exit 0 ;;
     malformed-answer) section executor-result malformed-answer > "$GNOMISH_RESULT_FILE"; exit 0 ;;
+    quota-hold) section executor-result quota-hold-dated > "$GNOMISH_RESULT_FILE"; exit 0 ;;
     oversized-output) OVERSIZED_BYTES=1100000 sh "$steps/oversized-result.sh"; exit 0 ;;
 esac
 
-if [ "$operation" = start ] && printf '%s' "$request" | grep -q '"defer":true'; then
+if [ "$operation" = start ] && printf '%s' "$request" | grep -q '"hold":true'; then
+    answer=$(section executor-result quota-hold)
+elif [ "$operation" = start ] && printf '%s' "$request" | grep -q '"defer":true'; then
     answer=$(section executor-result pending)
 else
     case "$role" in

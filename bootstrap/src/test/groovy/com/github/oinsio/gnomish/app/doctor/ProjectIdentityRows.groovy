@@ -89,7 +89,7 @@ final class ProjectIdentityRows implements BareGitRepoFixture {
         def source = TrackerValidatorStub.plainSource()
         def outcome = new PipelineStartup(source, { Path root ->
             new DirectoryWorkspace(root)
-        } as WorkspaceFactory)
+        } as WorkspaceFactory, new com.github.oinsio.gnomish.FactoryProperties('test-instance', null, null, null))
         .load(new RunArguments(project, new TaskSource.Inline('t'), null, null, RunArguments.Mode.GIT, null, null, false, null))
         List<String> errors = outcome instanceof PipelineLoadOutcome.Failed ? outcome.renderedErrors() : []
         def beans = new DefaultListableBeanFactory()

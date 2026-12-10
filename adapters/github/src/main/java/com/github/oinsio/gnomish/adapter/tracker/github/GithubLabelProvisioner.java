@@ -31,7 +31,7 @@ import java.util.Set;
  *
  * <p>Scope decision: existing-label listing is fetched as a single page
  * ({@code per_page=100}, GitHub's max). A repo colliding hundreds of labels
- * with the four {@code gnomish:*} names is not a realistic operating
+ * with the five {@code gnomish:*} names is not a realistic operating
  * condition for this adapter; pagination can be added later without changing
  * this class's public shape if that assumption turns out wrong.
  *

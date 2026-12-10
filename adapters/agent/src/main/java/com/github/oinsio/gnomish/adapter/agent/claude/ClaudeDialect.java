@@ -7,7 +7,7 @@ import com.github.oinsio.gnomish.adapter.agent.runner.ParsedEvents;
 import com.github.oinsio.gnomish.adapter.agent.runner.ParsedLine;
 import com.github.oinsio.gnomish.adapter.agent.runner.RenderedArgv;
 import com.github.oinsio.gnomish.adapter.agent.runner.RoundStatus;
-import com.github.oinsio.gnomish.domain.pipeline.ExecutorSettings;
+import com.github.oinsio.gnomish.domain.pipeline.RoundModel;
 import com.github.oinsio.gnomish.executorcontract.Capability;
 import com.github.oinsio.gnomish.executorcontract.Describe;
 import com.github.oinsio.gnomish.executorcontract.EnforcementLevel;
@@ -33,10 +33,9 @@ import org.jspecify.annotations.Nullable;
  * StreamJsonParser#recognize}, {@link AgentProgressEmitter#progressOf} and {@link
  * AgentRoundResultExtractor#usage}.
  *
- * <p>Status: a result event whose subtype is the CLI's turn or budget stop is a limit stop naming
- * the stop; {@code error_max_structured_output_retries} is completed, its answer malformed; any other
- * {@code error_*} subtype, and a stream with no result event, is a broken round; the exit code is
- * not consulted. The argv is {@link AgentCommandLine}'s: the request's policy compiled by {@link
+ * <p>Status: {@link ClaudeRoundStatus}'s — a provider hold read from the typed signals, a broken
+ * round for an error-flagged result or none, otherwise the result's subtype; the exit code is not
+ * consulted. The argv is {@link AgentCommandLine}'s: the request's policy compiled by {@link
  * ClaudePolicyCompiler} and its turn and budget bounds rendered as the CLI's hints (task 2.2).
  *
  * <p>Describe (task 2.3, FR7, NFR-S1): roles {@code transform}, {@code verdict}, {@code decision};
@@ -50,17 +49,10 @@ import org.jspecify.annotations.Nullable;
  * 2026-11-21): the CLI's session lives on the worker, so no argv carries a session flag and the stdin
  * is always the role's input ({@link ClaudePrompt}).
  *
- * <p>Implements FR2, FR3, FR4, FR7, FR9, FR19, NFR-R2, NFR-S1 of extract-agent-round-runner.
+ * <p>Implements FR2, FR3, FR4, FR7, FR9, FR19, NFR-R2, NFR-S1 of extract-agent-round-runner; FR1, FR2 of
+ * add-subscription-limit-gate.
  */
 public final class ClaudeDialect implements AgentDialect<AgentEvent> {
-
-    /** The result subtype of a round the CLI stopped on its turn limit. */
-    static final String MAX_TURNS_SUBTYPE = "error_max_turns";
-
-    /** The result subtype of a round the CLI stopped on its budget limit. */
-    static final String MAX_BUDGET_SUBTYPE = "error_max_budget_usd";
-
-    private static final String ERROR_SUBTYPE_PREFIX = "error_";
 
     private static final String JSON_SCHEMA_FLAG = "--json-schema";
 
@@ -127,7 +119,8 @@ public final class ClaudeDialect implements AgentDialect<AgentEvent> {
     @Override
     public RenderedArgv render(ExecutorRequest request) {
         Map<String, Object> settings = ExecutorContractJson.settingsValues(request.settings());
-        String model = settings.get(ExecutorSettings.MODEL_KEY) instanceof String named ? named : "";
+        // The launch's model through its one owner (design D18 of add-subscription-limit-gate).
+        String model = RoundModel.of(settings);
         List<String> argv =
                 new ArrayList<>(AgentCommandLine.of(binary, model, settings, request.policy(), request.bounds()));
         ClaudeAnswerSchema.of(request).ifPresent(schema -> {
@@ -166,22 +159,7 @@ public final class ClaudeDialect implements AgentDialect<AgentEvent> {
 
     @Override
     public RoundStatus status(int exitCode, ParsedEvents<AgentEvent> events) {
-        AgentEvent.ResultEvent result = events.last(AgentEvent.ResultEvent.class);
-        if (result == null) {
-            return new RoundStatus.Broken(UntrustedText.factory("stream-json carried no result event"));
-        }
-        String subtype = result.subtype();
-        if (subtype == null
-                || !subtype.startsWith(ERROR_SUBTYPE_PREFIX)
-                || subtype.equals(ClaudeAnswer.RETRIES_EXHAUSTED_SUBTYPE)) {
-            return new RoundStatus.Completed();
-        }
-        return switch (subtype) {
-            case MAX_TURNS_SUBTYPE -> new RoundStatus.LimitReached("the CLI's turn limit (" + MAX_TURNS_SUBTYPE + ")");
-            case MAX_BUDGET_SUBTYPE ->
-                new RoundStatus.LimitReached("the CLI's budget limit (" + MAX_BUDGET_SUBTYPE + ")");
-            default -> new RoundStatus.Broken(UntrustedText.agent("the CLI ended the round as " + subtype));
-        };
+        return ClaudeRoundStatus.of(events);
     }
 
     private static List<TimestampedEvent> timestamped(ParsedEvents<AgentEvent> events) {

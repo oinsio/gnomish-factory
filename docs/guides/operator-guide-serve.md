@@ -226,6 +226,52 @@ before candidate selection runs, so it never occupies a slot and never counts
 toward or against W. This is a different case from a returned task above: see
 "Finished Tasks Are Terminal" in [`operator-guide.md`](operator-guide.md).
 
+### Provider holds in the feed
+
+<!-- implements FR7, FR9, NFR-O1, NFR-P1 of add-subscription-limit-gate -->
+
+When a model provider refuses work for a whole account, the factory records a **provider
+condition** as a condition task in the tracker (see
+[*Provider Holds and Condition Tasks*](operator-guide.md#provider-holds-and-condition-tasks)).
+The feed reads the open conditions **once per cycle**, before it claims — one tracker read,
+whatever the number of ready tasks — and keeps that view for the cycle:
+
+- **A condition covering every model, in force for this daemon, holds the feed.** The feed
+  claims nothing and waits its idle interval, as in Idle-empty; a `--drain` run stops as on an
+  empty queue. Slots already working continue, and each reads the conditions again before its
+  next round, so a slot stops before a round the condition covers and frees its slot.
+- **A condition covering some models only does not hold the feed.** The feed claims as usual;
+  the round gate refuses only the rounds that run on a covered model.
+- **A ready task held by a condition in force for this daemon is skipped**, and the next
+  eligible task is claimed. A task held by a condition of another account, or by one no longer
+  in force, is an ordinary returned task: claimed ahead of fresh work and outside the WIP limit.
+  So a daemon on another account takes the interrupted task on its first cycle after the claim
+  is released.
+- **A condition stops holding within one cycle** of a human closing its condition task, or of
+  its reset time plus 60 seconds passing.
+
+A feed that cannot list the conditions claims nothing in that cycle: the listing fails the way
+the feed's own poll does — retried after the pause, and a refusal opens the daemon condition
+it names — since a tracker that does not answer lists no ready task either.
+
+A provider condition is not a daemon condition. A daemon condition is this daemon's own setup,
+held in memory and closed by a probe; a provider condition belongs to the account, lives in the
+tracker, is shared by every daemon of that account, and is closed by time or by a human — no
+probe is ever sent to the provider. The two appear in different places:
+
+| Signal          | What you see                                                                                                                                                  |
+|-----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Log — first     | one `[GF212]` WARN when a condition first holds the daemon, naming each condition (executor, account, reason, models, reset time) and every condition task to close |
+| Log — during    | DEBUG on each feed read; a changed set of holding conditions writes `[GF212]` again; one `[GF214]` WARN per roll-up period while the same set keeps holding     |
+| Log — end       | one INFO naming how long the daemon was held                                                                                                                  |
+| Log — unreadable | one `[GF213]` WARN per condition task whose record cannot be read; it holds nothing                                                                          |
+| Tracker         | the condition task (`gnomish:condition`), and a note on each task it stopped                                                                                  |
+| Board           | a held task's annotation and the `held` count — see [`gnomish board`](operator-guide.md#ready-eligibility-and-the-summary-line)                               |
+
+Which daemons share a hold is decided by `factory.provider-accounts.<executor>` (default
+`default`): daemons with the same account for an executor are held together, daemons with
+another account keep claiming.
+
 ## Instance knobs vs. protocol constants
 
 Two different kinds of numbers govern `serve`, and mixing them up is the
@@ -246,6 +292,7 @@ three — with a CLI override where one exists:
 | `factory.serve.worktree-age-threshold` | —             | `14d`   | minimum **host worktree** inactivity before the janitor disposes of it            |
 | `factory.serve.sandbox-sweep-interval` | —             | `5m`    | cadence of the sandbox sweep+reap tick (one immediate tick at startup, then this) |
 | `factory.serve.dashboard`              | `--dashboard` | `false` | render the dashboard page inside the daemon; the flag or the property turns it on |
+| `factory.provider-accounts.<executor>` | —            | `default` | the provider account an executor runs under; daemons with the same account share its provider holds — see [Provider holds in the feed](#provider-holds-in-the-feed) |
 
 The last two govern **two disjoint populations with two disjoint cleaners**, and
 neither ever touches the other's objects: the janitor disposes of instance-local
@@ -399,6 +446,10 @@ claim nobody can beat expires through the lease path.
 | Snapshot        | a `conditions` section, one entry per condition (`condition`, `state`, `openSince`, `lastError`, `nextProbeAt`, `consecutiveFailures`, `lastSuccessAt`), the remote's first      |
 | Ledger          | one `daemonCondition` line per closed episode, naming its `condition`                                                                                                            |
 | Dashboard       | an open precondition is a status line naming the condition, since when, the cause and the next probe                                                                             |
+
+A model provider's limit on an account is not one of these: it is a provider condition, kept
+in the tracker and shared by every daemon of the account — see
+[Provider holds in the feed](#provider-holds-in-the-feed).
 
 The remote is the first condition of the set, described next.
 

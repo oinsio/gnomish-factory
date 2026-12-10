@@ -16,8 +16,19 @@ import java.util.regex.Pattern
  */
 final class CarrierSinkScan {
 
-    /** A throwable's own constructor: the message it is built with is a sink like any other. */
-    static final Pattern THROWABLE = Pattern.compile('new\\s+\\w*(?:Exception|Error|Throwable)\\s*\\(')
+    /**
+     * A throwable's own constructor: the message it is built with is a sink like any other.
+     *
+     * <p>Matched by the three suffixes, and by name for the throwables that wear none: the run-ending
+     * refusals of add-subscription-limit-gate (design D3), named {@code …Refusal} by that design. The
+     * suffix {@code Refusal} itself is no evidence — {@code FetchRefusal}, {@code EgressRefusal} and
+     * {@code WorkingCopyRefusal} are values, and {@code FetchRefusal} is built from mints, so a suffix
+     * arm would flag a carrier record's own construction as a sink. The named arm is kept complete by
+     * {@code UntrustedTextSinkGateSpec}, which asks the bytecode for every throwable and fails on one
+     * neither arm reaches.
+     */
+    static final Pattern THROWABLE = Pattern.compile(
+    'new\\s+(?:\\w*(?:Exception|Error|Throwable)|RunEndingRefusal|ProviderHoldRefusal)\\s*\\(')
 
     /** The operator's terminal: {@code ConsoleIO.print} and {@code printMachine}. */
     static final Pattern CONSOLE = Pattern.compile('\\.print\\w*\\s*\\(')

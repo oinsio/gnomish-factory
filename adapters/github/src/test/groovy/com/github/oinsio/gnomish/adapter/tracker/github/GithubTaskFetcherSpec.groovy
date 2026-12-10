@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.githubapi.GithubConditionalRequestCache
 import com.github.oinsio.gnomish.githubapi.GithubHttpClient
 import com.github.oinsio.gnomish.githubapi.GithubTestEndpoints
+import com.github.oinsio.gnomish.githubapi.LoopbackWireMock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock
@@ -37,7 +38,7 @@ class GithubTaskFetcherSpec extends Specification {
     WireMockServer wireMock
 
     def setup() {
-        wireMock = new WireMockServer(0)
+        wireMock = LoopbackWireMock.server()
         wireMock.start()
     }
 
@@ -58,10 +59,8 @@ class GithubTaskFetcherSpec extends Specification {
                 .build()
     }
 
-    private GithubTaskFetcher newFetcher(String workingLabel = 'gnomish:working',
-            String needsHumanLabel = 'gnomish:needs-human', String deliveredLabel = 'gnomish:delivered') {
-        new GithubTaskFetcher(newCache(), workingLabel, needsHumanLabel, deliveredLabel,
-                GithubDesignatorRules.none())
+    private GithubTaskFetcher newFetcher() {
+        new GithubTaskFetcher(newCache(), FixtureSeeder.LABELS, GithubDesignatorRules.none())
     }
 
     private GithubConditionalRequestCache newCache() {
@@ -434,8 +433,7 @@ class GithubTaskFetcherSpec extends Specification {
                         """)))
         wireMock.stubFor(get(urlEqualTo('/repos/acme/widgets/issues/31/comments?per_page=100'))
                 .willReturn(aResponse().withStatus(200).withBody('[]')))
-        def fetcher = new GithubTaskFetcher(newCache(), 'gnomish:working', 'gnomish:needs-human',
-                'gnomish:delivered', GithubDesignatorRules.from([designators: [base: 'base:(.+)']]))
+        def fetcher = new GithubTaskFetcher(newCache(), FixtureSeeder.LABELS, GithubDesignatorRules.from([designators: [base: 'base:(.+)']]))
 
         when:
         def result = fetcher.fetchTask(refFor(31))
@@ -455,8 +453,7 @@ class GithubTaskFetcherSpec extends Specification {
                         """)))
         wireMock.stubFor(get(urlEqualTo('/repos/acme/widgets/issues/32/comments?per_page=100'))
                 .willReturn(aResponse().withStatus(200).withBody('[]')))
-        def fetcher = new GithubTaskFetcher(newCache(), 'gnomish:working', 'gnomish:needs-human',
-                'gnomish:delivered', GithubDesignatorRules.from([designators: [base: 'base:(.+)']]))
+        def fetcher = new GithubTaskFetcher(newCache(), FixtureSeeder.LABELS, GithubDesignatorRules.from([designators: [base: 'base:(.+)']]))
 
         when:
         def result = fetcher.fetchTask(refFor(32))

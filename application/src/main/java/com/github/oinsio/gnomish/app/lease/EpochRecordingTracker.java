@@ -3,6 +3,11 @@ package com.github.oinsio.gnomish.app.lease;
 import com.github.oinsio.gnomish.app.port.tracker.AbortRecord;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimFacts;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionIdentity;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRecord;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionRef;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionTask;
+import com.github.oinsio.gnomish.app.port.tracker.ConditionText;
 import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult;
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply;
 import com.github.oinsio.gnomish.app.port.tracker.OpenTask;
@@ -17,6 +22,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTask;
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Keeps a {@link ClaimEpochBook} in step with the tenures this instance actually holds, by watching
@@ -45,6 +51,10 @@ import java.util.Optional;
  * — rather than threaded down to each writer: every claim of a run necessarily passes through this
  * one port instance, so the book cannot drift from the claims it describes. Read-only commands
  * ({@code board}, {@code status}) never claim, so they are left unwrapped.
+ *
+ * <p>{@code markHeld} neither begins nor ends a tenure: it is written under the claim, and the
+ * release that follows it ends the tenure as any release does (FR9 of add-subscription-limit-gate).
+ * The condition-task operations touch no task and are forwarded as they are.
  *
  * <p>Implements FR13 of harden-task-branch-contract; FR13, D16 of harden-verification-integrity.
  */
@@ -157,5 +167,30 @@ public final class EpochRecordingTracker implements Tracker {
     @Override
     public RepairIndexResult repairIndex(TaskRef ref, TrackerFacts observedFacts) {
         return delegate.repairIndex(ref, observedFacts);
+    }
+
+    @Override
+    public List<ConditionTask> listConditions() {
+        return delegate.listConditions();
+    }
+
+    @Override
+    public ConditionRef recordCondition(@Nullable ConditionRef open, ConditionRecord record, ConditionText text) {
+        return delegate.recordCondition(open, record, text);
+    }
+
+    @Override
+    public void closeCondition(ConditionRef ref) {
+        delegate.closeCondition(ref);
+    }
+
+    @Override
+    public void callHumanOnCondition(ConditionRef ref) {
+        delegate.callHumanOnCondition(ref);
+    }
+
+    @Override
+    public void markHeld(TaskRef ref, ConditionIdentity condition, String note) {
+        delegate.markHeld(ref, condition, note);
     }
 }

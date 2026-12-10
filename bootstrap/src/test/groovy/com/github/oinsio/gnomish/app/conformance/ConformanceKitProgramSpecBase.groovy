@@ -21,6 +21,8 @@ import spock.lang.TempDir
 abstract class ConformanceKitProgramSpecBase extends Specification {
 
     protected static final Map<String, Object> DEFER = [defer: true]
+    /** The settings under which the reference executor reports a quota hold (FR3 of add-subscription-limit-gate). */
+    protected static final Map<String, Object> HOLD = [hold: true]
 
     @TempDir
     Path tempDir
@@ -32,7 +34,7 @@ abstract class ConformanceKitProgramSpecBase extends Specification {
     /** The scratch root of the last candidate verified: the cases' working copies and their poll copies. */
     protected Path kitScratch
 
-    protected KitReport verify(Path program, Map<String, Object> pendingSettings = [:]) {
+    protected KitReport verify(Path program, Map<String, Object> pendingSettings = [:], Map<String, Object> holdSettings = [:]) {
         def counted = { ProcessBuilder builder, StdinSource stdin ->
             launched << List.copyOf(builder.command())
             String written = builder.environment()[ProgramChannel.RESULT_FILE_VARIABLE]
@@ -49,7 +51,7 @@ abstract class ConformanceKitProgramSpecBase extends Specification {
                 new RepositoryInit(new GitProcessRunner()), Files.createTempDirectory(tempDir, 'stderr-'))
         kitScratch = Files.createTempDirectory(tempDir, 'kit-')
         def candidate = new ProgramCandidate([program.toString()], pendingSettings, kitScratch, equipment)
-        new ConformanceKit(pendingSettings, equipment.time().sleeper()).run(candidate)
+        new ConformanceKit(pendingSettings, holdSettings, equipment.time().sleeper()).run(candidate)
     }
 
     protected static List<KitCase> failed(KitReport report) {

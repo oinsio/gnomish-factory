@@ -1,16 +1,18 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.condition.ProviderConditionView;
+import com.github.oinsio.gnomish.app.condition.ProviderConditions;
+import com.github.oinsio.gnomish.app.condition.UnreadableConditionLog;
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.take.FeedPolicy;
+import com.github.oinsio.gnomish.app.take.FeedSelection;
 import com.github.oinsio.gnomish.app.take.FinishedDecline;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.logtext.RepeatSuppressor;
-import java.time.Duration;
 import java.time.InstantSource;
 import java.util.List;
-import java.util.Random;
 
 /**
  * Bare auto mode ({@code take} with no ref, FR10, NFR-C1, FR6/FR9 of add-factory-serve): reads the
@@ -32,13 +34,19 @@ import java.util.Random;
  * to, so no key is ever set on those paths; {@link TakeCommand#run} clears it unconditionally in its
  * own {@code finally} once this run returns.
  *
+ * <p>The provider conditions are read once per run, before the ready listing (FR7, FR9, D11 of
+ * add-subscription-limit-gate): a condition covering every model in force for this factory makes the
+ * run a clean no-op naming it, and the walk skips a task a condition in force here holds. An
+ * unreadable condition task holds nothing and is named in one WARN (NFR-S1).
+ *
  * <p>Implements FR10, NFR-C1, NFR-O1 of add-tracker-port. Implements FR6, FR9, NFR-C1, D2, D4, D5
- * of add-factory-serve.
+ * of add-factory-serve. Implements FR7, FR9, NFR-S1 of add-subscription-limit-gate.
  */
 public final class TakeBareAuto {
 
     private final BareTakeClaimWalk walk;
     private final InstantSource clock;
+    private final ProviderConditions conditions;
 
     /**
      * @param wiring the slot's equipment (D2 of introduce-slot-wiring), fixed for the whole take
@@ -46,18 +54,23 @@ public final class TakeBareAuto {
      *     actually succeeds (NFR-O1), matching {@link GitResumeRunner}'s own key; its one time,
      *     {@link SlotWiring#time()}, supplies "now" for the backoff filter and the decline latch;
      *     never null
-     * @param backoffBase the abort-backoff base (design D10); never null
-     * @param backoffCap the abort-backoff cap (design D10); never null
-     * @param wipLimit the configured WIP limit W (design D3 of add-factory-serve): fresh tasks are
-     *     claimable only while the open-front count stays below it
-     * @param random the source of randomness for {@link FeedPolicy}'s head-zone pick (design D4);
-     *     never null — a seeded instance makes the pick deterministic for tests
+     * @param selection the abort-backoff bounds (design D10), the configured WIP limit W (design D3
+     *     of add-factory-serve: fresh tasks are claimable only while the open-front count stays below
+     *     it) and the source of randomness for {@link FeedPolicy}'s head-zone pick (design D4) — a
+     *     seeded instance makes the pick deterministic for tests; never null
+     * @param conditions the provider conditions of the bound tracker, read once per run (FR7, FR9,
+     *     D11 of add-subscription-limit-gate); never null
      */
-    TakeBareAuto(SlotWiring wiring, Duration backoffBase, Duration backoffCap, int wipLimit, Random random) {
+    TakeBareAuto(SlotWiring wiring, FeedSelection selection, ProviderConditions conditions) {
         this.clock = wiring.time().clock();
+        this.conditions = conditions;
         var claimAndWork = new TakeClaimAndWorkFactory(wiring).forSlot();
         this.walk = new BareTakeClaimWalk(
-                claimAndWork, wiring.taskIdMdcKey(), backoffBase, backoffCap, clock, wipLimit, random);
+                claimAndWork,
+                wiring.taskIdMdcKey(),
+                selection,
+                clock,
+                wiring.providerHolds().texts());
     }
 
     /**
@@ -80,11 +93,19 @@ public final class TakeBareAuto {
      *     the claim race when every claim candidate lost its race
      */
     public TakeResult run(RunOrder run, Tracker tracker, InstanceId instanceId) {
+        // FR7, D11 of add-subscription-limit-gate: one read of the conditions per run, before the
+        // ready listing; a failed read fails the run as a failed listing does, and claims nothing.
+        ProviderConditionView view = conditions.read();
+        // NFR-S1: an unreadable condition task holds nothing and is named once; a one-shot run's own latch.
+        new UnreadableConditionLog().report(view);
+        if (view.holdsEveryModel()) {
+            return walk.heldEveryModel(view);
+        }
         List<ReadyTask> readyTasks = tracker.listReady(FeedPolicy.FEED_LIMIT);
         // A one-shot run: its own latch, cold, discarded with the run (FR12), on the run's own
         // clock (FR18 of supervise-daemon-loops-and-embed-dashboard).
         new FinishedDecline(RepeatSuppressor.withDefaultRollUp(clock)).declineObserved(tracker, readyTasks);
         int openFrontCount = tracker.listOpen().size();
-        return walk.resolve(run, tracker, instanceId, readyTasks, openFrontCount);
+        return walk.resolve(run, tracker, instanceId, readyTasks, openFrontCount, view);
     }
 }

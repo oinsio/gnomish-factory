@@ -1,6 +1,9 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery;
+import com.github.oinsio.gnomish.domain.engine.port.GatedRound;
+import com.github.oinsio.gnomish.domain.engine.port.RoundEnd;
+import com.github.oinsio.gnomish.domain.engine.port.RoundGate;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -17,26 +20,33 @@ import java.util.List;
  * check's entry before the first poll and waits to a terminal answer or the deadline. What the
  * requests came to is wrapped once, by {@link CheckRoundAnswers#polled}.
  *
+ * <p>The check's {@code start} is the one call here that starts an executor, so the {@link RoundGate}
+ * is asked right before it and told the check's final answer (design D18 of
+ * add-subscription-limit-gate); an undeliverable attempt and a continued entry start nothing, and ask
+ * nothing.
+ *
  * <p>Holds only immutable collaborators, so one instance serves concurrent runs (NFR-R1).
  *
  * <p>Implements FR1, FR2, FR9, NFR-R1, UX3 of migrate-verify-to-executor-contract; FR11 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR8, FR10 of add-subscription-limit-gate.
  */
 final class CheckRounds {
 
     private final StageExecutor executor;
     private final AttemptDelivery delivery;
     private final PendingPoll poll;
+    private final RoundGate gate;
 
     /**
-     * @param ports the run's executor and the push precondition a polled check is asked behind; never
-     *     null
+     * @param ports the run's executor, the push precondition a polled check is asked behind and the
+     *     round port; never null
      * @param poll the engine's one owner of pending work; never null
      */
     CheckRounds(EnginePorts ports, PendingPoll poll) {
         this.executor = ports.executor();
         this.delivery = ports.attemptDelivery();
         this.poll = poll;
+        this.gate = ports.roundGate();
     }
 
     /**
@@ -65,11 +75,14 @@ final class CheckRounds {
             var run = poll.resumeRound(ask, recorded.get());
             return CheckRoundAnswers.polled(ran, run.result(), run.resumedKey());
         }
+        var admission = gate.admit(new GatedRound.Check(ran.name(), check));
         var started = executor.execute(ask.request());
         if (ExecutorOutcomeClassifier.pending(started).isEmpty()) {
+            gate.told(admission, new RoundEnd.Executed(started));
             return CheckRoundAnswers.polled(ran, started, null);
         }
         var run = poll.continueStarted(ask, started);
+        gate.told(admission, new RoundEnd.Executed(run.result()));
         return CheckRoundAnswers.polled(ran, run.result(), run.resumedKey());
     }
 }

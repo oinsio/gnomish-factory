@@ -125,7 +125,9 @@ class ConfigLevelsSpec extends Specification {
     }
 
     // FR6: the application's own table covers its registered records; FR17 of
-    //     migrate-verify-to-executor-contract: the egress block's two scopes at their levels
+    //     migrate-verify-to-executor-contract: the egress block's two scopes at their levels; FR12 of
+    //     add-subscription-limit-gate: the provider accounts at any level, the operator's per host or
+    //     per project
     def "the application table places the documented keys at their design D5 levels"() {
         given:
         def application = ConfigLevels.application()
@@ -145,6 +147,7 @@ class ConfigLevelsSpec extends Specification {
         'factory.bindings.stages.build' || SANDBOX_BOUNDARY
         'factory.egress.sandbox[0]' || SANDBOX_BOUNDARY
         'factory.egress.in-process[0]' || PROJECT
+        'factory.provider-accounts.claude' || ANY
     }
 
     // FR7: a FACTORY_* variable is named back as the key it spells, so the refusal can quote it

@@ -1,11 +1,13 @@
 package com.github.oinsio.gnomish.app.serve
 
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
+import com.github.oinsio.gnomish.app.take.FeedSelection
 import com.github.oinsio.gnomish.app.take.FinishedDecline
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.fake.BudgetedVirtualSleeper
@@ -47,7 +49,9 @@ class FeedCyclePollFinishedDeclineSpec extends Specification {
         def resilience = new FeedResilience(
                 outageRetry,
                 new FinishedDecline(new RepeatSuppressor(clock, Duration.ofMinutes(5))),
-                DaemonConditionFixtures.closedConditions())
+                DaemonConditionFixtures.closedConditions(),
+                FeedProviderConditions.none(new VirtualClock()),
+                DaemonConditionFixtures.holdLog())
         new FeedCycle(
                 new FeedTracker(tracker, INSTANCE), new SlotLedger(1, new VirtualClock()), { TaskRef ref -> } as SlotRunner,
                 new FeedSelection(BASE, CAP, wipLimit, new Random(0)), new FeedStateLogger(), resilience)
@@ -66,7 +70,7 @@ class FeedCyclePollFinishedDeclineSpec extends Specification {
         ] as Tracker
 
         when:
-        def poll = cycle(tracker).poll(NOW)
+        def poll = cycle(tracker).with { it.poll(NOW, it.cycleHold()) }
 
         then:
         declined.toList() == [new TaskRef('github:o/r#1')]
@@ -96,7 +100,7 @@ class FeedCyclePollFinishedDeclineSpec extends Specification {
         ] as Tracker
 
         when:
-        def poll = cycle(tracker).poll(NOW)
+        def poll = cycle(tracker).with { it.poll(NOW, it.cycleHold()) }
 
         then:
         noExceptionThrown()
@@ -129,8 +133,8 @@ class FeedCyclePollFinishedDeclineSpec extends Specification {
         def feedCycle = cycle(tracker)
 
         when: 'the first poll declines and fails, then a second poll re-observes the still-finished entry'
-        def poll1 = feedCycle.poll(NOW)
-        def poll2 = feedCycle.poll(NOW)
+        def poll1 = feedCycle.poll(NOW, feedCycle.cycleHold())
+        def poll2 = feedCycle.poll(NOW, feedCycle.cycleHold())
 
         then: 'both polls attempted the decline, neither propagated the failure, and nothing was claimed'
         attempts.toList() == [
@@ -163,7 +167,7 @@ class FeedCyclePollFinishedDeclineSpec extends Specification {
         ] as Tracker
 
         when:
-        def poll = cycle(tracker, 1).poll(NOW)
+        def poll = cycle(tracker, 1).with { it.poll(NOW, it.cycleHold()) }
 
         then: 'the finished entry was declined and excluded, and the fresh entry alone made it through as a candidate'
         declined.toList() == [

@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.ServeProperties
 import com.github.oinsio.gnomish.app.lease.ClaimBeat
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
+import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.serve.DaemonLoopsFixture
@@ -13,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import java.nio.file.Path
 import java.time.Duration
+import java.time.ZoneOffset
 import spock.lang.Specification
 import spock.lang.TempDir
 
@@ -50,7 +52,7 @@ class ServeAssemblySpec extends Specification {
         def book = Stub(ClaimEpochSource)
 
         when:
-        def shutdown = new ServeAssembly(null, serveProperties, VirtualTimeEquipment.create(), null).shutdown(slotLedger, new ClaimTenure(beat, claimLossFlag), book, daemonLoops)
+        def shutdown = new ServeAssembly(null, serveProperties, VirtualTimeEquipment.create(), null, new ProviderHoldLine(ZoneOffset.UTC)).shutdown(slotLedger, new ClaimTenure(beat, claimLossFlag), book, daemonLoops)
 
         then: 'a genuine, non-null ServeShutdown is returned, wired over the SAME daemon loops'
         shutdown != null

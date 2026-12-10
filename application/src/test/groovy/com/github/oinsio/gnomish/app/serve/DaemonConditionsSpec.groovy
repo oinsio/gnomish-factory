@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app.serve
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.ServeProperties
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.port.git.BaseRefGit
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimResult
@@ -10,6 +11,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ReadyTask
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
+import com.github.oinsio.gnomish.app.take.FeedSelection
 import com.github.oinsio.gnomish.app.take.FinishedDecline
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
@@ -160,7 +162,7 @@ class DaemonConditionsSpec extends Specification {
         ledger.acquire()
 
         when:
-        cycle(tracker, ledger, set).claimOrAbandon([
+        claim(cycle(tracker, ledger, set), [
             new ReadyTask(new TaskRef('github:o/r#1'), AbortFacts.none(), true, false, UntrustedText.tracker('t'))
         ])
 
@@ -404,8 +406,14 @@ class DaemonConditionsSpec extends Specification {
         def outageRetry = new FeedOutageRetry(new BudgetedVirtualSleeper(new VirtualClock()), {
             Duration.ofSeconds(1)
         }, RepeatSuppressorFixture.quiet())
-        def resilience = new FeedResilience(outageRetry, new FinishedDecline(RepeatSuppressorFixture.quiet()), set)
+        def resilience = new FeedResilience(outageRetry, new FinishedDecline(RepeatSuppressorFixture.quiet()), set,
+                FeedProviderConditions.none(new VirtualClock()), DaemonConditionFixtures.holdLog())
         new FeedCycle(new FeedTracker(tracker, INSTANCE), ledger, { TaskRef ref -> } as SlotRunner,
         new FeedSelection(Duration.ofMinutes(2), Duration.ofHours(1), 2, new Random(0)), new FeedStateLogger(), resilience)
+    }
+
+    /** One cycle's claim walk under that cycle's own hold question, as the automaton asks it. */
+    private static void claim(FeedCycle cycle, List<ReadyTask> candidates) {
+        cycle.claimOrAbandon(candidates, cycle.cycleHold())
     }
 }

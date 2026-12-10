@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.board.ReadyRow;
 import com.github.oinsio.gnomish.board.ReadySummary;
 import com.github.oinsio.gnomish.board.WorkingRow;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
+import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -95,6 +96,7 @@ public final class BoardJsonMapper {
                 summary.inBackoffCount(),
                 summary.finishedCount(),
                 summary.wipHeldCount(),
+                summary.heldCount(),
                 model.openFrontCount(),
                 model.wipLimit(),
                 model.readyRows().stream().map(BoardJsonMapper::toReadyRowDto).toList());
@@ -107,12 +109,25 @@ public final class BoardJsonMapper {
 
     private static EligibilityDto toEligibilityDto(@Nullable EligibilityReason reason) {
         return switch (reason) {
-            case null -> new EligibilityDto(true, null, null);
+            case null -> new EligibilityDto(true, null, null, null);
             case EligibilityReason.InBackoff inBackoff ->
-                new EligibilityDto(false, "inBackoff", inBackoff.deadline().toString());
-            case EligibilityReason.Finished ignored -> new EligibilityDto(false, "finished", null);
-            case EligibilityReason.WipHeld ignored -> new EligibilityDto(false, "wipHeld", null);
+                new EligibilityDto(false, "inBackoff", inBackoff.deadline().toString(), null);
+            case EligibilityReason.Finished ignored -> new EligibilityDto(false, "finished", null, null);
+            case EligibilityReason.Held held -> toHeldDto(held);
+            case EligibilityReason.WipHeld ignored -> new EligibilityDto(false, "wipHeld", null, null);
         };
+    }
+
+    private static EligibilityDto toHeldDto(EligibilityReason.Held held) {
+        Instant resetsAt = held.resetsAt();
+        return new EligibilityDto(
+                false,
+                "held",
+                resetsAt == null ? null : resetsAt.toString(),
+                new HeldConditionDto(
+                        held.condition().key().executor(),
+                        held.condition().key().account(),
+                        held.condition().scope().families()));
     }
 
     private static WorkingRowDto toWorkingDto(WorkingRow row) {

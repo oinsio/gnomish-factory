@@ -5,6 +5,7 @@ import static com.github.oinsio.gnomish.testsupport.DashboardSectionFixtures.noS
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.FactoryProperties
+import com.github.oinsio.gnomish.app.FeedProviderConditions
 import com.github.oinsio.gnomish.app.RecordingReadOnlyTracker
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.ClaimVersion
@@ -60,7 +61,7 @@ class BoardWipLimitIdentitySpec extends Specification {
         def trackerProperties = new FactoryProperties.Tracker(Duration.ofMinutes(2), Duration.ofHours(1))
 
         when: 'one model is composed exactly as the board and the dashboard compose it, then rendered by both renderers'
-        def model = BoardComposition.compose(tracker, trackerConfig, trackerProperties, new VirtualClock(NOW), READY_LIMIT)
+        def model = BoardComposition.compose(tracker, trackerConfig, trackerProperties, new VirtualClock(NOW), READY_LIMIT, FeedProviderConditions.none())
         def readyJson = new ObjectMapper().readTree(new BoardJsonMapper().serialize(model)).get('ready')
         def html = new DashboardHtmlRenderer().render(new DaemonSnapshotView.Absent(), emptyHistory(),
                 new BoardSectionView(model, NOW, null), noSweepData(), NOW, null)

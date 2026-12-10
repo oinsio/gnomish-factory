@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app.port.tracker
 
+import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -48,5 +49,21 @@ class ReadyTaskSpec extends Specification {
 
         and: 'FR7: a differing returned makes them unequal'
         new ReadyTask(ref, AbortFacts.none(), false, false, UntrustedText.tracker('fixture title')) != new ReadyTask(ref, AbortFacts.none(), true, false, UntrustedText.tracker('fixture title'))
+    }
+
+    // FR9, FR16 of add-subscription-limit-gate: the held fact is the identity of the holding
+    //     condition (D20), and an entry built by a reader with no held marker is held by nothing
+    def "carries the held fact, none by default"() {
+        given:
+        def ref = new TaskRef('github:owner/repo#42')
+        def key = new ConditionIdentity(new ConditionKey('claude', 'default'), new ModelScope(['fable']))
+
+        expect:
+        new ReadyTask(ref, AbortFacts.none(), true, false, UntrustedText.tracker('t'), new ClaimFacts.None(), key).heldBy() == key
+        new ReadyTask(ref, AbortFacts.none(), true, false, UntrustedText.tracker('t')).heldBy() == null
+
+        and: 'a differing held fact makes two entries unequal'
+        new ReadyTask(ref, AbortFacts.none(), true, false, UntrustedText.tracker('t'), new ClaimFacts.None(), key) !=
+                new ReadyTask(ref, AbortFacts.none(), true, false, UntrustedText.tracker('t'))
     }
 }

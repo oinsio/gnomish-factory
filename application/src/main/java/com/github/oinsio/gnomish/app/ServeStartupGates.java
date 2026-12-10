@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,6 +38,7 @@ final class ServeStartupGates {
     private final TaskGit git;
     private final ServePreconditions preconditions;
     private final ConsoleIO errorConsole;
+    private final Map<String, String> providerAccounts;
 
     /**
      * @param trackerWiring binds the startup law and resolves the live tracker
@@ -45,13 +47,20 @@ final class ServeStartupGates {
      * @param errorConsole the console owner bound to {@code stderr}: each sentence carries a message
      *     from a tracker, a git remote or a check, so it goes out on the human path (FR5, FR6 of
      *     harden-untrusted-text-sinks)
+     * @param providerAccounts the operator's {@code factory.provider-accounts}, graded against the
+     *     startup law when it is bound (FR12 of add-subscription-limit-gate)
      */
     ServeStartupGates(
-            TrackerWiring trackerWiring, TaskGit git, ServePreconditions preconditions, ConsoleIO errorConsole) {
+            TrackerWiring trackerWiring,
+            TaskGit git,
+            ServePreconditions preconditions,
+            ConsoleIO errorConsole,
+            Map<String, String> providerAccounts) {
         this.trackerWiring = trackerWiring;
         this.git = git;
         this.preconditions = preconditions;
         this.errorConsole = errorConsole;
+        this.providerAccounts = Map.copyOf(providerAccounts);
     }
 
     /**
@@ -62,7 +71,7 @@ final class ServeStartupGates {
      */
     TrustedTierStartup.StartupLaw bindStartupLaw(Path dir) throws IOException {
         try {
-            return trackerWiring.bindStartupLaw(dir, git.baseRefs());
+            return trackerWiring.bindStartupLaw(dir, git.baseRefs(), providerAccounts);
         } catch (DefaultBranchUnboundException unbound) {
             // throwable-not-subject: TrustedTierStartup logged the one ERROR of this failure; the
             //     console line is the operator's copy of its sentence.
