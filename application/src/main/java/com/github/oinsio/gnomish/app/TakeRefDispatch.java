@@ -15,10 +15,15 @@ import org.slf4j.Logger;
  *
  * <p>A single-shot take that ends on an operator precondition writes its one coded line here,
  * before the exit code 8 (FR14 of add-sandbox-base-image); one that ends on a provider hold writes
- * its one coded line here too, before the exit code 17 (FR14 of add-subscription-limit-gate).
+ * its one coded line here too, before the exit code 17 (FR14 of add-subscription-limit-gate). One
+ * that ends skipped writes the skip's reason as its one coded line, before the exit code 15: the task
+ * is closed or does not exist (a condition task among them), already done, held, parked or foreign
+ * (FR9, FR15 of add-tracker-port; FR15 of add-subscription-limit-gate). Nothing below the command
+ * logs a skip, so this line is the operator's only word of it; a batch names each skip in its
+ * checklist summary instead, and {@code serve} in its slot line.
  *
- * <p>Implements FR2, FR3 of add-factory-serve; FR14 of add-sandbox-base-image; FR14, UX4 of
- * add-subscription-limit-gate.
+ * <p>Implements FR2, FR3 of add-factory-serve; FR9, FR15 of add-tracker-port; FR14 of
+ * add-sandbox-base-image; FR14, FR15, UX4 of add-subscription-limit-gate.
  */
 final class TakeRefDispatch {
 
@@ -65,6 +70,13 @@ final class TakeRefDispatch {
             log.warn(
                     OperatorEvent.TAKE_PROVIDER_HELD.head() + "provider hold: {}",
                     held.reason().forLog());
+        }
+        if (result instanceof TakeResult.Skipped skipped) {
+            // The operator asked for this take and it did nothing: they should look, as serve's slot
+            // line says for the same result — WARN, naming why.
+            log.warn(
+                    OperatorEvent.TAKE_SKIPPED.head() + "take skipped: {}",
+                    skipped.reason().forLog());
         }
         throw new TakeExitCodeException(TakeExitCodeMapper.exitCodeFor(result));
     }

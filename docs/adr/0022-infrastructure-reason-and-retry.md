@@ -36,8 +36,15 @@ Library; the retry budget of the Google SRE book).
    | `no-result` | the request ended with no result the factory could read or verify |
    | `deadline` | a time bound the factory enforces ended the run |
    | `refused` | a rule, or a failed protection check, that a repeat would meet again or a human must inspect |
+   | `quota` | the provider's account is out of a quota that resets by itself (a provider hold) |
+   | `credit` | the provider's account is out of prepaid credit (a provider hold) |
 
-   `environment` is the only reason anything acts on, so its producers are closed and
+   `quota` and `credit` were added by `add-subscription-limit-gate` (design D2, D3; ADR 0023).
+   Unlike `environment`, they are accepted from an executor's own result file, since only the
+   executor observes its provider's refusal, and they end the run as a provider hold rather
+   than as an escalation; the retry below never acts on them.
+
+   `environment` is the only reason the retry acts on, so its producers are closed and
    factory-only: a site in doubt names one of the other three, a failed self-check and a law
    that could not be sealed are `refused` (the box is kept for inspection), and the read of an
    executor's result file drops an `environment` the executor wrote — the reserved field at a

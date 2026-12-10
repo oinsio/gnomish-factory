@@ -1193,11 +1193,16 @@ external; the decisions are ADR 0020.
   failure: `environment` (the container runtime could not create the
   request's box, or the box's guard was not running around the request),
   `no-result` (no result the factory could read or verify), `deadline` (a time
-  bound the factory enforces ended the run) or `refused` (a rule or a failed
-  protection check a repeat would meet again or a human must inspect).
-  `environment` is the one reason anything acts on — the **retry** — so only
-  factory code names it: read from an executor's own result file it is no
-  reason, and a site in doubt names another. An unknown token reads as no
+  bound the factory enforces ended the run), `refused` (a rule or a failed
+  protection check a repeat would meet again or a human must inspect),
+  `quota` (the provider's account is out of a quota that resets by itself) or
+  `credit` (the provider's account is out of prepaid credit). Three reasons are
+  acted on. `environment` drives the **retry**, so only factory code names it:
+  read from an executor's own result file it is no reason, and a site in doubt
+  names another. `quota` and `credit` are a **provider hold**: an executor
+  reports them in its own result file, and they end the run as a hold, never
+  as an escalation (`add-subscription-limit-gate`, design D2, D3; ADR 0023).
+  An unknown token reads as no
   reason; on any other status the field is ignored. The reason is no field of
   the engine's result: it reaches reports as the token opening the failure's
   reason ("environment: …"). Type: `InfrastructureReason` (`:executor-contract`).

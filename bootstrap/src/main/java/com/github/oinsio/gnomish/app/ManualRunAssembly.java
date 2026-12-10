@@ -125,7 +125,7 @@ public final class ManualRunAssembly implements RunAssembly {
     }
 
     /** Copy construction: {@code base}'s collaborators carried over, the optional seams {@code seams}'. */
-    private ManualRunAssembly(ManualRunAssembly base, Seams seams) {
+    private ManualRunAssembly(ManualRunAssembly base, ManualRunSeams seams) {
         this.systemConsoleIO = base.systemConsoleIO;
         this.errorConsole = base.errorConsole;
         this.checks = base.checks;
@@ -143,40 +143,6 @@ public final class ManualRunAssembly implements RunAssembly {
     }
 
     /**
-     * The optional seams of an assembly as one value (design D18 of add-subscription-limit-gate: a
-     * seventh seam, and no eighth parameter of the copy constructor): each wither below builds it from
-     * this assembly's seams with one member changed. A plain class, not a record, for the PIT reason
-     * the class comment gives.
-     */
-    private static final class Seams {
-
-        final @Nullable EngineEventListener extraListener;
-        final @Nullable SandboxRunPieces sandbox;
-        final HostGitRounds hostGitPush;
-        final @Nullable RunRound hostRun;
-        final @Nullable PipelineSource pipelineSource;
-        final @Nullable DecisionLog decisionLog;
-        final ConditionWiring conditions;
-
-        Seams(
-                @Nullable EngineEventListener extraListener,
-                @Nullable SandboxRunPieces sandbox,
-                HostGitRounds hostGitPush,
-                @Nullable RunRound hostRun,
-                @Nullable PipelineSource pipelineSource,
-                @Nullable DecisionLog decisionLog,
-                ConditionWiring conditions) {
-            this.extraListener = extraListener;
-            this.sandbox = sandbox;
-            this.hostGitPush = hostGitPush;
-            this.hostRun = hostRun;
-            this.pipelineSource = pipelineSource;
-            this.decisionLog = decisionLog;
-            this.conditions = conditions;
-        }
-    }
-
-    /**
      * Returns a copy of this assembly that also fans every engine event into {@code listener} (task
      * 6.1, FR1 of add-claim-heartbeat): the {@code take} run calls this once per invocation to add its
      * per-run {@code HeartbeatProgress} without disturbing the shared assembly the manual-run reuses.
@@ -186,7 +152,8 @@ public final class ManualRunAssembly implements RunAssembly {
     @Override
     public ManualRunAssembly withExtraListener(EngineEventListener listener) {
         return new ManualRunAssembly(
-                this, new Seams(listener, sandbox, hostGitPush, hostRun, pipelineSource, decisionLog, conditions));
+                this,
+                new ManualRunSeams(listener, sandbox, hostGitPush, hostRun, pipelineSource, decisionLog, conditions));
     }
 
     /**
@@ -223,7 +190,9 @@ public final class ManualRunAssembly implements RunAssembly {
     @Override
     public ManualRunAssembly withSandbox(SandboxRunPieces pieces) {
         return new ManualRunAssembly(
-                this, new Seams(extraListener, pieces, hostGitPush, hostRun, pipelineSource, decisionLog, conditions));
+                this,
+                new ManualRunSeams(
+                        extraListener, pieces, hostGitPush, hostRun, pipelineSource, decisionLog, conditions));
     }
 
     /**
@@ -241,7 +210,8 @@ public final class ManualRunAssembly implements RunAssembly {
     @Override
     public ManualRunAssembly withHostGitPush(HostGitRounds decoration, RunRound run) {
         return new ManualRunAssembly(
-                this, new Seams(extraListener, sandbox, decoration, run, pipelineSource, decisionLog, conditions));
+                this,
+                new ManualRunSeams(extraListener, sandbox, decoration, run, pipelineSource, decisionLog, conditions));
     }
 
     /**
@@ -257,7 +227,7 @@ public final class ManualRunAssembly implements RunAssembly {
     public ManualRunAssembly withDecisionLog(TaskRepository repository, AdvisoryNote note) {
         return new ManualRunAssembly(
                 this,
-                new Seams(
+                new ManualRunSeams(
                         extraListener,
                         sandbox,
                         hostGitPush,
@@ -277,7 +247,8 @@ public final class ManualRunAssembly implements RunAssembly {
     @Override
     public ManualRunAssembly withPipelineSource(PipelineSource source) {
         return new ManualRunAssembly(
-                this, new Seams(extraListener, sandbox, hostGitPush, hostRun, source, decisionLog, conditions));
+                this,
+                new ManualRunSeams(extraListener, sandbox, hostGitPush, hostRun, source, decisionLog, conditions));
     }
 
     /**
@@ -291,7 +262,8 @@ public final class ManualRunAssembly implements RunAssembly {
     @Override
     public ManualRunAssembly withConditionWiring(ConditionWiring wiring) {
         return new ManualRunAssembly(
-                this, new Seams(extraListener, sandbox, hostGitPush, hostRun, pipelineSource, decisionLog, wiring));
+                this,
+                new ManualRunSeams(extraListener, sandbox, hostGitPush, hostRun, pipelineSource, decisionLog, wiring));
     }
 
     /**

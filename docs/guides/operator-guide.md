@@ -1389,7 +1389,7 @@ condition in force for it, and names the condition in its INFO line (see
 | 12   | infrastructure abort, below the abort threshold — task returned to `Ready`                                                                                                                                          |
 | 13   | parked as infra — abort threshold reached, or an infrastructure escalation                                                                                                                                          |
 | 14   | revoked — claim lost mid-run (issue closed or reassigned under a working gnome)                                                                                                                                     |
-| 15   | refused or skipped (held by another instance, already delivered, closed/nonexistent, foreign repo, a condition task rather than a task)                                                                            |
+| 15   | refused or skipped (held by another instance, already delivered, closed/nonexistent, foreign repo, a condition task rather than a task); a single-ref or bare `take` writes one `[GF215]` WARN naming why |
 | 16   | infrastructure unavailable — claim released because a base-ref remote could not be reached; see [`operator-guide-serve.md`](operator-guide-serve.md#base-ref-resolution-task-branchbase-and-the-remote-outage-gate) |
 | 17   | provider hold — the model provider's account is out of quota or credit; the claim is released with no abort marker and no park, a condition task records the hold, and the `[GF206]` line names the account, the executor, the reason and the reset time; see [Provider Holds and Condition Tasks](#provider-holds-and-condition-tasks) |
 

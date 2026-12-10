@@ -113,6 +113,23 @@ class ProviderConditionFlowSpec extends ProviderConditionFlowSpecBase {
         recordedRounds(interrupted) == ['gnomish: round build#0']
     }
 
+    // Scenario: lifecycle/provider-conditions / Nothing is launched while a condition is in force
+    def "NFR-C1: ten serve feed cycles under a condition covering every model launch the agent zero times"() {
+        given: 'three ready tasks, and a condition on every model in force for an hour on the daemons\' clock'
+        def refs = [REF] + fresh(2)
+        fresh(2).each { seedReady(it) }
+        conditionOn(ModelScope.ALL)
+        def recorded = theCondition()
+
+        when: 'ten feed cycles run while it is in force'
+        10.times { drain('home-a') }
+
+        then: 'the agent CLI was never launched, nothing was claimed, and the condition is unchanged'
+        launched().isEmpty()
+        claims(refs) == 0
+        theCondition() == recorded
+    }
+
     def "M5: no request reaches the provider while a condition is in force, over many feed cycles and bare takes"() {
         given: 'three ready tasks, and a hold a real serve round met and recorded'
         def refs = [REF] + fresh(2)

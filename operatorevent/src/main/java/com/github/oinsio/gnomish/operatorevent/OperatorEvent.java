@@ -459,7 +459,13 @@ public enum OperatorEvent {
     // serve (add-subscription-limit-gate, NFR-O1, design D11): the periodic roll-up of the hold line
     // (PROVIDER_CONDITION_HOLDS) while the same set of conditions keeps holding the daemon; one WARN
     // per roll-up period, naming the holding conditions and the count of feed reads it covers.
-    PROVIDER_CONDITION_HOLDS_ROLLUP("GF214");
+    PROVIDER_CONDITION_HOLDS_ROLLUP("GF214"),
+    // single-shot take (add-tracker-port FR9, FR15; add-subscription-limit-gate FR15): the take ends
+    // skipped — the task is closed or does not exist (a condition task among them), already done,
+    // held by another instance, parked, foreign, or the queue had nothing claimable; the command's one
+    // line, naming why, before it exits 15. The batch path names the skip in its INFO checklist and
+    // serve in SLOT_SKIPPED instead.
+    TAKE_SKIPPED("GF215");
 
     private final String code;
     private final String head;
