@@ -79,7 +79,8 @@ None.
   wording of the denial records changes; a lifecycle rewrite carries no field forward.
 - `lifecycle/task-branch-contract`: the classifier's reader list names the recorded-denial
   read instead of the cursor restore.
-- `sandbox/sandbox-lifecycle`: a guard is read before the sweep removes it.
+- `sandbox/sandbox-lifecycle`: a guard is read before the sweep removes it, and a kept box's
+  guard is aged with its box instead of being removed on sight.
 - `observability/serve-observability`: the ledger line of such a removal counts the guard's
   denial records.
 - `observability/status-report`: a check's denials and the interrupted-round denials are

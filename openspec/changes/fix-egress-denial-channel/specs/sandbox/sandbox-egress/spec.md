@@ -202,7 +202,7 @@ When a resume reads the guard of a kept box, the denials no record at the branch
 
 #### Scenario: A kill between the read and the commit loses nothing
 - **WHEN** the resuming process is killed after it read the kept guard and before its commit landed
-- **THEN** the guard is still present, and the next resume records the denial exactly once
+- **THEN** the kept box, guard included, is still present, and the next resume records the denial exactly once
 
 #### Scenario: A guard already recorded adds nothing
 - **WHEN** a resume reads a kept guard whose denials an earlier resume recorded and whose removal did not happen

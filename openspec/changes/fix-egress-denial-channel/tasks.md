@@ -96,7 +96,7 @@ from the owner.
   onto `GuardRecordSpec`. Old-way sweep, expected empty outside `GuardRecords.java` and
   `GuardCommands.java`: `grep -rnE 'guardLogs\(|GNOMISH-EGRESS-DENY|MAX_EVENTS|GuardLogCursor|--since' sandbox/docker/src/main`.
 - [ ] 3.5 `GuardLogReadOwnerSpec` in `:bootstrap` (D13): `guardLogs(` and a `"logs"` argument
-  appear only in `GuardRecords.java` and `GuardCommands.java`, `MAX_EVENTS` nowhere in
+  appear in `sandbox/docker/src/main` only in `GuardRecords.java` and `GuardCommands.java`, `MAX_EVENTS` nowhere in
   `sandbox/docker/src/main`, and each allowlisted file is asserted reached. Verify: the spec
   passes, and fails with a second caller added by hand.
 
@@ -104,7 +104,8 @@ from the owner.
 
 - [ ] 4.1 `DenialIdentity`: rename the second component `eventAt` to `event`, update the
   javadoc to the guard start id and sequence number; `DenialIdentityDto` keeps its wire keys
-  (D4; FR3, NFR-R2). Verify: `StateDenialMapper` specs, the scenarios "A denial's identity is
+  (D4; FR3, NFR-R2). Verify: `StateJsonMapperSpec` (identity features), `DenialIdentitySpec`,
+  `RecordedDenialIdentitiesSpec`, with the scenarios "A denial's identity is
   kept when known and when unknown", "An identity of the earlier shape stays readable",
   "Repeated denials to the same destination are counted, not collapsed"; scoped PIT on
   `DenialIdentity` and `StateDenialMapper`.
@@ -156,7 +157,7 @@ there. A caller the table misses is added to it through `/opsx:update` before it
 - [ ] 5.6 `.claude/rules/manual-sync-pairs.md` (D12): rewrite the cursor sentence of the
   `GitAttemptPersistence` ↔ `EnvironmentAttemptPersistence` row, and add the row of the record
   vocabulary (the addon ↔ `GuardRecord`, with `GuardRecordWireIdentitySpec`). Verify:
-  `grep -rn "Kept in sync with" */src/main` shows the new pair at both ends and no marker
+  `grep -rn "Kept in sync with" */src/main */*/src/main` shows the new pair at both ends and no marker
   naming `tipStateCursor` or `currentCursor`.
 
 ## 6. Documentation
@@ -175,9 +176,14 @@ there. A caller the table misses is added to it through `/opsx:update` before it
 
 ## 7. A check's denials (`:domain`, `:application`, `:bootstrap`, `:adapters`, `:adapters:agent`, `:adapters:git`)
 
-Consumer list of the try read (design D13, D14): `AgentCheckBinding.java`, the `program`
-check binding, the built-in bindings over `CheckEnvironmentSource`,
-`HostCheckEnvironmentSource.java`, `RunlessCheckEnvironments.java`.
+Consumer list of the try read (design D13, D14): every site that builds a `BoundCheck` —
+`AgentCheckBinding.java:153,161,168`, `ProgramCheckBinding.java:131,139,146`,
+`RegistryEntry.java:146` (a built-in's binding takes the `TryDenials` built over the
+`CheckEnvironmentSource` the run holds: `SandboxCheckEnvironmentSource.java` reads the held
+verification box, `HostCheckEnvironmentSource.java` and `RunlessCheckEnvironments.java` answer
+empty), `CheckDispatch.java:86` (carries the role of the binding it rewraps), `CheckRound.java:80`;
+`BoundCheck.unboxed` (`BoundCheck.java:42`) keeps the empty role only for an executor with no
+environment source at all.
 
 - [ ] 7.1 Domain (D14, D15; FR15): `CheckResult` gains `denials`; `VerifyOrchestrator.runCheck`
   carries the check's `ExecutionResult.denials` through `Ran`; `PendingPollRecord` gains the
@@ -194,8 +200,10 @@ check binding, the built-in bindings over `CheckEnvironmentSource`,
   implements it; host and runless sources answer empty. Verify: the scenarios "A refused
   command check shows its denial", "Checks sharing a box keep their own denials", "A judge's
   denial is recorded with the judge check", "A check on the host records no denial", "A check
-  box's probe is no finding". Old-way sweep with its output: `grep -rn 'readDenials(' */src/main`
-  matches only the files D13 lists.
+  box's probe is no finding". Old-way sweep with its output: `grep -rn 'readDenials(' */src/main */*/src/main`
+  matches only `RoundDenialRead.java`, `CheckRound.java`, the `TryDenials` implementations and
+  the port's implementers `EgressGuard.java`, `SelfCheckedEnvironment.java`,
+  `LeasedEnvironment.java`, `WireObservation.java`, `TaskExecutionEnvironment.java`.
 - [ ] 7.4 Persistence (FR15, NFR-R2): `StateCheckDto` and the pending poll DTO gain the
   denials list through `StateDenialMapper`. Verify: the scenarios "A check's denials persist
   with its result", "A state file without check denials stays readable", "A pending poll
@@ -206,13 +214,12 @@ check binding, the built-in bindings over `CheckEnvironmentSource`,
 
 ## 8. An interrupted round's denials, and the sweep's read
 
-- [ ] 8.1 Quote the two premises of design D16 with `file:line`: `KeptBoxes.find` returns a
-  box whose only object is its guard, and the call that writes the `RESUMED` commit after
-  `ContainerResumePreparation`. A premise that does not hold stops this group and goes back
-  through `/opsx:update`. Verify: the quotes are in the task report.
+- [ ] 8.1 Quote the premise of design D16 with `file:line`: the call that writes the `RESUMED`
+  commit after `ContainerResumePreparation`. A premise that does not hold stops this group and
+  goes back through `/opsx:update`. Verify: the quote is in the task report.
 - [ ] 8.2 Settlement (D16; FR16, FR17): `KeptBoxSettlement.settle` returns `KeptGuardDenials`;
-  a box with unreported denials is disposed without its guard; the handle removes the guards
-  left. `SandboxRunSupport.salvageLeftovers`/`releaseLeftovers`,
+  a box with unreported denials is kept, guard included, until the handle runs; the handle
+  disposes the boxes kept. `SandboxRunSupport.salvageLeftovers`/`releaseLeftovers`,
   `NoSalvageOverVerification.overKeptBoxes` and `ContainerResumePreparation` return it to the
   resume. Verify: `KeptBoxSettlementSpec` with the scenarios "A kept guard with nothing to
   record goes with its box" and "An unreadable kept guard does not block the resume".
@@ -224,7 +231,7 @@ check binding, the built-in bindings over `CheckEnvironmentSource`,
   `GitObjectsTaskRepository` over a tip holding the list), "A task file without the list
   stays readable", "The list changes no reconstructed field".
 - [ ] 8.4 Kill-point specs for the table of D16 (NFR-R4; `crash-consistency.md`, item 10):
-  kill after each of steps 1–5, run the resume, assert the shape and the list, and assert a
+  kill after each of steps 1–4, run the resume, assert the shape and the list, and assert a
   second pass changes nothing. Verify: the scenarios "An interrupted round's denial reaches
   the task record", "A kill between the read and the commit loses nothing", "A guard already
   recorded adds nothing".
@@ -240,6 +247,14 @@ check binding, the built-in bindings over `CheckEnvironmentSource`,
 - [ ] 8.7 `docs/glossary.md` adds "Interrupted-round denials"; `docs/guides/operator-guide-sandbox.md`
   explains a check's denials, the interrupted-round section and the sweep's warning. Verify:
   the guide's statements match the scenarios.
+- [ ] 8.8 The kept box's guard is aged with its box (D18; FR17, NFR-R4): the sweep's decision
+  of an unowned guard whose environment key names a listed main box container stops it if
+  running and leaves it to the aged reaper, which removes it with the key's triple after the
+  read of task 8.6; a guard whose key names no listed main box is still disposed on sight. The
+  set of main box keys `SandboxLifecycleSweep.evaluate` already builds for volumes and networks
+  (`SandboxLifecycleSweep.java:86`) is the one source. Verify: `SandboxLifecycleDecision`
+  specs with the scenarios "Unowned guard removed at once" and "A kept box's guard is aged with
+  its box"; scoped PIT on the changed classes.
 
 ## 9. Integration
 

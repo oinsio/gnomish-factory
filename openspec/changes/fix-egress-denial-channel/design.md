@@ -131,8 +131,10 @@ reader for the box's records and requires a `selfcheck` record; it retries on th
 probe already uses (`GUARD_READINESS_PAUSE`, bounded by `GUARD_READINESS_ATTEMPTS`) and then
 fails as `SelfCheckFailedException("denied-host", …)`. *Rationale:* every start of a guard is
 followed by a self-check before any gnome-product process runs — the guard has no restart
-policy, and its only starter is `materialize`, which `SelfCheckedEnvironment` follows with
-`selfCheck.verify()` — so the first denial of the probe host is the factory's.
+policy (`GuardCommands.runGuard`), and its starters are the create in `materialize`, which
+`SelfCheckedEnvironment` follows with `selfCheck.verify()`, and the `start` (or recreate) of a
+stopped or missing guard in `EgressGuard.ensureRunning` (`EgressGuard.java:97–108`), whose one
+caller is `EnvironmentSelfCheck.verify` (`EnvironmentSelfCheck.java:99`) before its probes — so the first denial of the probe host is the factory's.
 *Alternative rejected:* the reader drops denials of the probe host. A second place then knows
 the name, and a gnome's request to it disappears. *Alternative rejected:* the reader treats
 the first `selfcheck` record as a baseline and later ones as denials. The kept-box read runs
@@ -225,35 +227,57 @@ refused.
 component is read by the state mapper and the status report. *Alternative rejected:* feed a
 check's denial to the retry. The gnome would learn the allowlist's edges from its own probes.
 
-**D16 — The resume records an interrupted round's denials, and the guard outlives the box
+**D16 — The resume records an interrupted round's denials, and the box outlives the read
 until it has.** (FR16, FR17, NFR-R4) `task.json` gains `interruptedRoundDenials`, a list of
 the denial shape with identities; the domain's task record carries it, and
 `RecordedDenialIdentities` reads it beside the attempts' and the escalation's. Settling a kept
-box returns the denials the merge kept. When that list is not empty the settlement disposes
-the box without its guard, and returns a handle that removes the guards it left; the resume
-passes the denials to the write that records it (the `RESUMED` lifecycle commit), and runs the
-handle after that commit landed. With nothing to record, the guard goes with its box as today.
+box returns the denials the merge kept. When that list is not empty the settlement keeps the
+box, guard included, and returns a handle that disposes the boxes it kept; the resume passes
+the denials to the write that records it (the `RESUMED` lifecycle commit), and runs the handle
+after that commit landed. With nothing to record, the box is disposed at once, guard included,
+as today. Box names carry the suffix their creation minted (`KeptBoxes.java:67`,
+`BoxName.of(key, suffix)`), so the kept box and the box the resume materializes do not collide.
 
 | Step | Durable effect | Kill after it: the next pickup sees |
 |------|----------------|--------------------------------------|
 | 1. stop the kept box | container stopped | a kept box; settlement repeats |
 | 2. read its guard, merge by the tip's identities | none | the same |
 | 3. salvage, when the resume salvages | the salvage commit (existing) | a kept box whose content is on the branch; settlement repeats the read |
-| 4. dispose the box, leaving the guard | container, volume, network gone | a guard-only remnant of an earlier tenure (ADR 0021, "Remnant") |
-| 5. the resume's commit with the list, pushed | the denials are in the record | the same remnant; its denials now merge away |
-| 6. remove the guard | the remnant is gone | nothing |
+| 4. the resume's commit with the list, pushed | the denials are in the record | a kept box whose denials are recorded; the next settlement's merge keeps nothing and disposes it |
+| 5. dispose the box, guard included | container, volume, network, guard gone | nothing |
 
-One recovery owner: the resume's settlement, which finds a remnant by its stamp like any kept
-box, reads it, and reaches step 5 or 6; the aged reaper removes a remnant no resume came for,
-after reading it (D17). The second pass is a no-op by identity. The matrix rows are specs of
-task 8.4. *Premise to quote before task 8.2 starts:* that `KeptBoxes.find` returns a box whose
-only object is its guard, and the call that writes the `RESUMED` commit after
-`ContainerResumePreparation`, each with `file:line`; a premise that does not hold comes back
-through `/opsx:update`. *Alternative zero:* keep the INFO line. It is the state today, and the
-operator who reads the task never sees it. *Alternative rejected:* attach the denials to the
-next round's record (the user's rejected option): a resume that ends before a round closes
-drops them. *Alternative rejected:* dispose first and accept the window. It is the destructive
-step before its receipt (`crash-consistency.md`, item 5).
+One recovery owner: the resume's settlement, which finds the kept box by its stamp, reads it,
+and reaches step 4 or 5. A kept box no resume came for is the aged reaper's, which reads its
+guard before removing it (D17); its guard is not removed on sight before that (D18). The second
+pass is a no-op by identity. The matrix rows are specs of task 8.4. *Premise to quote before
+task 8.2 starts:* the call that writes the `RESUMED` commit after `ContainerResumePreparation`,
+with `file:line`; a premise that does not hold comes back through `/opsx:update`.
+*Alternative zero:* keep the INFO line. It is the state today, and the operator who reads the
+task never sees it. *Alternative rejected:* attach the denials to the next round's record (the
+user's rejected option): a resume that ends before a round closes drops them.
+*Alternative rejected:* dispose first and accept the window. It is the destructive step before
+its receipt (`crash-consistency.md`, item 5). *Alternative rejected:* dispose the box and leave
+only its guard until the commit. A guard whose box is gone is an unowned guard, which the sweep
+disposes on sight (`ObjectRole.disposableOnSight`, `ObjectRole.java:74–76`;
+`SandboxLifecycleDecision.settled`, `:133`), so a kill before the commit loses the denials to
+the factory log.
+
+**D18 — A kept box's guard is aged with its box.** (FR17, NFR-R4) Today the sweep decides a
+guard on its own: an unowned guard is disposed on sight whatever its box
+(`SandboxLifecycleDecision.java:133–146`), so a kept box whose claim has lapsed loses its guard
+on the next tick of any instance, before any resume reads it, and FR17 does not hold. The sweep
+already governs a box's volume and network by the box's container while one is listed
+(`SandboxLifecycleSweep.java:86,132`, design D2 of `add-serve-sandbox-lifecycle`). A guard gets
+the same rule: an unowned guard whose environment key names a listed main box container is not
+disposed on sight; it is stopped if running and removed only with its box, when the aged reaper
+disposes the key's triple, after D17's read. A guard whose key names no listed main box (a check
+box's guard, crash residue) is still removed at once. *Rationale:* the guard of a kept box holds
+the only copy of an interrupted round's denials until a resume records them, so it is the one
+guard that holds durable work; tying it to its box bounds it by the threshold every kept box
+already has. *Alternative zero:* leave the matrix as it is and let D17's read be the only trace
+of a kept guard the sweep reaches first. The denials then reach the factory log and never the
+task, which is the state FR16 exists to end. *Alternative rejected:* refuse to remove a guard
+that holds denials (D17's rejected option): a retention bound becomes a leak.
 
 Both lifecycle writers keep the list on every rewrite: it is a component of `TaskJsonDto`, and
 a rewrite that builds the document from the tip's copy keeps it without a line of its own; the
@@ -303,14 +327,13 @@ content.
 
 | Owner | Value (type) | Requires | Consumers | Old way removed | Enforced by |
 |-------|--------------|----------|-----------|-----------------|-------------|
-| `GuardRecords` (new, `:sandbox:docker`): one read of one box's guard | `GuardRecordRead` — denials, loss markers, the overflow finding, whether a `selfcheck` record was seen | the Docker CLI and a box name; no running box, no network, no claim | `GuardDenialReads.java` (live read), `KeptBox.java` (`guardDenials`, for `KeptBoxSettlement.java`), `EgressSelfCheckProbes.java` (read-back), `SandboxLifecycleActions.java` (the sweep's read, D17) | `GuardCommands.guardLogs` becomes callable from the owner only; `GuardDenialLog`'s marker scan and `GuardLogCursor` are deleted; no other file reads `DockerResult` of a `logs` call | `GuardLogReadOwnerSpec` in `:bootstrap`: `guardLogs(` and a `"logs"` argument appear in `GuardRecords.java` and `GuardCommands.java` only, each asserted reached |
+| `GuardRecords` (new, `:sandbox:docker`): one read of one box's guard | `GuardRecordRead` — denials, loss markers, the overflow finding, whether a `selfcheck` record was seen | the Docker CLI and a box name; no running box, no network, no claim | `GuardDenialReads.java` (live read), `KeptBox.java` (`guardDenials`, for `KeptBoxSettlement.java`), `EgressSelfCheckProbes.java` (read-back), `SandboxLifecycleActions.java` (the sweep's read, D17) | `GuardCommands.guardLogs` becomes callable from the owner only; `GuardDenialLog`'s marker scan and `GuardLogCursor` are deleted; no other file reads `DockerResult` of a `logs` call | `GuardLogReadOwnerSpec` in `:bootstrap`: `guardLogs(` and a `"logs"` argument appear in `sandbox/docker/src/main` in `GuardRecords.java` and `GuardCommands.java` only, each asserted reached |
 | `GuardRecord` (new, sealed: `Deny`, `SelfCheck`, `Overflow`): the parse of one line | `Optional<GuardRecord>` | nothing | `GuardRecords.java` | `EgressGuardConfig.DENY_MARKER`, `line.indexOf(marker)`, `MAPPER.readTree` without a trailing-token check | package-private parse with one caller; `GuardRecordWireIdentitySpec` (D12) and a round-trip spec over every type token with the unknown-token arm (`testing.md`, "Every wire vocabulary has a round-trip spec") |
 | `EgressGuardConfig`: the addon's settings | `settings.json` | a config directory | the addon; `EgressSelfCheckProbes.java` (the probe host constant it renders) | none existed | `EgressGuardConfigSpec`: the rendered values equal the constants the probes use |
 | The addon: the denial cap | records on the stream | — | `GuardRecords.java` (reads the overflow count) | `GuardDenialLog.MAX_EVENTS` and its truncation | the reader holds no count limit; `GuardLogReadOwnerSpec` bans `MAX_EVENTS` |
 | `TipRecordedDenials`: the identities the tip records | `Set<DenialIdentity>` | a branch tip source | `ContainerTipReader.java` → `ContainerEnvironments.java` → `KeptBoxSettlement.java` | `DenialRestoration`; `Supplier<DenialRestoration>` parameters become `Supplier<Set<DenialIdentity>>` | the parameter type; the old-way grep of task 5.5 |
-
-| `CheckRound.once`: the read of a check try's denials | `List<Denial>` from `TryDenials` | the try's environment before its release | `AgentCheckBinding.java` (per-request box), the `program` check binding, the built-in bindings over `CheckEnvironmentSource` (`ShellExecutor.java`, `FilesExistExecutor.java` run in its held box), `HostCheckEnvironmentSource.java` and `RunlessCheckEnvironments.java` (empty) | `engineResult`'s `List.of()`; no executor reads its environment's denials itself | `BoundCheck`'s constructor refuses a missing role; a grep gate in `GuardLogReadOwnerSpec`: `readDenials(` appears in production only in `RoundDenialRead.java`, `CheckRound.java`, the `TryDenials` implementations and the port's implementers |
-| `KeptBoxSettlement`: the denials of kept guards no record reports | `KeptGuardDenials` — the denials and the handle that removes the guards left | the Docker CLI, the tip's identities | `ContainerRunSupport.java` (`salvageLeftovers`, `releaseLeftovers`) → `NoSalvageOverVerification.java` → `ContainerResumePreparation.java` → the resume's commit | the INFO line as the only trace; `void` returns of `SandboxRunSupport.salvageLeftovers`/`releaseLeftovers` | the return type: a caller cannot settle without receiving the value |
+| `CheckRound.once`: the read of a check try's denials | `List<Denial>` from `TryDenials` | the try's environment before its release | every site that builds a `BoundCheck`, each supplying the role: `AgentCheckBinding.java:153,161,168` and `ProgramCheckBinding.java:131,139,146` (a per-request box reads that box; a host binding answers empty), `RegistryEntry.java:146` (a built-in's binding: the `TryDenials` built over the `CheckEnvironmentSource` the run holds, so a built-in that ran in the chain's verification box — the command path reaches it through `ShellCommandCheckRunner.java` — reads that held box; `SandboxCheckEnvironmentSource.java` reads it, `HostCheckEnvironmentSource.java` and `RunlessCheckEnvironments.java` answer empty), `CheckDispatch.java:86` (carries the role of the binding it rewraps), `CheckRound.java:80`; `BoundCheck.unboxed` (`BoundCheck.java:42`) keeps the empty role only for an executor with no environment source at all | `engineResult`'s `List.of()`; no executor reads its environment's denials itself | `BoundCheck`'s constructor refuses a missing role; a grep gate in `GuardLogReadOwnerSpec`: `readDenials(` appears in production only in `RoundDenialRead.java`, `CheckRound.java`, the `TryDenials` implementations and the port's implementers |
+| `KeptBoxSettlement`: the denials of kept guards no record reports | `KeptGuardDenials` — the denials and the handle that disposes the boxes kept | the Docker CLI, the tip's identities | `ContainerRunSupport.java` (`salvageLeftovers`, `releaseLeftovers`) → `NoSalvageOverVerification.java` → `ContainerResumePreparation.java` → the resume's commit | the INFO line as the only trace; `void` returns of `SandboxRunSupport.salvageLeftovers`/`releaseLeftovers` | the return type: a caller cannot settle without receiving the value |
 
 No decision here claims two values are one by construction, so no flow identity spec is added
 beyond the wire identity spec of D12.
@@ -329,8 +352,11 @@ beyond the wire identity spec of D12.
 - The kept-box read loses its narrowing → it reads at most the bound, once per kept box per
   resume.
 - Overflow counts are exact only at powers of two → the finding says "at least".
-- A guard kept past its box is one more stopped container per interrupted round until the
-  resume's commit → it is stamped like the box it belonged to, so the sweep sees and ages it.
+- A kept box with unreported denials lingers with its volume and network until the resume's
+  commit, and up to the aged reaper's threshold after a dead resume → that is the bound every
+  kept box already has (D16, D18).
+- A kept box's guard is no longer removed on sight → it stays a stopped container for as long
+  as its box, the same bound (D18).
 - The sweep's line can repeat denials the task already records → it says "held", not "lost"
   (NG2 of the proposal).
 - A check's denials add a read of the guard log per check try → one bounded `docker logs` per
