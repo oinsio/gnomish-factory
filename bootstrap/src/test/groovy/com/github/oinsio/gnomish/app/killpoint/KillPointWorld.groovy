@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app.killpoint
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.ServiceCommitMessages
-import com.github.oinsio.gnomish.adapter.git.state.EgressCursorDto
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.adapter.tracker.inmemory.InMemoryTracker
@@ -136,11 +135,12 @@ class KillPointWorld implements BareGitRepoFixture {
     }
 
     /**
-     * The read position the tip's {@code task.json} carries, or {@code null} when it carries none
-     * (FR5 of fix-denial-attribution-durability).
+     * Whether the tip's {@code task.json} carries a denial read position, which no writer records
+     * any more (FR10 of fix-egress-denial-channel); {@code false} once the envelope is gone.
      */
-    EgressCursorDto tipCursor() {
-        tipTask()?.egressCursor()
+    boolean tipCarriesReadPosition() {
+        String blob = "gnomish/${taskId}:${TASK_JSON}"
+        gitExitCode(repoDir, 'cat-file', '-e', blob) == 0 && gitOutput(repoDir, 'show', blob).contains('egressCursor')
     }
 
     /** Every invocation {@link #gitStandIn} recorded, argv per line, in call order. */
@@ -167,7 +167,7 @@ class KillPointWorld implements BareGitRepoFixture {
     /**
      * Everything a second recovery pass must leave untouched: the branch's non-service commit
      * subjects, the tip's recorded outcome and pending marker, the decisions it carries, the
-     * committed denial read position, the tracker state the effect landed on, and the replies still
+     * tracker state the effect landed on, and the replies still
      * pending there.
      *
      * <p>Service commits are excluded deliberately — a conservatively classified interrupt may cost
@@ -180,7 +180,6 @@ class KillPointWorld implements BareGitRepoFixture {
             outcome: tip?.outcome()?.toString(),
             pending: tip?.trackerWritePending(),
             decisions: tip?.decisions()?.collect { it.body() },
-            cursor: tip?.egressCursor()?.toString(),
             tracker: tracker.fetchTask(ref).state().toString(),
             replies: tracker.collectDecisions(ref).collect { it.body() },
         ]

@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.adapter.git;
 
-import com.github.oinsio.gnomish.adapter.git.state.EgressCursorDto;
 import com.github.oinsio.gnomish.adapter.git.state.TraceLineWriter;
 import com.github.oinsio.gnomish.app.port.git.ClosedRound;
 import com.github.oinsio.gnomish.app.port.git.CurrentRound;
@@ -12,15 +11,11 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.ToolTrace;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
-import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.gitobjects.TreeEdit;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
-import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The sandboxed realization of the engine's {@link AttemptPersistence} port (FR21, FR22, design
@@ -39,9 +34,9 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The round being persisted is read whole from the run's {@link CurrentRound} cell (design D10
  * of make-checkpoint-gate-durable): its token names the carve-out, its registered commit the state
- * commit's parent. A persist with no closed round throws. The denial cursor {@code state.json}
- * carries is the recorded round box's read position; a resume of an interrupted verification records
- * no round box, and carries the registered commit's cursor forward ({@link EnvironmentRoundDocuments}).
+ * commit's parent. A persist with no closed round throws. {@code state.json} carries no denial read
+ * position (FR10 of fix-egress-denial-channel, design D10): it is rendered from the state alone
+ * ({@link EnvironmentRoundDocuments}).
  *
  * <p>{@link #persistPending} lands a check's pending commit from objects in the factory clone ({@link
  * HostPendingCommit}, the host's own implementation opened over the clone's {@code .git}), and a
@@ -64,8 +59,9 @@ import org.jspecify.annotations.Nullable;
  * gnomish: pending-snapshot} (here closed by the box's round close, there by the host trigger); and
  * settle the working copy's {@code state.json} lag right after a pending round commit lands, never
  * after a check's, through the one {@link PendingStateLag#afterLanding} (here the box's working copy,
- * there the worktree). The denial cursor and the round's decision carve-out are environment-side
- * only: the host has no denial source, and its request never enters the working copy.
+ * there the worktree). The denial identity and the round's decision carve-out are environment-side
+ * only: the host has no denial source, and its request never enters the working copy; neither
+ * medium writes a denial read position (FR10 of fix-egress-denial-channel).
  *
  * <p>Kill windows (crash-consistency rule; design D9 of harden-verification-integrity). The objects
  * of the state commit are written with no lock; its durable step is the ref transaction, the push
@@ -76,7 +72,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Implements FR21, FR22, FR23 of add-sandbox-core; FR13 of harden-logging-observability; FR13,
  * FR15 of make-checkpoint-gate-durable; FR13, NFR-S2 of tighten-spec-contract; FR10 of
- * extract-agent-round-runner; FR8 of harden-verification-integrity.
+ * extract-agent-round-runner; FR8 of harden-verification-integrity; FR10 of
+ * fix-egress-denial-channel.
  */
 public final class EnvironmentAttemptPersistence implements AttemptPersistence {
 
@@ -91,8 +88,8 @@ public final class EnvironmentAttemptPersistence implements AttemptPersistence {
     private final HostPendingCommit checkPending;
 
     /**
-     * @param box the run's round box: the denial position is read from it when one is recorded, and
-     *     a round's own pending commit is made in it; never written for the state commit
+     * @param box the run's round box: a round's own pending commit is made in it; never written for
+     *     the state commit
      * @param runner the git subprocess runner for factory-side ref reads and the admission
      * @param cloneDir the factory clone the record is built in
      * @param gitObjects the bare-object facade opened against the factory clone
@@ -136,8 +133,7 @@ public final class EnvironmentAttemptPersistence implements AttemptPersistence {
         String tracePath = EnvelopePaths.DIR + TraceLineWriter.relativePath(key);
         var edits = List.<TreeEdit>of(
                 new TreeEdit.PutFile(
-                        EnvelopePaths.STATE_JSON_PATH,
-                        EnvironmentRoundDocuments.state(taskId, key, state, cursor(taskId, registered))),
+                        EnvelopePaths.STATE_JSON_PATH, EnvironmentRoundDocuments.state(taskId, key, state)),
                 new TreeEdit.PutFile(tracePath, EnvironmentRoundDocuments.trace(trace)));
         try {
             stateCommit.land(taskId, ServiceCommitMessages.round(AttemptPersistence.roundOf(state)), registered, edits);
@@ -165,23 +161,5 @@ public final class EnvironmentAttemptPersistence implements AttemptPersistence {
                 new PendingStateLag(WorkingCopyGit.inBox(running)).afterLanding(write, rounds.registeredChain());
             }
         }
-    }
-
-    /**
-     * The cursor the state commit carries: the recorded round box's read position — its own answer,
-     * none included — else, with no round box recorded, the registered commit's carried forward.
-     */
-    private @Nullable EgressCursorDto cursor(String taskId, String registered) {
-        Optional<TaskExecutionEnvironment> recorded = box.current();
-        if (recorded.isPresent()) {
-            return recorded.get()
-                    .denialCursor()
-                    .map(c -> new EgressCursorDto(c.source(), c.position()))
-                    .orElse(null);
-        }
-        // Read only: the writer builds nothing here.
-        return new TaskLifecycleCommitWriter(
-                        gitObjects, TaskLifecycleCommitWriter.FACTORY_IDENTITY, Instant.EPOCH, epochs)
-                .tipStateCursor(taskId, ObjectId.of(registered));
     }
 }

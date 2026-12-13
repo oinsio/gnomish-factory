@@ -42,7 +42,6 @@ import com.github.oinsio.gnomish.executorcontract.Describe
 import com.github.oinsio.gnomish.executorcontract.EnforcementLevel
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
@@ -211,7 +210,7 @@ class InfrastructureRetryFlowSpec extends Specification implements BareGitRepoFi
                 new BoxGitLink(cloneDir, new ContainerHarvestFetch(new GitProcessRunner(), cloneDir)),
                 ChildEnvAllowlist.none(),
                 StampFixture.manual('test-project'),
-                { -> DenialRestoration.none() },
+                { -> [] as Set },
                 [])
     }
 

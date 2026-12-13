@@ -1,14 +1,13 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport;
-import com.github.oinsio.gnomish.sandbox.DenialCursor;
-import com.github.oinsio.gnomish.sandbox.DenialRead;
-import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import com.github.oinsio.gnomish.sandbox.ExecCommand;
 import com.github.oinsio.gnomish.sandbox.ExecHandle;
 import com.github.oinsio.gnomish.sandbox.LawDir;
 import com.github.oinsio.gnomish.sandbox.SealedTree;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -26,10 +25,10 @@ import org.jspecify.annotations.Nullable;
  * <p>Every method of the port is forwarded, the interface's default methods
  * included: for a leaf a constant default is a truthful "I have no denial
  * source", but for a delegating view it is a lie about the leased
- * environment's capability — the guard's denials, cursor and restore would be
- * answered here with empty constants and never reach the box (FR6 of
- * fix-denial-attribution-durability, which is how the predecessor's cursor
- * feature shipped inert). The {@code DelegatingDecoratorCompletenessSpec}
+ * environment's capability — the guard's denials would be answered here with an
+ * empty constant and never reach the box (FR6 of
+ * fix-denial-attribution-durability, which is how an earlier denial feature
+ * shipped inert). The {@code DelegatingDecoratorCompletenessSpec}
  * architecture rule keeps this class complete mechanically.
  *
  * <p>Implements FR12 of add-sandbox-core; FR6 of
@@ -100,17 +99,7 @@ public final class LeasedEnvironment implements TaskExecutionEnvironment {
     }
 
     @Override
-    public DenialRead readDenials() {
+    public List<Denial> readDenials() {
         return current.get().readDenials();
-    }
-
-    @Override
-    public Optional<DenialCursor> denialCursor() {
-        return current.get().denialCursor();
-    }
-
-    @Override
-    public void restoreDenials(DenialRestoration restoration) {
-        current.get().restoreDenials(restoration);
     }
 }

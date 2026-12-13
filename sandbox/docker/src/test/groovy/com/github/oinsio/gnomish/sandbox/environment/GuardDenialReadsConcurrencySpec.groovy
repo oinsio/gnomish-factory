@@ -6,14 +6,13 @@ import spock.lang.Specification
 
 /**
  * {@code lock-scope.md}: what {@link GuardDenialReads}'s monitor may and may not be held across.
- * {@link GuardDenialReads#read} drives a {@code docker logs} subprocess bounded by {@code
- * factory.docker-command-timeout} (five minutes by default), so it must run with the monitor
- * released — otherwise a slow or wedged daemon stalls every caller of {@link
- * GuardDenialReads#cursor}, {@link GuardDenialReads#restore} and {@link
- * GuardDenialReads#sourceRecreated} for the whole read, even though none of them touch the log.
+ * {@link GuardDenialReads#read} drives a {@code docker logs} subprocess through {@link
+ * GuardRecords}, bounded by {@code factory.docker-command-timeout} (five minutes by default), so it
+ * runs with the monitor released, and the numbers a blocked read returns are still kept once it
+ * ends.
  *
  * <p>Real threads and a docker fake that blocks on a latch, since the property under test is
- * exactly the one a single-threaded spec cannot see.
+ * exactly the one a single-threaded spec cannot see. FR11 of fix-egress-denial-channel.
  */
 class GuardDenialReadsConcurrencySpec extends Specification {
 
@@ -27,60 +26,30 @@ class GuardDenialReadsConcurrencySpec extends Specification {
     private RecordingDockerCli blockingOnLogsRead() {
         def docker = new RecordingDockerCli()
         docker.onRun = { List<String> args ->
-            if (args == GuardCommands.guardLogs(BoxNames.name('k1'), 1000, null)) {
+            if (args == GuardCommands.guardLogs(BoxNames.name('k1'), GuardRecords.TAIL_LINES)) {
                 logsEntered.countDown()
                 releaseLogs.await(GENEROUSLY_SECONDS, TimeUnit.SECONDS)
-                return DockerResult.of(0, '', '')
+                return DockerResult.of(0, '', GuardRecordLines.lines([GuardRecordLines.deny(1)]))
             }
-            args == GuardCommands.inspectGuardId(BoxNames.name('k1')) ? DockerResult.of(0, 'sha256:c1', '') : DockerResult.of(0, '', '')
+            DockerResult.of(0, '', '')
         }
         docker
     }
 
-    // lock-scope.md: cursor() reads in-memory state only; it must not wait out a read() in flight.
-    def "cursor() does not wait for an in-flight read()"() {
+    // lock-scope.md, phase three: the numbers the blocked read returns are kept once it ends.
+    def "FR11: the read that was in flight still keeps its last-read numbers"() {
         given:
         def reads = new GuardDenialReads(blockingOnLogsRead(), BoxNames.minted('k1'))
+        def first = null
 
-        when: 'a read is in flight'
-        def reader = Thread.ofPlatform().start { reads.read() }
+        when: 'a blocked read is released and finishes'
+        def reader = Thread.ofPlatform().start { first = reads.read() }
         logsEntered.await(GENEROUSLY_SECONDS, TimeUnit.SECONDS)
-
-        and: 'another thread asks for the cursor'
-        def answered = new CountDownLatch(1)
-        Thread.ofPlatform().start {
-            reads.cursor()
-            answered.countDown()
-        }
-
-        then: 'it returns without waiting for the subprocess'
-        answered.await(PROMPTLY_SECONDS, TimeUnit.SECONDS)
-
-        cleanup:
         releaseLogs.countDown()
         reader.join()
-    }
 
-    // lock-scope.md: sourceRecreated() is a pure in-memory invalidation; same obligation as cursor().
-    def "sourceRecreated() does not wait for an in-flight read()"() {
-        given:
-        def reads = new GuardDenialReads(blockingOnLogsRead(), BoxNames.minted('k1'))
-
-        when:
-        def reader = Thread.ofPlatform().start { reads.read() }
-        logsEntered.await(GENEROUSLY_SECONDS, TimeUnit.SECONDS)
-
-        def answered = new CountDownLatch(1)
-        Thread.ofPlatform().start {
-            reads.sourceRecreated()
-            answered.countDown()
-        }
-
-        then:
-        answered.await(PROMPTLY_SECONDS, TimeUnit.SECONDS)
-
-        cleanup:
-        releaseLogs.countDown()
-        reader.join()
+        then: 'it returned its record, and a second read of the same log returns nothing again'
+        first.size() == 1
+        reads.read() == []
     }
 }

@@ -79,11 +79,14 @@ import org.slf4j.LoggerFactory;
  * carry author, scope and supersedes identically, each entry composed by the one {@code task.json}
  * mapper through {@link OutcomeClearingTaskJson#withDecision}, so the two media cannot spell a
  * decision's scope or the record it supersedes differently (FR10, design D8 and D11 of
- * add-decision-arbiter).
+ * add-decision-arbiter); and neither carries a field of the tip's documents the domain does not
+ * model into a rewrite, so the denial read position an earlier contract wrote disappears at the
+ * next rewrite on both media alike (FR10 of fix-egress-denial-channel, design D10).
  *
  * <p>Implements FR1, FR2, FR3, FR5, FR15 of add-git-workflow; FR3, FR5, FR10 of
  * harden-task-branch-contract; FR9 of add-project-registry; FR10 of make-run-headless; FR3, FR7, FR14
- * of make-checkpoint-gate-durable; FR20 of supervise-daemon-loops-and-embed-dashboard.
+ * of make-checkpoint-gate-durable; FR20 of supervise-daemon-loops-and-embed-dashboard; FR10 of
+ * fix-egress-denial-channel.
  */
 public final class GitTaskRepository implements TaskLifecycleStore {
 
@@ -145,7 +148,7 @@ public final class GitTaskRepository implements TaskLifecycleStore {
 
         Path worktree = ensureWorktree(taskId);
         TaskJsonDto dto = TaskJsonMapper.toDto(context, baseCommit, clock.instant(), null, null, false, pin);
-        StateFileWrite.write(runner, worktree, taskId, initialState, TaskLifecycleEvent.STARTED);
+        StateFileWrite.write(worktree, taskId, initialState, TaskLifecycleEvent.STARTED);
         writeAndCommit(taskId, worktree, dto, TaskLifecycleEvent.STARTED);
     }
 
@@ -156,7 +159,7 @@ public final class GitTaskRepository implements TaskLifecycleStore {
                 readCommitted(taskId, worktree, TaskLifecycleEvent.RESUMED).dto(), decision);
         // One transition, one commit (FR4): the decision and the attempt-counter reset it implies
         // are staged together, so no tip ever shows one without the other.
-        StateFileWrite.write(runner, worktree, taskId, resetState, TaskLifecycleEvent.RESUMED);
+        StateFileWrite.write(worktree, taskId, resetState, TaskLifecycleEvent.RESUMED);
         writeAndCommitConsuming(taskId, worktree, dto, TaskLifecycleEvent.RESUMED);
     }
 
@@ -174,7 +177,7 @@ public final class GitTaskRepository implements TaskLifecycleStore {
         CheckpointApprovalCheck.requireAdmitted(taskId, gate, tipPosition, approved);
         TaskJsonDto dto = OutcomeClearingTaskJson.of(
                 readCommitted(taskId, worktree, event).dto());
-        StateFileWrite.write(runner, worktree, taskId, approved, event);
+        StateFileWrite.write(worktree, taskId, approved, event);
         writeAndCommitConsuming(taskId, worktree, dto, event);
         CheckpointApprovalCheck.approved(taskId, gate, approved);
     }
@@ -191,7 +194,7 @@ public final class GitTaskRepository implements TaskLifecycleStore {
         Path worktree = restoredWorktree(taskId, event);
         TaskJsonDto tip = readCommitted(taskId, worktree, event).dto();
         RecordedOutcome consumed = ResumedWriteCheck.requireRecordedOutcome(taskId, TaskJsonMapper.fromDto(tip));
-        StateFileWrite.write(runner, worktree, taskId, reset, event);
+        StateFileWrite.write(worktree, taskId, reset, event);
         writeAndCommitConsuming(taskId, worktree, OutcomeClearingTaskJson.of(tip), event);
         ResumedWriteCheck.resumed(taskId, consumed, reset);
     }
@@ -215,14 +218,13 @@ public final class GitTaskRepository implements TaskLifecycleStore {
         // Aborted's tracker write is best-effort and carries none either way.
         boolean pending = trackerWrite == TrackerWrite.OWED && !(outcome instanceof TaskOutcome.Aborted);
         TaskJsonDto dto = TaskJsonMapper.toDto(
-                        current.context(),
-                        current.baseCommit(),
-                        current.createdAt(),
-                        outcome,
-                        lastEscalation,
-                        pending,
-                        current.pin())
-                .withEgressCursor(currentDto.egressCursor());
+                current.context(),
+                current.baseCommit(),
+                current.createdAt(),
+                outcome,
+                lastEscalation,
+                pending,
+                current.pin());
         String json = serialize(taskId, dto, event);
         // Idempotence (design D8 of make-run-headless; crash-consistency item 8): a park re-recorded
         // identically leaves the tip as it is — the record is already there, and a commit of it would
@@ -302,11 +304,9 @@ public final class GitTaskRepository implements TaskLifecycleStore {
     }
 
     /**
-     * The branch's current {@code task.json} as its raw wire DTO — read this way rather than as a
-     * domain record so a rewrite can carry forward the fields the domain does not model, the denial
-     * cursor among them (design D8 of fix-denial-attribution-durability). Host mode has no egress
-     * guard and so never writes a cursor of its own, but a branch that ran in container mode before
-     * this resume carries one, and a host-side lifecycle rewrite must not be what erases it.
+     * The branch's current {@code task.json} as its raw wire DTO, which the outcome-clearing
+     * rewrites compose from ({@link OutcomeClearingTaskJson}) and the idempotence check of {@link
+     * #recordOutcome} compares bytes against ({@link CommittedTaskJson#carries}).
      *
      * <p>The read goes through {@link RequiredTaskJson}, which owns it for both host-side
      * rewrites: it resolves at the worktree's {@code HEAD} rather than its working copy, and

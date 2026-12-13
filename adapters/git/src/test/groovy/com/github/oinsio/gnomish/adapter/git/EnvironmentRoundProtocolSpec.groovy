@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.adapter.git
 
-import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
@@ -13,8 +12,6 @@ import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
-import com.github.oinsio.gnomish.sandbox.DenialCursor
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -112,36 +109,6 @@ class EnvironmentRoundProtocolSpec extends Specification implements BareGitRepoF
         gitOutput(cloneDir, 'show', tip + ':.gnomish-task/state.json').contains('implement')
         gitOutput(cloneDir, 'show', tip + ':.gnomish-task/attempts/implement/1/trace.jsonl').contains('bash')
         runner.run(cloneDir, 'rev-parse', attempt + ':.gnomish-task/state.json').exitCode() != 0
-    }
-
-    // FR5 of fix-denial-report-attachment: the position delimiting this round's denials is
-    //     committed with the round itself, so a resuming instance continues the delta from it
-    //     instead of replaying the guard container's whole surviving log onto its first round
-    // Scenario: git/git-task-persistence / The cursor is committed with the attempt it delimits
-    def "FR5: the state commit carries the environment's denial cursor"() {
-        given: 'a box whose denial source is at a known position'
-        box.denialCursor = new DenialCursor('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')
-
-        when:
-        snapshotStep.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
-        persistence.persist(TASK, RoundStates.recorded(sampleTrace(1).key()), sampleTrace(1))
-
-        then: 'state.json records both the position and the source it belongs to'
-        def committed = StateJsonMapper.readDto(UntrustedText.branchDocument(
-                        gitOutput(cloneDir, 'show', factoryTip() + ':.gnomish-task/state.json')))
-        committed.egressCursor().source() == 'sha256:guard-container'
-        committed.egressCursor().position() == '2026-08-19T10:00:00.000000001Z'
-    }
-
-    // Scenario: git/git-task-persistence / A writer with no denial source records no cursor
-    def "FR5: a round whose environment has no denial source records no cursor"() {
-        when:
-        snapshotStep.snapshot(TASK, 'implement', 1, RoundClose.VERIFIABLE)
-        persistence.persist(TASK, RoundStates.recorded(sampleTrace(1).key()), sampleTrace(1))
-
-        then:
-        StateJsonMapper.readDto(UntrustedText.branchDocument(gitOutput(cloneDir, 'show', factoryTip() + ':.gnomish-task/state.json')))
-                .egressCursor() == null
     }
 
     def "FR21: a round that changed nothing still closes with a distinct attempt commit"() {

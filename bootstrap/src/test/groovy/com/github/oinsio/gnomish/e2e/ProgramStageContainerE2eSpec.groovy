@@ -86,15 +86,11 @@ class ProgramStageContainerE2eSpec extends Specification {
             get('provenance').asText() == 'absent'
         }
 
-        and: 'the egress guard was in force: its denial log was read for the round, from a live guard container'
-        state.get('egressCursor').get('source').asText()
-        !attempt.get('denials').isEmpty()
-        attempt.get('denials').every {
-            it.get('message').asText().startsWith('egress denied: ')
-        }
-        attempt.get('denials').every {
-            it.get('identity').get('source').asText() == state.get('egressCursor').get('source').asText()
-        }
+        and: 'the box passed its self-check, whose probe is typed at the source and is no finding of the round (FR5 of fix-egress-denial-channel)'
+        attempt.get('denials').isEmpty()
+
+        and: 'the state names no read position (FR10 of fix-egress-denial-channel)'
+        !state.has('egressCursor')
     }
 
     /** The {@code state.json} of the build stage's first round commit on the task branch at {@code origin}. */

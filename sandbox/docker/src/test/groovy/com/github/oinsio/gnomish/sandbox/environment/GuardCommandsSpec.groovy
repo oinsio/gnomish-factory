@@ -110,6 +110,10 @@ class GuardCommandsSpec extends Specification {
             CONTRACT.guardPort() as String,
             '--set',
             'connection_strategy=lazy',
+            '--set',
+            'flow_detail=0',
+            '--set',
+            'termlog_verbosity=error',
             '-s',
             '/gnomish-guard/guard.py'
         ]
@@ -133,6 +137,23 @@ class GuardCommandsSpec extends Specification {
         GuardCommands.proxyUrl(contract) == 'http://contract-guard:3128'
     }
 
+    def "FR1 of fix-egress-denial-channel: mitmdump runs quiet so its output cannot evict records from the tail (D2)"() {
+        when:
+        def argv = GuardCommands.runGuard(BoxNames.name('k1'), 'img', '/tmp/guard-cfg', StampFixture.guard(BoxNames.name('k1'), OWNERSHIP), NO_OVERRIDES, CONTRACT)
+
+        then: 'no per-flow lines and only errors from mitmdump itself'
+        argv.containsAll([
+            '--set',
+            'flow_detail=0'
+        ])
+        argv[argv.indexOf('flow_detail=0') - 1] == '--set'
+        argv[argv.indexOf('termlog_verbosity=error') - 1] == '--set'
+
+        and: 'both are options of mitmdump, before the addon script'
+        argv.indexOf('mitmdump') <argv.indexOf('flow_detail=0')
+        argv.indexOf('termlog_verbosity=error') <argv.indexOf('-s')
+    }
+
     def "FR7: connectBridge gives the guard its only route out"() {
         expect:
         GuardCommands.connectBridge(BoxNames.name('k1')) == [
@@ -143,38 +164,12 @@ class GuardCommandsSpec extends Specification {
         ]
     }
 
-    def "NFR-O1/NFR-C1: guardLogs reads a bounded, timestamped tail of the guard container log"() {
-        expect: 'the first read of a guard has no cursor — the whole log from container start (D3)'
-        GuardCommands.guardLogs(BoxNames.name('k1'), 1000, null) == [
+    def "D5 of fix-egress-denial-channel: the record read is a bounded tail with no timestamp and no position"() {
+        expect:
+        GuardCommands.guardLogs(BoxNames.name('k1'), 1000) == [
             'logs',
             '--tail',
             '1000',
-            '--timestamps',
-            'gnomish-guard-k1-s1'
-        ]
-    }
-
-    // D3 of fix-denial-report-attachment: a cursored read is the per-round delta
-    def "guardLogs reads from the daemon-side cursor when one is held"() {
-        expect:
-        GuardCommands.guardLogs(BoxNames.name('k1'), 1000, '2026-08-19T10:00:00.000000001Z') == [
-            'logs',
-            '--tail',
-            '1000',
-            '--timestamps',
-            '--since',
-            '2026-08-19T10:00:00.000000001Z',
-            'gnomish-guard-k1-s1'
-        ]
-    }
-
-    // FR5 of fix-denial-report-attachment: the identity a durable cursor is matched against
-    def "FR5: inspectGuardId asks for the guard container's runtime id"() {
-        expect:
-        GuardCommands.inspectGuardId(BoxNames.name('k1')) == [
-            'inspect',
-            '-f',
-            '{{.Id}}',
             'gnomish-guard-k1-s1'
         ]
     }

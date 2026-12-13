@@ -17,7 +17,6 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Usage
 import com.github.oinsio.gnomish.pendingkey.PendingKey
-import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import com.github.oinsio.gnomish.testfixtures.TestLaws
@@ -49,7 +48,7 @@ class ProgramStageExecutorPollSpec extends Specification {
     def executor = Mock(AdoptingExecutor)
 
     def environment = Stub(TaskExecutionEnvironment) {
-        readDenials() >> new DenialRead([EGRESS], Optional.empty())
+        readDenials() >> [EGRESS]
     }
 
     def round = Mock(RoundEnvironmentSource.Round) {

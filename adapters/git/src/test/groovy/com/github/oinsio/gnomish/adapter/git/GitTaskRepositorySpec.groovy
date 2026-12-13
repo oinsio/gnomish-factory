@@ -496,30 +496,29 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
                 ServiceCommitMessages.trackerWriteConfirmed()
     }
 
-    // FR5, D8 of fix-denial-attribution-durability: host mode has no egress guard and so mints no
-    //     position of its own — but a branch whose earlier rounds ran in a box carries one, and a
-    //     host-side lifecycle rewrite must not be what erases it (the mirrored half of task 4.7)
-    // Scenario: git/git-task-persistence / A decision append preserves the cursor
-    // Scenario: git/git-task-persistence / A lifecycle rewrite preserves the cursor
-    def "FR5: host lifecycle rewrites carry both envelopes' committed cursors forward"() {
-        given: 'a task branch whose envelopes carry the positions a container-mode run committed'
+    // FR10 of fix-egress-denial-channel: a branch whose earlier rounds ran in a box may still carry
+    //     the read position an earlier contract committed; no host-side rewrite writes it again
+    // Scenario: git/git-task-persistence / No written document carries a read position
+    def "FR10: host lifecycle rewrites over a tip whose documents carry a read position write none"() {
+        given: 'a task branch whose envelopes carry the read position a container-mode run committed'
         repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        stampCursors('PROJ-1',
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:00:00Z'),
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:05:00Z'))
+        stampReadPositions('PROJ-1')
+        assert tipDocument('PROJ-1', 'task.json').contains('egressCursor')
+        assert tipDocument('PROJ-1', 'state.json').contains('egressCursor')
 
-        when: 'a park and the resume that answers it both rewrite the envelopes'
+        when: 'a park, its receipt and the resume that answers it each rewrite the envelopes'
         repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        def afterPark = tipDocument('PROJ-1', 'task.json')
         repository.confirmTerminalWrite('PROJ-1')
+        def afterReceipt = tipDocument('PROJ-1', 'task.json')
         repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK),
                 TaskState.atStageStart('implement'))
 
-        then: 'both positions are still at the tip for the next run to be offered'
-        TaskJsonMapper.readDto(readTaskJson('PROJ-1')).egressCursor() ==
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:05:00Z')
-        StateJsonMapper.readDto(
-                runner.run(worktreeFor('PROJ-1'), 'show', 'HEAD:.gnomish-task/state.json').stdout())
-                .egressCursor() == new EgressCursorDto('sha256:guard', '2026-09-05T10:00:00Z')
+        then: 'no document any of them committed carries the field'
+        !afterPark.contains('egressCursor')
+        !afterReceipt.contains('egressCursor')
+        !tipDocument('PROJ-1', 'task.json').contains('egressCursor')
+        !tipDocument('PROJ-1', 'state.json').contains('egressCursor')
     }
 
     // FR2 of fix-envelope-medium: the three read-modify-write sites take their input from the
@@ -527,67 +526,67 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     //     edit whose commit never came — can never be carried forward into a lifecycle commit. Each
     //     scenario below drives one site over a worktree whose file disagrees with the tip.
     def "FR2: the decision rewrite carries the tip's DTO forward, never the worktree's"() {
-        given: 'a branch whose tip carries a container-mode position in task.json'
+        given: 'a task branch'
         repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        stampCursors('PROJ-1',
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:00:00Z'),
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:05:00Z'))
+        def recorded = TaskJsonMapper.readDto(readTaskJson('PROJ-1'))
 
-        and: 'an uncommitted worktree edit naming another position'
-        smudgeTaskJson('PROJ-1', new EgressCursorDto('sha256:from-disk', '2026-09-21T00:00:00Z'))
+        and: 'an uncommitted worktree edit of a field the rewrite carries'
+        smudge('PROJ-1', 'task.json') {
+            it.put('createdAt', '2001-01-01T00:00:00Z')
+        }
 
         when:
         repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK),
                 TaskState.atStageStart('implement'))
 
         then: 'the decision commit carries what the branch recorded; the disk edit decided nothing'
-        TaskJsonMapper.readDto(readTaskJson('PROJ-1')).egressCursor() ==
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:05:00Z')
+        TaskJsonMapper.readDto(readTaskJson('PROJ-1')).createdAt() == recorded.createdAt()
     }
 
     def "FR2: the terminal-write receipt clears the tip's DTO, never the worktree's"() {
-        given: 'a park whose tip carries a container-mode position beside the pending marker'
+        given: 'a park whose tip carries the pending marker'
         repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        stampCursors('PROJ-1',
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:00:00Z'),
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:05:00Z'))
         repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        def recorded = TaskJsonMapper.readDto(readTaskJson('PROJ-1'))
 
-        and: 'an uncommitted worktree edit naming another position'
-        smudgeTaskJson('PROJ-1', new EgressCursorDto('sha256:from-disk', '2026-09-21T00:00:00Z'))
+        and: 'an uncommitted worktree edit of a field the receipt carries'
+        smudge('PROJ-1', 'task.json') {
+            it.put('createdAt', '2001-01-01T00:00:00Z')
+        }
 
         when:
         repository.confirmTerminalWrite('PROJ-1')
 
         then: 'the receipt commit preserves every field of the tip, and clears only the marker'
         def committed = TaskJsonMapper.readDto(readTaskJson('PROJ-1'))
-        committed.egressCursor() == new EgressCursorDto('sha256:guard', '2026-09-05T10:05:00Z')
+        committed == recorded.withTrackerWritePending(null)
         !TaskJsonMapper.fromDto(committed).trackerWritePending()
     }
 
+    // FR10 of fix-egress-denial-channel: the rewrite renders state.json from the state it is given,
+    //     so neither the worktree's file nor the tip's contributes a field to the commit
     // Scenario: git/git-task-persistence / A half-written worktree file is never carried forward
-    def "FR2: the cursor carry-forward reads the tip's state.json, never the worktree's"() {
-        given: 'a branch whose tip carries a container-mode position in state.json'
+    def "FR2: a lifecycle rewrite takes no field from a worktree state.json that differs from the tip's"() {
+        given: 'a branch whose tip state.json carries a read position'
         repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        stampCursors('PROJ-1',
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:00:00Z'),
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:05:00Z'))
+        stampReadPositions('PROJ-1')
 
-        and: 'an uncommitted worktree edit naming another position'
-        Path stateJson = worktreeFor('PROJ-1').resolve('.gnomish-task').resolve('state.json')
-        def onDisk = StateJsonMapper.readDto(UntrustedText.branchDocument(Files.readString(stateJson)))
-        Files.writeString(stateJson, TaskStateJson.mapper().writeValueAsString(new StateJsonDto(
-                        onDisk.version(), onDisk.position(), onDisk.attemptsUsed(), onDisk.attempts(), onDisk.totals(),
-                        new EgressCursorDto('sha256:from-disk', '2026-09-21T00:00:00Z'), null, null, 0)))
+        and: 'an uncommitted worktree edit of state.json: another position, another counter, another read position'
+        smudge('PROJ-1', 'state.json') {
+            it.put('attemptsUsed', 7)
+            it.putObject('position').put('type', 'atStage').put('stage', 'from-disk')
+            it.putObject('egressCursor').put('source', 'sha256:from-disk').put('position', '2026-09-21T00:00:00Z')
+        }
+        def reset = TaskState.atStageStart('implement')
 
         when: 'a lifecycle rewrite regenerates state.json'
-        repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK),
-                TaskState.atStageStart('implement'))
+        repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), reset)
 
-        then: 'the regenerated file carries the position the branch recorded'
-        StateJsonMapper.readDto(
-                runner.run(worktreeFor('PROJ-1'), 'show', 'HEAD:.gnomish-task/state.json').stdout())
-                .egressCursor() == new EgressCursorDto('sha256:guard', '2026-09-05T10:00:00Z')
+        then: 'the committed file is exactly what the tip plus the rewrite imply: the reset state, rendered alone'
+        def committed = tipDocument('PROJ-1', 'state.json')
+        TaskStateJson.mapper().readTree(committed) == TaskStateJson.mapper().readTree(
+                TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(reset)))
+        StateJsonMapper.fromDto(StateJsonMapper.readDto(UntrustedText.branchDocument(committed))) == reset
     }
 
     // FR2 of fix-envelope-medium: every transition that rewrites the envelope runs on a branch that
@@ -623,26 +622,30 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         }
     }
 
-    /** Rewrites the worktree's {@code task.json} with another position, leaving it uncommitted. */
-    private void smudgeTaskJson(String taskId, EgressCursorDto cursor) {
-        Path taskJson = worktreeFor(taskId).resolve('.gnomish-task').resolve('task.json')
-        def onDisk = TaskJsonMapper.readDto(UntrustedText.branchDocument(Files.readString(taskJson)))
-        Files.writeString(taskJson, TaskStateJson.mapper().writeValueAsString(onDisk.withEgressCursor(cursor)))
+    /** The committed content of one envelope file at the worktree's {@code HEAD}. */
+    private String tipDocument(String taskId, String file) {
+        runner.run(worktreeFor(taskId), 'show', 'HEAD:.gnomish-task/' + file).stdout().forParsing()
+    }
+
+    /** Edits the worktree's copy of one envelope file through {@code edit}, leaving it uncommitted. */
+    private void smudge(String taskId, String file, Closure edit) {
+        Path path = worktreeFor(taskId).resolve('.gnomish-task').resolve(file)
+        def tree = TaskStateJson.mapper().readTree(Files.readString(path))
+        edit(tree)
+        Files.writeString(path, TaskStateJson.mapper().writeValueAsString(tree))
     }
 
     /**
-     * Writes an attempt-side cursor into {@code state.json} and an escalation-side one into
-     * {@code task.json}, as a container-mode run would have left them, and commits both.
+     * Writes the read position an earlier contract committed into both envelopes, as a container-mode
+     * run would have left them, and commits both with the register.
      */
-    private void stampCursors(String taskId, EgressCursorDto attempt, EgressCursorDto escalation) {
+    private void stampReadPositions(String taskId) {
         Path worktree = worktreeFor(taskId)
-        Path stateJson = worktree.resolve('.gnomish-task').resolve('state.json')
-        Path taskJson = worktree.resolve('.gnomish-task').resolve('task.json')
-        def state = StateJsonMapper.readDto(UntrustedText.branchDocument(Files.readString(stateJson)))
-        Files.writeString(stateJson, TaskStateJson.mapper().writeValueAsString(new StateJsonDto(
-                        state.version(), state.position(), state.attemptsUsed(), state.attempts(), state.totals(), attempt, null, null, 0)))
-        Files.writeString(taskJson, TaskStateJson.mapper()
-                .writeValueAsString(TaskJsonMapper.readDto(UntrustedText.branchDocument(Files.readString(taskJson))).withEgressCursor(escalation)))
+        ['state.json', 'task.json'].each { file ->
+            smudge(taskId, file) {
+                it.putObject('egressCursor').put('source', 'sha256:guard').put('position', '2026-09-05T10:00:00Z')
+            }
+        }
         runner.run(worktree, 'add', '-A')
         runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'round state')
         // A container round's state commit, registered as its closing transaction would (design D13).

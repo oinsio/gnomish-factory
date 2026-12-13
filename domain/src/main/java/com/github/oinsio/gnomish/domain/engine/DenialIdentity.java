@@ -1,9 +1,9 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 /**
- * The identity a denial source assigns to one denial event: the source's own
- * event timestamp, paired with the identity of the source that stamped it
- * (design D5 of fix-denial-attribution-durability).
+ * The identity a denial source assigns to one denial event: the event's own number in its
+ * source, paired with the identity of the source that numbered it (design D5 of
+ * fix-denial-attribution-durability; design D4 of fix-egress-denial-channel).
  *
  * <p>Unique and totally ordered <em>within one source</em>, which is all the
  * merge needs: attaching denials to a record dedupes by identity against the
@@ -14,22 +14,28 @@ package com.github.oinsio.gnomish.domain.engine;
  * <p>Identity is deliberately <em>not</em> derived from the finding's content:
  * two denials to the same host, path, and method are two events, and repeats are
  * the signal a reviewer wants counted. It comes from the event's coordinates in
- * its source — for the docker egress guard, the daemon's nanosecond log
- * timestamp and the guard container's runtime id.
+ * its source — for the docker egress guard, the id of the guard start that wrote
+ * the record and the record's sequence number within that start. The start id, not
+ * the container id, names the source because the guard's counter restarts with the
+ * container while the container id stays.
  *
  * <p>Both components are opaque: the factory stores, compares, and returns them,
- * and only the source that minted them interprets them.
+ * and only the source that minted them interprets them. An identity recorded before
+ * fix-egress-denial-channel pairs a container id with a daemon timestamp; it stays a
+ * valid identity and matches no new event, whose guard is disposed.
  *
- * <p>Implements FR7 of fix-denial-attribution-durability.
+ * <p>Implements FR7 of fix-denial-attribution-durability; FR3, NFR-R2 of fix-egress-denial-channel.
  *
- * @param source the identity of the denial source that recorded the event; never blank
- * @param eventAt the source-assigned event timestamp, opaque; never blank
+ * @param source the identity of the denial source that recorded the event (the guard start
+ *     id); never blank
+ * @param event the source-assigned event number (the record's decimal sequence number),
+ *     opaque; never blank
  */
-public record DenialIdentity(String source, String eventAt) {
+public record DenialIdentity(String source, String event) {
 
     public DenialIdentity {
         source = requireContent(source, "source");
-        eventAt = requireContent(eventAt, "eventAt");
+        event = requireContent(event, "event");
     }
 
     /**

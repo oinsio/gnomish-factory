@@ -11,7 +11,6 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Usage
 import com.github.oinsio.gnomish.pendingkey.PendingKey
-import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import java.nio.file.Path
 import spock.lang.Specification
@@ -80,7 +79,7 @@ class PendingTurnRunSpec extends Specification {
     def "the stage round wrapper polls the key a pending round's request names"() {
         given:
         def environment = Stub(TaskExecutionEnvironment) {
-            readDenials() >> new DenialRead([], Optional.empty())
+            readDenials() >> []
         }
         def round = Stub(RoundEnvironmentSource.Round) {
             environment() >> environment

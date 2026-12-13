@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.BestEffortClosingPush
-import com.github.oinsio.gnomish.adapter.git.DenialCursorSource
 import com.github.oinsio.gnomish.adapter.git.EnvironmentAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository
 import com.github.oinsio.gnomish.adapter.git.GitOperatorAdmission
@@ -112,7 +111,7 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
         def objects = objects()
         def first = TaskState.atStageStart(definition.stages().first().name())
         new PushBestEffortTaskLifecycleStore(
-                new GitObjectsTaskRepository(objects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
+                new GitObjectsTaskRepository(objects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE),
                 runner, cloneDir, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock()).createTask(context(taskId),
                 TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), first)
         def outcome = drive(taskId, definition, FakeAgentSupport.propertiesFor(scenario), context(taskId), first)

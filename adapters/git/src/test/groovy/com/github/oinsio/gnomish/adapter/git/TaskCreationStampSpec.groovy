@@ -65,8 +65,7 @@ class TaskCreationStampSpec extends Specification implements BareGitRepoFixture 
                 GitObjects.open(bare, Files.createDirectories(tempDir.resolve('index'))), new GitProcessRunner(), bare,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 clock,
-                ClaimEpochSource.NONE,
-                DenialCursorSource.NONE)
+                ClaimEpochSource.NONE)
         repository.createTask(context('ENV-1'), TaskStart.commit(bare, 'refs/heads/base'),
                 new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT), TaskState.atStageStart('implement'))
         createdAt(gitOutput(bare, 'show', 'refs/heads/gnomish/ENV-1:' + EnvelopePaths.TASK_JSON_PATH))

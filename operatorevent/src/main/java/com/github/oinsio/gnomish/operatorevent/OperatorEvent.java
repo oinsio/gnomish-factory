@@ -169,11 +169,14 @@ public enum OperatorEvent {
     DOCKER_COMMAND_TIMED_OUT("GF115"),
     DOCKER_COMMAND_KILLED("GF116"),
     EGRESS_GUARD_RECREATED("GF117"),
-    GUARD_DENIAL_LOG_TRUNCATED("GF118"),
+    // GF118 is retired (fix-egress-denial-channel, design D7): the guard caps its own records and
+    // the reader holds no count limit, so no read truncates; a start that reached the cap is
+    // GUARD_DENIAL_CAP_REACHED. A retired code stays retired — the gap is not filled.
     GUARD_DENIAL_EVENTS_DROPPED("GF119"),
     GUARD_DENIAL_LOG_UNREADABLE("GF120"),
     GUARD_DENIAL_LOG_READ_FAILED("GF121"),
-    GUARD_DENIAL_TAIL_WINDOW_FULL("GF122"),
+    // GF122 is retired (fix-egress-denial-channel, task 3.1): loss is counted from the guard's
+    // numbering (GUARD_DENIAL_RECORDS_LOST), never inferred from a read that filled its window.
     HOST_CHANNEL_FILE_TRUNCATED("GF123"),
     SCRATCH_AREA_REMOVAL_INCOMPLETE("GF124"),
     SCRATCH_AREA_ENTRIES_LEFT("GF125"),
@@ -184,8 +187,9 @@ public enum OperatorEvent {
     // sandbox forensics (polish-sandbox-forensics)
     CONTAINER_EXEC_LIKELY_OOM_KILLED("GF129"),
     SELF_CHECK_BOX_KEEP_FAILED("GF130"),
-    // denial-position durability (fix-denial-attribution-durability)
-    ESCALATION_DENIAL_POSITION_UNREADABLE("GF131"),
+    // GF131 is retired (fix-egress-denial-channel, design D10): a cannotExecute park no longer asks
+    // the environment for a denial read position, so the read that could fail is gone. Retired,
+    // not refilled.
     // law by ref (add-base-ref-resolution): a base whose .gnomish/ fails to load parks its task,
     // and a default branch that cannot be bound at startup ends serve/take before any claim
     TASK_BASE_LAW_INVALID("GF132"),
@@ -465,7 +469,17 @@ public enum OperatorEvent {
     // held by another instance, parked, foreign, or the queue had nothing claimable; the command's one
     // line, naming why, before it exits 15. The batch path names the skip in its INFO checklist and
     // serve in SLOT_SKIPPED instead.
-    TAKE_SKIPPED("GF215");
+    TAKE_SKIPPED("GF215"),
+    // sandbox egress (fix-egress-denial-channel, FR4, NFR-O2, design D5): a read of a box's guard
+    // saw a gap in one guard start's numbering, so records the guard wrote were never read; one
+    // WARN per gap, naming the box, the start and the count, beside the loss marker on the findings
+    // channel. Replaces GF122, the retired tail-window line.
+    GUARD_DENIAL_RECORDS_LOST("GF216"),
+    // sandbox egress (fix-egress-denial-channel, FR8, NFR-O2, design D7): a read of a box's guard
+    // saw that one guard start reached its denial cap; one WARN per start and read, naming the box,
+    // the start and the largest suppressed count read, a lower bound, beside the overflow finding.
+    // Replaces GF118, the retired truncation line of the old reader.
+    GUARD_DENIAL_CAP_REACHED("GF217");
 
     private final String code;
     private final String head;

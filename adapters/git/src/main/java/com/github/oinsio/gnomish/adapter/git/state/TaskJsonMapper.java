@@ -84,15 +84,7 @@ public final class TaskJsonMapper {
      * @param basePin the {@code (ref, kind, rule)} metadata half of the durable base pin (FR7 of
      *     add-base-ref-resolution), or {@link BasePin#UNPINNED} for a document with no pin — bundled
      *     into one parameter object to keep this method within the project's 7-parameter limit
-     * <p>The document's {@code egressCursor} is not a parameter here (design D8 of
-     * fix-denial-attribution-durability): it is environment bookkeeping no caller of
-     * this mapper holds, and one more positional argument on an already-six-wide
-     * signature is exactly the shape whose cursorless variant erased {@code
-     * state.json}'s cursor on every RESUMED commit. A writer that has a position
-     * attaches it to the returned document through {@link
-     * TaskJsonDto#withEgressCursor}, and one that has none leaves it absent.
-     *
-     * @return the equivalent {@code task.json} DTO tree, with no egress cursor
+     * @return the equivalent {@code task.json} DTO tree
      */
     public static TaskJsonDto toDto(
             TaskContext context,
@@ -113,7 +105,6 @@ public final class TaskJsonMapper {
                 outcome == null ? null : toOutcome(outcome, context.decisions()),
                 lastEscalation == null ? null : TaskEscalationMapper.toDto(lastEscalation, context.decisions()),
                 trackerWritePending ? Boolean.TRUE : null,
-                null,
                 basePin.ref(),
                 basePin.rule() == null ? null : basePin.rule().wireValue(),
                 basePin.kind() == null ? null : basePin.kind().wireValue());

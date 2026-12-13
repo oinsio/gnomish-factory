@@ -246,14 +246,12 @@ class UntrustedTextGateSpec extends Specification {
         'an in-box probe\'s output into whether the guard answered its own 403 (a boolean)',
         'com.github.oinsio.gnomish.sandbox.environment.EnvironmentSelfCheck':
         'the in-box uid and two inspect answers into the booleans the self-check decides on',
-        'com.github.oinsio.gnomish.sandbox.environment.GuardDenialReads':
-        'the guard log into denial findings, a saturation boolean and an RFC-3339 read position',
-        'com.github.oinsio.gnomish.sandbox.environment.GuardSourceIdentity':
-        'a guard inspect answer into the denial source id, held to ContainerIdSyntax',
+        // design D13 of fix-egress-denial-channel: the one read of a guard's record stream.
+        'com.github.oinsio.gnomish.sandbox.environment.GuardRecords':
+        'the guard log\'s record stream into capped denial findings, (start, seq) identities and loss' +
+        ' and overflow counts, through GuardRecordParse',
         // FR9 of harden-verification-integrity (task 2.3): the stamped listing an existing box is
-        //     found by, and the kept guard's log, read from the host.
-        'com.github.oinsio.gnomish.sandbox.environment.KeptBox':
-        'a kept guard\'s log into denial findings; none is shown to a reader',
+        //     found by.
         'com.github.oinsio.gnomish.sandbox.environment.KeptBoxes':
         'a stamped listing into box names, each held to a factory prefix and the minted-suffix' +
         ' grammar; none is shown to a reader',

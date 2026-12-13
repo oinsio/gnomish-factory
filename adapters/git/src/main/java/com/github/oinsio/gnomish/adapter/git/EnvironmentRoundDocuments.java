@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.adapter.git;
 
-import com.github.oinsio.gnomish.adapter.git.state.EgressCursorDto;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson;
 import com.github.oinsio.gnomish.adapter.git.state.TraceLineWriter;
@@ -9,7 +8,6 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.ToolTrace;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Renders the two factory-authored documents a sandboxed round's record carries — {@code
@@ -18,14 +16,12 @@ import org.jspecify.annotations.Nullable;
  * of a pending commit. Keeping the rendering here is what lets {@link EnvironmentAttemptPersistence}
  * hold nothing but the durable sequence: it never sees a DTO, a mapper or a charset.
  *
- * <p>{@code state.json} carries a denial cursor (FR5 of fix-denial-report-attachment): on the state
- * commit the position the round box's own {@code readDenials} left behind (design D7 of
- * fix-denial-attribution-durability) — asking does not advance it, so the cursor delimits exactly the
- * denials the state beside it records; with no round box recorded, and on a pending commit, the
- * registered commit's cursor carried forward ({@link #state}). Either way it can lag the record, never lead it.
+ * <p>{@code state.json} is rendered from the engine state alone: it carries no denial read position,
+ * and nothing is carried forward from the registered commit's document (FR10 of
+ * fix-egress-denial-channel, design D10).
  *
- * <p>Implements FR21 of add-sandbox-core; FR5 of fix-denial-report-attachment; FR8 of
- * harden-verification-integrity.
+ * <p>Implements FR21 of add-sandbox-core; FR8 of harden-verification-integrity; FR10 of
+ * fix-egress-denial-channel.
  */
 final class EnvironmentRoundDocuments {
 
@@ -33,25 +29,18 @@ final class EnvironmentRoundDocuments {
 
     /**
      * Renders {@code state.json} for one round's state commit, or for an open round's pending commit
-     * (design D21 of migrate-verify-to-executor-contract), which carries the registered commit's
-     * cursor unchanged: the round's denials are not on the state yet, so a cursor past them would
-     * lead the record and a resume would never replay them.
+     * (design D21 of migrate-verify-to-executor-contract).
      *
      * @param taskId the task being persisted, for the failure message
      * @param key the round whose state is being rendered, for the failure message
      * @param state the round's engine state
-     * @param cursor the denial cursor the commit carries, or {@code null}
      * @return the {@code state.json} bytes
      * @throws GitPersistFailedException if the state cannot be serialized
      */
-    static byte[] state(String taskId, AttemptKey key, TaskState state, @Nullable EgressCursorDto cursor) {
-        return render(taskId, key, state, cursor);
-    }
-
-    private static byte[] render(String taskId, AttemptKey key, TaskState state, @Nullable EgressCursorDto cursor) {
+    static byte[] state(String taskId, AttemptKey key, TaskState state) {
         try {
             return TaskStateJson.mapper()
-                    .writeValueAsString(StateJsonMapper.toDto(state, cursor))
+                    .writeValueAsString(StateJsonMapper.toDto(state))
                     .getBytes(StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new GitPersistFailedException(taskId, key.stage(), key.attempt(), "serializing state.json", e);

@@ -7,8 +7,8 @@ package com.github.oinsio.gnomish.sandbox.environment;
  * published to the tracker, so every such component is cut to a readable head before it enters one.
  *
  * <p>Its own type because two builders of denial findings owe the same bound — {@link
- * GuardDenialLog} for the parsed event's fields, {@link DenialLossMarker} for the source identities
- * and read positions it quotes — and a second private copy of the constant is exactly the
+ * GuardRecordParse} for a record's fields, {@link DenialLossMarker} for the source identities it
+ * quotes — and a second private copy of the constant is exactly the
  * undeclared synchronization pair {@code .claude/rules/manual-sync-pairs.md} bans.
  *
  * <p>The head is kept, not the tail: these components are identifiers, and an identifier is

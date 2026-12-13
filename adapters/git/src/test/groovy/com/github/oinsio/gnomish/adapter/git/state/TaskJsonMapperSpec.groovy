@@ -188,8 +188,7 @@ class TaskJsonMapperSpec extends Specification {
                         "escalated",
                         new EscalationReportDto.CannotVerify("cannotVerify", "external:ci", "timeout", "poll exceeded")),
                 new EscalationReportDto.DecisionNeeded("decisionNeeded", "Refactor or patch?", ["refactor", "patch"], [], null),
-                null,
-                new EgressCursorDto("sha256:guard-container", "2026-07-18T09:00:00.000000001Z"), null, null, null)
+                null, null, null, null)
 
         when:
         def json = mapper.writeValueAsString(dto)
@@ -202,7 +201,7 @@ class TaskJsonMapperSpec extends Specification {
     def "round-trip: null outcome and null lastEscalation survive serialize/deserialize"() {
         given:
         def mapper = TaskStateJson.mapper()
-        def dto = new TaskJsonDto(1, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], null, null, null, null, null, null, null)
+        def dto = new TaskJsonDto(1, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], null, null, null, null, null, null)
 
         when:
         def json = mapper.writeValueAsString(dto)
@@ -218,7 +217,7 @@ class TaskJsonMapperSpec extends Specification {
     def "round-trip: every TaskOutcomeDto kind survives serialize/deserialize"() {
         given:
         def mapper = TaskStateJson.mapper()
-        def dto = new TaskJsonDto(1, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], outcome, null, null, null, null, null, null)
+        def dto = new TaskJsonDto(1, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], outcome, null, null, null, null, null)
 
         when:
         def json = mapper.writeValueAsString(dto)
@@ -239,7 +238,7 @@ class TaskJsonMapperSpec extends Specification {
     def "round-trip: every EscalationReportDto kind survives serialize/deserialize as lastEscalation"() {
         given:
         def mapper = TaskStateJson.mapper()
-        def dto = new TaskJsonDto(1, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], null, escalation, null, null, null, null, null)
+        def dto = new TaskJsonDto(1, "task-1", "Title", "Body", "2026-07-18T09:00:00Z", "abc123", [], null, escalation, null, null, null, null)
 
         when:
         def json = mapper.writeValueAsString(dto)
@@ -495,13 +494,12 @@ class TaskJsonMapperSpec extends Specification {
         content.lastEscalation() == new EscalationReport.CannotExecute(UntrustedText.subprocess("adapter crashed"), [])
     }
 
-    // FR2 of fix-denial-attribution-durability: the cursor is additive under contract v1 —
-    //     a task.json written before the field existed reads as "no cursor to resume from"
-    // Scenario: git/git-task-persistence / A task.json without a cursor offers none
-    def "readDto parses a task.json written before the egress cursor existed"() {
-        given: 'a version-1 document with no egressCursor field'
-        def json = '''
-        {
+    // FR10, NFR-R2 of fix-egress-denial-channel: a task.json written before the read position was
+    //     deleted still parses on resume, and nothing depends on the field
+    // Scenario: git/git-task-persistence / A task file carrying a read position stays readable
+    def "FR10: a task.json carrying a read position reads as the same file without it"() {
+        given: 'a version-1 document carrying an escalation and the old read position, and the same without it'
+        def body = '''
           "version": 1,
           "taskId": "task-1",
           "title": "Title",
@@ -510,46 +508,26 @@ class TaskJsonMapperSpec extends Specification {
           "baseCommit": "abc123",
           "decisions": [],
           "outcome": null,
-          "lastEscalation": null
-        }
-        '''
-
-        when:
-        def dto = TaskJsonMapper.readDto(UntrustedText.branchDocument(json))
-
-        then: 'it parses, and no position is offered to a resuming run'
-        dto.egressCursor() == null
-    }
-
-    // FR3 of fix-denial-attribution-durability: the position the escalation park recorded is on
-    //     the wire in the same shape state.json uses, so one comparison reads both envelopes
-    def "readDto parses the egress cursor a cannotExecute park recorded"() {
-        given: 'a version-1 document carrying an escalation and the position its denials were read up to'
-        def json = '''
-        {
-          "version": 1,
-          "taskId": "task-1",
-          "title": "Title",
-          "body": "Body",
-          "createdAt": "2026-07-18T09:00:00Z",
-          "baseCommit": "abc123",
-          "decisions": [],
-          "outcome": null,
-          "lastEscalation": { "type": "cannotExecute", "cause": "round timed out", "denials": [] },
+          "lastEscalation": { "type": "cannotExecute", "cause": "round timed out", "denials": [] }'''
+        def with = '{' + body + ''',
           "egressCursor": { "source": "sha256:guard-container", "position": "2026-07-18T09:00:00.000000001Z" }
-        }
-        '''
+        }'''
+        def without = '{' + body + '}'
 
         when:
-        def dto = TaskJsonMapper.readDto(UntrustedText.branchDocument(json))
+        def read = TaskJsonMapper.readDto(UntrustedText.branchDocument(with))
+        def plain = TaskJsonMapper.readDto(UntrustedText.branchDocument(without))
 
-        then:
-        dto.egressCursor() == new EgressCursorDto("sha256:guard-container", "2026-07-18T09:00:00.000000001Z")
+        then: 'it parses, and the document and the record are those of the file without the field'
+        read == plain
+        TaskJsonMapper.fromDto(read) == TaskJsonMapper.fromDto(plain)
+
+        and: 'a rewrite of what was read drops the field'
+        !TaskStateJson.mapper().writeValueAsString(read).contains('egressCursor')
     }
 
-    // FR3, D8: a document rebuilt for another transition keeps the cursor rather than a caller
-    //     having to remember one more positional argument
-    def "withEgressCursor replaces only the cursor"() {
+    // FR10 of add-claim-heartbeat, D8: the marker rewrite carries every other field
+    def "withTrackerWritePending replaces only the marker"() {
         given:
         def dto = TaskJsonMapper.toDto(
                 new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), []),
@@ -560,10 +538,11 @@ class TaskJsonMapperSpec extends Specification {
                 true, BasePin.UNPINNED)
 
         when:
-        def carried = dto.withEgressCursor(new EgressCursorDto("sha256:guard", "2026-07-18T09:00:00.000000001Z"))
+        def cleared = dto.withTrackerWritePending(null)
 
-        then: 'every other field is the one the mapper produced'
-        carried == new TaskJsonDto(
+        then:
+        cleared.trackerWritePending() == null
+        cleared == new TaskJsonDto(
                 dto.version(),
                 dto.taskId(),
                 dto.title(),
@@ -573,32 +552,10 @@ class TaskJsonMapperSpec extends Specification {
                 dto.decisions(),
                 dto.outcome(),
                 dto.lastEscalation(),
-                dto.trackerWritePending(),
-                new EgressCursorDto("sha256:guard", "2026-07-18T09:00:00.000000001Z"), null, null, null)
-
-        and: 'and the mapper itself never invents one'
-        dto.egressCursor() == null
-    }
-
-    // FR10 of add-claim-heartbeat, D8: the marker rewrite carries the cursor rather than dropping it
-    def "withTrackerWritePending replaces only the marker"() {
-        given:
-        def dto = TaskJsonMapper.toDto(
-                new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), []),
-                "abc123",
-                Instant.parse("2026-07-18T09:00:00Z"),
                 null,
-                null,
-                true, BasePin.UNPINNED)
-                .withEgressCursor(new EgressCursorDto("sha256:guard", "2026-07-18T09:00:00.000000001Z"))
-
-        when:
-        def cleared = dto.withTrackerWritePending(null)
-
-        then:
-        cleared.trackerWritePending() == null
-        cleared.egressCursor() == dto.egressCursor()
-        cleared.lastEscalation() == dto.lastEscalation()
+                dto.baseRef(),
+                dto.baseRule(),
+                dto.baseKind())
     }
 
     def "fromDto maps lastEscalation back to a domain EscalationReport"() {
@@ -644,7 +601,7 @@ class TaskJsonMapperSpec extends Specification {
         def escalation = new EscalationReport.CannotExecute(UntrustedText.subprocess("round timed out"), [
             new Denial(
                     new Finding("egress denied: paste.example.com:443", "paste.example.com:443", "kind=connect"),
-                    new DenialIdentity('sha256:container-1', '2026-08-19T10:05:00.000000001Z'))
+                    new DenialIdentity('0123456789abcdef0123456789abcdef', '5'))
         ])
 
         when:
@@ -652,7 +609,7 @@ class TaskJsonMapperSpec extends Specification {
         def json = TaskStateJson.mapper().writeValueAsString(dto)
 
         then: 'the identity rides the denial entry'
-        json.contains('"identity":{"source":"sha256:container-1","at":"2026-08-19T10:05:00.000000001Z"}')
+        json.contains('"identity":{"source":"0123456789abcdef0123456789abcdef","at":"5"}')
 
         and: 'and rebuilds identical'
         TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(json))).lastEscalation() == escalation

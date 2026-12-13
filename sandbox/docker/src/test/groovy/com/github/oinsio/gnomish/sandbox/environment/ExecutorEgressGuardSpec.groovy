@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import java.nio.file.Files
@@ -40,7 +39,7 @@ class ExecutorEgressGuardSpec extends Specification implements ContainerEnvironm
         def environments = new ContainerEnvironments(
                 new BoxEquipment(docker, sandbox, new SandboxEgress(['registry.example.com']), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
                 KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked(),
-                { -> DenialRestoration.none() }, ['api.acme.example'])
+                { -> [] as Set }, ['api.acme.example'])
 
         when:
         try {
@@ -69,7 +68,7 @@ class ExecutorEgressGuardSpec extends Specification implements ContainerEnvironm
         def environments = new ContainerEnvironments(
                 new BoxEquipment(docker, sandbox, new SandboxEgress(['registry.example.com']), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
                 KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked(), {
-                    -> DenialRestoration.none()
+                    -> [] as Set
                 }, [
                     'api.acme.example',
                     'api.other.example'

@@ -40,7 +40,7 @@ public final class RoundDenialRead {
      */
     public static List<Denial> onFinish(RoundEnvironmentSource.Round round) {
         try {
-            return round.environment().readDenials().denials();
+            return round.environment().readDenials();
         } catch (RuntimeException e) {
             log.warn(
                     OperatorEvent.ROUND_DENIALS_UNREADABLE_ON_FINISH.head()
@@ -58,10 +58,8 @@ public final class RoundDenialRead {
      * the {@code CannotExecute} escalation, which is the failed round's only place to land denials (FR1 of
      * fix-denial-attribution-durability). Draining is also what keeps them from becoming the NEXT
      * round's report, since the guard's per-round delta cursor advances only on a read and an
-     * in-process resume reuses the same environment. The position that read leaves behind is the
-     * one the park commits with the escalation these denials land on (FR3 of
-     * fix-denial-attribution-durability) — the environment holds it until then, so the drain
-     * cannot advance a position past a record that never gets written. Best-effort squared: the
+     * in-process resume reuses the same environment. The read hands back the denials alone, with no
+     * position beside them (design D11 of fix-egress-denial-channel). Best-effort squared: the
      * read is already best-effort (NFR-R1) and a throw out of it here would mask the
      * infrastructure failure that brought the round down, so it is caught, logged, and reported
      * as no denials.
@@ -70,7 +68,7 @@ public final class RoundDenialRead {
      */
     public static List<Denial> onFailure(RoundEnvironmentSource.Round round) {
         try {
-            List<Denial> denials = round.environment().readDenials().denials();
+            List<Denial> denials = round.environment().readDenials();
             log.warn(
                     OperatorEvent.ROUND_DENIALS_ORPHANED_ON_FAILURE.head()
                             + "round failed before close; {} egress denial(s) drained onto the escalation: {}",

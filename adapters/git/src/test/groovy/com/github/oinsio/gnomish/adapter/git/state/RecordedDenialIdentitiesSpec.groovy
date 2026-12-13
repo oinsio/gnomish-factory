@@ -22,7 +22,7 @@ class RecordedDenialIdentitiesSpec extends Specification {
     private static StateJsonDto stateWith(List<StateDenialDto> denials) {
         new StateJsonDto(1, new StatePositionDto.AtStage('atStage', 'build'), 1, [
             new StateAttemptDto('T-1', 'build', null, 0, 'passed', '2026-08-19T10:00:00Z', [], denials, [], null)
-        ], emptyTotals(), null, null, null, 0)
+        ], emptyTotals(), null, null, 0)
     }
 
     /** The totals component this package declares non-null, with nothing recorded in it. */
@@ -31,23 +31,23 @@ class RecordedDenialIdentitiesSpec extends Specification {
     }
 
     private static TaskJsonDto taskWith(EscalationReportDto escalation) {
-        new TaskJsonDto(1, 'T-1', 't', 'b', '2026-08-19T09:00:00Z', 'abc123', [], null, escalation, null, null, null, null, null)
+        new TaskJsonDto(1, 'T-1', 't', 'b', '2026-08-19T09:00:00Z', 'abc123', [], null, escalation, null, null, null, null)
     }
 
     def "FR7: identities are gathered from both envelopes"() {
         given:
         def state = stateWith([
-            denial('2026-08-19T10:00:00Z')
+            denial('1')
         ])
         def task = taskWith(new EscalationReportDto.CannotExecute(
                         'cannotExecute', 'round timed out', [
-                            denial('2026-08-19T10:05:00Z')
+                            denial('5')
                         ]))
 
         expect:
         RecordedDenialIdentities.of(state, task) == [
-            new DenialIdentity('src-1', '2026-08-19T10:00:00Z'),
-            new DenialIdentity('src-1', '2026-08-19T10:05:00Z')
+            new DenialIdentity('src-1', '1'),
+            new DenialIdentity('src-1', '5')
         ] as Set
     }
 

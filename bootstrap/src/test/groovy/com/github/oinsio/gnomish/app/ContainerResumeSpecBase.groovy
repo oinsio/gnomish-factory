@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
-import com.github.oinsio.gnomish.adapter.git.DenialCursorSource
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.PushBestEffortTaskLifecycleStore
@@ -76,7 +75,7 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
         // Behind the closing push, as production assembles the container lifecycle store: every
         // closing commit a spec seeds becomes the factory register (design D13 of tighten-spec-contract).
         repository = new PushBestEffortTaskLifecycleStore(
-                new GitObjectsTaskRepository(gitObjects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE),
+                new GitObjectsTaskRepository(gitObjects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE),
                 new GitProcessRunner(), cloneDir, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock())
     }
 

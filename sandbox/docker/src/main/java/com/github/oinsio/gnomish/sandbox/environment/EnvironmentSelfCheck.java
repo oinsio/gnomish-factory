@@ -28,7 +28,8 @@ import org.slf4j.LoggerFactory;
  * snapshot commit run under, the property design D16 rests on — a root-default
  * image would silently write cage surfaces as root); direct egress bypassing the
  * proxy fails; a non-allowlisted destination via the guard is denied with the
- * guard's 403; an allowlisted destination via the guard passes (skipped when the
+ * guard's 403, and that refusal's own record is read back from the guard log (design D6
+ * of fix-egress-denial-channel); an allowlisted destination via the guard passes (skipped when the
  * allowlist names no dialable host — default-deny with nothing allowed has
  * nothing to prove); the task network is {@code --internal} and the container
  * runs under the configured runtime, matching the adapter passport. Any failed
@@ -69,7 +70,8 @@ public final class EnvironmentSelfCheck {
      *     harden-verification-integrity); never null
      * @param expectedRuntime the configured {@code factory.sandbox.runtime} the container must run under
      * @param allowlist       the operator egress allowlist; never null, may be empty
-     * @param sleeper         the pause seam of the guard-readiness retry; never null
+     * @param sleeper         the pause seam of the guard-readiness retry and of the probe record's
+     *     read-back; never null
      */
     EnvironmentSelfCheck(
             TaskExecutionEnvironment environment,
@@ -84,8 +86,13 @@ public final class EnvironmentSelfCheck {
         this.docker = docker;
         this.name = name;
         this.expectedRuntime = expectedRuntime;
-        this.probes =
-                new EgressSelfCheckProbes(environment, guard, name.environmentKey(), List.copyOf(allowlist), sleeper);
+        this.probes = new EgressSelfCheckProbes(
+                environment,
+                guard,
+                name.environmentKey(),
+                List.copyOf(allowlist),
+                new ProbeRecordReadBack(new GuardRecords(docker), name, sleeper),
+                sleeper);
     }
 
     /**

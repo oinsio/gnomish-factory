@@ -1,14 +1,11 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
-import com.github.oinsio.gnomish.sandbox.DenialCursor;
-import com.github.oinsio.gnomish.sandbox.DenialRead;
-import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -185,55 +182,25 @@ public final class EgressGuard {
      * warning), never a failure, since denial observability must not take a
      * healthy check or an already-finished round down (NFR-O1, NFR-R1).
      *
-     * <p>Consecutive calls return disjoint slices (D3 of
-     * fix-denial-report-attachment): the read carries a daemon-side {@code
-     * --since} cursor that advances past the last line it saw, so a round asking
-     * at its close is told its own denials and never an earlier round's again.
-     * A failed read leaves the cursor where it was, so nothing is lost to a
-     * transient docker outage. A read that fills its tail window is warned about
-     * rather than passed off as complete: the daemon dropped the window's older
-     * lines and the cursor moves past them regardless (NFR-O1).
+     * <p>Consecutive calls return disjoint slices (design D5 of
+     * fix-egress-denial-channel): the read keeps the last record number it saw
+     * per guard start, so a round asking at its close is told its own denials
+     * and never an earlier round's again. A failed read leaves the numbers where
+     * they were, so nothing is lost to a transient docker outage. Records the
+     * guard wrote and no read saw surface as a counted loss marker, from a gap
+     * in the guard's numbering (FR4).
      *
-     * <p>Across processes the cursor is durable (FR5): it names the guard it was
-     * read from, which outlives its lease as a kept box; since no box is entered
-     * again (design D12 of harden-verification-integrity), a kept guard is read
-     * through {@link KeptBox}. See {@link #restoreDenials} and {@link
-     * #denialCursor()}.
+     * <p>No position outlives the process (design D10 of fix-egress-denial-channel):
+     * since no box is entered again (design D12 of harden-verification-integrity),
+     * a kept guard is read through {@link KeptBox}, from its beginning.
      *
-     * <p>The findings and the read position that stands after them come back as one
-     * value (design D7 of fix-denial-attribution-durability), so the position can
-     * only ever be committed together with the record carrying these findings.
+     * <p>No read position comes back beside the denials (design D11 of
+     * fix-egress-denial-channel): each denial carries its identity instead.
      *
-     * @return the denials recorded since the previous call and the position after
-     *     them, capped; never null
+     * @return the denials recorded since the previous call, capped; never null
      */
-    public DenialRead readDenials() {
+    public List<Denial> readDenials() {
         return reads.read();
-    }
-
-    /**
-     * The read position to commit with the attempt these denials belong to,
-     * paired with the guard container it was read from (FR5). Empty until a read
-     * has advanced the cursor, or when the container's id cannot be read.
-     *
-     * @return the current denial cursor; never null, possibly empty
-     */
-    public Optional<DenialCursor> denialCursor() {
-        return reads.cursor();
-    }
-
-    /**
-     * Offers what an earlier lease recorded (FR5, FR7): the position, applied at the
-     * first read and only if it names this guard's live container — a position stamped
-     * by another machine's daemon, or by a container since recreated, is dropped rather
-     * than used to filter a log it does not describe — and the identities committed with
-     * it, which every read merges against so a dropped position costs a merge rather
-     * than a duplicated report.
-     *
-     * @param restoration what the branch tip records about denials already reported; never null
-     */
-    public void restoreDenials(DenialRestoration restoration) {
-        reads.restore(restoration);
     }
 
     /**
@@ -279,8 +246,6 @@ public final class EgressGuard {
 
     /** The fresh-create path: run the guard on the task network, then give it its bridge leg. */
     private void create(DeclaredVolumeOverrides overrides) {
-        // A new container is a new denial source: its id, and any cursor matched against it, differ.
-        reads.sourceRecreated();
         // NFR-O1, design D7: the guard has no INFO creation anchor of its own — its lifecycle is
         // narrated by ensureRunning — so the override set is stated at DEBUG, where an operator
         // diagnosing a guard that lost its confdir between runs looks.

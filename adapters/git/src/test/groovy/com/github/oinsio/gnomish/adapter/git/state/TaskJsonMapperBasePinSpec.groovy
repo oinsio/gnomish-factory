@@ -114,7 +114,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
     }
 
     // FR7: a task.json written before the pin existed carries baseCommit alone; it reads as
-    // unpinned rather than inventing a rule, mirroring the egressCursor legacy-read test above it.
+    // unpinned rather than inventing a rule.
     // Scenario: git/git-task-persistence / A pin without a kind reads with the kind absent
     // Scenario: git/git-task-persistence / Legacy task file reads as unpinned
     def "readDto parses a task.json written before the base pin existed"() {

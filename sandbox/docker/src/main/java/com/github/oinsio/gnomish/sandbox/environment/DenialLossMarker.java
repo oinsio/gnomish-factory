@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.sandbox.environment;
 
 import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.Finding;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The synthetic denials the guard emits about its <em>own</em> losses (FR8, design D6 of
@@ -18,11 +17,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Markers gate nothing, exactly like the denials they stand in for (proposal NG1).
  *
- * <p>A marker quotes environment-derived text — docker's own stdout for the live source, and a
- * branch document's recorded strings for the source and position an earlier lease committed —
- * so every quoted component passes {@link DenialFieldCap} first, exactly as the parsed events'
- * fields do (NFR-C1 of add-sandbox-core). A finding is committed to the branch and published to
- * the tracker; neither bounds its own volume, so an unbounded identity would travel whole.
+ * <p>A marker quotes only what the guard's numbering gives it — a guard start, held to 32 hex
+ * digits by {@link GuardRecordParse}, and counts — so it carries no free text of its own (NFR-C1
+ * of add-sandbox-core). The marker that quoted a committed denial source is deleted with the
+ * durable read position (design D10, FR13 of fix-egress-denial-channel).
  *
  * <p>Implements FR8, NFR-O3, UX3 of fix-denial-attribution-durability; NFR-C1 of
  * add-sandbox-core.
@@ -32,41 +30,38 @@ final class DenialLossMarker {
     private DenialLossMarker() {}
 
     /**
-     * The read came back filling its {@code --tail} window, so the daemon dropped older lines of
-     * that window before anything parsed them — and the position advances past them, making the
-     * loss permanent. The window it can bound is "after the previous read position, before the
-     * oldest line this read still holds".
+     * A gap in one guard start's numbering (FR4 of fix-egress-denial-channel, design D5): the
+     * read saw record {@code at} with {@code after} the last number read for that start, so the
+     * records between them were written and never read — evicted from the tail window, or a write
+     * that failed after its number was taken (design D8). The count comes from the writer.
      *
-     * @param key the environment key whose guard lost the events
-     * @param tailLines the tail cap the read asked for
-     * @param since the position the read started from, or {@code null} for the container's start
+     * @param key the environment key whose guard lost the records
+     * @param start the guard start whose numbering has the gap; 32 hex digits, held to that shape
+     *     by {@link GuardRecordParse}
+     * @param after the last number read for that start before the gap, 0 for none
+     * @param at the first number read after the gap; at least {@code after + 2}
      */
-    static Denial tailWindowFull(String key, int tailLines, @Nullable String since) {
+    static Denial recordsLost(String key, String start, long after, long at) {
         return Denial.unidentified(new Finding(
-                "egress denial log truncated: the read filled its " + tailLines
-                        + "-line window, so older denials inside it are lost",
+                "egress denial records lost: " + (at - after - 1) + " record(s) of the guard were not read",
                 key,
-                "loss window: after "
-                        + (since == null ? "the guard container's start" : DenialFieldCap.capped(since))
-                        + ", before the oldest line this read returned"));
+                "guard start " + start + ": after record " + after + ", before record " + at));
     }
 
     /**
-     * A committed position names a denial source that is no longer the live one, while the branch
-     * records denials that source produced: its log is gone with it, so whatever it recorded after
-     * the last committed record can never be read. The read falls back to the live source's whole
-     * tail, which is correct for the live source and silent about the dead one — this marker is
-     * what makes that silence visible.
+     * The guard's cap was reached in one start (FR8 of fix-egress-denial-channel, design D7): the
+     * addon refused {@code suppressed} further denials without a record of each, and writes its
+     * running count only at doubling points, so the count is a lower bound.
      *
-     * @param key the environment key whose guard was replaced
-     * @param recordedSource the source identity the committed position named
-     * @param liveSource the live source's identity, or {@code null} when it could not be read
+     * @param key the environment key whose guard suppressed the records
+     * @param start the guard start that reached its cap
+     * @param suppressed the largest running count read for that start; positive
      */
-    static Denial sourceGone(String key, String recordedSource, @Nullable String liveSource) {
+    static Denial suppressed(String key, String start, long suppressed) {
         return Denial.unidentified(new Finding(
-                "egress denials may be lost: the recorded denial source is no longer this box's live guard",
+                "egress denials suppressed: at least " + suppressed
+                        + " further denial(s) were refused beyond the guard's cap and are not listed",
                 key,
-                "recorded source " + DenialFieldCap.capped(recordedSource) + ", live source "
-                        + (liveSource == null ? "(unreadable)" : DenialFieldCap.capped(liveSource))));
+                "guard start " + start));
     }
 }

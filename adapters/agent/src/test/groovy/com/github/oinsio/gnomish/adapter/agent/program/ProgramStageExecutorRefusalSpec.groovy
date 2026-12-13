@@ -5,7 +5,6 @@ import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
 import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException
-import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import java.nio.file.Path
 import spock.lang.Specification
@@ -36,7 +35,7 @@ class ProgramStageExecutorRefusalSpec extends Specification {
     private RoundEnvironmentSource.Round round() {
         Mock(RoundEnvironmentSource.Round) {
             environment() >> Stub(TaskExecutionEnvironment) {
-                readDenials() >> new DenialRead([], Optional.empty())
+                readDenials() >> []
             }
         }
     }

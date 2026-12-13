@@ -1,13 +1,11 @@
 package com.github.oinsio.gnomish.sandbox
 
-import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import spock.lang.Specification
 
 /**
- * The port's denial surface as an environment without a denial source sees it
- * (FR3, FR6, FR7 of fix-denial-attribution-durability): the three defaults answer
- * truthfully rather than failing, and the two value types carry the empty and
- * position-only shapes a branch offers.
+ * The port's denial surface (FR3 of fix-denial-attribution-durability; FR10 of
+ * fix-egress-denial-channel): an environment without a denial source reads nothing
+ * rather than failing, and the port carries denial findings only — no read position.
  */
 class DenialSurfaceSpec extends Specification {
 
@@ -66,66 +64,41 @@ class DenialSurfaceSpec extends Specification {
     }
 
     // Scenario: sandbox/execution-environment / Guard-less environment reports no denials
-    def "FR3: an environment with no denial source reads nothing and offers no position"() {
-        given:
-        def environment = new GuardlessEnvironment()
-
-        when:
-        def read = environment.readDenials()
-
-        then:
-        read == DenialRead.none()
-        read.denials().isEmpty()
-        read.positionAfter().isEmpty()
-    }
-
-    // Scenario: sandbox/execution-environment / Guard-less environment has no cursor
-    def "FR3: its current position is empty, and asking does not consume anything"() {
+    def "FR3: an environment with no denial source reads nothing"() {
         given:
         def environment = new GuardlessEnvironment()
 
         expect:
-        environment.denialCursor().isEmpty()
-        environment.readDenials().denials().isEmpty()
+        environment.readDenials() == []
     }
 
-    // Scenario: sandbox/execution-environment / Guard-less environment has no cursor
-    def "FR7: a restoration offered to it is ignored rather than refused"() {
-        given:
-        def environment = new GuardlessEnvironment()
-        def restoration = new DenialRestoration(
-                Optional.of(new DenialCursor('guard-1', '2026-08-19T10:00:00.000000001Z')),
-                Set.of(new DenialIdentity('guard-1', '2026-08-19T10:00:00.000000001Z')))
+    // FR10 of fix-egress-denial-channel (D11): the port reads denial findings only; no operation
+    //     returns a read position beside them and none accepts one
+    // Scenario: sandbox/execution-environment / The port carries no read position
+    def "FR10: the port offers no operation that returns or accepts a denial read position"() {
+        given: 'every method the port declares, with the types it returns and takes'
+        def methods = TaskExecutionEnvironment.declaredMethods.findAll {
+            !it.synthetic
+        }
+        def mentionsPosition = { String text ->
+            text =~ /(?i)cursor|position|restor/
+        }
 
-        when:
-        environment.restoreDenials(restoration)
+        expect: 'no method is named for a read position'
+        methods.every { !mentionsPosition(it.name) }
 
-        then:
-        noExceptionThrown()
-        environment.denialCursor().isEmpty()
-    }
+        and: 'no method returns or accepts a type that names one, generics included'
+        methods.every { m ->
+            !mentionsPosition(m.genericReturnType.typeName)
+            && m.genericParameterTypes.every {
+                !mentionsPosition(it.typeName)
+            }
+        }
 
-    def "FR3: the empty read carries no denials and no position"() {
-        expect:
-        DenialRead.none().denials() == []
-        DenialRead.none().positionAfter() == Optional.empty()
-    }
-
-    def "FR7: nothing recorded means no position and no identities to merge away"() {
-        expect:
-        DenialRestoration.none().position() == Optional.empty()
-        DenialRestoration.none().recorded() == [] as Set
-    }
-
-    def "FR7: a branch written before identities existed offers its position alone"() {
-        given:
-        def cursor = new DenialCursor('guard-1', '2026-08-19T10:00:00.000000001Z')
-
-        when:
-        def restoration = DenialRestoration.at(cursor)
-
-        then:
-        restoration.position() == Optional.of(cursor)
-        restoration.recorded() == [] as Set
+        and: 'the denial read hands back the findings alone'
+        def read = TaskExecutionEnvironment.getDeclaredMethod('readDenials')
+        read.returnType == List
+        read.genericReturnType.typeName == 'java.util.List<com.github.oinsio.gnomish.domain.engine.Denial>'
+        read.parameterCount == 0
     }
 }

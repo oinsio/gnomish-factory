@@ -299,7 +299,6 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
     //     probe is a real guard denial: round 0 records its own; the resumed round reports only its
     //     own box's, never round 0's again, and no "source gone" loss marker (a marker carries no
     //     identity), since the source the cursor names was read, not lost.
-    // Scenario: sandbox/execution-environment / A reattached box carries the recorded position
     // Scenario: git/git-task-persistence / A new box's source is read from its beginning
     def "a resume reads the kept guard from its cursor, and the next round reports only its own box's denials"() {
         given: 'a gnome whose first round produces nothing (files_exist fails) and whose second completes'
@@ -322,13 +321,13 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         def guardName = ContainerE2eDocker.named('guard', taskId)
         def guardBefore = ContainerE2eDocker.containerId(guardName)
 
-        and: 'round 0\'s state commit recorded the guard\'s denial and the cursor standing after it'
+        and: 'round 0\'s state commit recorded the guard\'s denial, identified by that guard\'s start'
         def roundZero = roundState(branch, '--reverse')
-        def cursor = roundZero.egressCursor()
-        cursor?.source() == guardBefore
         def reported = roundZero.attempts().last().denials()
         !reported.isEmpty()
-        reported.every { it.identity() != null }
+        reported.every {
+            it.identity() != null && it.identity().source() == guardBefore
+        }
 
         when: 'a second instance resumes the interrupted visit, settling the kept box first'
         def resumeGit = TaskGitFixture.real()
@@ -339,14 +338,13 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         then: 'the next round ran against a guard of its own box; the kept box and its guard are gone'
         def roundOne = roundState(branch)
         roundOne.attempts().size() == 2
-        roundOne.egressCursor().source() != guardBefore
         !ContainerE2eDocker.containerExists(guardName)
 
         and: 'its findings are its own guard\'s — none round 0 already reported, and no loss marker'
         def next = roundOne.attempts().last().denials()
         !next.isEmpty()
         next.every {
-            it.identity() != null && it.identity().source() == roundOne.egressCursor().source()
+            it.identity() != null && it.identity().source() != guardBefore
         }
         next*.identity().disjoint(reported*.identity())
     }

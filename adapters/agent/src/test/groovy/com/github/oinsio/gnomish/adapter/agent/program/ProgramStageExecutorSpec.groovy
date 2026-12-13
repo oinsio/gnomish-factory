@@ -13,7 +13,6 @@ import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.Severity
-import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch
@@ -79,11 +78,11 @@ class ProgramStageExecutorSpec extends Specification {
         }
 
         @Override
-        DenialRead readDenials() {
+        List<Denial> readDenials() {
             if (disposed) {
                 throw new IllegalStateException('environment disposed')
             }
-            new DenialRead(denials, Optional.empty())
+            denials
         }
     }
 

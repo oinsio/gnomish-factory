@@ -132,8 +132,7 @@ class RecordOutcomeIdempotenceSpec extends Specification implements BareGitRepoF
                 GitObjects.open(bareDir, indexDir), new GitProcessRunner(), bareDir,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
-                ClaimEpochSource.NONE,
-                DenialCursorSource.NONE)
+                ClaimEpochSource.NONE)
         repository.createTask(context(), TaskStart.commit(bareDir, 'refs/heads/base'), PIN, TaskState.atStageStart('implement'))
         repository
     }

@@ -53,7 +53,7 @@ class GitAttemptChangesSpec extends Specification implements BareGitRepoFixture 
         base = gitOutput(clone, 'rev-parse', 'HEAD')
         def context = new TaskContext(TASK, UntrustedText.tracker('T'), UntrustedText.tracker('B'), [])
         new GitObjectsTaskRepository(GitObjects.open(clone.resolve('.git'), Files.createDirectories(tempDir.resolve('index'))),
-                runner, clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE)
+                runner, clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE)
                 .createTask(context, TaskStart.commit(clone, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
                 TaskState.atStageStart('build'))
         addConvergedOrigin(clone, tempDir)

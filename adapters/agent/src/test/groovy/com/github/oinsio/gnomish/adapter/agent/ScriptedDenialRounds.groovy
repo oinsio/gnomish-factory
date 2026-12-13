@@ -8,7 +8,6 @@ import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
 import com.github.oinsio.gnomish.sandbox.LawDir
@@ -214,10 +213,10 @@ final class ScriptedDenialRounds implements RoundEnvironmentSource {
         }
 
         @Override
-        DenialRead readDenials() {
-            new DenialRead(source.nextAnswer().collect {
+        List<Denial> readDenials() {
+            source.nextAnswer().collect {
                 Denial.unidentified(it)
-            }, Optional.empty())
+            }
         }
     }
 }

@@ -67,7 +67,7 @@ dependencies {
     // block records the matching narrow exemption.
     api project(':subprocess')
 
-    // `GuardDenialLog` parses the guard's structured JSONL denials into
+    // `GuardRecordParse` parses the guard's JSON denial records into
     // findings (NFR-O1 of add-sandbox-core). The BOM carries the CVE-fixed
     // version, as in `:adapters` (GHSA-5jmj-h7xm-6q6v).
     implementation platform(libs.jackson.bom)

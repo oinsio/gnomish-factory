@@ -1,10 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
 import com.github.oinsio.gnomish.domain.engine.Denial;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,9 +19,8 @@ import org.slf4j.LoggerFactory;
  * their creation minted; and {@link #rejected}, the box an environment created a moment ago and keeps
  * because its self-check rejected it. {@code BoxReentryBoundarySpec} pins both.
  *
- * <p>Implements FR9, NFR-R4 of harden-verification-integrity.
+ * <p>Implements FR9, NFR-R4 of harden-verification-integrity; FR7, FR12 of fix-egress-denial-channel.
  */
-@UntrustedParser
 public final class KeptBox {
 
     private static final Logger log = LoggerFactory.getLogger(KeptBox.class);
@@ -67,39 +64,32 @@ public final class KeptBox {
         return (objects & CONTAINER) != 0 && new ContainerEnvironmentKeeper(docker).stopKeeping(name);
     }
 
-    /** The runtime id of this box's guard as a denial source, or null when it cannot be read. */
-    @Nullable
-    String guardSource() {
-        return GuardSourceIdentity.probe(docker, name);
-    }
-
     /**
-     * The denials the box's guard logged after {@code since} (or in its whole bounded tail), read
-     * from the host with {@code docker logs}, so the box need not run (design D20).
+     * Everything the box's guard put on the findings channel — its denials with their {@code (start,
+     * seq)} identities, then its loss markers and its overflow finding — read from its beginning
+     * through {@link GuardRecords}, the one reader of a guard (design D5, D10, D13 of
+     * fix-egress-denial-channel), from the host, so the box need not run (design D20 of
+     * harden-verification-integrity). No position is taken: the caller merges by the identities the
+     * branch records.
      *
-     * @param since the RFC-3339 position to read after, or null for the whole tail
-     * @param source the guard's identity ({@link #guardSource}) stamping each denial, or null
-     * @return the denials, or empty when the log could not be read (a guard gone among the causes)
+     * @return the findings, or empty when the log could not be read (a guard gone among the causes)
      */
-    Optional<List<Denial>> guardDenials(@Nullable String since, @Nullable String source) {
-        DockerResult logs;
-        try {
-            logs = docker.run(GuardCommands.guardLogs(name, GuardDenialReads.LOG_TAIL_LINES, since));
-        } catch (DockerUnavailableException e) {
-            log.debug("kept guard log of {} is unreadable; no denials read", name.environmentKey(), e);
+    Optional<List<Denial>> guardDenials() {
+        GuardRecordRead read = new GuardRecords(docker).read(name, GuardLastRead.NONE);
+        GuardLogFailure failure = read.failure();
+        if (failure instanceof GuardLogFailure.Unreachable unreachable) {
+            log.debug(
+                    "kept guard log of {} is unreadable; no denials read", name.environmentKey(), unreachable.cause());
             return Optional.empty();
         }
-        if (!logs.ok()) {
+        if (failure instanceof GuardLogFailure.Refused refused) {
             log.debug(
                     "kept guard log of {} was refused; no denials read: {}",
                     name.environmentKey(),
-                    logs.stderr().forLog());
+                    refused.stderr().forLog());
             return Optional.empty();
         }
-        // @UntrustedParser warrant (design D11): the guard's log becomes denial findings, whose lines
-        //     reach a reader only as a Finding's capped fields, never as raw text.
-        return Optional.of(GuardDenialLog.denials(
-                name.environmentKey(), source, logs.stdout().forParsing()));
+        return Optional.of(read.findings());
     }
 
     /**

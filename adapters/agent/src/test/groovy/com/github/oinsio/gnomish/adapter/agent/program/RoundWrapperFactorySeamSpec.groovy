@@ -9,7 +9,6 @@ import com.github.oinsio.gnomish.executorcontract.ExecutorResult
 import com.github.oinsio.gnomish.executorcontract.FailureClass
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Usage
-import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -28,7 +27,7 @@ class RoundWrapperFactorySeamSpec extends Specification {
     static final Path WORKSPACE = Path.of('.')
 
     def environment = Stub(TaskExecutionEnvironment) {
-        readDenials() >> new DenialRead([], Optional.empty())
+        readDenials() >> []
     }
 
     def round = Stub(RoundEnvironmentSource.Round) {
@@ -88,7 +87,7 @@ class RoundWrapperFactorySeamSpec extends Specification {
         given:
         def failing = Stub(TaskExecutionEnvironment) {
             probeGuard() >> { throw new IllegalStateException('guard down') }
-            readDenials() >> new DenialRead([], Optional.empty())
+            readDenials() >> []
         }
         def broken = Stub(RoundEnvironmentSource.Round) {
             environment() >> failing

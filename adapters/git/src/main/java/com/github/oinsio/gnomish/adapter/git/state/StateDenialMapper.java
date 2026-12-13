@@ -49,7 +49,7 @@ final class StateDenialMapper {
     }
 
     private static @Nullable DenialIdentityDto toIdentity(@Nullable DenialIdentity identity) {
-        return identity == null ? null : new DenialIdentityDto(identity.source(), identity.eventAt());
+        return identity == null ? null : new DenialIdentityDto(identity.source(), identity.event());
     }
 
     /**
@@ -59,15 +59,16 @@ final class StateDenialMapper {
      * fixed in only one.
      *
      * <p>The restored {@code source} is held to {@link ContainerIdSyntax} here (task 5.3, design
-     * D11 of type-untrusted-text): it is the same denial-source id {@code DenialCursor} carries,
-     * read back off a document another instance wrote, and the gate its producer applied at the
+     * D11 of type-untrusted-text): it is a denial-source id (a guard start, or a guard container
+     * id in a document written before fix-egress-denial-channel), read back off a document another
+     * instance wrote, and the gate its producer applied at the
      * daemon is what this reader owes it — the id stays a {@code String} because it is compared,
      * not rendered. An identity whose source fails the gate is dropped, which reads exactly as an
      * entry that carries none: "unknown, keep", so the merge keeps the denial rather than
      * filtering it on an identity the factory cannot vouch for.
      *
-     * <p>{@code eventAt} deliberately takes no gate (design D3's branch-document row): it is a
-     * source-assigned stamp the factory stores and compares and no sink renders — {@code
+     * <p>{@code event} (the wire key {@code at}) deliberately takes no gate (design D3's
+     * branch-document row): it is a source-assigned number the factory stores and compares and no sink renders — {@code
      * RecordedDenialMerge} logs counts only — so there is nothing for a gate to protect.
      *
      * <p>The drop leaves a DEBUG trace (`logging.md`, "Best effort must still leave a trace"): the

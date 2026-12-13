@@ -7,14 +7,14 @@ touched modules, run the named specs, mutate the task's own classes
 
 ## 1. The record and its reader (`:sandbox:docker`)
 
-- [ ] 1.1 Add `GuardRecord` (sealed: `Deny`, `SelfCheck`, `Overflow`) with the one
+- [x] 1.1 Add `GuardRecord` (sealed: `Deny`, `SelfCheck`, `Overflow`) with the one
   package-private parse of a line (design D3; FR2, NFR-S1): whole line, one object, no
   trailing token, envelope `gnomish`/`v`/`start`/`seq`/`type` shapes checked, field caps
   through `DenialFieldCap`, the path cut at its query as `GuardDenialLog.parse` does today.
   Verify: `GuardRecordSpec` — a round-trip over every type token with the unknown-token arm,
   and the scenarios "A record text inside a longer line is not a record" and "A record of an
   unknown type is dropped and counted"; scoped PIT on `GuardRecord*`.
-- [ ] 1.2 Add `GuardRecords`, the owner of one guard-log read (D5, D7, D13; FR4, FR7, FR8,
+- [x] 1.2 Add `GuardRecords`, the owner of one guard-log read (D5, D7, D13; FR4, FR7, FR8,
   NFR-O1): runs `GuardCommands.guardLogs` with the tail bound and without `--since` and
   `--timestamps`, parses the standard-error half only, takes the last-read number per start
   from its caller, and returns a `GuardRecordRead` (denials with `(start, seq)` identities,
@@ -27,7 +27,7 @@ touched modules, run the named specs, mutate the task's own classes
   fills its bound reports no loss by its size", "A restarted guard's records are not confused
   with the earlier start's", "The read stays bounded by the tail cap", "Below the cap no
   overflow appears"; scoped PIT on `GuardRecords*`.
-- [ ] 1.3 Operator events (D5, D7; NFR-O2): retire `GUARD_DENIAL_LOG_TRUNCATED`,
+- [x] 1.3 Operator events (D5, D7; NFR-O2): retire `GUARD_DENIAL_LOG_TRUNCATED`,
   `GUARD_DENIAL_TAIL_WINDOW_FULL` and `ESCALATION_DENIAL_POSITION_UNREADABLE` when their last
   user goes (tasks 3.4, 5.3); add the records-lost and the cap-reached constants at the next
   free numbers, never a retired one (`logging.md`, "Every WARN/ERROR carries its catalog
@@ -35,33 +35,33 @@ touched modules, run the named specs, mutate the task's own classes
 
 ## 2. The addon and the guard's launch (`:sandbox:docker`)
 
-- [ ] 2.1 `EgressGuardConfig` renders `settings.json` with `probeHost`
+- [x] 2.1 `EgressGuardConfig` renders `settings.json` with `probeHost`
   (`EgressSelfCheckProbes.DENIED_PROBE_HOST`) and `denialCap` (200), world-readable like the
   other two files (D9; FR5, FR8). Verify: `EgressGuardConfigSpec` — the rendered values equal
   the constants the probes use.
-- [ ] 2.2 Rewrite the addon's write path (D1, D3; FR1, FR2, NFR-S1, NFR-R3): a start id from
+- [x] 2.2 Rewrite the addon's write path (D1, D3; FR1, FR2, NFR-S1, NFR-R3): a start id from
   `secrets.token_hex(16)` at load, a sequence counter, one `json.dumps` line per record to
   `sys.stderr` with a flush, nothing to standard output; delete `DENY_MARKER` in the addon and
   in Java. Verify: `GuardRecordWireIdentitySpec` (task 2.5).
-- [ ] 2.3 Addon: the probe typed once per start, and the cap with overflow at powers of two
+- [x] 2.3 Addon: the probe typed once per start, and the cap with overflow at powers of two
   (D6, D7; FR5, FR8, NFR-S2, NFR-C1). Verify through the harness (task 2.5): the scenarios "A
   later request to the probe destination is an ordinary denial", "A restarted guard types its
   own first probe" (a fresh load of the addon), "Overflow records stay bounded", "A
   suppressed denial is still refused".
-- [ ] 2.4 Addon: refusal before the record, and `http_connect`/`request` fail closed with a
+- [x] 2.4 Addon: refusal before the record, and `http_connect`/`request` fail closed with a
   `deny` record of kind `error` (D8; FR9, NFR-S3). Verify through the harness: the scenarios
   "A failing hook refuses" (a flow whose request raises on `host`) and "The refusal does not
   depend on the record" (a standard error that raises on write).
-- [ ] 2.5 Extend the committed harness under `sandbox/docker/src/test/resources/egress-guard/`
+- [x] 2.5 Extend the committed harness under `sandbox/docker/src/test/resources/egress-guard/`
   to drive the addon's hooks and capture its standard error, and write
   `GuardRecordWireIdentitySpec`: the addon's own emitter produces every record type, and
   `GuardRecord`'s parse reads each back to the same fields, including a host and a path
   carrying a quote and a line break ("A request's text cannot break a record's line") (D12).
   Declare the pair: `Kept in sync with` at `GuardRecord` and in the addon's header comment.
-- [ ] 2.6 Keep the touched pair `EgressEntries` ↔ `_allowed` green (D12): the matcher harness
+- [x] 2.6 Keep the touched pair `EgressEntries` ↔ `_allowed` green (D12): the matcher harness
   supplies the settings file the addon now reads; `_allowed` is not edited. Verify:
   `EgressGuardMatcherIdentitySpec`.
-- [ ] 2.7 `GuardCommands.runGuard` adds `--set flow_detail=0 --set termlog_verbosity=error`;
+- [x] 2.7 `GuardCommands.runGuard` adds `--set flow_detail=0 --set termlog_verbosity=error`;
   `guardLogs` drops `--timestamps` and its `since` parameter (D2, D5; FR1). Verify:
   `GuardCommandsSpec`.
 
@@ -72,37 +72,37 @@ Consumer list of `GuardRecords` (D13): `GuardDenialReads.java`, `KeptBox.java` (
 wired in task 8.6. Each is shown to take its records
 from the owner.
 
-- [ ] 3.1 `GuardDenialReads.read` goes through `GuardRecords` and keeps the last-read numbers
+- [x] 3.1 `GuardDenialReads.read` goes through `GuardRecords` and keeps the last-read numbers
   per start in memory, under its existing three-phase shape (`lock-scope.md`; FR11). It
   returns the denials only. Verify: `EgressGuardSpec` and `GuardDenialReadsConcurrencySpec`
   updated, with the scenarios "Repeated reads of a live guard return each record once", "A
   new box's source is read from its beginning", "The probe's denial is no finding", "A quiet
   task shows nothing", "A loss marker gates nothing"; scoped PIT on `GuardDenialReads`.
-- [ ] 3.2 `KeptBox.guardDenials` goes through `GuardRecords`, with no `since` and no `source`
+- [x] 3.2 `KeptBox.guardDenials` goes through `GuardRecords`, with no `since` and no `source`
   parameter; `KeptBoxSettlement.readGuard` merges by the recorded identities and logs the rest
   and any loss (FR7, FR12); what it does with the rest changes in task 8.2. Verify: `KeptBoxSpec`, `KeptBoxSettlementSpec` with the scenarios
   "A kept guard's read counts loss like a live one", "A kept guard is read without a
   position", "A fallback re-read records no duplicates", "A merge that dropped denials says
   how many".
-- [ ] 3.3 The self-check's read-back (D6; FR6, NFR-P1): after the 403,
+- [x] 3.3 The self-check's read-back (D6; FR6, NFR-P1): after the 403,
   `EgressSelfCheckProbes.probeDeniedHostRefused` requires a `selfcheck` record from
   `GuardRecords`, retrying on `GUARD_READINESS_PAUSE` within `GUARD_READINESS_ATTEMPTS`
   through the injected `Sleeper`, then fails as `denied-host`. Verify:
   `EnvironmentSelfCheckSpec` with the scenarios "A box whose probe record does not arrive is
   rejected" and "The probe record arrives and the box is accepted", on virtual time.
-- [ ] 3.4 Delete `GuardDenialLog` (with `MAX_EVENTS`), `GuardLogCursor`,
+- [x] 3.4 Delete `GuardDenialLog` (with `MAX_EVENTS`), `GuardLogCursor`,
   `DenialLossMarker.tailWindowFull`, and their specs' dropped features; move what
   `GuardDenialLogSpec` and `GuardDenialReportBodySpec` still assert about a finding's fields
   onto `GuardRecordSpec`. Old-way sweep, expected empty outside `GuardRecords.java` and
   `GuardCommands.java`: `grep -rnE 'guardLogs\(|GNOMISH-EGRESS-DENY|MAX_EVENTS|GuardLogCursor|--since' sandbox/docker/src/main`.
-- [ ] 3.5 `GuardLogReadOwnerSpec` in `:bootstrap` (D13): `guardLogs(` and a `"logs"` argument
+- [x] 3.5 `GuardLogReadOwnerSpec` in `:bootstrap` (D13): `guardLogs(` and a `"logs"` argument
   appear in `sandbox/docker/src/main` only in `GuardRecords.java` and `GuardCommands.java`, `MAX_EVENTS` nowhere in
   `sandbox/docker/src/main`, and each allowlisted file is asserted reached. Verify: the spec
   passes, and fails with a second caller added by hand.
 
 ## 4. Identity (`:domain`, `:adapters:git`)
 
-- [ ] 4.1 `DenialIdentity`: rename the second component `eventAt` to `event`, update the
+- [x] 4.1 `DenialIdentity`: rename the second component `eventAt` to `event`, update the
   javadoc to the guard start id and sequence number; `DenialIdentityDto` keeps its wire keys
   (D4; FR3, NFR-R2). Verify: `StateJsonMapperSpec` (identity features), `DenialIdentitySpec`,
   `RecordedDenialIdentitiesSpec`, with the scenarios "A denial's identity is
@@ -115,14 +115,14 @@ from the owner.
 The duties and callers are the table of design D10; each row's carrier is "none" or named
 there. A caller the table misses is added to it through `/opsx:update` before it is changed.
 
-- [ ] 5.1 Port (`:sandbox:core`, D11; FR10): `TaskExecutionEnvironment.readDenials` returns
+- [x] 5.1 Port (`:sandbox:core`, D11; FR10): `TaskExecutionEnvironment.readDenials` returns
   `List<Denial>`; delete `denialCursor`, `restoreDenials`, `DenialRead`, `DenialCursor`,
   `DenialRestoration`. Update the implementers and views: `EgressGuard`,
   `SelfCheckedEnvironment`, `LeasedEnvironment`, `WireObservation`, and the caller
   `RoundDenialRead`. Verify: `DelegatingDecoratorCompletenessSpec`, `RoundDenialRead`'s specs,
   the scenarios "A delegating view forwards the denial surface" and "The port carries no read
   position" (a reflective assertion over the port's methods).
-- [ ] 5.2 Sandbox side (`:sandbox:docker`; FR13): delete `RestoredDenials`,
+- [x] 5.2 Sandbox side (`:sandbox:docker`; FR13): delete `RestoredDenials`,
   `DenialLossMarker.sourceGone`, `GuardDenialReads.restore`/`cursor`, `KeptBoxSettlement.offer`
   and `readSources`, `ContainerEnvironments.roundEnvironment`'s offer;
   `Supplier<DenialRestoration>` becomes `Supplier<Set<DenialIdentity>>` in
@@ -131,14 +131,14 @@ there. A caller the table misses is added to it through `/opsx:update` before it
   round environments of one `ContainerEnvironments`, the tip recording the first one's
   denial); `KeptBoxSettlementSpec`; delete `DenialLossMarkerSpec`'s source-gone features and
   their markers.
-- [ ] 5.3 Git side, readers (`:adapters:git`, `:bootstrap`; FR12): `TipRecordedDenials`
+- [x] 5.3 Git side, readers (`:adapters:git`, `:bootstrap`; FR12): `TipRecordedDenials`
   returns `Set<DenialIdentity>` and loses `newest`, `later`, `instantOf`, `restored`;
   `ContainerTipReader.restorations`/`restorable` follow; delete `DenialCursorSource`,
   `LifecycleEgressCursor`, `ContainerRunSupport.currentDenialPosition`, and the
   `DenialCursorSource` parameter of both `GitObjectsTaskRepository` constructors. Verify:
   `TipRecordedDenialsSpec` reduced to identities; the classifier scenarios of
   `lifecycle/task-branch-contract` still pass.
-- [ ] 5.4 Git side, writers (`:adapters:git`; FR10): delete `EgressCursorDto`, the
+- [x] 5.4 Git side, writers (`:adapters:git`; FR10): delete `EgressCursorDto`, the
   `egressCursor` component of `StateJsonDto` and `TaskJsonDto`, `withEgressCursor`, and the
   cursor parameter or read at `StateJsonMapper.toDto`, `TaskLifecycleCommitWriter`
   (`putTaskAndState`, `tipStateCursor`), `StateFileWrite.currentCursor`,
@@ -151,7 +151,7 @@ there. A caller the table misses is added to it through `/opsx:update` before it
   file is never carried forward"; delete `DenialCursorReconstructionSpec`,
   `GitObjectsRecordOutcomeCursorSpec`, `LeasedEnvironmentCursorWiringSpec`,
   `TipStateCursorTerminationSpec` with the markers of the dropped scenarios.
-- [ ] 5.5 Old-way sweep, expected empty across every module's `src/main` and reported with
+- [x] 5.5 Old-way sweep, expected empty across every module's `src/main` and reported with
   its output: `grep -rnE 'egressCursor|EgressCursorDto|DenialCursor|denialCursor|restoreDenials|DenialRestoration|DenialRead\b|positionAfter|sourceGone'`.
   Then `./gradlew checkSpecContract --changes`: no dangling marker of a dropped scenario.
 - [ ] 5.6 `.claude/rules/manual-sync-pairs.md` (D12): rewrite the cursor sentence of the

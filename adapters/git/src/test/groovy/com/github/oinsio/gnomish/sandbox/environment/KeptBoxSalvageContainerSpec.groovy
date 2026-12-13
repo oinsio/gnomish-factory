@@ -10,7 +10,6 @@ import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.e2e.gitea.GiteaAvailability
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ResourceLimits
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
@@ -106,7 +105,7 @@ class KeptBoxSalvageContainerSpec extends Specification implements BareGitRepoFi
                 StampFixture.HELD)
         new ContainerEnvironments(BoxEquipmentFixture.forBox(new DockerCli(), GitSandboxImage.IMAGE, LIMITS, clock), key,
                 link(), ChildEnvAllowlist.none(), ownership, {
-                    -> DenialRestoration.none()
+                    -> [] as Set
                 }, [])
     }
 

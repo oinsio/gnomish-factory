@@ -33,7 +33,6 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
-import com.github.oinsio.gnomish.sandbox.DenialCursor;
 import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.sandbox.environment.ContainerEnvironments;
@@ -113,8 +112,7 @@ final class ContainerRunSupport implements SandboxRunSupport {
         // round source all measure on the root's one time source, never one of their own.
         this.time = environments.timing().equipment();
         this.taskRepository = new PushBestEffortTaskLifecycleStore(
-                new GitObjectsTaskRepository(
-                        gitObjects, runner, cloneDir, time.clock(), epochs, this::currentDenialPosition),
+                new GitObjectsTaskRepository(gitObjects, runner, cloneDir, time.clock(), epochs),
                 runner,
                 cloneDir,
                 new GitInfrastructureRetry(
@@ -122,20 +120,6 @@ final class ContainerRunSupport implements SandboxRunSupport {
                 time.clock());
         this.push = new BestEffortClosingPush(runner);
         this.sandboxLifecyclePass = sandboxLifecyclePass;
-    }
-
-    /**
-     * The position the run's live environment last read its denial source up to — what a {@code
-     * cannotExecute} park commits beside the escalation carrying the denials that read drained
-     * (FR3 of fix-denial-attribution-durability), read from the round box the live box records now
-     * (design D11 of harden-verification-integrity).
-     *
-     * <p>Empty whenever no round box is recorded: a park recorded after disposal, or before the
-     * first round's box was built, has no source to ask and records no position — the resumed
-     * run then re-reads the guard's log tail, which duplicates a denial rather than losing one.
-     */
-    private Optional<DenialCursor> currentDenialPosition() {
-        return roundBox.current().flatMap(TaskExecutionEnvironment::denialCursor);
     }
 
     /**

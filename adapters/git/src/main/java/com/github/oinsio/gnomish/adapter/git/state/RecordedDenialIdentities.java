@@ -11,10 +11,9 @@ import org.jspecify.annotations.Nullable;
  * attempts and {@code task.json}'s {@code cannotExecute} escalation (FR7 of
  * fix-denial-attribution-durability).
  *
- * <p>What a resuming instance hands its environment beside the committed read position. The
- * position is the fast path; this set is the correctness path: when the position is absent or
- * names a source the box no longer runs, the read falls back to the source's whole tail (design
- * D3) and these identities turn what would be a duplicated report into a clean merge.
+ * <p>What the read of a kept guard merges against at resume (design D10, D13 of
+ * fix-egress-denial-channel): that guard is read from its beginning, and these identities turn
+ * what would be a duplicated report into a clean merge.
  *
  * <p>Entries with no identity — documents written before the field existed, and loss markers —
  * contribute nothing, so they keep the pre-change behaviour of being re-read and re-attached.

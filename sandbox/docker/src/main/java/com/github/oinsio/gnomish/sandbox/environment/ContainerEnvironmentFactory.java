@@ -1,14 +1,15 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
 import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim;
+import com.github.oinsio.gnomish.domain.engine.DenialIdentity;
 import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
-import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import com.github.oinsio.gnomish.sandbox.SandboxEgress;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -77,9 +78,9 @@ public final class ContainerEnvironmentFactory {
      *     the task and its tenure book — asked for the stamp of every object the task creates (FR8 of
      *     add-serve-sandbox-lifecycle; design D14 as amended of harden-verification-integrity); never
      *     null
-     * @param restoration what the task branch tip records about denials already reported, read
-     *     each time a round environment is built (design D11 of make-checkpoint-gate-durable);
-     *     never null
+     * @param recorded the identities of the denials the task branch tip records, read at each
+     *     settlement of the boxes an earlier tenure kept (design D10, D13 of
+     *     fix-egress-denial-channel); never null
      * @param executorEgress the hosts the law's {@code program} executors are granted (design D10 of
      *     define-executor-contract), admitted by every box guard of this task beside the operator's
      *     {@code factory.egress.sandbox}; never null, may be empty
@@ -93,10 +94,10 @@ public final class ContainerEnvironmentFactory {
             BoxGitLink link,
             ChildEnvAllowlist allowlist,
             RunOwnership ownership,
-            Supplier<DenialRestoration> restoration,
+            Supplier<Set<DenialIdentity>> recorded,
             List<String> executorEgress,
             LeftoverReclaim reclaim) {
         return new ContainerEnvironments(
-                equipment.reclaimingThrough(reclaim), baseKey, link, allowlist, ownership, restoration, executorEgress);
+                equipment.reclaimingThrough(reclaim), baseKey, link, allowlist, ownership, recorded, executorEgress);
     }
 }

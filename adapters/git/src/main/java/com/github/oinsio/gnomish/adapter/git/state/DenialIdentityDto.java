@@ -2,8 +2,8 @@ package com.github.oinsio.gnomish.adapter.git.state;
 
 /**
  * The identity a denial source assigned one denial event, as both task-branch envelopes carry it
- * (FR7 of fix-denial-attribution-durability): the source's own event timestamp, plus the identity
- * of the source that stamped it.
+ * (FR7 of fix-denial-attribution-durability): the source's own event number, plus the identity
+ * of the source that numbered it.
  *
  * <p>What it is for: attaching denials to a record merges by this identity against the denials
  * already recorded at the branch tip, so a read that lost its position and fell back to the
@@ -18,9 +18,14 @@ package com.github.oinsio.gnomish.adapter.git.state;
  * {@code null}, which reads as "unknown, keep" — such a denial matches nothing and is attached
  * rather than merged away, the duplicate-over-silence stance of design D3.
  *
- * <p>Implements FR7 of fix-denial-attribution-durability.
+ * <p>The wire keys stay {@code source} and {@code at} although the domain's second component is
+ * now {@code event} (design D4 of fix-egress-denial-channel): a document written before that
+ * change, whose identity pairs a container id with a daemon timestamp, parses as it did.
  *
- * @param source the identity of the denial source that recorded the event
- * @param at the source-assigned event timestamp, opaque
+ * <p>Implements FR7 of fix-denial-attribution-durability; FR3, NFR-R2 of fix-egress-denial-channel.
+ *
+ * @param source the identity of the denial source that recorded the event (the guard start id)
+ * @param at the source-assigned event identity, opaque: the record's sequence number (a daemon
+ *     timestamp in a document written before fix-egress-denial-channel)
  */
 public record DenialIdentityDto(String source, String at) {}

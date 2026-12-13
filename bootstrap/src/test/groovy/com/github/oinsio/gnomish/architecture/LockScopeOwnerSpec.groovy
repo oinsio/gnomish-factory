@@ -9,7 +9,7 @@ import spock.lang.Specification
  * one live box per role — a state-guarding lock in the three-phase shape, with every materialize
  * run unlocked — and the run's round box ({@code RoundBox}, keyed by the round's token, design D11 of
  * harden-verification-integrity) delegates to it rather than holding a monitor of its own (the judge's box source, {@code FreshJudgeEnvironments}, left with task 4.1 of
- * extract-agent-round-runner: a judge request takes a box of its own); {@code GuardDenialReads} guards the denial cursor and
+ * extract-agent-round-runner: a judge request takes a box of its own); {@code GuardDenialReads} guards the last-read numbers and
  * runs its container reads outside the lock. A new {@code synchronized} elsewhere in these trees —
  * the shape the deleted segment lease and the judge source had before D13, a materialize held under the monitor —
  * fails this scan until its lock case is argued and the file is added here.
@@ -30,7 +30,7 @@ class LockScopeOwnerSpec extends Specification {
         ('sandbox/core/src/main/java/com/github/oinsio/gnomish/sandbox/LiveBox.java') :
         'state-guarding, three-phase: the record and the in-flight claim; materialize runs unlocked',
         ('sandbox/docker/src/main/java/com/github/oinsio/gnomish/sandbox/environment/GuardDenialReads.java'):
-        'state-guarding: the denial cursor; the container reads run outside the lock',
+        'state-guarding: the last-read numbers per guard start; the container reads run outside the lock',
     ]
 
     /** A floor near the real count (141 at the time of writing), so an early-stopped scan fails. */

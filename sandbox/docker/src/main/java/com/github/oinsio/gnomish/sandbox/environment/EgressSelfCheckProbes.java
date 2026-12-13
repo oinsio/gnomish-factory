@@ -19,7 +19,8 @@ import org.slf4j.LoggerFactory;
 /**
  * The three egress probes of {@link EnvironmentSelfCheck} (FR7, FR8, design D5 of
  * add-sandbox-core): direct egress fails, a non-allowlisted destination via the guard is denied,
- * an allowlisted one passes. Extracted from {@link EnvironmentSelfCheck} for file size; the
+ * an allowlisted one passes; the denied probe's refusal must also be read back as its record
+ * (design D6 of fix-egress-denial-channel). Extracted from {@link EnvironmentSelfCheck} for file size; the
  * behavior is unchanged.
  *
  * <p>Every probe's {@code curl} takes {@code -q} as its first argument — the only position where
@@ -29,7 +30,12 @@ import org.slf4j.LoggerFactory;
  */
 @UntrustedParser
 record EgressSelfCheckProbes(
-        TaskExecutionEnvironment environment, EgressGuard guard, String key, List<String> allowlist, Sleeper sleeper) {
+        TaskExecutionEnvironment environment,
+        EgressGuard guard,
+        String key,
+        List<String> allowlist,
+        ProbeRecordReadBack readBack,
+        Sleeper sleeper) {
 
     /**
      * The non-allowlisted probe destination: an RFC 2606 {@code .invalid} name,
@@ -43,9 +49,10 @@ record EgressSelfCheckProbes(
     private static final Logger log = LoggerFactory.getLogger(EgressSelfCheckProbes.class);
 
     /** How many times the first proxied probe retries while the just-(re)started guard is not answering yet. */
-    private static final int GUARD_READINESS_ATTEMPTS = 10;
+    static final int GUARD_READINESS_ATTEMPTS = 10;
 
-    private static final Duration GUARD_READINESS_PAUSE = Duration.ofMillis(500);
+    /** The pause between two attempts of the readiness retry, and between two reads of the probe's record. */
+    static final Duration GUARD_READINESS_PAUSE = Duration.ofMillis(500);
 
     /**
      * Direct egress bypassing the proxy must fail: the internal network has no route out (FR7, FR8).
@@ -70,7 +77,8 @@ record EgressSelfCheckProbes(
      * ensureRunning}, so a not-yet-listening just-(re)started mitmdump (a failed
      * connection, never a wrong status) is retried briefly before it counts as a
      * failure; a wrong HTTP status is a real allowlist-enforcement failure and
-     * fails immediately.
+     * fails immediately. After the 403 the refusal's {@code selfcheck} record must be read
+     * back through the guard's record reader (design D6, FR6 of fix-egress-denial-channel).
      *
      * @return what this probe established, for the caller's one aggregate line
      */
@@ -96,6 +104,7 @@ record EgressSelfCheckProbes(
             // @UntrustedParser warrant (design D11): the guard's own status code, read out of the
             //     probe's output as a boolean — the output itself never leaves as text.
             if (probe.output().forParsing().strip().endsWith("403")) {
+                readBack.require();
                 log.debug("self-check probe denied-host passed for {}: guard denies non-allowlisted", key);
                 return "guard denies non-allowlisted";
             }

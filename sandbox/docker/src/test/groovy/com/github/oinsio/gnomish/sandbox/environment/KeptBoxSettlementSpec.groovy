@@ -1,10 +1,12 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import static com.github.oinsio.gnomish.sandbox.environment.GuardRecordLines.START
+import static com.github.oinsio.gnomish.sandbox.environment.GuardRecordLines.deny
+import static com.github.oinsio.gnomish.sandbox.environment.GuardRecordLines.lines
+
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
-import com.github.oinsio.gnomish.sandbox.DenialCursor
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ResourceLimits
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Path
@@ -12,25 +14,25 @@ import spock.lang.Specification
 
 /**
  * FR9, NFR-R4, design D20 of harden-verification-integrity (task 2.4): a resume settles every box an
- * earlier tenure left — stop, the guard read once from the recorded cursor, the salvage in a helper
- * (or none), dispose — and a guard read there is no lost source for the next round box's offer.
+ * earlier tenure left — stop, the guard read once, the salvage in a helper (or none), dispose. FR7,
+ * FR12 of fix-egress-denial-channel (design D10, D13; task 3.2): the kept guard is read from its
+ * beginning through the one reader, merged by the identities the tip records, and what is left —
+ * denials and loss — goes to the log.
  */
 class KeptBoxSettlementSpec extends Specification {
 
-    static final String SINCE = '2026-01-01T00:00:00.000000001Z'
-    static final String LOG_LINE =
-    '2026-01-01T00:00:05.000000000Z GNOMISH-EGRESS-DENY {"kind":"connect","host":"late.example.com","port":443}\n'
+    static final String UNREPORTED = 'no recorded round reports'
 
     def docker = new RecordingDockerCli()
     def equipment = BoxEquipmentFixture.forBox(docker, 'gnomish/img', ResourceLimits.defaults(), new VirtualClock())
     def ownership = StampFixture.tracked('proj-1', 'k1')
     def link = new BoxGitLink(Path.of('/factory/clone'), { String c, String b -> } as ContainerHarvest)
-    DenialRestoration recorded = DenialRestoration.none()
+    Set<DenialIdentity> recorded = [] as Set
     def settlement = new KeptBoxSettlement(equipment, ownership, 'k1', link, {
         -> recorded
     })
     def old = new BoxName('k1', ObjectRole.MAIN_BOX, 'old1')
-    String guardId = 'sha256:kept-guard'
+    String guardLog = lines([deny(1)])
 
     /** What a command answers when the feature does not say otherwise. */
     Closure<DockerResult> scripted = { List<String> args ->
@@ -41,18 +43,27 @@ class KeptBoxSettlementSpec extends Specification {
         if (args == DockerLifecycleCommands.listStamped(ObjectKind.VOLUME, before)) {
             return DockerResult.of(0, 'gnomish-vol-k1-old1\n', '')
         }
-        if (args == GuardCommands.inspectGuardId(old)) {
-            return guardId == null ? DockerResult.of(1, '', 'No such object') : DockerResult.of(0, guardId + '\n', '')
-        }
         if (args[0] == 'logs') {
-            return logsReadable ? DockerResult.of(0, LOG_LINE, '') : DockerResult.of(1, '', 'No such container')
+            return logsReadable ? DockerResult.of(0, '', guardLog) : DockerResult.of(1, '', 'No such container')
         }
         DockerResult.of(0, '', '')
     }
     boolean logsReadable = true
+    LogCaptureSupport settled, merged
 
     def setup() {
         docker.onRun = { List<String> args -> scripted(args) }
+        settled = LogCaptureSupport.attach(KeptBoxSettlement, Level.INFO)
+        merged = LogCaptureSupport.attach(RecordedDenialMerge, Level.INFO)
+    }
+
+    def cleanup() {
+        settled.detach()
+        merged.detach()
+    }
+
+    private List<String> unreported() {
+        settled.list*.formattedMessage.findAll { it.contains(UNREPORTED) }
     }
 
     private List<List<String>> afterListings() {
@@ -80,7 +91,6 @@ class KeptBoxSettlementSpec extends Specification {
             !(it[0] in ['ps', 'volume', 'network']) || it == ['volume', 'rm'] || it == ['network', 'rm']
         } == [
             ['stop', 'gnomish-box-k1-old1'],
-            ['inspect', '-f'],
             ['logs', '--tail'],
             ['run', '-d'],
             ['salvage'],
@@ -92,103 +102,76 @@ class KeptBoxSettlementSpec extends Specification {
         ]
     }
 
-    def "D20: a release reads the guard and disposes, with no helper"() {
+    // Scenario: sandbox/sandbox-egress / A kept guard is read without a position
+    def "FR12: the kept guard is read from its beginning, narrowed by nothing the tip records"() {
+        given:
+        guardLog = lines([deny(1), deny(2), deny(3)])
+        recorded = Set.of(new DenialIdentity(START, '2'))
+
         when:
         settlement.release()
 
-        then:
+        then: 'a release runs no helper, disposes the box, and reads the guard once with no position or source id'
         !afterListings().any { it[0] == 'run' }
         afterListings().contains(DockerCommands.removeVolume('gnomish-vol-k1-old1'))
-        afterListings().any { it[0] == 'logs' }
+        afterListings().count { it[0] in ['logs', 'inspect'] } == 1
+        afterListings().contains(GuardCommands.guardLogs(old, GuardRecords.TAIL_LINES))
+
+        and: 'the recorded denial is dropped by its identity; the two others reach the log'
+        unreported().size() == 1
+        unreported().first().contains('holds 2 finding(s)')
+        unreported().first().contains('evil.example.com') && unreported().first().contains('gnomish-box-k1-old1')
     }
 
-    // Scenario: sandbox/execution-environment / A reattached box carries the recorded position
-    def "FR5, D20: the kept guard is read from the recorded position when the cursor names it"() {
+    // Scenario: sandbox/sandbox-egress / A fallback re-read records no duplicates
+    // Scenario: sandbox/sandbox-egress / A merge that dropped denials says how many
+    def "FR12: a kept guard re-read with #recordedSeqs recorded at the tip leaves #left, and the merge says how many"() {
         given:
-        recorded = new DenialRestoration(Optional.of(new DenialCursor(cursorSource, SINCE)), [] as Set)
+        guardLog = lines([deny(1), deny(2), deny(3)])
+        recorded = recordedSeqs.collect {
+            new DenialIdentity(START, it)
+        } as Set
+
+        when:
+        settlement.release()
+
+        then: 'the merge outcome names both counts'
+        merged.list.size() == 1 && merged.list.first().formattedMessage == "re-read of the egress denial log for k1: $outcome"
+
+        and: 'only the unrecorded denials are left, reported once'
+        unreported().size() == (left ? 1 : 0)
+        !left || unreported().first().contains("holds $left finding(s)")
+
+        where:
+        recordedSeqs || outcome || left
+        ['1', '3'] || '2 already present, 1 recovered' || 1
+        ['1', '2', '3'] || '3 already present, 0 recovered' || 0
+    }
+
+    // Scenario: sandbox/sandbox-egress / A kept guard's read counts loss like a live one
+    def "FR7: a gap in the kept guard's numbering reaches the log with the denials that read found"() {
+        given:
+        guardLog = lines([deny(1), deny(4)])
+
+        when:
+        settlement.release()
+
+        then: 'two denials and one loss marker counting the two records not read'
+        unreported().size() == 1
+        unreported().first().contains('holds 3 finding(s)')
+        unreported().first().contains('2 record(s) of the guard were not read')
+    }
+
+    def "NFR-R1: an unreadable kept guard reports nothing unreported, and its box is still disposed"() {
+        given:
+        logsReadable = false
 
         when:
         settlement.release()
 
         then:
-        afterListings().find {
-            it[0] == 'logs'
-        } == GuardCommands.guardLogs(old, GuardDenialReads.LOG_TAIL_LINES, since)
-
-        where:
-        cursorSource || since
-        'sha256:kept-guard' || SINCE
-        'sha256:another-guard' || null
-    }
-
-    def "D20: what the kept guard holds past the cursor goes to the log, recorded in no round"() {
-        given:
-        def capture = LogCaptureSupport.attach(KeptBoxSettlement, Level.INFO)
-        recorded = new DenialRestoration(Optional.of(new DenialCursor(guardId, SINCE)), identities as Set)
-
-        when:
-        settlement.release()
-
-        then:
-        def lines = capture.list.findAll {
-            it.formattedMessage.contains('past the recorded cursor')
-        }
-        lines.size() == (logged ? 1 : 0)
-        !logged || (lines.first().level == Level.INFO && lines.first().formattedMessage.contains('late.example.com')
-                && lines.first().formattedMessage.contains('gnomish-box-k1-old1'))
-
-        cleanup:
-        capture.detach()
-
-        where:
-        identities || logged
-        [] || true
-        [
-            new DenialIdentity('sha256:kept-guard', '2026-01-01T00:00:05Z')
-        ] || false
-    }
-
-    def "D20: a guard read here drops its position from the next round box's offer; an unread one keeps it"() {
-        given:
-        def cursor = new DenialCursor('sha256:kept-guard', SINCE)
-        def identity = new DenialIdentity('sha256:kept-guard', '2026-01-01T00:00:01Z')
-        recorded = new DenialRestoration(Optional.of(cursor), [identity] as Set)
-        logsReadable = readable
-
-        when:
-        settlement.release()
-        def offer = settlement.offer(recorded)
-
-        then: 'the identities stay either way, so the next box still merges against them'
-        offer.position().isPresent() == !readable
-        offer.recorded() == [identity] as Set
-
-        where:
-        readable << [true, false]
-    }
-
-    def "D20: an offer naming no guard read here is handed on unchanged"() {
-        given:
-        def offer = new DenialRestoration(Optional.of(new DenialCursor('sha256:x', SINCE)), [] as Set)
-
-        expect:
-        settlement.offer(offer).is(offer)
-        settlement.offer(DenialRestoration.none()) == DenialRestoration.none()
-    }
-
-    def "D20: a guard whose id is unreadable is read from its whole tail and marks nothing read"() {
-        given:
-        guardId = null
-        recorded = DenialRestoration.at(new DenialCursor('sha256:kept-guard', SINCE))
-
-        when:
-        settlement.release()
-
-        then:
-        afterListings().find {
-            it[0] == 'logs'
-        } == GuardCommands.guardLogs(old, GuardDenialReads.LOG_TAIL_LINES, null)
-        settlement.offer(recorded).position().isPresent()
+        unreported().isEmpty()
+        afterListings().contains(DockerCommands.removeVolume('gnomish-vol-k1-old1'))
     }
 
     def "the run's keep stops and --discard-work disposes every box of the key, whoever created it"() {

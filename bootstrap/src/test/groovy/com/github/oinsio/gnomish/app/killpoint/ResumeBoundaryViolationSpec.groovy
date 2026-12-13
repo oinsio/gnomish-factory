@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.app.killpoint
 
 import ch.qos.logback.classic.Level
-import com.github.oinsio.gnomish.adapter.git.DenialCursorSource
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.app.OperatorPushFixture
 import com.github.oinsio.gnomish.app.ParkPipelines
@@ -42,7 +41,7 @@ class ResumeBoundaryViolationSpec extends Specification implements TakeKillPoint
 
     /** A task whose first round a kill left open: its pair at origin, the box it ran in kept. */
     def setup() {
-        world = takeContainerWorld(tempDir, ParkPipelines.escalating(), DenialCursorSource.NONE, docker)
+        world = takeContainerWorld(tempDir, ParkPipelines.escalating(), docker)
         gitOutput(world.repoDir, 'push', '-q', 'origin', "refs/heads/${BRANCH}:refs/heads/${BRANCH}",
                 "${REGISTER}:${REGISTER}")
         def key = 'PROJ-1'

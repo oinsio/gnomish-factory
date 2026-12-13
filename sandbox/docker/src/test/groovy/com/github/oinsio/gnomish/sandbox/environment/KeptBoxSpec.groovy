@@ -1,6 +1,12 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import static com.github.oinsio.gnomish.sandbox.environment.GuardRecordLines.START
+import static com.github.oinsio.gnomish.sandbox.environment.GuardRecordLines.deny
+import static com.github.oinsio.gnomish.sandbox.environment.GuardRecordLines.lines
+
 import ch.qos.logback.classic.Level
+import com.github.oinsio.gnomish.domain.engine.DenialIdentity
+import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.ExecHandle
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.lang.reflect.Modifier
@@ -72,46 +78,56 @@ class KeptBoxSpec extends Specification {
         ]
     }
 
-    def "D20: a kept guard's denials are read from the host after the position asked for"() {
-        given:
-        def box = BoxNames.name('k1')
-        def log = '2026-01-01T00:00:01.000000000Z GNOMISH-EGRESS-DENY {"kind":"connect","host":"evil.example.com","port":443}\n'
-        docker.onRun = { List<String> args -> DockerResult.of(0, log, '') }
-
-        when:
-        def denials = KeptBox.rejected(docker, box).guardDenials(since, source).get()
-
-        then: 'each denial is stamped with the source asked for, when one was read'
-        denials*.finding()*.location() == ['evil.example.com:443']
-        (denials*.identity()*.source()) == [source]
-        docker.runs == [
-            GuardCommands.guardLogs(box, GuardDenialReads.LOG_TAIL_LINES, since)
-        ]
-
-        where:
-        since | source
-        '2026-01-01T00:00:00Z' | 'sha256:kept'
-        null | null
-    }
-
-    def "D20: a kept guard's source is the runtime id of its guard container, or null when unreadable"() {
+    def "FR7, D13 of fix-egress-denial-channel: a kept guard is read from its beginning through the one reader"() {
         given:
         def box = BoxNames.name('k1')
         docker.onRun = { List<String> args ->
-            DockerResult.of(exit, answer, '')
+            DockerResult.of(0, '', lines([deny(1), deny(2)]))
         }
 
-        expect:
-        KeptBox.rejected(docker, box).guardSource() == expected
-        docker.runs == [
-            GuardCommands.inspectGuardId(box)
-        ]
+        when:
+        def denials = KeptBox.rejected(docker, box).guardDenials().get()
 
-        where:
-        exit | answer || expected
-        0 | 'sha256:abc\n' || 'sha256:abc'
-        1 | '' || null
-        0 | 'not an id!\n' || null
+        then: 'each denial carries its (start, seq) identity; no position and no source id is asked for'
+        denials*.finding()*.location() == [
+            'evil.example.com:80/exfil',
+            'evil.example.com:80/exfil'
+        ]
+        denials*.identity() == [
+            new DenialIdentity(START, '1'),
+            new DenialIdentity(START, '2')
+        ]
+        docker.runs == [
+            GuardCommands.guardLogs(box, GuardRecords.TAIL_LINES)
+        ]
+    }
+
+    // Scenario: sandbox/sandbox-egress / A kept guard's read counts loss like a live one
+    def "FR7: a gap in a kept guard's numbering is counted, logged and handed back with the denials"() {
+        given:
+        def capture = LogCaptureSupport.attach(GuardRecords)
+        docker.onRun = { List<String> args ->
+            DockerResult.of(0, '', lines([deny(1), deny(4)]))
+        }
+
+        when:
+        def findings = KeptBox.rejected(docker, BoxNames.name('k1')).guardDenials().get()
+
+        then: 'the two denials, then one loss marker counting the two records not read'
+        findings*.identity() == [
+            new DenialIdentity(START, '1'),
+            new DenialIdentity(START, '4'),
+            null
+        ]
+        findings[2].finding().message().contains('2 record(s) of the guard were not read')
+
+        and: 'the loss is logged by the reader, with its code'
+        capture.list.count {
+            it.level == Level.WARN && it.formattedMessage.startsWith(OperatorEvent.GUARD_DENIAL_RECORDS_LOST.head())
+        } == 1
+
+        cleanup:
+        capture.detach()
     }
 
     def "D20, NFR-R1: an unreadable kept guard log reads as no denials, and leaves a trace"() {
@@ -121,11 +137,11 @@ class KeptBoxSpec extends Specification {
             if (outage) {
                 throw new DockerUnavailableException('down', null as Throwable)
             }
-            DockerResult.of(1, 'GNOMISH-EGRESS-DENY {"kind":"connect","host":"a.example","port":1}\n', 'No such container')
+            DockerResult.of(1, '', lines([deny(1)]))
         }
 
         when:
-        def denials = KeptBox.rejected(docker, BoxNames.name('k1')).guardDenials(null, null)
+        def denials = KeptBox.rejected(docker, BoxNames.name('k1')).guardDenials()
 
         then: 'no read, which is not the same as a read of nothing'
         denials.isEmpty()
@@ -150,7 +166,6 @@ class KeptBoxSpec extends Specification {
             'rejected',
             'name',
             'stop',
-            'guardSource',
             'guardDenials',
             'salvage',
             'dispose'

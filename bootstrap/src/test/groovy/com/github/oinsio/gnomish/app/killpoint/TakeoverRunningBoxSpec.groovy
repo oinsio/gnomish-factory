@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.app.killpoint
 
-import com.github.oinsio.gnomish.adapter.git.DenialCursorSource
 import com.github.oinsio.gnomish.app.ParkPipelines
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import java.nio.file.Path
@@ -34,7 +33,7 @@ class TakeoverRunningBoxSpec extends Specification implements TakeKillPointWorld
     private final List<List> received = []
 
     def setup() {
-        world = takeContainerWorld(tempDir, ParkPipelines.escalating(), DenialCursorSource.NONE, docker)
+        world = takeContainerWorld(tempDir, ParkPipelines.escalating(), docker)
         Closure scripted = docker.onRun
         docker.onRun = { List<String> args ->
             received << ['run', args]

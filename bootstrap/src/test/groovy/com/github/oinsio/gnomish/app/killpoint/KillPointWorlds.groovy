@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.app.killpoint
 
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
-import com.github.oinsio.gnomish.adapter.git.DenialCursorSource
 import com.github.oinsio.gnomish.adapter.git.FixtureGitConfig
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
@@ -60,16 +59,6 @@ trait KillPointWorlds implements BareGitRepoFixture {
 
     /** The container medium: a real bare repo written through {@link GitObjectsTaskRepository}. */
     KillPointWorld containerWorld(Path root) {
-        containerWorld(root, DenialCursorSource.NONE)
-    }
-
-    /**
-     * The container medium with an environment that answers a denial read position, so a {@code
-     * cannotExecute} park mints a committed cursor to preserve (FR5 of
-     * fix-denial-attribution-durability). Host mode has no counterpart: it has no egress guard, so
-     * no denial source exists to ask (`.claude/rules/manual-sync-pairs.md`).
-     */
-    KillPointWorld containerWorld(Path root, DenialCursorSource cursors) {
         Path work = initWorkingRepo(root, 'seed-work')
         Files.writeString(work.resolve('a.txt'), 'first')
         commitAll(work, 'init')
@@ -79,7 +68,7 @@ trait KillPointWorlds implements BareGitRepoFixture {
         Path index = root.resolve('index')
         Files.createDirectories(index)
         def epochs = new ClaimEpochBook()
-        def strict = new GitObjectsTaskRepository(GitObjects.open(bare, index), new GitProcessRunner(), bare, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), epochs, cursors)
+        def strict = new GitObjectsTaskRepository(GitObjects.open(bare, index), new GitProcessRunner(), bare, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), epochs)
         seed(bare, RegisteringStore.of(strict, new GitProcessRunner(), bare), epochs, 'base', null)
     }
 

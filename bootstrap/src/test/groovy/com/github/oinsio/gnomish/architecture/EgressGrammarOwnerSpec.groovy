@@ -18,7 +18,7 @@ import spock.lang.Specification
  * methods instead; a message composed from them is not a copy.
  *
  * <p><b>The one exemption</b> is the declared pair's other end: the box guard's mitmproxy addon in
- * {@code EgressGuardConfig}, Python inside a Java constant, which matches the {@code sandbox} subset
+ * {@code GuardAddon}, Python inside a Java constant, which matches the {@code sandbox} subset
  * by hand because it runs in the guard container where no Java class can (design D8, D16;
  * {@code manual-sync-pairs.md}, the no-shared-classpath table). {@code
  * EgressGuardMatcherIdentitySpec} keeps the two ends answering alike.
@@ -34,7 +34,7 @@ class EgressGrammarOwnerSpec extends Specification {
 
     /** The exemptions, each with its reason; asserted reached. */
     static final Map<String, String> EXEMPT = [
-        ('sandbox/docker/src/main/java/com/github/oinsio/gnomish/sandbox/environment/EgressGuardConfig.java'):
+        ('sandbox/docker/src/main/java/com/github/oinsio/gnomish/sandbox/environment/GuardAddon.java'):
         'the declared pair\'s other end: the box guard\'s Python addon matches the sandbox subset by hand inside the guard container, where EgressEntries cannot run (design D8, D16 of migrate-verify-to-executor-contract)',
     ]
 

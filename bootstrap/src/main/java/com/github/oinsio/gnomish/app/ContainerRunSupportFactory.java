@@ -172,14 +172,14 @@ record ContainerRunSupportFactory(
         // Whose the run's objects are (design D14 as amended of harden-verification-integrity): the
         // process's one instance id, and the tenure book every tracked creation reads its epoch from.
         var ownership = RunOwnership.of(ownershipMode, projectId, scope.instanceId(), taskId, epochs);
-        // The denial restoration is read at the registered commit each time a round box is built
-        // (FR17, design D11 of make-checkpoint-gate-durable) — never offered by a later step.
+        // The identities the branch tip records, read afresh at each settlement of the boxes an
+        // earlier tenure kept (design D10, D13 of fix-egress-denial-channel).
         var taskEnvironments = environments.forTask(
                 TaskIdSanitizer.sanitize(taskId),
                 new BoxGitLink(cloneDir, new ContainerHarvestFetch(runner, cloneDir)),
                 allowlist,
                 ownership,
-                ContainerTipReader.restorations(runner, cloneDir, taskId),
+                ContainerTipReader.recordedDenials(runner, cloneDir, taskId),
                 // The hosts the law grants its program executors, which describe then confirms
                 // before the first round (design D10 of define-executor-contract).
                 ExecutorEgress.union(definition),

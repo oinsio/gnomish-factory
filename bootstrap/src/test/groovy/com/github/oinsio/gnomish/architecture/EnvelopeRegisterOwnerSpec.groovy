@@ -58,7 +58,7 @@ class EnvelopeRegisterOwnerSpec extends Specification {
         'EnvironmentAttemptPersistence.java': 'writer: the state commit\'s state.json, built from objects in the factory clone on the round\'s last registered commit (D19 of harden-verification-integrity)',
         'GitTaskRepository.java': 'writer: the lifecycle commit\'s task.json',
         'TerminalWriteMarker.java': 'writer: the receipt\'s task.json rewrite',
-        'StateFileWrite.java': 'writer, and its cursor carry-forward base at the register (RegisterBase)',
+        'StateFileWrite.java': 'writer: the lifecycle rewrite\'s state.json, rendered from the state alone',
         'RequiredTaskJson.java': 'writer base: task.json at the register for the lifecycle rewrite (RegisterBase)',
         'RequiredTaskState.java': 'writer base: state.json at the register for the lifecycle rewrite (RegisterBase)',
         'AdmissionRule.java': 'admission rule: the files the factory\'s own in-box closing commits (a round\'s own pending commit) may change',
@@ -107,7 +107,6 @@ class EnvelopeRegisterOwnerSpec extends Specification {
         'RegisterBase.' | [
             'EnvelopeRestore.java',
             'RequiredTaskJson.java',
-            'StateFileWrite.java',
         ]
         'WorktreeHeadBase' | []
         'readAtTip(' | []

@@ -44,8 +44,6 @@ class EnvironmentPreparationOwnerSpec extends Specification {
         'scratchRoot',
         'passport',
         'readDenials',
-        'denialCursor',
-        'restoreDenials',
         'probeGuard'
     ] as Set
 
@@ -85,7 +83,7 @@ class EnvironmentPreparationOwnerSpec extends Specification {
         }
         declared*.name as Set == PORT_SURFACE
 
-        and: 'none of them hands back anything but a handle, bytes, a path, a sealed law directory, a passport or a denial value'
+        and: 'none of them hands back anything but a handle, bytes, a path, a sealed law directory, a passport or a list of denials'
         declared*.returnType*.simpleName.every {
             it in [
                 'void',
@@ -94,7 +92,7 @@ class EnvironmentPreparationOwnerSpec extends Specification {
                 'String',
                 'LawDir',
                 'CapabilityPassport',
-                'DenialRead'
+                'List'
             ]
         }
 

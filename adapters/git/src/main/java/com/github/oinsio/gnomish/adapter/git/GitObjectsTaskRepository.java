@@ -86,12 +86,14 @@ import org.slf4j.LoggerFactory;
  * carry author, scope and supersedes identically, each entry composed by the one {@code task.json}
  * mapper through {@link OutcomeClearingTaskJson#withDecision}, so the two media cannot spell a
  * decision's scope or the record it supersedes differently (FR10, design D8 and D11 of
- * add-decision-arbiter).
+ * add-decision-arbiter); and neither carries a field of the tip's documents the domain does not
+ * model into a rewrite, so the denial read position an earlier contract wrote disappears at the
+ * next rewrite on both media alike (FR10 of fix-egress-denial-channel, design D10).
  *
  * <p>Strict port: any failure to durably record a lifecycle event is thrown as {@link
  * GitTaskRepositoryException}, matching {@link GitTaskRepository}. Implements FR25 of
  * add-sandbox-core; FR10 of make-run-headless; FR3, FR7, FR9, FR14 of make-checkpoint-gate-durable;
- * FR20 of supervise-daemon-loops-and-embed-dashboard.
+ * FR20 of supervise-daemon-loops-and-embed-dashboard; FR10 of fix-egress-denial-channel.
  */
 public final class GitObjectsTaskRepository implements TaskLifecycleStore {
 
@@ -101,7 +103,6 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
     private final CommitIdentity identity;
     private final InstantSource clock;
     private final ClaimEpochSource epochs;
-    private final LifecycleEgressCursor egressCursors;
     private final LifecycleRange range;
 
     /**
@@ -112,20 +113,12 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
      * @param cloneDir the same factory clone
      * @param epochs the tenure every lifecycle commit is stamped with (FR13 of
      *     harden-task-branch-contract); {@link ClaimEpochSource#NONE} where no claim is held
-     * @param denialCursors where a {@code cannotExecute} park reads the position its drained
-     *     denials were read up to (FR3 of fix-denial-attribution-durability);
-     *     {@link DenialCursorSource#NONE} where the run has no environment to ask
      * @param clock the source of commit timestamps and {@code createdAt} (FR20 of
      *     supervise-daemon-loops-and-embed-dashboard); never null
      */
     public GitObjectsTaskRepository(
-            GitObjects gitObjects,
-            GitRunner runner,
-            Path cloneDir,
-            InstantSource clock,
-            ClaimEpochSource epochs,
-            DenialCursorSource denialCursors) {
-        this(gitObjects, runner, cloneDir, TaskLifecycleCommitWriter.FACTORY_IDENTITY, clock, epochs, denialCursors);
+            GitObjects gitObjects, GitRunner runner, Path cloneDir, InstantSource clock, ClaimEpochSource epochs) {
+        this(gitObjects, runner, cloneDir, TaskLifecycleCommitWriter.FACTORY_IDENTITY, clock, epochs);
     }
 
     /**
@@ -136,8 +129,6 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
      * @param clock the source of commit timestamps and {@code createdAt} — injectable so specs pin
      *     deterministic commit ids (design D19)
      * @param epochs the tenure every lifecycle commit is stamped with (FR13)
-     * @param denialCursors the escalation park's denial-position source (FR3 of
-     *     fix-denial-attribution-durability)
      */
     public GitObjectsTaskRepository(
             GitObjects gitObjects,
@@ -145,13 +136,11 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
             Path cloneDir,
             CommitIdentity identity,
             InstantSource clock,
-            ClaimEpochSource epochs,
-            DenialCursorSource denialCursors) {
+            ClaimEpochSource epochs) {
         this.gitObjects = gitObjects;
         this.identity = identity;
         this.clock = clock;
         this.epochs = epochs;
-        this.egressCursors = new LifecycleEgressCursor(denialCursors);
         this.range = new LifecycleRange(runner, cloneDir);
     }
 
@@ -182,8 +171,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
         writer.create(
                 taskId,
                 base,
-                // A branch being created has no tip and so no committed cursor to carry forward.
-                writer.putTaskAndState(taskId, dto, initialState, null, TaskLifecycleEvent.STARTED),
+                writer.putTaskAndState(taskId, dto, initialState, TaskLifecycleEvent.STARTED),
                 TaskLifecycleEvent.STARTED);
     }
 
@@ -193,10 +181,6 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
         LifecycleRange.Closing closing = range.judged(taskId, TaskLifecycleEvent.RESUMED);
         ObjectId registered = closing.registered();
         // Appending the resume decision resets outcome to null in the same commit (FR5/D9 contract).
-        // Both envelopes' denial cursors are carried forward unchanged (FR5 of
-        // fix-denial-attribution-durability): a RESUMED rewrite is a lifecycle transition, not a
-        // denial read, so it has no position of its own to record and must not erase the one the
-        // tip carries — that erasure is what sent every resumed run back to a full log re-read.
         TaskJsonDto dto = OutcomeClearingTaskJson.withDecision(
                 writer.readCommitted(taskId, registered, TaskLifecycleEvent.RESUMED)
                         .dto(),
@@ -205,12 +189,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
         // tree edits of a single bare-object commit, never two tips.
         writer.commit(
                 taskId,
-                consuming(writer.putTaskAndState(
-                        taskId,
-                        dto,
-                        resetState,
-                        writer.tipStateCursor(taskId, registered),
-                        TaskLifecycleEvent.RESUMED)),
+                consuming(writer.putTaskAndState(taskId, dto, resetState, TaskLifecycleEvent.RESUMED)),
                 TaskLifecycleEvent.RESUMED,
                 closing);
     }
@@ -219,8 +198,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
      * Opens the gate in one bare-object commit (FR3 of make-checkpoint-gate-durable), the twin of
      * {@link GitTaskRepository#approveCheckpoint}: refused on the tip's recorded position before any
      * object is built ({@link CheckpointApprovalCheck}), then {@code state.json} = {@code approved}
-     * — carrying the tip's committed denial cursor forward — and the outcome-cleared {@code
-     * task.json} are two tree edits of one commit.
+     * and the outcome-cleared {@code task.json} are two tree edits of one commit.
      */
     @Override
     public void approveCheckpoint(String taskId, Position.AwaitingApproval gate, TaskState approved) {
@@ -232,11 +210,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
                 taskId, gate, StateJsonMapper.fromDto(tipState).position(), approved);
         TaskJsonDto dto = OutcomeClearingTaskJson.of(
                 writer.readCommitted(taskId, closing.registered(), event).dto());
-        writer.commit(
-                taskId,
-                consuming(writer.putTaskAndState(taskId, dto, approved, tipState.egressCursor(), event)),
-                event,
-                closing);
+        writer.commit(taskId, consuming(writer.putTaskAndState(taskId, dto, approved, event)), event, closing);
         CheckpointApprovalCheck.approved(taskId, gate, approved);
     }
 
@@ -244,8 +218,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
      * Consumes the recorded outcome in one bare-object commit (FR7, design D4 of
      * make-checkpoint-gate-durable), the twin of {@link GitTaskRepository#resumeFrom}: refused on
      * the tip's {@code task.json} before any object is built ({@link ResumedWriteCheck}), then
-     * {@code state.json} = {@code reset} — carrying the tip's committed denial cursor forward, as
-     * the decision commit does — and the outcome-cleared {@code task.json} are two tree edits of
+     * {@code state.json} = {@code reset} and the outcome-cleared {@code task.json} are two tree edits of
      * one commit.
      */
     @Override
@@ -258,12 +231,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
         RecordedOutcome consumed = ResumedWriteCheck.requireRecordedOutcome(taskId, TaskJsonMapper.fromDto(tipTask));
         writer.commit(
                 taskId,
-                consuming(writer.putTaskAndState(
-                        taskId,
-                        OutcomeClearingTaskJson.of(tipTask),
-                        reset,
-                        writer.tipStateCursor(taskId, registered),
-                        event)),
+                consuming(writer.putTaskAndState(taskId, OutcomeClearingTaskJson.of(tipTask), reset, event)),
                 event,
                 closing);
         ResumedWriteCheck.resumed(taskId, consumed, reset);
@@ -279,12 +247,10 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
         // Built from the registered envelope, never the tip's (design D18 of tighten-spec-contract),
         // as its host twin reads it; the commit still sits on the tip.
         CommittedTaskJson committed = writer.readCommitted(taskId, closing.registered(), event);
-        TaskJsonDto currentDto = committed.dto();
-        TaskRecord current = TaskJsonMapper.fromDto(currentDto);
+        TaskRecord current = TaskJsonMapper.fromDto(committed.dto());
 
-        // Only the report this write records can have drained denials (FR9 of
-        // make-checkpoint-gate-durable): a carried-over lastEscalation is display history, so a
-        // Paused/Completed/Aborted write asks the environment nothing and keeps the tip's cursor.
+        // A carried-over lastEscalation is display history (FR9 of make-checkpoint-gate-durable):
+        // only the report this write records replaces it.
         EscalationReport recorded = outcome instanceof TaskOutcome.Escalated escalated ? escalated.report() : null;
         EscalationReport lastEscalation = recorded != null ? recorded : current.lastEscalation();
         // The durable "terminal write pending" marker, exactly as GitTaskRepository sets it (FR10,
@@ -295,14 +261,13 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
         // carries none either way.
         boolean pending = trackerWrite == TrackerWrite.OWED && !(outcome instanceof TaskOutcome.Aborted);
         TaskJsonDto dto = TaskJsonMapper.toDto(
-                        current.context(),
-                        current.baseCommit(),
-                        current.createdAt(),
-                        outcome,
-                        lastEscalation,
-                        pending,
-                        current.pin())
-                .withEgressCursor(egressCursors.forEscalation(recorded, currentDto.egressCursor()));
+                current.context(),
+                current.baseCommit(),
+                current.createdAt(),
+                outcome,
+                lastEscalation,
+                pending,
+                current.pin());
         String json = writer.serializeTaskJson(taskId, dto, event);
         // Idempotence (design D8 of make-run-headless; crash-consistency item 8), exactly as the host
         // twin decides it: a park re-recorded identically leaves the tip as it is.
