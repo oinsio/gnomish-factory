@@ -11,12 +11,12 @@ once, in group 9.
   attempts; the pickup's rounds, wall time and tokens; the task's rounds and tokens) and the
   **Attempt** entry's "visit of a stage" cross-reference in `docs/glossary.md`. Verify: the
   entries exist and no entry says "attempts used" for the summary. (FR14, D1)
-- [ ] 1.2 Add to `.claude/rules/logging.md` the section "A line names its subject and the scope
-  of its numbers": a line rendered from an event names the event's own subject, never a counter
-  of the state after it; a number carries its scope in its name (stage, pickup, task); a label
-  is derived from the thing written, never passed beside it; the failure each clause exists
-  for (findings 1, 2, 4, 6, 21 of the 2026-10-28 run). Add the three checklist items. Verify:
-  the section and the checklist items are present. (FR14)
+- [ ] 1.2 Check the text of design D13 (the logging rule's new section) against the code as
+  built once groups 2–6 are done: every clause names a mechanism that exists (the event's own
+  subject on the line, the scope in a number's name, the label derived from the thing written).
+  `.claude/rules/logging.md` is NOT edited on this branch (`.claude/rules/rule-edits.md`); a
+  clause that no longer matches is corrected in the bullet under "Operator follow-up". Verify:
+  the comparison is in the task report. (FR14, D13)
 
 ## 2. Lifecycle events (FR1, FR2, D6, D11 row 1)
 
@@ -107,7 +107,7 @@ once, in group 9.
   the four scenarios of the dashboard-page delta, written through the real mapper for the new
   format and from a committed old-format line; PIT on `LedgerAggregator`.
 - [ ] 4.3 Render the older-format note on the dashboard page; update the registry row of
-  `LedgerJsonMapper` ↔ `LedgerAggregator` in `.claude/rules/manual-sync-pairs.md`. Verify: the
+  `LedgerJsonMapper` ↔ `LedgerAggregator` in `docs/sync-pair-registry.md`. Verify: the
   page's spec by name; the row names the five fields and the older-format rule.
 
 ## 5. Usage renderers (FR10, FR13, D8, D9, D11 row 4)
@@ -184,6 +184,13 @@ once, in group 9.
   `ServiceCommitMessages.cleanup\|trackerWriteConfirmed`; `"TRACKER_WRITE_CONFIRMED"\|"CLEANUP"`;
   `byModel(.*finalState` in `status` and `app/take`; `renderTokens`; the six kind literals.
   Recommend a commit message; do not commit.
+
+## Operator follow-up
+
+- After this change's pull request has merged, the operator adds to `.claude/rules/logging.md`
+  on `main` the section and the three checklist items of design D13, in a commit of its own
+  (`docs(rules): a line names its subject and the scope of its numbers`). Check:
+  `grep -n "A line names its subject" .claude/rules/logging.md` is not empty.
 
 ## Workflow follow-up
 

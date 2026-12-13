@@ -233,5 +233,6 @@ next pickup".
 - `adapters/git`: lifecycle commit writers, service commit messages, best-effort push decorators.
 - `domain`: the usage fold gains a difference; the run-start event carries the starting snapshot.
 - `bootstrap`: architecture specs. `docs/`: glossary, operator guide, reference pipelines,
-  release notes. `.claude/rules/`: `logging.md`, `manual-sync-pairs.md`.
+  release notes. `docs/sync-pair-registry.md`. `.claude/rules/logging.md` is edited by
+  the operator on `main` after the merge (design D13).
 - No new dependency. One breaking change: the ledger's `taskOutcome` fields.

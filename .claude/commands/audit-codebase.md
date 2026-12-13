@@ -50,7 +50,8 @@ Give each subagent the project context (orchestrator, ports & adapters, module l
 
 - **duplication** — same logic implemented in more than one place; one responsibility spread
   across packages/modules; parallel twin hierarchies. Verify every pair declared in
-  `.claude/rules/manual-sync-pairs.md` (markers `Kept in sync with` + the registry) is
+  `.claude/rules/manual-sync-pairs.md` (markers `Kept in sync with` + the registry,
+  `docs/sync-pair-registry.md`) is
   actually in sync — a divergence between declared pair ends is CRITICAL. Hunt for
   *undeclared* pairs: same rule reimplemented per mode/layer with no marker. Also: repeated
   private helpers, repeated string/numeric constants, repeated parsing/formatting knowledge.

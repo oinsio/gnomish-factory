@@ -70,7 +70,7 @@ TDD per `.claude/rules/testing.md`: every task's spec is written red first.
 - [ ] 4.4 Update the fresh-claim recipe invariant to "harden → fetch+resolve →
       synthesize → createTask → entry precondition → run" wherever it is declared —
       the `Kept in sync with` markers `add-base-ref-resolution` puts on both pair
-      ends, or the `.claude/rules/manual-sync-pairs.md` registry row if that
+      ends, or the `docs/sync-pair-registry.md` registry row if that
       change has not landed — and add/refresh markers on every touched pair end
       (D8); verify `grep -rn "Kept in sync with"` enumerates each touched end
 

@@ -28,7 +28,7 @@ task 4.1; the live measurement is the first scheduled runs (task 4.3).
 - [ ] 1.3 Declare the label rule as a pair: the `Kept in sync with` sentence in the task's
   comment in `pitest-gate-conventions.gradle` naming `scripts/nightly-mutation-issue.sh`, the
   invariant stated (path → label: drop the leading colon, replace `:` with `-`); add the row to
-  the "Declared pairs with no shared classpath" table of `.claude/rules/manual-sync-pairs.md`
+  the "Declared pairs with no shared classpath" table of `docs/sync-pair-registry.md`
   with the three example paths both specs pin (`:domain`, `:adapters:git`,
   `:gnomish-plugin-api`). Verify: `grep -n "Kept in sync with" build-logic/src/main/groovy/pitest-gate-conventions.gradle
   scripts/nightly-mutation-issue.sh` shows both ends (the script's end lands in 2.3).

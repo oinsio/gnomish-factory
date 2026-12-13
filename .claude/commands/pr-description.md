@@ -77,6 +77,12 @@ only when the reviewer has to open it first.
 Only if something is non-obvious: a decision that looks wrong until explained (one sentence
 each), a deliberate omission, a follow-up change, a migration or configuration impact.
 Drop the section when it would be empty.
+
+## Operator follow-up
+
+Only when the change's `tasks.md` has a section of this name (`.claude/rules/rule-edits.md`):
+its bullets as a task list (`- [ ]`), one line each, naming the design decision that carries
+the text. Outside the word budget; never dropped when the section exists.
 ```
 
 What stays out of the body:
