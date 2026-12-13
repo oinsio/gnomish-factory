@@ -22,7 +22,7 @@ following additional constraints injected into the execution:
 1. **Sync-surface scout BEFORE writing artifacts.** Before generating `design.md` (or
    `proposal.md` if no design is planned), inspect the existing codebase:
    - `grep -rn "Kept in sync with" */src/main` plus the registry in
-     `.claude/rules/manual-sync-pairs.md` — does the proposed change touch either end of a
+     `docs/sync-pair-registry.md` — does the proposed change touch either end of a
      declared pair?
    - Does an implementation of the same rule/capability already exist for another execution
      mode (host vs container), layer, or medium? Search by the capability's domain terms,
@@ -91,4 +91,10 @@ following additional constraints injected into the execution:
    unification "to a later change", nothing picked it up, and task 3.3 of
    `fix-terminal-receipt-convergence` met the gap as a race.
 
-8. Everything else follows `/opsx:propose` unchanged.
+8. **Rule edits are the operator's.** When the change needs a file under `.claude/` or
+   `.gnomish/` edited, the generated artifacts take the form of `.claude/rules/rule-edits.md`:
+   a design decision carrying the text, a bullet under `## Operator follow-up` in `tasks.md`,
+   and no checkbox task that edits such a path. A registry row is not such an edit: the pair
+   registry is `docs/sync-pair-registry.md`, and its row is an ordinary task.
+
+9. Everything else follows `/opsx:propose` unchanged.

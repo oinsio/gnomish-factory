@@ -172,6 +172,24 @@ two new events take the arms `COMPLETED` and `RESUMED` took in every switch, non
 decides behaviour. `lock-scope.md`: the holder of D3 is a concurrent map with no lock held
 across a call. `daemon-loops.md`: no thread is added.
 
+**D13 — The logging rule's new section is the operator's edit (FR14).** The rule half of FR14
+is a section of `.claude/rules/logging.md`, a path no pipeline stage may change
+(`.claude/rules/rule-edits.md`), so no task edits it: the operator adds it on `main` after the
+merge (`tasks.md`, "Operator follow-up"), and until then this decision is the statement of the
+rule for this change. The section, titled "A line names its subject and the scope of its
+numbers", has three clauses and the failure each exists for (findings 1, 2, 4, 6 and 21 of the
+2026-10-28 run):
+
+1. A line rendered from an event names the event's own subject, never a counter of the state
+   after it (D6).
+2. A number carries its scope in its name: stage, pickup or task (D1).
+3. A label is derived from the thing written, never passed beside it (D6, D7).
+
+Each clause adds one item to the rule's checklist, worded as the question a reviewer asks of a
+new line: whose subject does it name, what scope does each number carry, and where does its
+label come from. On the branch the clauses are verified by the specs of groups 2–7; task 1.2
+checks this text against the code as built.
+
 ## Risks / Trade-offs
 
 - [The holder of D3 is a side channel keyed by task id; a stale entry would give a pickup a

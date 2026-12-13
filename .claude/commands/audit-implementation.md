@@ -86,9 +86,12 @@ Check the new/modified files (from the diff) against `.claude/rules/`:
   (kill windows named, shapes classified, one recovery owner each) and kill-point specs must
   exist. A multi-step transition without these answers is ❌ CRITICAL.
 - `manual-sync-pairs.md`: for every diff file that carries a `Kept in sync with` marker or
-  appears in the rule's registry, verify the counterpart changed too — or the report states
+  appears in the registry (`docs/sync-pair-registry.md`), verify the counterpart changed too — or the report states
   why no mirrored change is needed. A new file reimplementing a rule that already exists in
   another mode/layer is judged by that rule's preference order.
+- `rule-edits.md`: when the change's `tasks.md` has an `## Operator follow-up` section, a rule
+  file that lags by exactly the edits listed there is no finding; list the section's bullets
+  in the report, and report a listed edit whose text no longer matches the code as built.
 - `testing.md`: every new `@DoNotMutate` / `excludedClasses` / `excludedTestClasses` entry has
   a written rationale meeting the rule's bar; specs are Spock, one capability per spec file.
 - `logging.md` (where present; otherwise apply the same checks directly): new/modified log

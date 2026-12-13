@@ -112,10 +112,15 @@ Each stale claim → ❌ or ⚠️ with what reality looks like now and how to u
 - **Sync surfaces** (`design-decisions.md`, mandatory category): the design answers
   "shared abstraction or declared pair", or states the explicit
   `Sync surfaces: none` line. Verify the answer against reality: grep
-  `Kept in sync with` markers and the `manual-sync-pairs.md` registry for pairs the change
+  `Kept in sync with` markers and the registry (`docs/sync-pair-registry.md`) for pairs the change
   touches, and search for an existing same-rule implementation in another mode/layer that
   the artifacts fail to mention. A missing answer, or a "none" contradicted by an existing
   counterpart, is ❌ CRITICAL.
+- **Rule edits** (`rule-edits.md`): grep `tasks.md` for a checkbox task that edits a path the
+  rule names (`.claude/`, `.gnomish/`, the stable specs, the archive). Each one is ❌ CRITICAL —
+  the `implement` stage cannot finish it; the fix is the rule's form (a design decision
+  carrying the text, a bullet under `## Operator follow-up`). A follow-up bullet whose decision
+  does not carry the text is ⚠️.
 - **Single-owner mechanisms** (`design-decisions.md`, mandatory category): every decision
   worded as "once", "only", "funnel", or "the one place" has a table row naming owner, value
   type, consumers by file, the old way removed (or each exemption), and the enforcement; or
