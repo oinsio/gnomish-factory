@@ -34,6 +34,8 @@ class InfrastructureReasonOwnerSpec extends Specification {
         'adapters/src/main/java/com/github/oinsio/gnomish/adapter/check/PinCheck.java',
         'adapters/src/main/java/com/github/oinsio/gnomish/adapter/check/ShellExecutor.java',
         'adapters/src/main/java/com/github/oinsio/gnomish/adapter/check/http/HttpResults.java',
+        // D21 of fix-egress-denial-channel: a try that threw after its environment was bound answers no-result.
+        'bootstrap/src/main/java/com/github/oinsio/gnomish/app/BoundTry.java',
         'bootstrap/src/main/java/com/github/oinsio/gnomish/app/VerdictInput.java',
         // The reading composes a no-result of its own for a document it cannot read.
         'executor-contract/src/main/java/com/github/oinsio/gnomish/executorcontract/ResultReading.java',

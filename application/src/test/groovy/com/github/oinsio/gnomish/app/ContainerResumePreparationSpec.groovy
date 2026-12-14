@@ -4,6 +4,8 @@ import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
+import com.github.oinsio.gnomish.domain.engine.Denial
+import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import spock.lang.Specification
@@ -56,19 +58,40 @@ class ContainerResumePreparationSpec extends Specification {
         1 * support.pendingVerification() >> Optional.of(recorded)
 
         then:
-        1 * support.releaseLeftovers()
+        1 * support.releaseLeftovers() >> []
         0 * support.firstBox(_)
         0 * support.salvageLeftovers(_)
         0 * support.disposeExistingEnvironment()
-        pending.is(recorded)
+        pending == recorded
     }
 
     // FR18, FR6: --discard-work disposes whatever survives instead — no reattach, no salvage — and
-    // the snapshot check still runs first, its result still returned.
+    // the snapshot check still runs first.
     // Scenario: git/git-task-persistence / Deliberate discard
     def "under --discard-work disposes the existing environment, reattaching and salvaging nothing"() {
+        when:
+        def pending = ContainerResumePreparation.prepare(support, true, new Position.AtStage('build'), 'PROJ-1')
+
+        then:
+        1 * support.pendingVerification() >> Optional.empty()
+
+        then:
+        1 * support.disposeExistingEnvironment()
+        0 * support.firstBox(_)
+        0 * support.salvageLeftovers(_)
+        0 * support.releaseLeftovers()
+        pending == null
+    }
+
+    // FR16 of fix-egress-denial-channel, design D16: under --discard-work over an interrupted
+    //     verification the boxes are released through the one no-salvage owner, so their guards'
+    //     denials go to the resumed round and no commit lands on the snapshot; the verification is
+    //     still handed to the drive, carrying the denials the release handed over. Red
+    //     with the flag disposing through disposeExistingEnvironment.
+    def "under --discard-work over a registered snapshot releases the kept boxes, returning it to the drive"() {
         given:
         def recorded = snapshot()
+        def denial = Denial.unidentified(new Finding('egress denied: paste.example.com:443', null, null))
 
         when:
         def pending = ContainerResumePreparation.prepare(support, true, new Position.AtStage('build'), 'PROJ-1')
@@ -77,11 +100,11 @@ class ContainerResumePreparationSpec extends Specification {
         1 * support.pendingVerification() >> Optional.of(recorded)
 
         then:
-        1 * support.disposeExistingEnvironment()
+        1 * support.releaseLeftovers() >> [denial]
+        0 * support.disposeExistingEnvironment()
         0 * support.firstBox(_)
         0 * support.salvageLeftovers(_)
-        0 * support.releaseLeftovers()
-        pending.is(recorded)
+        pending == recorded.withDenials([denial])
     }
 
     // FR1 of make-checkpoint-gate-durable: at a gate the kept boxes of the manual stage that passed

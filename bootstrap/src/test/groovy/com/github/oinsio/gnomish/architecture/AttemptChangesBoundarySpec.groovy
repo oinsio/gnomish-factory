@@ -36,7 +36,6 @@ class AttemptChangesBoundarySpec extends Specification {
     private static final Map<String, String> BASE_COMMIT_READERS = [
         (BASE_READ) : 'the task base read: the range of the usage walk and the attempt',
         (GIT + 'GitTaskRepository.java') : 'branch creation result, and task.json rewritten with its base kept',
-        (GIT + 'GitObjectsTaskRepository.java') : 'task.json rewritten from objects with its base kept',
         (GIT + 'OutcomeClearingTaskJson.java') : 'task.json rewritten on a decision with its base kept',
         (GIT + 'state/TaskJsonMapper.java') : 'the task record mapped from its wire form',
         (APP + 'TakeContainerResumeBootstrap.java') : 'the container resume bootstrap carries the record',
@@ -103,7 +102,8 @@ class AttemptChangesBoundarySpec extends Specification {
         spelling(sources, /attemptClone\([^)]*\)\s*\.changes\s*\(/) == [SELECTOR]
         spelling(sources, /GitAttemptChanges\s*\.\s*in\s*\(/) ==
                 [
-                    'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerRunSupport.java',
+                    // the container run's rounds (split out of ContainerRunSupport), which build the pieces
+                    'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerRounds.java',
                     GIT + 'GitHostRounds.java'
                 ].sort()
     }

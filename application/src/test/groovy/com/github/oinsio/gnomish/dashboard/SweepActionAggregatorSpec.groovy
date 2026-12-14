@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
 import com.github.oinsio.gnomish.serveobservability.json.LedgerJsonMapper
 import com.github.oinsio.gnomish.serveobservability.json.RoundOutcomeLineMapperSpec
+import com.github.oinsio.gnomish.serveobservability.json.SweepActionLineMapperSpec
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -132,6 +133,24 @@ class SweepActionAggregatorSpec extends Specification {
 
         expect:
         aggregator.aggregate(tempDir, TODAY, 1).rows()*.objectName() == ['box-1']
+    }
+
+    // Scenario: observability/serve-observability / A removal that read no guard carries no count
+    // NFR-O3 of fix-egress-denial-channel: the reader end of the ledger pair — a line written by the
+    //     real mapper with a guard's denial count reads as the same row as one without it
+    def "a sweepAction line's guard denial count is ignored"() {
+        given:
+        writeLedgerFile(TODAY, [
+            new LedgerJsonMapper().serialize(SweepActionLineMapperSpec.withGuardDenials(2))
+        ])
+        def withCount = aggregator.aggregate(tempDir, TODAY, 1)
+        writeLedgerFile(TODAY, [
+            new LedgerJsonMapper().serialize(SweepActionLineMapperSpec.withGuardDenials(null))
+        ])
+
+        expect:
+        withCount.total() == 1
+        withCount == aggregator.aggregate(tempDir, TODAY, 1)
     }
 
     // NFR-O3: a line from a newer factory version must never crash the render.

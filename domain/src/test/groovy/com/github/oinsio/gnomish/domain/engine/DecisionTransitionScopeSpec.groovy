@@ -62,8 +62,8 @@ class DecisionTransitionScopeSpec extends DecisionTransitionSpecBase {
 
         where:
         kind | outcome | scope
-        'cannot decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE) | DecisionScope.TASK
-        'cannot decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE) | DecisionScope.STAGE
+        'cannot decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE, []) | DecisionScope.TASK
+        'cannot decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE, []) | DecisionScope.STAGE
         'cannot be consulted' | new RuntimeException('box not created') | DecisionScope.TASK
         'cannot be consulted' | new RuntimeException('box not created') | DecisionScope.STAGE
     }

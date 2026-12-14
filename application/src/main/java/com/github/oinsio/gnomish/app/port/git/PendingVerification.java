@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app.port.git;
 import com.github.oinsio.gnomish.app.port.agent.AnswerFileRead;
 import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading;
 import com.github.oinsio.gnomish.app.port.agent.RoundClose;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import java.util.List;
 
@@ -47,8 +48,16 @@ import java.util.List;
  * re-verified, never answered {@code Completed}. A pending-round snapshot alone is no value of this
  * type: its round is re-driven.
  *
+ * <p>The denials a kept guard of the interrupted round held and no record reports travel on the value
+ * too (design D16 of fix-egress-denial-channel): they are that round's own — the round closed, and
+ * its guard's read died with the process — so the resumed verification's result carries them into
+ * the attempt record its closing commit writes. Only the container resume's release of the kept boxes
+ * ({@code NoSalvageOverVerification.overKeptBoxes}) attaches them ({@link #withDenials}); the
+ * recogniser reads none off the branch, so every other construction takes the shorter constructor,
+ * which supplies the empty list.
+ *
  * <p>Implements FR21 of add-sandbox-core; FR3, FR20 of migrate-verify-to-executor-contract; FR11,
- * FR21, NFR-R3 of extract-agent-round-runner.
+ * FR21, NFR-R3 of extract-agent-round-runner; FR16 of fix-egress-denial-channel.
  *
  * @param attemptCommit the sha of the snapshot (attempt) commit to verify; never null
  * @param stage the stage the interrupted round belonged to; never null
@@ -63,6 +72,8 @@ import java.util.List;
  *     names the snapshot, else the registered pending commit above it; never null
  * @param chain the round's registered commits as the walk passed them, {@code registered} first and
  *     {@code attemptCommit} last; copied; never empty
+ * @param denials what the interrupted round's kept guards held and no record reports, handed over
+ *     by the release of its kept boxes; copied; never null, empty when nothing was handed over
  */
 public record PendingVerification(
         String attemptCommit,
@@ -72,16 +83,46 @@ public record PendingVerification(
         RoundClose close,
         AnswerFileReading answer,
         String registered,
-        List<String> chain) {
+        List<String> chain,
+        List<Denial> denials) {
 
     /**
-     * Copies the chain, and refuses one that does not run from {@code registered} to the snapshot, an
+     * Copies the chain and the denials, and refuses one that does not run from {@code registered} to the snapshot, an
      * unverifiable kind, and a pending round with no pending commit above its pending-round snapshot.
      */
     public PendingVerification {
         chain = List.copyOf(chain);
+        denials = List.copyOf(denials);
         requireSpans(chain, registered, attemptCommit);
         requireKind(close, chain);
+    }
+
+    /**
+     * The value as the recogniser reads it off the branch: no denials handed over (a Local Default,
+     * design D16 of fix-egress-denial-channel).
+     */
+    public PendingVerification(
+            String attemptCommit,
+            String stage,
+            int round,
+            RoundToken token,
+            RoundClose close,
+            AnswerFileReading answer,
+            String registered,
+            List<String> chain) {
+        this(attemptCommit, stage, round, token, close, answer, registered, chain, List.of());
+    }
+
+    /**
+     * This verification carrying {@code handedOver} as its round's denials (design D16 of
+     * fix-egress-denial-channel): what the release of the round's kept boxes returned.
+     *
+     * @param handedOver the denials the release returned; never null
+     * @return the same verification with those denials; never null
+     */
+    public PendingVerification withDenials(List<Denial> handedOver) {
+        return new PendingVerification(
+                attemptCommit, stage, round, token, close, answer, registered, chain, handedOver);
     }
 
     private static void requireKind(RoundClose close, List<String> chain) {

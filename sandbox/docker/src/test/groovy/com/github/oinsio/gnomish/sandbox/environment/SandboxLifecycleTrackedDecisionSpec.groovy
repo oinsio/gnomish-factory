@@ -28,7 +28,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
                 running(justBorn, justBorn),
                 NO_VERDICT,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.CHECKED_ALIVE
@@ -45,7 +45,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
     //     epoch labels, with no case of its own.
     def "tracked alive by fresh claim is untouched, for any role"() {
         when:
-        decision.decideContainer(obj(), cls('alive', role, OwnershipMode.TRACKED), running(), LIVE, NOW, THRESHOLDS)
+        decision.decideContainer(obj(), cls('alive', role, OwnershipMode.TRACKED), running(), LIVE, NOW, THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.CHECKED_ALIVE
@@ -67,7 +67,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
     // Scenario: sandbox/sandbox-lifecycle / Tracker outage removes nothing
     def "an absent liveness verdict skips every tracked object with no-verdict, for any role"() {
         when:
-        decision.decideContainer(obj(), cls('x', role, OwnershipMode.TRACKED), running(), NO_VERDICT, NOW, THRESHOLDS)
+        decision.decideContainer(obj(), cls('x', role, OwnershipMode.TRACKED), running(), NO_VERDICT, NOW, THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.SKIPPED_NO_VERDICT
@@ -91,7 +91,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
         when:
         decision.decideContainer(
                 obj('gnomish-box-x'), cls('x', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED), running(), UNOWNED, NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.STOPPED_ORPHAN
@@ -112,7 +112,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
                 stopped(OLD, NOW - Duration.ofDays(finishedAgeDays)),
                 UNOWNED,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == expectedCategory
@@ -128,7 +128,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
     // Scenario: sandbox/sandbox-lifecycle / Orphaned seed helper removed at once
     def "an unowned guard/judge/verification/seed-helper object is disposed on sight, never kept"() {
         when:
-        decision.decideContainer(obj('n'), cls('x', role, OwnershipMode.TRACKED), running(), UNOWNED, NOW, THRESHOLDS)
+        decision.decideContainer(obj('n'), cls('x', role, OwnershipMode.TRACKED), running(), UNOWNED, NOW, THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.DISPOSED_RECONSTRUCTIBLE
@@ -146,7 +146,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
     def "disposing a guard or seed helper removes only that named container, never the bundled key"() {
         when:
         decision.decideContainer(
-                obj('gnomish-guard-x'), cls('x', role, OwnershipMode.TRACKED), running(), UNOWNED, NOW, THRESHOLDS)
+                obj('gnomish-guard-x'), cls('x', role, OwnershipMode.TRACKED), running(), UNOWNED, NOW, THRESHOLDS, NO_BOXES)
 
         then:
         docker.runs == [
@@ -166,11 +166,15 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
         when:
         decision.decideContainer(
                 obj('gnomish-box-base-j'), cls('base-j', role, OwnershipMode.TRACKED, 'base'), running(), UNOWNED, NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         1 * disposal.dispose('base-j')
-        docker.runs == [
+
+        and: 'the guard read of the key lists its boxes first (design D17 of fix-egress-denial-channel)'
+        docker.runs == ObjectKind.values().collect {
+            DockerLifecycleCommands.listStamped(it, new StampSelector('base-j', null))
+        } + [
             DockerLifecycleCommands.inspectExists(ObjectKind.CONTAINER, 'gnomish-box-base-j')
         ]
 
@@ -186,7 +190,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
         when: 'running'
         decision.decideContainer(
                 obj('mystery'), cls('x', ObjectRole.UNRECOGNIZED, OwnershipMode.TRACKED), running(), UNOWNED, NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.STOPPED_ORPHAN
@@ -197,7 +201,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
         when: 'stopped, past the reap threshold'
         decision.decideContainer(
                 obj('mystery'), cls('x', ObjectRole.UNRECOGNIZED, OwnershipMode.TRACKED), stopped(OLD, OLD), UNOWNED,
-                NOW, THRESHOLDS)
+                NOW, THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[1].category() == SweepVerdictCategory.DISPOSED_AGED
@@ -205,7 +209,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
 
     def "the verdict carries the object's own role label, distinguishing every role"() {
         when:
-        decision.decideContainer(obj(), cls('alive', role, OwnershipMode.TRACKED), running(), LIVE, NOW, THRESHOLDS)
+        decision.decideContainer(obj(), cls('alive', role, OwnershipMode.TRACKED), running(), LIVE, NOW, THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].role() == label

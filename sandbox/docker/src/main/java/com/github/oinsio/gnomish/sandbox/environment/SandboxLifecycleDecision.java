@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener;
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
 
 /**
  * The per-object decision matrix (`sandbox-lifecycle`, "Sweep decision matrix"): ownership × role ×
@@ -19,8 +20,16 @@ import java.time.Instant;
  * running/stopped age policy as a manual main box rather than risk destroying an active manual
  * session's ancillary containers.
  *
+ * <p>One guard is the exception to "disposed on sight": the guard of a kept box, whose environment
+ * key names a main box container the pass listed (design D18 of fix-egress-denial-channel). It
+ * holds the only copy of an interrupted round's denials until a resume records them, so an unowned
+ * one is stopped if running and otherwise kept, and is removed only with its box, when the aged
+ * reaper disposes the key's triple and reads the guard first. The keys come from the one set the
+ * sweep builds from its container listing, the same set that leaves a listed box's volume and
+ * network to their container (design D2 of add-serve-sandbox-lifecycle).
+ *
  * <p>Implements FR4, FR5, FR7 of add-serve-sandbox-lifecycle; FR12, NFR-R5 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR17, NFR-R4 of fix-egress-denial-channel.
  */
 final class SandboxLifecycleDecision {
 
@@ -34,13 +43,20 @@ final class SandboxLifecycleDecision {
         this.aging = new SandboxLifecycleAging(actions, verdicts);
     }
 
+    /**
+     * Decides one listed container.
+     *
+     * @param mainBoxKeysWithContainer the environment keys of every main box container the pass
+     *     listed, built once per pass by the sweep; never null
+     */
     void decideContainer(
             ListedDockerObject object,
             SandboxLifecycleClassification c,
             ObjectTiming timing,
             OwnershipPass ownership,
             Instant now,
-            SandboxLifecycleThresholds thresholds) {
+            SandboxLifecycleThresholds thresholds,
+            Set<String> mainBoxKeysWithContainer) {
         Duration age = Duration.between(timing.createdAt(), now);
         if (c.mode() != OwnershipMode.TRACKED) {
             if (!young(object, c, age, thresholds)) {
@@ -49,7 +65,8 @@ final class SandboxLifecycleDecision {
             return;
         }
         OwnershipVerdict verdict = ownership.judge(c.stamped(age));
-        if (settled(object, c, verdict, age)) {
+        boolean keptBoxGuard = c.role() == ObjectRole.GUARD && mainBoxKeysWithContainer.contains(c.environmentKey());
+        if (settled(object, c, verdict, age, keptBoxGuard)) {
             return;
         }
         if (verdict == OwnershipVerdict.AWAITING_HUMAN) {
@@ -60,7 +77,9 @@ final class SandboxLifecycleDecision {
             }
             return;
         }
-        if (verdict != OwnershipVerdict.UNSTAMPED) {
+        if (keptBoxGuard && verdict != OwnershipVerdict.UNSTAMPED) {
+            keptWithItsBox(object, c, timing, now);
+        } else if (verdict != OwnershipVerdict.UNSTAMPED) {
             aging.containerState(object, c, timing, now, thresholds, "unowned");
         } else if (timing.running()) {
             verdicts.emit(c, object.name(), SweepVerdictCategory.CHECKED_ALIVE, verdict.reason(), age);
@@ -85,7 +104,7 @@ final class SandboxLifecycleDecision {
             reason = "manual remnant";
         } else {
             OwnershipVerdict verdict = ownership.judge(c.stamped(age));
-            if (settled(object, c, verdict, age)) {
+            if (settled(object, c, verdict, age, false)) {
                 return;
             }
             if (verdict == OwnershipVerdict.AWAITING_HUMAN) {
@@ -95,6 +114,24 @@ final class SandboxLifecycleDecision {
             reason = (verdict == OwnershipVerdict.UNSTAMPED ? "unstamped" : "unowned") + " remnant";
         }
         aging.reapByAge(object, c, age, thresholds, reason);
+    }
+
+    /**
+     * An unowned guard of a kept box (design D18 of fix-egress-denial-channel): stopped if running,
+     * otherwise kept, and never disposed by its own age; the aged reaper removes it with its box.
+     */
+    private void keptWithItsBox(
+            ListedDockerObject object, SandboxLifecycleClassification c, ObjectTiming timing, Instant now) {
+        if (timing.running()) {
+            aging.stop(object, c, timing, now, "unowned running guard of a kept box");
+            return;
+        }
+        verdicts.emit(
+                c,
+                object.name(),
+                SweepVerdictCategory.KEPT_UNDER_THRESHOLD,
+                "unowned stopped guard, kept with its box",
+                SandboxLifecycleAging.stoppedAge(timing, now));
     }
 
     /** Whether the object is younger than the minimum age — reported untouched (row 1 for manual). */
@@ -116,10 +153,16 @@ final class SandboxLifecycleDecision {
      * owned, under repair), unjudged for want of a listing, or — unowned in a role that holds no
      * work — disposed at once.
      *
+     * @param keptBoxGuard whether the object is the guard of a listed main box, which holds work
+     *     and is therefore never disposed on sight (design D18 of fix-egress-denial-channel)
      * @return whether the object's verdict was emitted, leaving the caller nothing to do
      */
     private boolean settled(
-            ListedDockerObject object, SandboxLifecycleClassification c, OwnershipVerdict verdict, Duration age) {
+            ListedDockerObject object,
+            SandboxLifecycleClassification c,
+            OwnershipVerdict verdict,
+            Duration age,
+            boolean keptBoxGuard) {
         return switch (verdict) {
             case YOUNG, OWNED_BY_TENURE, OWNED_BY_LISTED_CLAIM, UNDER_REPAIR -> {
                 verdicts.emit(c, object.name(), SweepVerdictCategory.CHECKED_ALIVE, verdict.reason(), age);
@@ -130,7 +173,7 @@ final class SandboxLifecycleDecision {
                 yield true;
             }
             case UNSTAMPED, AWAITING_HUMAN -> false;
-            case PROBE, LEFTOVER, UNOWNED -> disposedOnSight(object, c, age);
+            case PROBE, LEFTOVER, UNOWNED -> !keptBoxGuard && disposedOnSight(object, c, age);
         };
     }
 

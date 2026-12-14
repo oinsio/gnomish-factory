@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
+import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -172,9 +173,7 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
 
     /** Hand-commits task.json (the crash-window shapes recordOutcome never leaves behind). */
     protected void commitTaskJson(String taskId, TaskOutcome outcome, EscalationReport lastEscalation) {
-        def dto = TaskJsonMapper.toDto(
-                context(taskId), gitOutput(cloneDir, 'rev-parse', 'HEAD').trim(), Instant.parse('2026-01-01T00:00:00Z'),
-                outcome, lastEscalation, false, BasePin.UNPINNED)
+        def dto = TaskJsonMapper.toDto(new TaskRecord(context(taskId), gitOutput(cloneDir, 'rev-parse', 'HEAD').trim(), Instant.parse('2026-01-01T00:00:00Z'), null, null, false, BasePin.UNPINNED, []), outcome, lastEscalation, false)
         def bytes = TaskStateJson.mapper().writeValueAsString(dto).getBytes('UTF-8')
         commitOnBranch(taskId, '.gnomish-task/task.json', bytes, 'outcome')
     }

@@ -136,7 +136,7 @@ class PendingRoundWaitSpec extends PendingTransformRoundSpecBase {
     def "a resumed round entry waits only what is left of the ceiling since its recorded start"() {
         given: 'an entry recorded 50 minutes ago; the executor still answers pending with a 20-minute hint'
         def since = clock.instant().minus(Duration.ofMinutes(50))
-        def entry = new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), since)
+        def entry = new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), since, [])
         executor.scripted << pending('job-42', Duration.ofMinutes(20))
         def poll = new PendingPoll(executor, persistence, VirtualTimeEquipment.on(clock, sleeper), listener)
         def start = new StageExecutor.Request(CONTEXT, STAGE, new FakeWorkspace(), 0, [])
@@ -180,10 +180,10 @@ class PendingRoundWaitSpec extends PendingTransformRoundSpecBase {
         then:
         persistence.pending*.state*.pendingPolls() == [
             [
-                new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), since)
+                new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), since, [])
             ],
             [
-                new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-43'), since)
+                new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-43'), since, [])
             ]
         ]
         executor.writesBefore == [0, 1, 2]

@@ -8,12 +8,14 @@ import com.github.oinsio.gnomish.app.port.TaskRepository;
 import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.BasePin;
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException;
+import com.github.oinsio.gnomish.app.port.git.InterruptedRoundDenialsWrite;
 import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.domain.engine.Decision;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
@@ -95,7 +97,7 @@ import org.slf4j.LoggerFactory;
  * add-sandbox-core; FR10 of make-run-headless; FR3, FR7, FR9, FR14 of make-checkpoint-gate-durable;
  * FR20 of supervise-daemon-loops-and-embed-dashboard; FR10 of fix-egress-denial-channel.
  */
-public final class GitObjectsTaskRepository implements TaskLifecycleStore {
+public final class GitObjectsTaskRepository implements TaskLifecycleStore, InterruptedRoundDenialsWrite {
 
     private static final Logger log = LoggerFactory.getLogger(GitObjectsTaskRepository.class);
 
@@ -167,7 +169,8 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
 
         Instant now = clock.instant();
         var writer = new TaskLifecycleCommitWriter(gitObjects, identity, now, epochs);
-        TaskJsonDto dto = TaskJsonMapper.toDto(context, base.hex(), now, null, null, false, pin);
+        TaskJsonDto dto = TaskJsonMapper.toDto(
+                new TaskRecord(context, base.hex(), now, null, null, false, pin, List.of()), null, null, false);
         writer.create(
                 taskId,
                 base,
@@ -260,14 +263,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
         // D8 of make-run-headless) sets no marker; Aborted's tracker write is best-effort and
         // carries none either way.
         boolean pending = trackerWrite == TrackerWrite.OWED && !(outcome instanceof TaskOutcome.Aborted);
-        TaskJsonDto dto = TaskJsonMapper.toDto(
-                current.context(),
-                current.baseCommit(),
-                current.createdAt(),
-                outcome,
-                lastEscalation,
-                pending,
-                current.pin());
+        TaskJsonDto dto = TaskJsonMapper.toDto(current, outcome, lastEscalation, pending);
         String json = writer.serializeTaskJson(taskId, dto, event);
         // Idempotence (design D8 of make-run-headless; crash-consistency item 8), exactly as the host
         // twin decides it: a park re-recorded identically leaves the tip as it is.
@@ -296,6 +292,20 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore {
     public void confirmTerminalWrite(String taskId) {
         GitObjectsTerminalCommits.clearPending(
                 gitObjects, writerFor(), taskId, range.judged(taskId, TaskLifecycleEvent.RESUMED));
+    }
+
+    /**
+     * The denials commit (design D16 of fix-egress-denial-channel), the container's alone: built
+     * beside the receipt ({@link GitObjectsTerminalCommits#appendInterruptedDenials}) and landed as
+     * it is. An empty offer reads no pair.
+     */
+    @Override
+    public boolean append(String taskId, List<Denial> denials) {
+        if (denials.isEmpty()) {
+            return false;
+        }
+        return GitObjectsTerminalCommits.appendInterruptedDenials(
+                gitObjects, writerFor(), taskId, range.judged(taskId, TaskLifecycleEvent.RESUMED), denials);
     }
 
     /**

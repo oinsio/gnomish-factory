@@ -17,11 +17,13 @@ import spock.lang.Specification
  * earlier tenure left — stop, the guard read once, the salvage in a helper (or none), dispose. FR7,
  * FR12 of fix-egress-denial-channel (design D10, D13; task 3.2): the kept guard is read from its
  * beginning through the one reader, merged by the identities the tip records, and what is left —
- * denials and loss — goes to the log.
+ * denials and loss — goes to the log. FR16, FR17 (design D16; task 8.2): every operation stops,
+ * reads and merges, and returns {@link KeptGuardDenials}; a box with nothing to record goes at once,
+ * a box holding an unreported denial is kept, guard included, until the handle runs.
  */
 class KeptBoxSettlementSpec extends Specification {
 
-    static final String UNREPORTED = 'no recorded round reports'
+    static final String UNREPORTED = 'the tip does not record'
 
     def docker = new RecordingDockerCli()
     def equipment = BoxEquipmentFixture.forBox(docker, 'gnomish/img', ResourceLimits.defaults(), new VirtualClock())
@@ -37,10 +39,15 @@ class KeptBoxSettlementSpec extends Specification {
     /** What a command answers when the feature does not say otherwise. */
     Closure<DockerResult> scripted = { List<String> args ->
         def before = ownership.boxesBefore('k1')
-        if (args == DockerLifecycleCommands.listStamped(ObjectKind.CONTAINER, before)) {
+        def all = ownership.boxesOf('k1')
+        if (args in [before, all].collect {
+                    DockerLifecycleCommands.listStamped(ObjectKind.CONTAINER, it)
+                }) {
             return DockerResult.of(0, 'gnomish-box-k1-old1\ngnomish-guard-k1-old1\n', '')
         }
-        if (args == DockerLifecycleCommands.listStamped(ObjectKind.VOLUME, before)) {
+        if (args in [before, all].collect {
+                    DockerLifecycleCommands.listStamped(ObjectKind.VOLUME, it)
+                }) {
             return DockerResult.of(0, 'gnomish-vol-k1-old1\n', '')
         }
         if (args[0] == 'logs') {
@@ -53,7 +60,7 @@ class KeptBoxSettlementSpec extends Specification {
 
     def setup() {
         docker.onRun = { List<String> args -> scripted(args) }
-        settled = LogCaptureSupport.attach(KeptBoxSettlement, Level.INFO)
+        settled = LogCaptureSupport.attach(KeptBoxSettlement, Level.DEBUG)
         merged = LogCaptureSupport.attach(RecordedDenialMerge, Level.INFO)
     }
 
@@ -62,8 +69,11 @@ class KeptBoxSettlementSpec extends Specification {
         merged.detach()
     }
 
+    /** The per-box detail line of what the merge left, at DEBUG: the caller carries the denials (D16). */
     private List<String> unreported() {
-        settled.list*.formattedMessage.findAll { it.contains(UNREPORTED) }
+        settled.list.findAll {
+            it.level == Level.DEBUG && it.formattedMessage.contains(UNREPORTED)
+        }*.formattedMessage
     }
 
     private List<List<String>> afterListings() {
@@ -84,7 +94,7 @@ class KeptBoxSettlementSpec extends Specification {
         settlement.salvage('gnomish/k1', {
             order << ['salvage']
             true
-        } as KeptWorkSalvage)
+        } as KeptWorkSalvage).disposeBoxes()
 
         then:
         order.findAll {
@@ -109,15 +119,23 @@ class KeptBoxSettlementSpec extends Specification {
         recorded = Set.of(new DenialIdentity(START, '2'))
 
         when:
-        settlement.release()
+        def left = settlement.release()
 
-        then: 'a release runs no helper, disposes the box, and reads the guard once with no position or source id'
+        then: 'the two unrecorded denials are handed back'
+        left.denials()*.identity() == ['1', '3'].collect {
+            new DenialIdentity(START, it)
+        }
+
+        when:
+        left.disposeBoxes()
+
+        then: 'a release runs no helper, its handle disposes the box, and the guard was read the guard once with no position or source id'
         !afterListings().any { it[0] == 'run' }
         afterListings().contains(DockerCommands.removeVolume('gnomish-vol-k1-old1'))
         afterListings().count { it[0] in ['logs', 'inspect'] } == 1
         afterListings().contains(GuardCommands.guardLogs(old, GuardRecords.TAIL_LINES))
 
-        and: 'the recorded denial is dropped by its identity; the two others reach the log'
+        and: 'the recorded denial is dropped by its identity; the two others reach the detail line'
         unreported().size() == 1
         unreported().first().contains('holds 2 finding(s)')
         unreported().first().contains('evil.example.com') && unreported().first().contains('gnomish-box-k1-old1')
@@ -162,16 +180,155 @@ class KeptBoxSettlementSpec extends Specification {
         unreported().first().contains('2 record(s) of the guard were not read')
     }
 
-    def "NFR-R1: an unreadable kept guard reports nothing unreported, and its box is still disposed"() {
+    // Scenario: sandbox/sandbox-egress / An unreadable kept guard does not block the resume
+    def "FR16, NFR-R1: an unreadable kept guard records nothing, logs the box it could not read, and its box still goes"() {
         given:
         logsReadable = false
+        def unread = LogCaptureSupport.attach(KeptBox, Level.DEBUG)
 
         when:
-        settlement.release()
+        def left = settlement.release()
 
-        then:
+        then: 'the settlement returns, with no denial and nothing held'
+        left.denials().isEmpty()
         unreported().isEmpty()
         afterListings().contains(DockerCommands.removeVolume('gnomish-vol-k1-old1'))
+
+        and: 'the box it could not read is named'
+        unread.list.any {
+            it.formattedMessage.contains('gnomish-box-k1-old1') && it.formattedMessage.contains('unreadable')
+        }
+
+        cleanup:
+        unread.detach()
+    }
+
+    // Scenario: sandbox/sandbox-egress / A kept guard with nothing to record goes with its box
+    def "FR16: a kept guard whose denials the tip records goes with its box in #operation, and the handle holds nothing"() {
+        given: 'the tip records the guard\'s one denial'
+        recorded = Set.of(new DenialIdentity(START, '1'))
+
+        when:
+        def left = run(operation)
+
+        then: 'the settlement removes the box itself, guard included'
+        left.denials().isEmpty()
+        afterListings().contains(GuardCommands.removeGuard(old))
+        afterListings().contains(DockerCommands.removeVolume('gnomish-vol-k1-old1'))
+
+        when: 'the handle runs'
+        docker.runs.clear()
+        left.disposeBoxes()
+
+        then: 'it has nothing to dispose'
+        docker.runs.isEmpty()
+
+        where:
+        operation << [
+            'disposeAll',
+            'salvage',
+            'release'
+        ]
+    }
+
+    def "FR16, FR17: a box holding an unreported denial survives --discard-work's disposeAll until the handle runs"() {
+        expect:
+        survivesUntilTheHandle('disposeAll')
+    }
+
+    def "FR16, FR17: a box holding an unreported denial survives a settled salvage until the handle runs"() {
+        expect:
+        survivesUntilTheHandle('salvage')
+    }
+
+    def "FR16, FR17: a box holding an unreported denial survives a release until the handle runs"() {
+        expect:
+        survivesUntilTheHandle('release')
+    }
+
+    def "D16: a box whose salvage did not settle stays kept, the handle included, and its denials are still handed back"() {
+        when:
+        def left = settlement.salvage('gnomish/k1', {
+            false
+        } as KeptWorkSalvage)
+        left.disposeBoxes()
+
+        then:
+        left.denials()*.identity() == [
+            new DenialIdentity(START, '1')
+        ]
+        !removed()
+    }
+
+    def "D16: a settlement stops and reads every box, holds each that has a denial, and hands back all their denials"() {
+        given: 'two kept boxes, each guard holding the first denial of its own start'
+        def other = 'fedcba9876543210fedcba9876543210'
+        docker.onRun = { List<String> args ->
+            if (args == DockerLifecycleCommands.listStamped(ObjectKind.CONTAINER, ownership.boxesOf('k1'))) {
+                return DockerResult.of(0, 'gnomish-box-k1-old1\ngnomish-box-k1-old2\n', '')
+            }
+            if (args[0] == 'logs') {
+                return DockerResult.of(0, '', lines([
+                    args.last().endsWith('old1') ? deny(1) : deny(1, other)
+                ]))
+            }
+            DockerResult.of(0, '', '')
+        }
+
+        when:
+        def left = settlement.disposeAll()
+
+        then: 'both are stopped and kept'
+        docker.runs.contains(DockerCommands.stop('gnomish-box-k1-old1'))
+        docker.runs.contains(DockerCommands.stop('gnomish-box-k1-old2'))
+        left.denials()*.identity() == [
+            new DenialIdentity(START, '1'),
+            new DenialIdentity(other, '1')
+        ]
+        !docker.runs.any { it.take(2) == ['rm', '-f'] }
+
+        when:
+        left.disposeBoxes()
+
+        then: 'the handle disposes both'
+        docker.runs.contains(DockerCommands.removeContainer('gnomish-box-k1-old1'))
+        docker.runs.contains(DockerCommands.removeContainer('gnomish-box-k1-old2'))
+    }
+
+    private KeptGuardDenials run(String operation) {
+        switch (operation) {
+            case 'disposeAll': return settlement.disposeAll()
+            case 'salvage': return settlement.salvage('gnomish/k1', {
+                true
+            } as KeptWorkSalvage)
+            default: return settlement.release()
+        }
+    }
+
+    /** Whether any object of the kept box was removed (a salvage helper's own removal is not one). */
+    private boolean removed() {
+        docker.runs.any {
+            it in [
+                DockerCommands.removeContainer('gnomish-box-k1-old1'),
+                GuardCommands.removeGuard(old),
+                DockerCommands.removeVolume('gnomish-vol-k1-old1')
+            ]
+        }
+    }
+
+    /** The operation keeps the box, guard included, and hands back the denial; the handle removes it. */
+    private boolean survivesUntilTheHandle(String operation) {
+        def left = run(operation)
+        assert left.denials()*.identity() == [
+            new DenialIdentity(START, '1')
+        ]
+        assert docker.runs.contains(DockerCommands.stop('gnomish-box-k1-old1'))
+        assert !removed()
+        left.disposeBoxes()
+        assert docker.runs.contains(DockerCommands.removeContainer('gnomish-box-k1-old1'))
+        assert docker.runs.contains(GuardCommands.removeGuard(old))
+        assert docker.runs.contains(DockerCommands.removeVolume('gnomish-vol-k1-old1'))
+        true
     }
 
     def "the run's keep stops and --discard-work disposes every box of the key, whoever created it"() {
@@ -183,7 +340,7 @@ class KeptBoxSettlementSpec extends Specification {
 
         when:
         settlement.stopAll()
-        settlement.disposeAll()
+        settlement.disposeAll().disposeBoxes()
 
         then: 'no tenure is excepted: three listings each'
         docker.runs.count { it.contains('--format') } == 6

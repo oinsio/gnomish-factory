@@ -33,8 +33,31 @@ final class SweepVerdictEmitter {
             SweepVerdictCategory category,
             String reason,
             @Nullable Duration age) {
+        emitRemoval(c, name, category, reason, age, null);
+    }
+
+    /**
+     * A removal that was reached, with the count of the denials read from the guard it took
+     * (design D17 of fix-egress-denial-channel; NFR-O3): null when it read no guard.
+     */
+    void emitRemoval(
+            SandboxLifecycleClassification c,
+            String name,
+            SweepVerdictCategory category,
+            String reason,
+            @Nullable Duration age,
+            @Nullable Integer guardDenials) {
         listener.onVerdict(new SweepVerdict(
-                category, name, roleLabel(c), c.mode().label(), c.baseTaskKey(), reason, age, null, stampOf(c)));
+                category,
+                name,
+                roleLabel(c),
+                c.mode().label(),
+                c.baseTaskKey(),
+                reason,
+                age,
+                null,
+                stampOf(c),
+                guardDenials));
     }
 
     /**
@@ -57,7 +80,8 @@ final class SweepVerdictEmitter {
                 reason,
                 age,
                 source,
-                stampOf(c)));
+                stampOf(c),
+                null));
     }
 
     /**

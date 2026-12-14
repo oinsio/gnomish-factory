@@ -26,7 +26,7 @@ class SweepVitalAssemblerSpec extends Specification {
 
     private static SweepVerdict verdict(SweepVerdictCategory category, String taskKey = 'task-1', Duration age = null) {
         new SweepVerdict(category, 'obj', 'main-box', 'tracked', taskKey, 'reason', age,
-                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE)
+                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE, null)
     }
 
     // NFR-O1: "no tick yet" is its own state, distinct from a tick that counted zero.

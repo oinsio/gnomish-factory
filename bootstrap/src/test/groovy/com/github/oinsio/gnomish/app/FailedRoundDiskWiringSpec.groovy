@@ -37,7 +37,7 @@ class FailedRoundDiskWiringSpec extends PendingRoundFlowSpecBase {
             box
         }, runner, clone, TASK, cell)
         def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, clone, TASK, cell, new VirtualClock()),
-                null, null, objects(), new RemoteAttemptDelivery(runner, clone, TASK), cell, null, probe, GitAttemptChanges.in(runner, clone))
+                NoCommandCheckEnvironments.SOURCE, null, objects(), new RemoteAttemptDelivery(runner, clone, TASK), cell, null, probe, GitAttemptChanges.in(runner, clone))
         def host = newAssembly(FakeAgentSupport.propertiesFor('plain-round'), VirtualTimeEquipment.on(new VirtualClock()))
         def order = new RunOrder(clone, null, pipeline(), false)
         def described = host.describe(order, new DescribeMedium.Host(clone), [], host.openLaw(LawBinding.workingTree(clone))) as DescribedLaw

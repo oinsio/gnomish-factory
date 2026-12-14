@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -62,9 +63,10 @@ final class CheckRoundAnswers {
     }
 
     /**
-     * The polled check of a round that ended: its answer, the outcome naming its status, and the
+     * The polled check of a round that ended: its answer, the outcome naming its status, the
      * usage the round reported, which a judge check's participant entry carries (FR4 of
-     * extract-agent-round-runner).
+     * extract-agent-round-runner), and the round's denials, which the check's result carries (D14
+     * of fix-egress-denial-channel).
      *
      * @param executor the executor the check's rounds ran, as {@link DescribedExecutors} names it;
      *     never null
@@ -76,12 +78,13 @@ final class CheckRoundAnswers {
         return new PolledCheck(
                 of(result),
                 new CheckOutcome(executor, result.status(), resumedKey),
-                result.usage().byModel());
+                result.usage().byModel(),
+                result.denials());
     }
 
     /**
-     * The polled check the engine resolved to {@code failed}: a timeout, an undelivered attempt. No
-     * round reported it, so it carries no usage.
+     * The polled check the engine resolved to {@code failed}: an undelivered attempt. No request was
+     * made, so it carries no usage and no denial.
      *
      * @param executor the executor the check names, as {@link DescribedExecutors} names it; never null
      * @param failed the failure the engine resolved the check to; never null
@@ -90,6 +93,6 @@ final class CheckRoundAnswers {
      */
     static PolledCheck polled(
             RoundExecutor executor, ExecutionResult.Failed failed, @Nullable UntrustedText resumedKey) {
-        return new PolledCheck(of(failed), new CheckOutcome(executor, failed, resumedKey), Map.of());
+        return new PolledCheck(of(failed), new CheckOutcome(executor, failed, resumedKey), Map.of(), List.of());
     }
 }

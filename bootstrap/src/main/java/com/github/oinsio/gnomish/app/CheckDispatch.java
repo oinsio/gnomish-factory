@@ -86,7 +86,8 @@ final class CheckDispatch {
                     return new BoundCheck(
                             pins.guarding(bound.executor(), check, describe, workspace),
                             bound.adoption(),
-                            bound.release());
+                            bound.release(),
+                            bound.denials());
                 };
                 yield new CheckRound(binder, check, retry, input, known.changes());
             }

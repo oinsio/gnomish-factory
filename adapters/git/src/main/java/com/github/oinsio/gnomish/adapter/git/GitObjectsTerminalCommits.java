@@ -1,12 +1,15 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.adapter.git.state.InterruptedRoundDenials;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.gitobjects.TreeEdit;
 import java.util.List;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -101,6 +104,55 @@ final class GitObjectsTerminalCommits {
                         writer.metadata(taskId, ServiceCommitMessages.trackerWriteConfirmed())),
                 TaskLifecycleEvent.RESUMED,
                 closing);
+    }
+
+    /**
+     * The denials commit (design D16 of fix-egress-denial-channel), the sibling of {@link
+     * #clearPending} and landed exactly as it is: the registered commit's {@code task.json} with
+     * {@code denials} appended by identity ({@link InterruptedRoundDenials}), the commit on the
+     * reading's tip, the register moving to it over the range {@code closing} judged. No other path
+     * is edited, so the commit records no outcome and moves no position.
+     *
+     * <p>It takes the receipt's label, {@link TaskLifecycleEvent#RESUMED}, for the receipt's reason
+     * (above): the label names this write in the {@code GitTaskRepositoryException} of a failure and
+     * in the anchor line, and decides nothing — {@link TaskLifecycleCommitWriter#build} compares it
+     * with {@code ABORTED} only.
+     *
+     * @param gitObjects the bare-object facade the registered commit is read through
+     * @param writer the lifecycle commit builder bound to this write's timestamp and identity
+     * @param taskId the task whose kept guard was read
+     * @param closing the pair the commit lands on, its range judged
+     * @param denials what the guard held that no record reports
+     * @return whether the commit landed: not when the registered commit carries no envelope or the
+     *     list already holds every entry
+     */
+    static boolean appendInterruptedDenials(
+            GitObjects gitObjects,
+            TaskLifecycleCommitWriter writer,
+            String taskId,
+            LifecycleRange.Closing closing,
+            List<Denial> denials) {
+        ObjectId registered = closing.registered();
+        if (!gitObjects.exists(registered, EnvelopePaths.TASK_JSON_PATH)) {
+            log.debug("denials commit for task {} is not written: the registered commit carries no envelope", taskId);
+            return false;
+        }
+        Optional<TaskJsonDto> appended = InterruptedRoundDenials.appended(
+                writer.readCommitted(taskId, registered, TaskLifecycleEvent.RESUMED)
+                        .dto(),
+                denials);
+        if (appended.isEmpty()) {
+            log.debug("denials commit for task {} is not written: the list already holds every entry", taskId);
+            return false;
+        }
+        writer.build(
+                taskId,
+                PairCommitWrite.Draft.of(
+                        writer.putTaskJson(taskId, appended.get(), TaskLifecycleEvent.RESUMED),
+                        writer.metadata(taskId, ServiceCommitMessages.interruptedDenials())),
+                TaskLifecycleEvent.RESUMED,
+                closing);
+        return true;
     }
 
     /**

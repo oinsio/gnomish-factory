@@ -27,6 +27,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.InstantSource;
+import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -147,7 +148,11 @@ public final class GitTaskRepository implements TaskLifecycleStore {
                 };
 
         Path worktree = ensureWorktree(taskId);
-        TaskJsonDto dto = TaskJsonMapper.toDto(context, baseCommit, clock.instant(), null, null, false, pin);
+        TaskJsonDto dto = TaskJsonMapper.toDto(
+                new TaskRecord(context, baseCommit, clock.instant(), null, null, false, pin, List.of()),
+                null,
+                null,
+                false);
         StateFileWrite.write(worktree, taskId, initialState, TaskLifecycleEvent.STARTED);
         writeAndCommit(taskId, worktree, dto, TaskLifecycleEvent.STARTED);
     }
@@ -217,14 +222,7 @@ public final class GitTaskRepository implements TaskLifecycleStore {
         // no tracker write (a manual run's park, design D8 of make-run-headless) sets no marker, and
         // Aborted's tracker write is best-effort and carries none either way.
         boolean pending = trackerWrite == TrackerWrite.OWED && !(outcome instanceof TaskOutcome.Aborted);
-        TaskJsonDto dto = TaskJsonMapper.toDto(
-                current.context(),
-                current.baseCommit(),
-                current.createdAt(),
-                outcome,
-                lastEscalation,
-                pending,
-                current.pin());
+        TaskJsonDto dto = TaskJsonMapper.toDto(current, outcome, lastEscalation, pending);
         String json = serialize(taskId, dto, event);
         // Idempotence (design D8 of make-run-headless; crash-consistency item 8): a park re-recorded
         // identically leaves the tip as it is — the record is already there, and a commit of it would

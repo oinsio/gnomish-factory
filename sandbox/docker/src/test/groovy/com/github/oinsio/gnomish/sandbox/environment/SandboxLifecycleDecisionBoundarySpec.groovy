@@ -21,7 +21,7 @@ class SandboxLifecycleDecisionBoundarySpec extends SandboxLifecycleDecisionSpecB
                 running(NOW - MIN_AGE, NOW - MIN_AGE),
                 LIVE,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].reason() == OwnershipVerdict.OWNED_BY_TENURE.reason()
@@ -33,7 +33,7 @@ class SandboxLifecycleDecisionBoundarySpec extends SandboxLifecycleDecisionSpecB
                 running((NOW - MIN_AGE).plusNanos(1), (NOW - MIN_AGE).plusNanos(1)),
                 LIVE,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[1].reason() == 'under minimum object age'
@@ -68,7 +68,7 @@ class SandboxLifecycleDecisionBoundarySpec extends SandboxLifecycleDecisionSpecB
                 running(OLD, (NOW - MANUAL_THRESHOLD).plusNanos(1)),
                 NO_VERDICT,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.CHECKED_ALIVE
@@ -80,7 +80,7 @@ class SandboxLifecycleDecisionBoundarySpec extends SandboxLifecycleDecisionSpecB
                 running(OLD, NOW - MANUAL_THRESHOLD),
                 NO_VERDICT,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[1].category() == SweepVerdictCategory.STOPPED_ORPHAN
@@ -94,7 +94,7 @@ class SandboxLifecycleDecisionBoundarySpec extends SandboxLifecycleDecisionSpecB
                 stopped(OLD, (NOW - REAP).plusNanos(1)),
                 UNOWNED,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.KEPT_UNDER_THRESHOLD
@@ -106,7 +106,7 @@ class SandboxLifecycleDecisionBoundarySpec extends SandboxLifecycleDecisionSpecB
                 stopped(OLD, NOW - REAP),
                 UNOWNED,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[1].category() == SweepVerdictCategory.DISPOSED_AGED

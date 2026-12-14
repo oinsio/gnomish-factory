@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
+import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -123,6 +124,7 @@ class ContainerModePipelineE2ESpec extends Specification implements BareGitRepoF
     // commit, factory-side push — end to end against a real HTTP-auth remote.
     // Scenario: sandbox/execution-environment / Command check runs in the box
     // Scenario: executor/agent-executor / Round in a container speaks the same protocol
+    // Scenario: sandbox/sandbox-egress / The probe's denial is no finding
     def "a container-mode run completes: rounds in the box, harvest, outside push, disposed environment"() {
         given: 'a container-mode runner over the fake-agent sandbox image'
         def image = FakeAgentSandboxImage.ensureBuilt('plain-round')
@@ -149,6 +151,10 @@ class ContainerModePipelineE2ESpec extends Specification implements BareGitRepoF
 
         and: 'the gnome round really ran inside the box: the fake agent wrote output.txt into the snapshot'
         gitOutput(cloneDir, 'ls-tree', '-r', '--name-only', snapshotSha).contains('output.txt')
+
+        and: 'M3 of fix-egress-denial-channel: the round was refused nothing, so its state.json records no denial — the box self-check\'s probe is no finding'
+        StateJsonMapper.readDto(UntrustedText.branchDocument(gitOutput(cloneDir, 'show', "${stateSha}:.gnomish-task/state.json")))
+                .attempts().last().denials() == []
 
         and: 'the completed tip is cleaned: no .gnomish-task/, the work is present'
         def tipTree = gitOutput(cloneDir, 'ls-tree', '-r', '--name-only', branch)

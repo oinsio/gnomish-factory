@@ -33,7 +33,8 @@ record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironment
 
     /**
      * Removes the objects of the box {@code name} by their names — the port's own {@code
-     * dispose()} of an environment that created that box, and {@link KeptBox#dispose}.
+     * dispose()} of an environment that created that box, {@link KeptBox#dispose}, and the sweep's
+     * removal of a key ({@link #dispose(String)}).
      *
      * @param name the name of the box, minted at its creation; never null
      */
@@ -53,10 +54,18 @@ record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironment
      * box's name (design D12 of harden-verification-integrity). A box found with only a volume or a
      * network left (a remnant) is removed the same way. Each removed box logs its own disposal
      * anchor; a key with no box left logs none, since nothing was disposed.
+     *
+     * <p>The sweep's own removal (design D17 of fix-egress-denial-channel): its guards were read just
+     * before, by {@code SweptGuardRead}, so each box is removed by its name here, not as a {@link
+     * KeptBox} — whose disposal is the resume's settlement alone ({@link KeptBoxSettlement}, design
+     * D16; {@code GuardLogReadOwnerSpec}).
      */
     @Override
     public void dispose(String environmentKey) {
-        new KeptBoxes(docker).find(new StampSelector(environmentKey, null)).forEach(KeptBox::dispose);
+        new KeptBoxes(docker)
+                .find(new StampSelector(environmentKey, null)).stream()
+                        .map(KeptBox::name)
+                        .forEach(this::dispose);
     }
 
     private static void disposed(String environmentKey) {

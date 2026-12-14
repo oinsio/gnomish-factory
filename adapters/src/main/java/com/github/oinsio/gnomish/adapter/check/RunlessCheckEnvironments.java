@@ -3,8 +3,10 @@ package com.github.oinsio.gnomish.adapter.check;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
+import java.util.List;
 
 /**
  * The check environment source of the installation's command runner, before any run is bound to it
@@ -28,4 +30,10 @@ record RunlessCheckEnvironments() implements CheckEnvironmentSource {
     /** Nothing was acquired, so nothing is held across a chain. */
     @Override
     public void chainEnded(AttemptKey key) {}
+
+    /** Nothing was acquired, so no box is held whose denials to read. */
+    @Override
+    public List<Denial> heldBoxDenials() {
+        return List.of();
+    }
 }

@@ -61,8 +61,8 @@ class ProviderRoundGateClosingSpec extends ProviderRoundGateClosingSpecBase {
 
         where:
         name | outcome
-        'decided' | new ConsultOutcome.Decided(UntrustedText.agent('a'), null, REPORTED)
-        'cannot decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no option fits'), REPORTED)
+        'decided' | new ConsultOutcome.Decided(UntrustedText.agent('a'), null, REPORTED, [])
+        'cannot decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no option fits'), REPORTED, [])
     }
 
     // Scenario: lifecycle/provider-conditions / Time alone closes nothing

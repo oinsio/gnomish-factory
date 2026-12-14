@@ -159,7 +159,7 @@ class ProgramStageExecutorSpec extends Specification {
         def prior = new CheckResult(new CheckRef(0, UntrustedText.manifest('lint')),
                 new Verdict.Fail([
                     new Finding('unused import', 'A.java:3', null)
-                ]), Duration.ZERO, Severity.BLOCKING)
+                ]), Duration.ZERO, Severity.BLOCKING, [])
 
         when:
         executor(program, rounds, [maxTurns: 3, style: 'strict'])

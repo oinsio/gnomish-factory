@@ -19,7 +19,7 @@ class PendingEntriesSpec extends Specification {
     private static final PendingSubject CHECK = new PendingSubject.Check(new CheckRef(0, UntrustedText.manifest('executor:ci')))
 
     private static PendingPollRecord entry(PendingSubject subject, RoundToken token, int attempt, String key = 'k') {
-        new PendingPollRecord(subject, attempt, token, new PendingKey(key), SINCE)
+        new PendingPollRecord(subject, attempt, token, new PendingKey(key), SINCE, [])
     }
 
     // D11, item 13: identity, never presence — the token names the round, the attempt confirms it

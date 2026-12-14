@@ -8,8 +8,10 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The identities of the denials a branch tip already records — across {@code state.json}'s
- * attempts and {@code task.json}'s {@code cannotExecute} escalation (FR7 of
- * fix-denial-attribution-durability).
+ * attempts, {@code task.json}'s {@code cannotExecute} escalation (FR7 of
+ * fix-denial-attribution-durability) and {@code task.json}'s interrupted-round denials (FR16 of
+ * fix-egress-denial-channel, design D16), so a kept guard whose denials the denials commit already
+ * recorded merges to nothing on the next settlement.
  *
  * <p>What the read of a kept guard merges against at resume (design D10, D13 of
  * fix-egress-denial-channel): that guard is read from its beginning, and these identities turn
@@ -18,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Entries with no identity — documents written before the field existed, and loss markers —
  * contribute nothing, so they keep the pre-change behaviour of being re-read and re-attached.
  *
- * <p>Implements FR7 of fix-denial-attribution-durability.
+ * <p>Implements FR7 of fix-denial-attribution-durability; FR16 of fix-egress-denial-channel.
  */
 public final class RecordedDenialIdentities {
 
@@ -36,8 +38,11 @@ public final class RecordedDenialIdentities {
         if (state != null) {
             state.attempts().forEach(attempt -> collect(attempt.denials(), identities));
         }
-        if (task != null && task.lastEscalation() instanceof EscalationReportDto.CannotExecute escalation) {
-            collect(escalation.denials(), identities);
+        if (task != null) {
+            if (task.lastEscalation() instanceof EscalationReportDto.CannotExecute escalation) {
+                collect(escalation.denials(), identities);
+            }
+            collect(task.interruptedRoundDenials(), identities);
         }
         return Set.copyOf(identities);
     }

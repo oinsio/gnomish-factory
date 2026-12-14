@@ -1,10 +1,13 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.adapter.git.OriginReconciliation;
-import com.github.oinsio.gnomish.adapter.git.TaskBranchRefs;
+import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.TrackerWrite;
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
+import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
+import java.nio.file.Path;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -13,12 +16,39 @@ import org.slf4j.LoggerFactory;
  * of add-sandbox-core): the sweep, completion, park, abort and keep paths — every write that closes
  * a container run. Reading the branch back is the opposite direction and belongs to {@link
  * ContainerTipReader}.
+ *
+ * <p>An instance per run, built by {@link ContainerRunSupport} over the run's own collaborators:
+ * the rounds whose box it disposes or stops, the lifecycle store whose push replicates each record
+ * (FR1, FR6 of fix-lifecycle-push), and the tip reader its remote reconciliation reads from.
  */
 final class ContainerRunTermination {
 
     private static final Logger log = LoggerFactory.getLogger(ContainerRunTermination.class);
 
-    private ContainerRunTermination() {}
+    private final SandboxLifecyclePass sandboxLifecyclePass;
+    private final ContainerRounds rounds;
+    private final TaskLifecycleStore taskRepository;
+    private final ContainerTipReader reader;
+    private final OriginReconciliation origin;
+    private final Path cloneDir;
+    private final String taskId;
+
+    ContainerRunTermination(
+            SandboxLifecyclePass sandboxLifecyclePass,
+            ContainerRounds rounds,
+            TaskLifecycleStore taskRepository,
+            ContainerTipReader reader,
+            OriginReconciliation origin,
+            Path cloneDir,
+            String taskId) {
+        this.sandboxLifecyclePass = sandboxLifecyclePass;
+        this.rounds = rounds;
+        this.taskRepository = taskRepository;
+        this.reader = reader;
+        this.origin = origin;
+        this.cloneDir = cloneDir;
+        this.taskId = taskId;
+    }
 
     /**
      * Runs the startup sweep-lifecycle pass (FR6, FR7 of add-serve-sandbox-lifecycle): {@code run}
@@ -28,9 +58,9 @@ final class ContainerRunTermination {
      * governed by age alone. A missing Docker runtime — or any other failure of the pass — is
      * logged and swallowed here, never a failed run: the sweep is hygiene, not the task.
      */
-    static void sweepOrphans(ContainerRunSupport support) {
+    void sweepOrphans() {
         try {
-            String summary = support.sandboxLifecyclePass.run(support.cloneDir, SweepOwnership.NONE);
+            String summary = sandboxLifecyclePass.run(cloneDir, SweepOwnership.NONE);
             if (!summary.isBlank()) {
                 log.info("gnomish run: {}", summary);
             }
@@ -47,12 +77,12 @@ final class ContainerRunTermination {
      * has landed (FR10 of harden-task-branch-contract). The push that follows each commit is the
      * repository decorator's (FR1, FR6 of fix-lifecycle-push), not this boundary's.
      */
-    static void completeAndDispose(ContainerRunSupport support, TaskOutcome.Completed completed) {
-        support.roundBox.dispose();
+    void completeAndDispose(TaskOutcome.Completed completed) {
+        rounds.dispose();
         // The completion's marker is owed on both paths: take's finish clears it on receipt, and a
         // manual run's cleanup commit removes it with the whole envelope at once.
-        support.taskRepository.recordOutcome(support.taskId, completed, TrackerWrite.OWED);
-        reconcileRemote(support);
+        taskRepository.recordOutcome(taskId, completed, TrackerWrite.OWED);
+        reconcileRemote();
     }
 
     /**
@@ -63,16 +93,16 @@ final class ContainerRunTermination {
      * the time this runs, so no in-box channel is involved — and by that change's FR17 this is the
      * last factory-side commit until the box is disposed.
      */
-    static void recordPark(ContainerRunSupport support, TaskOutcome outcome, TrackerWrite trackerWrite) {
-        support.taskRepository.recordOutcome(support.taskId, outcome, trackerWrite);
+    void recordPark(TaskOutcome outcome, TrackerWrite trackerWrite) {
+        taskRepository.recordOutcome(taskId, outcome, trackerWrite);
     }
 
     /**
      * The terminal write's receipt (FR10 of harden-task-branch-contract): the cleared pending
      * marker, so a later resume reads the park as settled rather than orphaned.
      */
-    static void confirmTerminalWrite(ContainerRunSupport support) {
-        support.taskRepository.confirmTerminalWrite(support.taskId);
+    void confirmTerminalWrite() {
+        taskRepository.confirmTerminalWrite(taskId);
     }
 
     /**
@@ -80,8 +110,8 @@ final class ContainerRunTermination {
      * commit stripping {@code .gnomish-task/} from the tip, run only once the tracker finish has
      * landed. No live box is required — the state commit was the last in-box commit (D15, D19).
      */
-    static void finishCleanup(ContainerRunSupport support) {
-        support.taskRepository.finishCleanup(support.taskId);
+    void finishCleanup() {
+        taskRepository.finishCleanup(taskId);
     }
 
     /**
@@ -92,10 +122,10 @@ final class ContainerRunTermination {
      * this boundary's remote reconciliation runs: every caller of this method follows it with
      * {@code keepStopped}, so the touchpoint sits there once rather than in each recording arm.
      */
-    static void recordAborted(ContainerRunSupport support, TaskOutcome.Aborted outcome) {
+    void recordAborted(TaskOutcome.Aborted outcome) {
         // An Aborted record never carries the pending marker whatever is stated here; OWED names
         // take's best-effort tracker write, the one external effect an abort still has.
-        support.taskRepository.recordOutcome(support.taskId, outcome, TrackerWrite.OWED);
+        taskRepository.recordOutcome(taskId, outcome, TrackerWrite.OWED);
     }
 
     /**
@@ -105,11 +135,10 @@ final class ContainerRunTermination {
      * {@code resolveRef} — per design D3, so no third tip-reading implementation appears; a branch
      * that vanished from under the run is nothing to reconcile.
      */
-    private static void reconcileRemote(ContainerRunSupport support) {
-        support.gitObjects
-                .resolveRef(TaskBranchRefs.head(support.taskId))
-                .ifPresent(tip -> new OriginReconciliation(support.runner)
-                        .reconcile(support.taskId, "terminal-boundary", support.cloneDir, support.branch, tip.hex()));
+    private void reconcileRemote() {
+        reader.localTip()
+                .ifPresent(tip -> origin.reconcile(
+                        taskId, "terminal-boundary", cloneDir, TaskIdSanitizer.branchName(taskId), tip.hex()));
     }
 
     /**
@@ -126,13 +155,8 @@ final class ContainerRunTermination {
      * reconciliation here is the level-based net behind that push: a park whose recording push was
      * lost, or an abort whose last round's push was, is delivered now.
      */
-    static void keepStopped(ContainerRunSupport support) {
-        support.environments.stopKeeping();
-        reconcileRemote(support);
-    }
-
-    /** Disposes a kept environment left by a previous instance ({@code --discard-work}, FR6). */
-    static void disposeExistingEnvironment(ContainerRunSupport support) {
-        support.environments.disposeExisting();
+    void keepStopped() {
+        rounds.stopKeeping();
+        reconcileRemote();
     }
 }

@@ -86,7 +86,7 @@ class BriefingSectionsSpec extends Specification {
             new Verdict.Fail([
                 new Finding('tests are red', 'BuildSpec.groovy', null)
             ]),
-            Duration.ofSeconds(1), Severity.BLOCKING)
+            Duration.ofSeconds(1), Severity.BLOCKING, [])
         ]
 
         when:
@@ -102,7 +102,7 @@ class BriefingSectionsSpec extends Specification {
         def out = new StringBuilder()
         def feedback = [
             new CheckResult(new CheckRef(1, UntrustedText.manifest('external:ci')),
-            new Verdict.CannotVerify(UntrustedText.subprocess('ci unreachable'), UntrustedText.subprocess('')), Duration.ofSeconds(2), Severity.BLOCKING)
+            new Verdict.CannotVerify(UntrustedText.subprocess('ci unreachable'), UntrustedText.subprocess('')), Duration.ofSeconds(2), Severity.BLOCKING, [])
         ]
 
         when:
@@ -199,7 +199,7 @@ class BriefingSectionsSpec extends Specification {
             new Verdict.Fail([
                 new Finding('tests are red', 'BuildSpec.groovy', null)
             ]),
-            Duration.ofSeconds(1), Severity.BLOCKING)
+            Duration.ofSeconds(1), Severity.BLOCKING, [])
         ]
 
         when:

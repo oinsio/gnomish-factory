@@ -25,7 +25,7 @@ class PendingWriteSpec extends Specification {
 
     private static PendingPollRecord entry(int check, int attempt) {
         new PendingPollRecord(new PendingSubject.Check(new CheckRef(check, UntrustedText.factory('ci'))), attempt, TOKEN, new PendingKey('run-' + check),
-                Instant.EPOCH)
+                Instant.EPOCH, [])
     }
 
     def "FR20: the write's stage is the position's, its key and subject the last entry's"() {
@@ -64,7 +64,7 @@ class PendingWriteSpec extends Specification {
     }
 
     private static PendingPollRecord roundEntry(int attempt) {
-        new PendingPollRecord(PendingSubject.ROUND, attempt, TOKEN, new PendingKey('job-' + attempt), Instant.EPOCH)
+        new PendingPollRecord(PendingSubject.ROUND, attempt, TOKEN, new PendingKey('job-' + attempt), Instant.EPOCH, [])
     }
 
     private static ClosedRound closed(RoundClose close) {

@@ -42,7 +42,12 @@
         "reason" : null,
         "details" : null,
         "runUrl" : null,
-        "severity" : "blocking"
+        "severity" : "blocking",
+        "denials" : [ {
+          "message" : "egress denied: plugins.gradle.org:443",
+          "location" : "plugins.gradle.org:443/m2/x.pom",
+          "details" : "kind=http method=GET"
+        } ]
       } ],
       "denials" : [ ],
       "usage" : [ {
@@ -64,6 +69,32 @@
             "costUsd" : 0.1607
           }
         }
+      } ]
+    }, {
+      "taskId" : "manual-20260716-143502-x7",
+      "stage" : "implement",
+      "roundToken" : "4b7e1d0c9a8f7e6d5c4b3a291807f6e5d4c3b2a1",
+      "round" : 2,
+      "result" : "decisionNeeded",
+      "stop" : {
+        "type" : "decisionNeeded",
+        "question" : "Pin the client library or vendor it?",
+        "options" : [ "pin", "vendor" ],
+        "consultDenials" : [ {
+          "message" : "egress denied: pypi.org:443",
+          "location" : "pypi.org:443/simple/requests/",
+          "details" : "kind=http method=GET"
+        } ]
+      },
+      "startedAt" : "2026-07-16T14:40:00Z",
+      "checks" : [ ],
+      "denials" : [ ],
+      "usage" : [ {
+        "role" : "transform",
+        "executor" : "claude",
+        "provenance" : "absent",
+        "byTool" : [ ],
+        "byModel" : { }
       } ]
     } ]
   },
@@ -98,5 +129,10 @@
     "author" : "operator",
     "stage" : "plan",
     "at" : "2026-07-16T14:21:30Z"
-  }
+  },
+  "interruptedRoundDenials" : [ {
+    "message" : "egress denied: registry.npmjs.org:443",
+    "location" : "registry.npmjs.org:443/left-pad",
+    "details" : "kind=http method=GET"
+  } ]
 }

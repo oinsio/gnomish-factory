@@ -36,7 +36,7 @@ class StatePassFindingsSpec extends Specification {
             new Finding('w1', 'src/A.java:1', null),
             new Finding('w2', null, 'consider a guard')
         ])
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:lint')), pass, Duration.ofMillis(4), Severity.BLOCKING)
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:lint')), pass, Duration.ofMillis(4), Severity.BLOCKING, [])
         def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED_AT, [check], ExecutorUsage.none(), [], Stop.none())
         def state = new TaskState(new Position.AtStage('build'), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def mapper = TaskStateJson.mapper()
@@ -58,7 +58,7 @@ class StatePassFindingsSpec extends Specification {
     def "FR7: a pass without findings reads back as a pass without findings"() {
         given:
         def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:lint')),
-                new Verdict.Pass(null, []), Duration.ZERO, Severity.BLOCKING)
+                new Verdict.Pass(null, []), Duration.ZERO, Severity.BLOCKING, [])
         def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED_AT, [check], ExecutorUsage.none(), [], Stop.none())
         def state = new TaskState(new Position.AtStage('build'), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
 

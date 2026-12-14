@@ -139,7 +139,7 @@ final class ArbiterKillPoints {
 
     /** The asking round's commit as the live transition records it: consult on the stop, counted. */
     static TaskState asked(String taskId, RecordedConsult.Outcome outcome) {
-        def stop = REQUEST.consulted(new RecordedConsult(author(), DecisionScope.TASK, AT, outcome))
+        def stop = REQUEST.consulted(new RecordedConsult(author(), DecisionScope.TASK, AT, outcome, []))
         def round = AttemptRecords.identified(taskId, STAGE, AttemptRecords.TOKEN, 0,
                 AttemptRecord.Result.DECISION_NEEDED, AT, [], ExecutorUsage.none(), [], REQUEST)
                 .consulted(Participants.decision(author(), ExecutorUsage.none()), stop)

@@ -27,7 +27,7 @@ import spock.lang.Specification
 class PendingStateLagLandingSpec extends Specification {
 
     private static PendingWrite landed(PendingSubject subject) {
-        new PendingWrite('T-1', 'implement', new PendingPollRecord(subject, 3, RoundToken.of('0a1b2c'), new PendingKey('job'), Instant.EPOCH))
+        new PendingWrite('T-1', 'implement', new PendingPollRecord(subject, 3, RoundToken.of('0a1b2c'), new PendingKey('job'), Instant.EPOCH, []))
     }
 
     // FR10 (design D11 as amended 2026-11-25, F1 of task 6.4d): a pending round commit's landing settles

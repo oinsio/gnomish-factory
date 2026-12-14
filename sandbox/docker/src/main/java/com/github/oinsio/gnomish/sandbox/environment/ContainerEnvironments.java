@@ -168,26 +168,38 @@ public final class ContainerEnvironments {
     /**
      * The resume's settlement of the round boxes an earlier tenure of this task left (design D20 of
      * harden-verification-integrity): each — a container still running stopped first — has its guard
-     * read once from the recorded cursor, its un-harvested work salvaged by {@code work} in a salvage
-     * helper over its volume, and is then disposed with the helper. Never a box this tenure created.
+     * read once from its beginning, its un-harvested work salvaged by {@code work} in a salvage helper
+     * over its volume, and is then disposed with the helper, unless its guard holds a denial no record
+     * at the tip reports: such a box is kept, guard included, until the caller runs the returned
+     * handle (design D16 of fix-egress-denial-channel). Never a box this tenure created.
      *
      * {@code branch} is the task branch the kept boxes hold, {@code work} the salvage the helper
      * runs; an unreachable runtime throws {@code ContainerRuntimeUnavailableException}.
+     *
+     * @return the unreported denials of the kept guards and the handle that disposes their boxes
      */
-    public void salvageKept(String branch, KeptWorkSalvage work) {
-        settlement.salvage(branch, work);
+    public KeptGuardDenials salvageKept(String branch, KeptWorkSalvage work) {
+        return settlement.salvage(branch, work);
     }
 
-    /** {@link #salvageKept} without the salvage (design D22 of migrate-verify-to-executor-contract). */
-    public void releaseKept() {
-        settlement.release();
+    /**
+     * {@link #salvageKept} without the salvage (design D22 of migrate-verify-to-executor-contract).
+     *
+     * @return the unreported denials of the kept guards and the handle that disposes their boxes
+     */
+    public KeptGuardDenials releaseKept() {
+        return settlement.release();
     }
 
     /**
      * Disposes every box of this task's round key in the project, a kept one a dead instance left
-     * included ({@code --discard-work}, FR6), each found by its stamp as a {@link KeptBox}.
+     * included ({@code --discard-work}, FR6), each found by its stamp as a {@link KeptBox}, stopped
+     * and its guard read first; a box whose guard holds a denial no record at the tip reports is kept
+     * until the caller runs the returned handle (design D16 of fix-egress-denial-channel).
+     *
+     * @return the unreported denials of the kept guards and the handle that disposes their boxes
      */
-    public void disposeExisting() {
-        settlement.disposeAll();
+    public KeptGuardDenials disposeExisting() {
+        return settlement.disposeAll();
     }
 }

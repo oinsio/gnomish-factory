@@ -43,7 +43,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Implements FR2, FR3, FR4, FR7, NFR-R3, NFR-O1 of add-stage-engine; FR5 of split-logtext-leaves; FR1, FR2, FR7,
  * NFR-O1, UX3 of migrate-verify-to-executor-contract; FR4, M3 of extract-agent-round-runner; FR6, FR8, FR14 of
- * harden-verification-integrity; FR4 of add-subscription-limit-gate.
+ * harden-verification-integrity; FR4 of add-subscription-limit-gate; FR15 of fix-egress-denial-channel.
  */
 final class VerifyOrchestrator {
 
@@ -120,7 +120,7 @@ final class VerifyOrchestrator {
                 var start = clock.instant();
                 var ran = runCheck(check, ref, round, votes);
                 var duration = Duration.between(start, clock.instant());
-                var result = new CheckResult(ref, ran.verdict(), duration, check.severity());
+                var result = new CheckResult(ref, ran.verdict(), duration, check.severity(), ran.denials());
                 results.add(result);
                 Events.emit(listener, new EngineEvent.CheckFinished(key, result, ran.outcome()));
                 if (result.failsStage()) {
@@ -164,7 +164,7 @@ final class VerifyOrchestrator {
                 votes.add(Participants.verdict(ran.name(), votes.size(), polled.byModel()));
             }
             UnverifiedCheckLines.warnIfCannotVerify(log, check, ref, verdict);
-            return new Ran(verdict, polled.outcome());
+            return new Ran(verdict, polled.outcome(), polled.denials());
         } catch (RunEndingRefusal refused) {
             throw refused; // the run's refusal, never the check's failure (D3 of add-subscription-limit-gate)
         } catch (RuntimeException ex) {
@@ -180,10 +180,14 @@ final class VerifyOrchestrator {
                     StackTraces.render(ex));
             return new Ran(
                     VerdictDerivation.derive(CheckRoundAnswers.of(failed), Threshold.DEFAULT),
-                    new CheckOutcome(ran, failed, null));
+                    new CheckOutcome(ran, failed, null),
+                    List.of());
         }
     }
 
-    /** A check's verdict and its outcome. */
-    private record Ran(Verdict verdict, CheckOutcome outcome) {}
+    /**
+     * A check's verdict, its outcome and the denials of its requests, which only the check's result
+     * carries: the verdict is derived without them (D15 of fix-egress-denial-channel).
+     */
+    private record Ran(Verdict verdict, CheckOutcome outcome, List<Denial> denials) {}
 }

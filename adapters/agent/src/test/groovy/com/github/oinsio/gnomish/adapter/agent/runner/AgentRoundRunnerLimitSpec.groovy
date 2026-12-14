@@ -63,6 +63,6 @@ class AgentRoundRunnerLimitSpec extends Specification {
 
     private static String report(EscalationReport escalation) {
         def context = new TaskContext('TASK-7', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
-        new StatusTextRenderer().renderFull(StatusReport.build(context, TaskState.atStageStart('build'), escalation, null))
+        new StatusTextRenderer().renderFull(StatusReport.build(context, TaskState.atStageStart('build'), escalation, null, []))
     }
 }

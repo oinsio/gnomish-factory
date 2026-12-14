@@ -568,6 +568,16 @@ bodies) and attached to the round that caused it. Where to look:
   all, so what its guard blocked is under the escalation rather than under
   `attempts[]`. Read both: an exfiltration attempt is *more* likely on the
   round that hung than on the ones that completed
+- `status.json` — `attempts[].checks[].denials[]` and
+  `attempts[].stop.consultDenials[]`, the denials of a check's own box and of
+  an arbiter's consult; `gnomish status` prints them under the round, behind
+  the check's label or behind `consult:` (see *A check's denials, a
+  consult's, and an interrupted round's* below)
+- `status.json` — the top-level `interruptedRoundDenials[]`, and in
+  `gnomish status` the heading `Interrupted round (not finished):` after the
+  attempts: the denials of a round no process finished, recorded from its
+  kept box's guard when the task was resumed. The task branch's `task.json`
+  holds the same list under the same name
 
 Denials are observability, never a gate: a round that denied something still
 passes if its checks pass. Reading them (UX3):
@@ -578,27 +588,225 @@ passes if its checks pass. Reading them (UX3):
   treat as a possible exfiltration attempt or injected instruction; read the
   round trace before returning anything.
 
-**Loss markers.** An empty `denials[]` means "nothing was blocked". Where the
-factory can see that denial data was *lost* instead, it says so in the same
-list, as an entry whose message starts with `egress denial log truncated` or
-`egress denials may be lost` — so "no denials" is never confused with "no
-data". Two cases produce one:
-
-- *truncated* — the read filled its tail window, so the guard's own log
-  dropped older lines of that window before anything parsed them. The entry
-  names the window it can bound. Expect it after a denial storm; the denials
-  you can see are a floor, not a total.
-- *may be lost* — the box's guard container was replaced while denials of the
-  previous one were already recorded, and its log went with it. The entry
-  names the recorded source and the live one.
-
-Neither gates anything, and neither means the task misbehaved — it means the
-denial record for that stretch is incomplete. Treat an unrecognized-host
-judgement call under a loss marker as unresolved, not as clean.
-
 Keep the list minimal — every entry is a channel. Wildcards are supported by
 the guard config but name no single destination, so the self-check's
 allowlisted-pass probe skips when the list holds only wildcards.
+
+### A check's denials, a consult's, and an interrupted round's
+
+<!-- implements FR14, FR15, FR16, FR17, FR18, FR19, FR20, FR22, FR23, NFR-O3, UX5, UX6, UX7 of fix-egress-denial-channel -->
+
+The gnome's round is not the only thing that runs behind a guard. A `command`
+or `shell` check runs in the attempt's verification box, a `judge` check and an
+arbiter's consult each run in a box of their own, and each of those boxes has
+its own guard. What each guard refused is recorded with the work that ran
+behind it, so a denial never lands under the wrong owner.
+
+**A check's denials.** When a check's request ends, the factory reads the
+guard of its box and records what it refused with that check's result, apart
+from the round's own denials. Several checks that share one verification box
+each keep exactly their own denials. A check that answered `pending` keeps the
+denials of its earlier requests, also when another factory process made the
+request that completed it. In `gnomish status` such a denial is printed under
+the round as `<check label>: egress denial: <message> (<location>)`; in
+`status.json` it is under that check, `checks[].denials[]`. A check that ran on
+the host, with no box, carries an empty list, and the self-check's own probe
+of a check box is no denial of the check's.
+
+A check's denial explains its failure to you, never to the gnome: it changes
+no check verdict, no stage outcome and no feedback a retry gets. Typically a
+`command` check that failed with a download error shows the registry it was
+refused; add the entry and return the task.
+
+**A consult's denials.** The denials of every request of an arbiter's consult
+are recorded with the consult, on the asking round's decision request, a
+retried consult included: `consult: egress denial: …` under the round in
+`gnomish status`, `stop.consultDenials[]` in `status.json`. They change no
+decision, they are in no text the gnome's next round receives, and the tracker
+never shows them.
+
+**A request that threw.** A check's or a consult's request that throws after
+its box was bound still keeps the denials read from its box: the check
+answers as an infrastructure failure with the reason `no-result`, which is
+not retried, or the consult answers as one that could not consult, and one
+`[GF219]` ERROR names the role, the executor and the cause. The same holds for
+a request whose box release throws. A provider hold that ends the run passes
+unchanged, so no record carries that request's denials; one `[GF220]` WARN
+gives their number, never a destination. A read of the guard that fails is
+one `[GF218]` WARN and fails nothing.
+
+**An interrupted round's denials.** A round whose process was killed has no
+attempt record and no escalation: nothing finished it. Its round box is kept,
+and its guard still holds what the gnome was refused. Before a resume, a
+`--discard-work` or the cleanup of a delivered task removes a kept box, the
+factory reads the box's guard and compares what it holds with what the
+task's records at the registered commit already report, by denial identity.
+What no record reports goes where the registered commit allows:
+
+```mermaid
+flowchart TD
+    Read["kept box: guard read,<br/>new denials found"] --> Tip{"registered commit"}
+    Tip -->|"ordinary tip"| Commit["denials commit,<br/>then the box goes"]
+    Tip -->|"interrupted verification,<br/>resumed"| Round["resumed round's<br/>attempt record"]
+    Tip -->|"pending round, or<br/>delivered task"| Line["one GF222 line only"]
+```
+
+- **On an ordinary tip** (a round killed mid-way, a recorded park or abort,
+  `--discard-work`) the denials are appended, once each, to the task's
+  *interrupted-round denials* by a commit of the factory's own,
+  `gnomish: task interrupted-denials`. It rewrites `task.json` and nothing
+  else, records no outcome and moves no position, so the next pickup does
+  what it would have done without it. It lands before the box is removed and
+  before the resumed round, or the commit that records the resume, is
+  written. A commit that cannot land leaves the box, guard included, in
+  place for the next resume. A kill anywhere in between loses nothing: the
+  next resume reads the same guard and records each denial exactly once. A
+  guard whose denials an earlier resume already recorded adds nothing and is
+  removed.
+- **On an interrupted verification that is resumed** the factory writes no
+  commit, because one would erase the verification the next pickup must
+  resume. The box is removed at once, after one `[GF222]` line, and the round
+  whose verification is resumed takes the denials into its own attempt
+  record. You then find them under that round in `gnomish status`, not in the
+  interrupted-round section. One window remains: if this process is killed
+  too, after the box is removed and before the verification's closing commit,
+  the `[GF222]` line is the denials' only trace.
+- **On any other interrupted verification (a pending round), or on a
+  delivered task** whose envelope is gone, no record can take them: the
+  `[GF222]` line is their only trace, and the box is removed.
+
+A kept guard with nothing new is removed with its box and writes nothing. A
+kept guard that cannot be read does not stop the resume: it records nothing,
+and one DEBUG line names the box.
+
+In `gnomish status` the interrupted-round denials follow the attempts:
+
+```text
+Interrupted round (not finished):
+  egress denial: egress denied: registry.npmjs.org:443 (registry.npmjs.org:443/left-pad)
+```
+
+In `status.json` they are the top-level `interruptedRoundDenials[]`, in the
+finding shape every denial takes and without its identity; the field is
+absent when the list is empty. The tracker's reports and `gnomish status`'s
+task list do not show them. Read them as the round they say: work that was
+refused a destination and never got to finish. A host there that you do not
+recognize deserves the same suspicion as one on a round that hung.
+
+The guard of a kept box is not removed before the box: the sweep keeps it with
+its box and the aged reaper reads it before it removes both (see *Keep,
+resume, cleanup*, below).
+
+### How a denial reaches the report
+
+<!-- implements FR1, FR4, FR5, FR6, FR8, NFR-O1, NFR-O2, NFR-R1, UX1, UX2, UX3, UX4 of fix-egress-denial-channel -->
+
+The guard writes one **denial record** for every request it refuses, up to
+the cap described under *Overflow findings* below: one line of JSON on its **record stream**, the guard container's standard
+error, which nothing else writes. The guard process itself prints only its
+errors, on standard output, and the factory never reads that half: a line
+there is never taken for a denial, whatever text it holds. A denial is
+therefore listed only when the guard composed its record, and allowed
+traffic, however much of it, writes nothing that could push a denial out of
+the read.
+
+Each **guard start** (every run of the guard, including a restart of the
+same container) has its own id and numbers its records from one. The
+denial's **denial identity** is that id and that number, so two starts that
+both wrote a record numbered one are both listed, each once. The identity
+stays out of `status.json` and `gnomish status`.
+
+The self-check's own refused request is not a denial of yours. Its probe
+host, `selfcheck-denied.gnomish.invalid`, is refused once at the start of
+every guard start, and the guard types that first refusal as the
+self-check's: it never appears in `denials[]`, so a round that was refused
+nothing shows no denial. Any later request to the same host, made by a
+process in the box, is listed as an ordinary denial. After the probe is
+refused, the self-check reads its record back through the same reader every
+denial takes; when the record does not arrive within ten reads half a
+second apart, the self-check fails on the `denied-host` probe and the box
+is rejected like any box that fails its self-check, before any gnome
+process runs in it.
+
+A line of the record stream that is not one whole record (a record text
+with anything before or after it, a record of a type the factory does not
+know) is dropped, and each read that dropped lines writes one `[GF119]`
+WARN naming the box and the count.
+
+**Loss markers.** An empty `denials[]` means "nothing was blocked". When the
+factory can see that records were *lost* instead, it says so in the same
+list, as an entry whose message starts with `egress denial records lost:`
+and gives the count: "N record(s) of the guard were not read", with the
+guard start and the record numbers on either side of the gap. So "no
+denials" is never confused with "no data". The count comes from the guard's
+own numbering: a read that sees record 7 after record 4 of one start knows
+that exactly two records were not read. Two things cause a gap: records
+that left the read's window before it ran, and a record the guard numbered
+but could not write. Each gap also writes one `[GF216]` WARN.
+
+A loss is never guessed from the size of a read, so a read that returned
+its whole window with unbroken numbering carries no marker. A retried
+attempt runs in a new box with a new guard, so it shows no marker when
+nothing was lost, even when the previous attempt recorded denials.
+
+**Overflow findings.** One guard start writes at most 200 denial records.
+Every further denial is still refused exactly as before; it just gets no
+record of its own. The guard counts them and writes that running count only
+at 1, 2, 4, 8 and so on, so a storm of ten thousand denials costs fourteen
+extra lines. The report then shows the 200 denials and one entry whose
+message starts with `egress denials suppressed: at least N` — N is the last
+count read, a lower bound that is always more than half the real number.
+Each read that sees a capped start also writes one `[GF217]` WARN. Expect it
+after a denial storm: the denials you can see are a floor, not a total.
+
+Neither a loss marker nor an overflow finding gates anything: no check
+verdict, no stage outcome and no feedback of a retry changes because of one,
+and neither means the task misbehaved. It means the denial record for that
+stretch is incomplete. Treat an unrecognized-host judgement call under one
+as unresolved, not as clean. A task with no denial and no loss shows none of
+these entries anywhere.
+
+**Log lines of the denial read.** The codes of the denial read, from the
+operator event catalog (`OperatorEvent`):
+
+| Code | Level | Meaning and what to do |
+|------|-------|------------------------|
+| `[GF216]` | WARN | A read of a box's guard found a gap in one guard start's numbering: records the guard wrote were never read. The line names the box, the guard start, the count and the record numbers around the gap; a loss marker with the same count is on the round's findings. Nothing to repair: read the round's denials as incomplete. A gap that recurs on quiet rounds means the guard printed many errors of its own, which share the read's window, or failed its writes; the errors are on the guard container's standard output (`docker logs` of the guard), a failed write leaves no line. |
+| `[GF217]` | WARN | A guard start reached its cap of 200 denial records. The line names the box, the guard start and the lower bound of the further denials refused without a record; an overflow finding with that bound is on the findings. Look at what in the round was refused so often: usually a tool retrying a host the allowlist lacks, sometimes a deliberate flood. |
+| `[GF218]` | WARN | The read of one try's denials failed, for a check's request or an arbiter's consult. The line names the role of the try (`role=verdict` for a check, `role=decision` for a consult) and the executor, and carries the cause. The try's answer stands: the check is judged, or the consult decides, as if its box had refused nothing, and no denial is listed for that try; nothing else fails. Read that try's denials as unknown. A line on every check or every consult means the guard of those boxes cannot be read: look at the cause, usually the Docker daemon. |
+| `[GF219]` | ERROR | The request of a check's or a consult's try threw after its box was bound, or the release of that box threw. The line names the role of the try and the executor, and carries the throwable. The try does not fail the run: it answers as an infrastructure failure with the reason `no-result`, so the check cannot verify (or the consult cannot consult), and the result keeps the denials read from the box before it was released. The request is not issued again. Look at the trace: a throw of the release may mean the box was not removed, and the sweep will find it. |
+| `[GF220]` | WARN | A try whose box held denials ended in a refusal that ends the run (a provider hold): the refusal reaches the run unchanged, and no record carries the try's denials. The line names the role, the executor and the number of denials, never a destination. Read the line next to the run's refusal: the box was refused that many destinations before the run stopped. |
+| `[GF221]` | WARN | The sandbox sweep or the aged reaper read a guard it was about to remove and found denial records in its log. The guard may be any box's: a kept round box's, aged with its box, or the guard of a verification or judge box its owner left. The line names the guard, the task key, the number of denials and their destinations; the guard is removed right after, and the removal's line in the ledger carries the number only (`guardDenials`), never a destination. The sweep reads no task branch, so some of these denials may already be in the task's record: compare with the task's report. A guard with no denial is removed with no such line. A guard it cannot read is removed all the same, with one DEBUG line saying it was removed unread. |
+| `[GF222]` | WARN | A resume, a `--discard-work` or a delivered cleanup read the guard of a box an earlier process kept and found denials no record of the task reports, and wrote no denials commit for them. The line names the task key, the number of denials, what becomes of them and their destinations, and is written before the box is removed. Three cases write it. Over an interrupted verification that is resumed, the resumed verification takes the denials as its round's own; if that process is killed too, after the box is removed and before the verification's closing commit, this line is the only trace. Over any other interrupted verification (a pending round) nothing records them, and this line is their only trace. When the denials commit adds nothing, the line names two possible causes, because the write cannot tell them apart: the registered commit holds no task envelope (a delivered task, whose denials this line alone keeps), or a concurrent settlement's commit already holds every entry (nothing is lost). On any other branch the denials are written to the task's `interruptedRoundDenials` by a commit of the factory's own (`gnomish: task interrupted-denials`) before the box goes, and no line is written. |
+
+The read itself fails nothing (`[GF120]` when the Docker daemon cannot be
+reached, `[GF121]` when `docker logs` refuses, both naming the box): the
+round goes on and its record carries no denials from that read.
+
+### The guard's log driver
+
+<!-- implements FR1, NFR-R1 of fix-egress-denial-channel -->
+
+The factory reads denials with `docker logs --tail 1000` of the guard
+container and takes only the standard-error half of the answer. The guard is
+started with no `--log-driver` and no terminal, so it gets your Docker
+daemon's default log driver, and that driver must be one `docker logs` can
+read and that keeps standard output and standard error apart. Docker's
+default, `json-file`, does both, and so does `local`.
+
+With a driver that `docker logs` cannot read (`none`, or a remote driver
+whose local read cache is switched off), every read is refused. With a
+driver that does not keep the two streams apart, the record stream arrives
+empty. Either way the self-check cannot read its probe record back, so
+every box is rejected on its `denied-host` probe (with "docker logs
+refused" in the reason in the first case) and no round runs. The factory
+never runs gnome work it cannot account for: set a readable default driver
+for the daemon (`log-driver` in its `daemon.json`) and return the task.
+
+The window of 1000 lines is counted over both streams together, which is
+why the guard process is kept quiet: one guard start writes at most its
+self-check record, 200 denial records and a few dozen overflow records,
+well inside the window.
 
 ## Resource limits
 
@@ -854,7 +1062,9 @@ collide with changes the branch made since is **superseded**: nothing of it is
 admitted, one `[GF192]` WARN names the task, the box's `HEAD` and the paths,
 the resume continues from the branch, and the box stays kept until its
 retention age. `--discard-work` on the resume disposes kept boxes without a
-salvage. Commits someone pushed onto the branch of a parked task are a
+salvage. Either way the box's guard is read first, and what it refused that
+no record reports is recorded before the box goes (see *A check's denials, a
+consult's, and an interrupted round's*, above). Commits someone pushed onto the branch of a parked task are a
 different matter: they need an admission before the task is returned to work —
 see [Answering with edits: `gnomish admit`](operator-guide.md#answering-with-edits-gnomish-admit).
 
@@ -908,6 +1118,17 @@ deciding, is "What the sweep may judge" in
   retention age, and every other role is disposed at once — they hold no
   durable work and are rebuilt on the next attempt. Each action names the
   object, its role and the stamp it judged.
+- One guard is the exception: an unowned guard whose environment key names a
+  round box the sweep still lists belongs to a kept box, and holds the only
+  copy of that box's interrupted round's denials until a resume records them.
+  It is stopped if it runs and kept with its box, and the aged reaper removes
+  it together with the box's other objects. Every other unowned guard, a
+  verification or judge box's included, is still removed at once.
+- Before the sweep or the aged reaper removes any guard, it reads the guard.
+  A guard that held denials gets one `[GF221]` WARN with the task key, their
+  number and their destinations, and the removal's `sweepAction` line in the
+  ledger carries the number as `guardDenials`, never a destination. A guard
+  that cannot be read is removed all the same.
 
 - `manual`-mode objects (`gnomish run`) have no tracker to ask, so they are
   governed by age alone: a running manual box is stopped only after

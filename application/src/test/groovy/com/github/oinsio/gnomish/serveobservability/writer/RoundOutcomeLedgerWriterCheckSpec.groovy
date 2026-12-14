@@ -57,7 +57,7 @@ class RoundOutcomeLedgerWriterCheckSpec extends Specification implements Rotatin
 
     private static EngineEvent.CheckFinished finished(int index, CheckOutcome outcome, Verdict verdict, Severity severity) {
         new EngineEvent.CheckFinished(KEY, new CheckResult(new CheckRef(index, UntrustedText.manifest('external:scm-status:ci')),
-                verdict, Duration.ZERO, severity), outcome)
+                verdict, Duration.ZERO, severity, []), outcome)
     }
 
     // Scenario: verification/pending-poll / Kill after persist resumes the poll

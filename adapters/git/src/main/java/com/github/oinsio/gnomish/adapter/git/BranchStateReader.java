@@ -113,7 +113,11 @@ public final class BranchStateReader {
         TaskState state = StateJsonMapper.fromDto(StateJsonMapper.readDto(stateJson));
 
         return StatusReport.build(
-                taskContent.context(), state, taskContent.lastEscalation(), toReportOutcome(taskContent));
+                taskContent.context(),
+                state,
+                taskContent.lastEscalation(),
+                toReportOutcome(taskContent),
+                taskContent.interruptedRoundDenials());
     }
 
     /**

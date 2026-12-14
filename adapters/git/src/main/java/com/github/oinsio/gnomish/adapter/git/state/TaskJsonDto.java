@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.github.oinsio.gnomish.DoNotMutate;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -15,7 +16,12 @@ import org.jspecify.annotations.Nullable;
  * the reader ignores as any unknown field ({@link TaskStateJson#mapper()}), and the next rewrite
  * drops it.
  *
- * <p>Implements FR3, FR4 of add-git-workflow; FR10 of fix-egress-denial-channel.
+ * <p>{@code interruptedRoundDenials} is additive under contract v1 (FR16 of
+ * fix-egress-denial-channel, design D16): absent reads as empty, and an empty list is not written,
+ * so a task that never had a kept guard's denials keeps the document it had. Both withers carry it,
+ * so a rewrite built from the tip's copy keeps it without a line of its own.
+ *
+ * <p>Implements FR3, FR4 of add-git-workflow; FR10, FR16 of fix-egress-denial-channel.
  *
  * @param version the state-file contract version, {@code 1}
  * @param taskId the opaque task identifier
@@ -45,6 +51,8 @@ import org.jspecify.annotations.Nullable;
  *     nothing, and every document written before this field existed binds it to {@code null}, so
  *     resume classifies the name at resume time as it did before (D7 of add-base-ref-resolution,
  *     revised 2026-09-10); additive under contract v1, exactly like {@code baseRef}
+ * @param interruptedRoundDenials the denials of rounds no record reports, each once by its identity,
+ *     in the shape attempt denials have (FR16 of fix-egress-denial-channel); never null
  */
 public record TaskJsonDto(
         int version,
@@ -59,7 +67,12 @@ public record TaskJsonDto(
         @Nullable Boolean trackerWritePending,
         @Nullable String baseRef,
         @Nullable String baseRule,
-        @Nullable String baseKind) {
+        @Nullable String baseKind,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<StateDenialDto> interruptedRoundDenials) {
+
+    public TaskJsonDto {
+        interruptedRoundDenials = StateDenialMapper.absentAsEmpty(interruptedRoundDenials);
+    }
 
     /**
      * This document with the tracker-write-pending marker set to {@code pending} and every other
@@ -95,6 +108,33 @@ public record TaskJsonDto(
                 pending,
                 baseRef,
                 baseRule,
-                baseKind);
+                baseKind,
+                interruptedRoundDenials);
+    }
+
+    /**
+     * This document with its interrupted-round denials replaced and every other field carried
+     * forward verbatim — the denials commit's document (design D16 of fix-egress-denial-channel),
+     * which keeps the registered outcome as written rather than rebuilding it from a domain value.
+     *
+     * @param denials the whole new list
+     * @return this document with the list replaced
+     */
+    public TaskJsonDto withInterruptedRoundDenials(List<StateDenialDto> denials) {
+        return new TaskJsonDto(
+                version,
+                taskId,
+                title,
+                body,
+                createdAt,
+                baseCommit,
+                decisions,
+                outcome,
+                lastEscalation,
+                trackerWritePending,
+                baseRef,
+                baseRule,
+                baseKind,
+                denials);
     }
 }

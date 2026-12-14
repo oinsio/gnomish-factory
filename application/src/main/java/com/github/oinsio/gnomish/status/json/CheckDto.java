@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.status.json;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -28,8 +29,15 @@ import org.jspecify.annotations.Nullable;
  * <p>{@code severity} is the check's severity token on every check, so an advisory result reads as
  * a note, distinct from a failure (FR6, UX2 of harden-verification-integrity).
  *
+ * <p>{@code denials} carries the egress denials of the check's own requests, in the finding shape
+ * the round's {@code denials} use and without their identities, apart from the round's list. It is
+ * written only when the check was refused something, so a check refused nothing shows no section
+ * for them; a reader takes an absent field as empty (FR19, UX5 of fix-egress-denial-channel). It is
+ * observability only: {@code verdict} reads the same with or without it.
+ *
  * <p>Implements FR11, M3 of add-manual-run; NFR-O2 of add-sandbox-core; FR7 of
- * migrate-verify-to-executor-contract; FR6, UX2 of harden-verification-integrity.
+ * migrate-verify-to-executor-contract; FR6, UX2 of harden-verification-integrity; FR19, UX5 of
+ * fix-egress-denial-channel.
  *
  * @param ref the label of the check that ran
  * @param verdict the lowerCamel verdict discriminator
@@ -43,6 +51,8 @@ import org.jspecify.annotations.Nullable;
  *     when the verdict carries none
  * @param severity the check's severity token, {@code "blocking"} or {@code "advisory"} (FR6 of
  *     harden-verification-integrity)
+ * @param denials the egress denials of the check's requests; omitted when empty (FR19 of
+ *     fix-egress-denial-channel)
  */
 public record CheckDto(
         String ref,
@@ -52,4 +62,5 @@ public record CheckDto(
         @Nullable String reason,
         @Nullable String details,
         @Nullable String runUrl,
-        String severity) {}
+        String severity,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FindingDto> denials) {}

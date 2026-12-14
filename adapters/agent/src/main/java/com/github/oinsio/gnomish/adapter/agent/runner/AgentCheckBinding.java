@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.check.BoundCheck;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException;
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
+import com.github.oinsio.gnomish.app.port.check.TryDenials;
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptCommitWorkspace;
 import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
@@ -42,7 +43,11 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * answering {@code failed/infrastructure} naming why, with no process spawned — a cannot-verify the
  * operator sees, never an exception out of the check round.
  *
- * <p>Implements FR14, FR15 of extract-agent-round-runner; FR1 of harden-verification-integrity; FR4 of add-subscription-limit-gate.
+ * <p>A request in a box of its own reads that box's denials when its try ends ({@link TryDenials#of});
+ * a request on the host answers none (design D14 of fix-egress-denial-channel).
+ *
+ * <p>Implements FR14, FR15 of extract-agent-round-runner; FR1 of harden-verification-integrity; FR4 of add-subscription-limit-gate;
+ * FR14 of fix-egress-denial-channel.
  */
 public final class AgentCheckBinding {
 
@@ -116,7 +121,9 @@ public final class AgentCheckBinding {
                             + UntrustedText.factory(String.valueOf(e.getMessage()))
                                     .excerpt(512));
         }
-        return guarded(environment, environment::dispose);
+        // A host environment holds no guard: a check on the host records no denial (D14 of
+        // fix-egress-denial-channel).
+        return guarded(environment, environment::dispose, TryDenials.NONE);
     }
 
     private BoundCheck inBox(FreshBoxSource source, Workspace workspace) {
@@ -144,17 +151,19 @@ public final class AgentCheckBinding {
                             + UntrustedText.subprocess(String.valueOf(e.getMessage()))
                                     .excerpt(512));
         }
-        return guarded(box.environment(), box::close);
+        // The request's own box: its try reads that box's guard (D14 of fix-egress-denial-channel).
+        return guarded(box.environment(), box::close, TryDenials.of(box.environment()));
     }
 
-    private BoundCheck guarded(TaskExecutionEnvironment environment, Runnable release) {
+    private BoundCheck guarded(TaskExecutionEnvironment environment, Runnable release, TryDenials denials) {
         // The environment's guard is probed around every request by its one owner (design D13): a
         // dead guard is a cannot-verify, whatever the agent answered.
         return new BoundCheck(
                 GuardedExecutor.over(
                         ProgramFailures.Subject.AGENT, runners.name(), environment, runners.runner(environment)),
                 null,
-                release);
+                release,
+                denials);
     }
 
     private BoundCheck refused(InfrastructureReason why, String cause) {

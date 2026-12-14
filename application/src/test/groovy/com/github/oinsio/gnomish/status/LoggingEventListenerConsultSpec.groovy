@@ -4,7 +4,10 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.Denial
+import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
+import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -30,7 +33,7 @@ class LoggingEventListenerConsultSpec extends Specification {
     private static EngineEvent.ArbiterConsulted consulted(
             RecordedConsult.Outcome outcome, String author = 'arb', UntrustedText question = UntrustedText.agent('Q?')) {
         new EngineEvent.ArbiterConsulted(new AttemptKey('T-7', 'design', 3),
-                new RecordedConsult(author, DecisionScope.TASK, AT, outcome), question)
+                new RecordedConsult(author, DecisionScope.TASK, AT, outcome, []), question)
     }
 
     def "NFR-O1: a consult whose recorded outcome is #word logs one INFO line with every field"() {
@@ -48,6 +51,25 @@ class LoggingEventListenerConsultSpec extends Specification {
         'decided' | new RecordedConsult.Decided(UntrustedText.agent('keep it'), null)
         'cannot-decide' | new RecordedConsult.CannotDecide(UntrustedText.agent('no rule'))
         'cannot-consult' | new RecordedConsult.CannotConsult(UntrustedText.factory('transport error'))
+    }
+
+    // FR20 of fix-egress-denial-channel, D20: the consult's line reads the outcome's kind and texts, never its denials
+    // Scenario: sandbox/sandbox-egress / A consult's denial changes no decision
+    def "FR20: a consult's denial changes nothing in its log line"() {
+        given:
+        def outcome = new RecordedConsult.CannotDecide(UntrustedText.agent('no rule'))
+        def refused = new Denial(new Finding('egress denied: pypi.org:443', 'pypi.org:443', null), new DenialIdentity('start-1', '1'))
+        def key = new AttemptKey('T-7', 'design', 3)
+
+        when:
+        def with = logged(new EngineEvent.ArbiterConsulted(key, new RecordedConsult('arb', DecisionScope.TASK, AT, outcome, [refused]),
+        UntrustedText.agent('Q?')))
+        def without = logged(consulted(outcome))
+
+        then:
+        with*.formattedMessage == without*.formattedMessage
+        with*.level == without*.level
+        !with[0].formattedMessage.contains('pypi.org')
     }
 
     def "NFR-O1: the request leaves its carrier through the log exit, one line, bounded"() {

@@ -83,8 +83,8 @@ None.
   guard is aged with its box instead of being removed on sight.
 - `observability/serve-observability`: the ledger line of such a removal counts the guard's
   denial records.
-- `observability/status-report`: a check's denials and the interrupted-round denials are
-  shown.
+- `observability/status-report`: a check's denials, a consult's denials and the
+  interrupted-round denials are shown.
 
 ## Goals
 
@@ -96,7 +96,7 @@ None.
 - G5: One implementation reads guard records.
 - G6: The read position stops being durable state.
 - G7: A denial is recorded for every box the factory creates, under the thing that was
-  refused: the round, the check, or the round nobody finished.
+  refused: the round, the check, the arbiter's consult, or the round nobody finished.
 
 ## Non-Goals
 
@@ -111,7 +111,9 @@ None.
   through the sweep's read (FR18) and no task record. Pickup condition: the change that
   resumes an interrupted check in its own box. (The denials of a check that ran to its answer,
   NG4 of `fix-denial-attribution-durability`, and of a round no process finished, NG5 of that
-  change, are taken up here: FR14–FR17.)
+  change, are taken up here: FR14–FR17.) The box of an arbiter's consult is such a box: when
+  the process dies before the asking round's commit, the consult's denials reach the factory
+  log through the same read and no task record, under the same pickup condition.
 - NG4: Gating on denials, and rendering them in the tracker (NG1, NG2 of
   `fix-denial-attribution-durability`), unchanged.
 - NG5: A file or a socket inside the guard as the channel. The second stream of the container
@@ -167,14 +169,31 @@ None.
   share one box.
 - FR15: A check's result SHALL carry its denials, those of its requests that answered
   `pending` included; they SHALL change no verdict and enter no retry feedback.
-- FR16: A resume that reads a kept box's guard SHALL record the denials no record reports in
-  a list of the task's own, in the commit that records the resume, once each.
-- FR17: A kept guard holding denials no record reports SHALL be removed only after the commit
-  that records them landed.
+- FR16: Before a factory process removes a kept box, it SHALL read the box's guard, and the
+  denials no record reports SHALL be recorded once each: in a list of the task's own, by a
+  commit of the factory's own written before the box is removed; or, when the task's
+  registered commit is an interrupted verification, with the round whose verification is
+  resumed, and in one coded line.
+- FR17: A kept guard holding denials no record reports SHALL be removed by a factory process
+  only after the commit that records them landed, wherever a commit can be written: every
+  tip that holds the task's record and is no interrupted verification.
 - FR18: Before the sweep or the aged reaper removes a guard, it SHALL read the guard's
   records and report the denials it held.
 - FR19: The status report SHALL show a check's denials under that check and the
   interrupted-round denials for the task.
+- FR20: When a request of an arbiter's consult ends, the factory SHALL read the guard of the
+  box the request ran in, and the asking round's record of that consult SHALL carry the
+  denials of all the consult's requests. They SHALL change no decision, SHALL enter no text
+  the gnome receives and SHALL not be rendered in the tracker.
+- FR21: An environment bound for one request of a check or of a consult SHALL be released by
+  one operation, which reads the environment's denials before it releases it; no caller SHALL
+  release such an environment otherwise.
+- FR22: The status report SHALL show a consult's denials with the decision request the
+  consult answered, apart from the round's denials.
+- FR23: A request of a check or of a consult that throws after its environment was bound
+  SHALL end as an infrastructure failure of that request which carries the denials read from
+  the environment; a refusal that ends the run SHALL pass unchanged, and the denials read
+  before it SHALL be reported in one coded line.
 
 ### Non-Functional: Performance
 
@@ -223,6 +242,8 @@ None.
 - UX4: A retried attempt shows no loss marker when nothing was lost.
 - UX5: A check that was refused by the guard shows the refusal under its own name.
 - UX6: A task resumed after a dead round shows what that round was refused.
+- UX7: An arbiter that was refused by the guard shows the refusal with the decision request
+  it answered.
 
 ## Success Metrics
 
@@ -240,6 +261,9 @@ None.
 - M9: A round killed after one denial, then resumed, leaves 1 entry in the task's
   interrupted-round list; a resume killed between its read and its commit, then repeated,
   leaves the same 1.
+- M10: A consult refused once shows 1 denial with its decision request, 0 under the asking
+  round and 0 under every check; `grep -rn '\.release()\.run(' bootstrap/src/main` names one
+  file.
 
 ## Open Questions
 
@@ -256,16 +280,21 @@ None.
 - `:sandbox:core` — the port loses `denialCursor` and `restoreDenials`; `readDenials` returns
   the denials.
 - `:domain` — `DenialIdentity` is redefined.
+- `:gnomish-plugin-api` — the re-exposed surface breaks (records gain `denials`,
+  `DenialIdentity.eventAt` becomes `event`, three operator event codes go): version 0.19.0 →
+  0.20.0, baseline regenerated.
 - `:adapters:git` — every state and task writer loses its cursor parameter; the tip read
   offers identities only.
 - `:adapters:agent`, `:bootstrap` — callers of the changed port and of the tip read; the
-  check round reads its try's denials.
+  check round reads its try's denials, and so does the arbiter's consult, through one owner
+  of a try's end.
 - `:domain` — a check result and a pending poll carry denials; the task record carries the
   interrupted-round list.
 - `:application` — the resume hands the kept guards' denials to its commit; the status report
   and the sweep's ledger line.
 - `:serveobservability`, `:dashboard` — the ledger line's count, written and read.
 - `:operatorevent` — codes retired and added.
-- `docs/glossary.md`, `docs/adr/0003-crash-consistency.md`, `docs/guides/operator-guide-sandbox.md`,
-  `.claude/rules/manual-sync-pairs.md`.
+- `docs/glossary.md`, `docs/adr/0003-crash-consistency.md`, `docs/guides/operator-guide-sandbox.md`.
+- `.claude/rules/manual-sync-pairs.md` — edited by the operator on `main` after the merge,
+  from the text in design D19; no stage of the pipeline may change `.claude/`.
 - No new dependency.

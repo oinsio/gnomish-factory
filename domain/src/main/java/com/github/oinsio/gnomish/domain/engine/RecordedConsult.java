@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -14,9 +15,13 @@ import org.jspecify.annotations.Nullable;
  * alike, never from the in-memory {@link ConsultOutcome} (crash-consistency.md items 12, 14).
  *
  * <p>No usage rides here: the round's {@code decision} participant entry is the consult's one usage
- * carrier (D10), and no reader of a consult history needs it.
+ * carrier (D10), and no reader of a consult history needs it. The consult's egress denials do ride
+ * here, unlike the usage: nothing else in the round record could carry them (design D20 of
+ * fix-egress-denial-channel). They are the operator's evidence only: the decision, the escalation
+ * report's texts, the tracker render and the consult's log line read the author, scope, instant and
+ * outcome and never them.
  *
- * <p>Implements FR5, FR6, FR9, NFR-R1 of add-decision-arbiter.
+ * <p>Implements FR5, FR6, FR9, NFR-R1 of add-decision-arbiter; FR20 of fix-egress-denial-channel.
  *
  * @param author the registry name of the executor that answered the consult; never blank
  * @param scope the scope the stage's {@code decisions} section names, read when the consult is
@@ -24,17 +29,20 @@ import org.jspecify.annotations.Nullable;
  *     live path and on recovery alike; never null
  * @param at the instant the consult's outcome was taken, from the run's time source; never null
  * @param outcome the outcome's kind with its texts; never null
+ * @param denials the egress denials of the consult's tries, oldest try first; defensively copied,
+ *     possibly empty
  */
-public record RecordedConsult(String author, DecisionScope scope, Instant at, Outcome outcome) {
+public record RecordedConsult(String author, DecisionScope scope, Instant at, Outcome outcome, List<Denial> denials) {
 
     public RecordedConsult {
         author = requireNonBlank(author);
+        denials = List.copyOf(denials);
     }
 
     /**
      * The record of {@code outcome}, answered by {@code author} with {@code scope} at {@code at}: the
      * one mapping from a live consult outcome to its recorded form, dropping the usage the
-     * participant entry carries.
+     * participant entry carries and keeping the consult's denials.
      *
      * @param author the registry name of the consult executor; never blank
      * @param scope the scope of the stage's {@code decisions} section; never null
@@ -49,7 +57,7 @@ public record RecordedConsult(String author, DecisionScope scope, Instant at, Ou
                     case ConsultOutcome.CannotDecide cannot -> new CannotDecide(cannot.reason());
                     case ConsultOutcome.CannotConsult failed -> new CannotConsult(failed.reason());
                 };
-        return new RecordedConsult(author, scope, at, kind);
+        return new RecordedConsult(author, scope, at, kind, outcome.denials());
     }
 
     /** The kind of a recorded consult outcome, with the texts that kind carries. */

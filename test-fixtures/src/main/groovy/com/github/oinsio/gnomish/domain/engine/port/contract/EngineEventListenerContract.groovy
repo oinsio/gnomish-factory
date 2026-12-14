@@ -82,10 +82,10 @@ abstract class EngineEventListenerContract extends Specification implements Port
             UntrustedText.subprocess('k-1'), Duration.ofMinutes(10), new ExecutionResult.Failed(
                     ExecutionResult.FailureClass.QUALITY, UntrustedText.factory('timed out'), [], null)),
             new EngineEvent.CheckFinished(key,
-            new CheckResult(new CheckRef(0, UntrustedText.manifest('files_exist')), new Verdict.Pass(null, []), Duration.ZERO, Severity.BLOCKING), null),
+            new CheckResult(new CheckRef(0, UntrustedText.manifest('files_exist')), new Verdict.Pass(null, []), Duration.ZERO, Severity.BLOCKING, []), null),
             new EngineEvent.AttemptFinished(key, state, trace),
             new EngineEvent.ArbiterConsulted(key, new RecordedConsult('claude', DecisionScope.TASK, Instant.parse('2026-12-06T10:00:00Z'),
-            new RecordedConsult.CannotDecide(UntrustedText.agent('no rule'))), UntrustedText.agent('Keep it?')),
+            new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), []), UntrustedText.agent('Keep it?')),
             new EngineEvent.TaskFinished('TASK-1', new TaskOutcome.Completed(state, FinalContextFixture.ANY)),
         ]
     }

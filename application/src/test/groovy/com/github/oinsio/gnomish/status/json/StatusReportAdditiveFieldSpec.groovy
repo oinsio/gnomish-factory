@@ -37,6 +37,24 @@ class StatusReportAdditiveFieldSpec extends Specification {
             }
         }
 
+        and: 'a check refused a request carries its denials, one refused nothing carries none (FR19 of fix-egress-denial-channel)'
+        [reference, serialized].every { doc ->
+            doc.currentStage.attempts.first().checks*.containsKey('denials') == [false, true]
+        }
+
+        and: 'a decision request whose consult was refused a request carries its consultDenials, a stop that is not one carries none (FR22 of fix-egress-denial-channel)'
+        [reference, serialized].every { doc ->
+            def stops = doc.currentStage.attempts*.stop
+            stops*.type == ['none', 'decisionNeeded'] && stops*.containsKey('consultDenials') == [false, true]
+        }
+
+        and: 'the task carries its interrupted-round denials (FR19, UX6 of fix-egress-denial-channel)'
+        [reference, serialized].every { doc ->
+            doc.interruptedRoundDenials*.location == [
+                'registry.npmjs.org:443/left-pad'
+            ]
+        }
+
         and: 'and neither document moved off version 1 to carry them'
         reference.version == 1
         serialized.version == 1

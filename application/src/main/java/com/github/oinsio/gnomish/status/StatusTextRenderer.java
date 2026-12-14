@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
  * renders live beside it. Line formatting is delegated to {@link StatusLineFormatter}.
  *
  * <p>Implements FR10, UX2, D7 of add-manual-run; UX1 of make-checkpoint-gate-durable; UX4 of
- * define-executor-contract; NFR-O1, UX2 of add-decision-arbiter.
+ * define-executor-contract; NFR-O1, UX2 of add-decision-arbiter; FR19, UX6, FR22, UX7 of
+ * fix-egress-denial-channel.
  */
 public final class StatusTextRenderer {
 
@@ -66,7 +67,7 @@ public final class StatusTextRenderer {
                 + lastDecision(report, true);
     }
 
-    /** The lines before the decisions: the task, its stage, the state's attempts. */
+    /** The lines before the decisions: the task, its stage, the state's attempts, the interrupted round. */
     String opening(StatusReport report) {
         StringBuilder out = new StringBuilder();
         out.append("Task: ")
@@ -76,6 +77,7 @@ public final class StatusTextRenderer {
                 .append('\n');
         appendStage(out, report);
         appendAttempts(out, report);
+        appendInterruptedRound(out, report.interruptedRoundDenials());
         return out.toString();
     }
 
@@ -142,7 +144,27 @@ public final class StatusTextRenderer {
             for (String detail : StatusLineFormatter.roundDetailLines(attempt, plane)) {
                 out.append("    ").append(detail).append('\n');
             }
+            // The consult's denials hang under the decision-needed round it answered, never under
+            // the last escalation that copies the same consult, so they are printed once (FR22, UX7
+            // of fix-egress-denial-channel).
+            for (String consult : StatusLineFormatter.consultLines(attempt, plane)) {
+                out.append("    ").append(consult).append('\n');
+            }
         }
+    }
+
+    /**
+     * The task's interrupted-round denials — what a round that was not finished was refused, read
+     * from the task's record (FR19, UX6 of fix-egress-denial-channel; design D16) — under their own
+     * heading after the attempts, so they read apart from every finished round's denials, each one
+     * {@link StatusLineFormatter#denialLine}. A task that holds none renders nothing at all.
+     */
+    private void appendInterruptedRound(StringBuilder out, List<Denial> denials) {
+        if (denials.isEmpty()) {
+            return;
+        }
+        out.append("Interrupted round (not finished):\n");
+        appendDenials(out, Denial.findings(denials));
     }
 
     /**

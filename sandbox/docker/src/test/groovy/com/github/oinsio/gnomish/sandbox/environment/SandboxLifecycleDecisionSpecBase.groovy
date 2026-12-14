@@ -31,6 +31,8 @@ abstract class SandboxLifecycleDecisionSpecBase extends Specification {
     static final def UNOWNED = OwnershipFixture.holding().afterListing(MIN_AGE)
     /** A pass whose tracker listing fails (row 5). */
     static final def NO_VERDICT = OwnershipFixture.listingFails().afterListing(MIN_AGE)
+    /** A pass that listed no main box container: no guard is the guard of a kept box (design D18). */
+    static final Set<String> NO_BOXES = Set.of()
 
     def docker = new RecordingDockerCli()
     def disposal = Mock(TaskEnvironmentDisposal)

@@ -19,7 +19,7 @@ class SandboxLifecycleOwnershipDecisionSpec extends SandboxLifecycleDecisionSpec
 
     def "D15 row 6: a container of a waiting task still running under no live tenure is stopped"() {
         when:
-        decision.decideContainer(obj('gnomish-box-k1'), cls('k1', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED), running(), WAITING, NOW, THRESHOLDS)
+        decision.decideContainer(obj('gnomish-box-k1'), cls('k1', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED), running(), WAITING, NOW, THRESHOLDS, NO_BOXES)
 
         then:
         verdicts*.category() == [
@@ -32,7 +32,7 @@ class SandboxLifecycleOwnershipDecisionSpec extends SandboxLifecycleDecisionSpec
 
     def "D15 row 6: a stopped box of a waiting task is not aged, however old"() {
         when:
-        decision.decideContainer(obj('gnomish-box-k1'), cls('k1', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED), stopped(OLD, OLD), WAITING, NOW, THRESHOLDS)
+        decision.decideContainer(obj('gnomish-box-k1'), cls('k1', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED), stopped(OLD, OLD), WAITING, NOW, THRESHOLDS, NO_BOXES)
 
         then:
         verdicts*.category() == [
@@ -58,7 +58,7 @@ class SandboxLifecycleOwnershipDecisionSpec extends SandboxLifecycleDecisionSpec
 
     def "D15 row 3: a running unstamped container is never stopped by ownership"() {
         when:
-        decision.decideContainer(obj('gnomish-box-k1'), unstamped('k1'), running(), UNOWNED, NOW, THRESHOLDS)
+        decision.decideContainer(obj('gnomish-box-k1'), unstamped('k1'), running(), UNOWNED, NOW, THRESHOLDS, NO_BOXES)
 
         then:
         verdicts*.category() == [
@@ -70,7 +70,7 @@ class SandboxLifecycleOwnershipDecisionSpec extends SandboxLifecycleDecisionSpec
 
     def "D15 row 3: a stopped unstamped container and an unstamped remnant are left to the retention age"() {
         when: 'within the retention age'
-        decision.decideContainer(obj('gnomish-box-k1'), unstamped('k1'), stopped(OLD, NOW - REAP.dividedBy(2)), UNOWNED, NOW, THRESHOLDS)
+        decision.decideContainer(obj('gnomish-box-k1'), unstamped('k1'), stopped(OLD, NOW - REAP.dividedBy(2)), UNOWNED, NOW, THRESHOLDS, NO_BOXES)
         decision.decideRemnant(volume('gnomish-vol-k1'), unstamped('k1'), NOW - REAP.dividedBy(2), UNOWNED, NOW, THRESHOLDS)
 
         then:

@@ -106,7 +106,7 @@ class ExecutorReportedFailureSpec extends Specification {
         and: 'its one check result carries the finding under the executor label, not a check that ran'
         def recorded = first.attempts()[0].checkResults()
         recorded == [
-            new CheckResult(new CheckRef(0, UntrustedText.manifest('executor:build')), new Verdict.Fail([FINDING]), Duration.ZERO, Severity.BLOCKING)
+            new CheckResult(new CheckRef(0, UntrustedText.manifest('executor:build')), new Verdict.Fail([FINDING]), Duration.ZERO, Severity.BLOCKING, [])
         ]
 
         and: 'no check ran for that round: the only check call is the second round\'s'

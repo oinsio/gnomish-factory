@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.adapter.scm.ScmConnection;
 import com.github.oinsio.gnomish.adapter.scm.builtin.ScmBuiltIn;
 import com.github.oinsio.gnomish.adapter.scm.builtin.ScmBuiltIns;
 import com.github.oinsio.gnomish.app.describe.ProgramBounds;
+import com.github.oinsio.gnomish.app.port.check.TryDenials;
 import com.github.oinsio.gnomish.app.port.git.ProtectedAttemptChanges;
 import com.github.oinsio.gnomish.app.port.secrets.SecretsProvider;
 import com.github.oinsio.gnomish.domain.pipeline.BuiltInExecutors;
@@ -46,11 +47,16 @@ import java.util.Set;
  * {@code verdict} requests' protected changes — with the judged stage's {@code allows-protected}; it
  * opens no environment (design D2 as amended 2026-12-04, D3 of harden-verification-integrity).
  *
+ * <p>Every verdict built-in's check try reads the denials of the box the run's check source holds
+ * across the chain ({@link com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource#heldBoxDenials},
+ * through the command runner's source): the {@code command} built-in runs there, and a built-in that
+ * runs in-process reads a held box's new denials, or none (design D14 of fix-egress-denial-channel).
+ *
  * <p>The {@link SecretsProvider} is a member with no accessor (NFR-S1): it resolves the SCM tokens
  * here and is never handed on.
  *
  * <p>Implements FR1, FR6, FR13, NFR-S2 of migrate-verify-to-executor-contract; FR8 of
- * add-command-executor; FR3, NFR-R2 of harden-verification-integrity.
+ * add-command-executor; FR3, NFR-R2 of harden-verification-integrity; FR14 of fix-egress-denial-channel.
  */
 final class BuiltInEntries {
 
@@ -157,8 +163,13 @@ final class BuiltInEntries {
                 .map(admitted -> new ScmConnection(admitted.endpoint(), admitted.settings()));
     }
 
-    private static RegistryEntry check(String name, Describe describe, CheckBinding binding) {
-        return RegistryEntry.check(new ExecutorName(name), describe, binding);
+    private RegistryEntry check(String name, Describe describe, CheckBinding binding) {
+        return RegistryEntry.check(new ExecutorName(name), describe, binding, heldBoxDenials());
+    }
+
+    /** The read of the box the run's check source holds across the chain, if any (design D14). */
+    private TryDenials heldBoxDenials() {
+        return shell.environments()::heldBoxDenials;
     }
 
     private RegistryEntry diffScope(String name) {
@@ -168,10 +179,7 @@ final class BuiltInEntries {
                 (check, ref, workspace, stage) -> new DiffScopeExecutor(changes, stage.allowsProtected()));
     }
 
-    private static RegistryEntry scm(String name, ScmBuiltIn builtIn) {
-        return RegistryEntry.check(
-                new ExecutorName(name),
-                builtIn.describe(),
-                (check, ref, workspace, stage) -> builtIn.bind(check, workspace));
+    private RegistryEntry scm(String name, ScmBuiltIn builtIn) {
+        return check(name, builtIn.describe(), (check, ref, workspace, stage) -> builtIn.bind(check, workspace));
     }
 }

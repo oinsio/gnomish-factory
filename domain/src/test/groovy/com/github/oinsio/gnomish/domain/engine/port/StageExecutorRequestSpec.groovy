@@ -40,7 +40,7 @@ class StageExecutorRequestSpec extends Specification {
     }
 
     private static CheckResult sampleFeedback(String label) {
-        new CheckResult(new CheckRef(0, UntrustedText.manifest(label)), new Verdict.Fail([]), Duration.ZERO, Severity.BLOCKING)
+        new CheckResult(new CheckRef(0, UntrustedText.manifest(label)), new Verdict.Fail([]), Duration.ZERO, Severity.BLOCKING, [])
     }
 
     // FR1: construction exposes every component exactly as supplied

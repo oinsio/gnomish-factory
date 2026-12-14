@@ -105,7 +105,7 @@ class EscalationParkCommentSpec extends Specification {
     def "UX2: a park after a consult that could not decide carries the arbiter's analysis between the question and the decisions"() {
         given:
         def asked = new EscalationReport.DecisionNeeded(UntrustedText.agent('Which approach?'), [UntrustedText.agent('A')], [
-            new RecordedConsult('claude@built-in', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')))
+            new RecordedConsult('claude@built-in', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), [])
         ])
 
         when:

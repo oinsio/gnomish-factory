@@ -88,7 +88,7 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
         new DecisionRound() {
                     @Override
                     ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
-                        new ConsultOutcome.Decided(request.options().first(), UntrustedText.agent('rule 1 covers it'), ExecutorUsage.none())
+                        new ConsultOutcome.Decided(request.options().first(), UntrustedText.agent('rule 1 covers it'), ExecutorUsage.none(), [])
                     }
 
                     @Override

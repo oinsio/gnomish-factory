@@ -50,7 +50,7 @@ class SweepActionLedgerRoundTripSpec extends Specification {
         given:
         def line = new SweepActionLine(
                 new InstanceInfo('gnomish-a-ab12cd', 'host-1', '1.0.0'), AT, 'gnomish-task-9-box', 'main-box',
-                'tracked', 'task-9', category, 'unowned running main-box', Duration.ofMinutes(3), stamp)
+                'tracked', 'task-9', category, 'unowned running main-box', Duration.ofMinutes(3), stamp, null)
         write([
             new LedgerJsonMapper().serialize(line)
         ])
@@ -74,7 +74,7 @@ class SweepActionLedgerRoundTripSpec extends Specification {
                 '"tokensByModel":{"claude":{"input":7,"output":2,"cacheCreation":0,"cacheRead":0}}}'
         def action = new LedgerJsonMapper().serialize(new SweepActionLine(
                         new InstanceInfo('gnomish-a-ab12cd', 'host-1', '1.0.0'), AT, 'box', 'main-box', 'tracked', 'task-9',
-                        SweepVerdictCategory.STOPPED_ORPHAN, 'reason', null, STAMPS[0]))
+                        SweepVerdictCategory.STOPPED_ORPHAN, 'reason', null, STAMPS[0], null))
         def aggregator = new LedgerAggregator()
 
         when:

@@ -2,6 +2,9 @@ package com.github.oinsio.gnomish.adapter.agent.program
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome
+import com.github.oinsio.gnomish.domain.engine.Denial
+import com.github.oinsio.gnomish.domain.engine.DenialIdentity
+import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.UsageProvenance
 import com.github.oinsio.gnomish.executorcontract.Answer
@@ -39,7 +42,7 @@ class ConsultResultMappingSpec extends Specification {
     }
 
     private static ConsultOutcome map(ExecutorResult result, Stop.DecisionNeeded request = REQUEST) {
-        ConsultResultMapping.toConsult('claude@built-in', request, result, [])
+        ConsultResultMapping.toConsult('claude@built-in', request, result, [], [])
     }
 
     // FR4, D4: a select answer choosing one of the options decides, with the request's own option and the rationale
@@ -160,6 +163,38 @@ class ConsultResultMappingSpec extends Specification {
         Status.COMPLETED | null | '{"kind":"vote"}'
         Status.FAILED | FailureClass.INFRASTRUCTURE | null
         Status.PENDING | null | null
+    }
+
+    // FR20 of fix-egress-denial-channel, D20: every outcome carries the consult's denials as collected, unread
+    def "FR20: the consult's denials ride the #kind outcome, oldest try first"() {
+        given:
+        def first = new Denial(new Finding('egress denied: pypi.org', 'pypi.org', null), new DenialIdentity('start-1', '1'))
+        def second = Denial.unidentified(new Finding('egress denied: npmjs.org', null, null))
+
+        when:
+        def outcome = ConsultResultMapping.toConsult('claude@built-in', REQUEST, contract, [], [first, second])
+
+        then:
+        outcome.class.simpleName == kind
+        outcome.denials() == [first, second]
+
+        where:
+        kind | contract
+        'Decided' | result(Status.COMPLETED, null, null, '{"kind":"select","chosen":"main"}')
+        'CannotDecide' | result(Status.COMPLETED)
+        'CannotDecide' | result(Status.COMPLETED, null, null, '{"kind":"verdict","sarif":{"version":"2.1.0","runs":[]}}')
+        'CannotDecide' | result(Status.COMPLETED, null, null, '{"kind":"decision-request","question":"q","options":["a","b"]}')
+        'CannotDecide' | result(Status.COMPLETED, null, null, '{"kind":"select","chosen":"develop"}')
+        'CannotDecide' | result(Status.FAILED, FailureClass.QUALITY, 'options are both wrong')
+        'CannotDecide' | result(Status.PENDING)
+        'CannotConsult' | result(Status.FAILED, FailureClass.INFRASTRUCTURE, 'transport error')
+        'CannotConsult' | result(Status.COMPLETED, null, null, '{"kind":"vote"}')
+    }
+
+    // FR20, D20: the executor's own result denials are not the consult's: the list is the caller's only
+    def "FR20: a consult with no collected denial carries none"() {
+        expect:
+        map(result(Status.COMPLETED, null, null, '{"kind":"select","chosen":"main"}')).denials().isEmpty()
     }
 
     private static String malformedReason(String answer) {

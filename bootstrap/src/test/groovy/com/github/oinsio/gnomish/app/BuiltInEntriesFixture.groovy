@@ -34,6 +34,17 @@ final class BuiltInEntriesFixture {
                 NO_CHANGES)
     }
 
+    /**
+     * The same, with the command checks run by {@code shell} — a runner over a check source the spec
+     * supplies, the one a built-in's try reads the held box's denials from (D14 of fix-egress-denial-channel).
+     */
+    static BuiltInEntries over(ShellCommandCheckRunner shell, InstantSource clock) {
+        SecretsProvider secrets = secrets([:])
+        new BuiltInEntries(new FilesExistCheckRunner(), shell,
+                HttpCheckProbe.guarded(new OperatorEgress([]), secrets, HttpRunContext.none()), secrets, clock, ProgramBounds.DEFAULTS,
+                NO_CHANGES)
+    }
+
     /** The same, with the {@code http} judgement over a scripted exchange instead of the guarded JDK one. */
     static BuiltInEntries scripted(InstantSource clock, Map<String, String> secretValues, HttpCheckExchange exchange) {
         SecretsProvider secrets = secrets(secretValues)

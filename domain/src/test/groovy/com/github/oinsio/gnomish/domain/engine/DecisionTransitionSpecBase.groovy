@@ -123,7 +123,7 @@ abstract class DecisionTransitionSpecBase extends Specification {
     }
 
     static ConsultOutcome.Decided decided(String rationale = 'rule 1') {
-        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), rationale == null ? null : UntrustedText.agent(rationale), CONSULT_USAGE)
+        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), rationale == null ? null : UntrustedText.agent(rationale), CONSULT_USAGE, [])
     }
 
     /** A {@link DecisionRound} answering scripted outcomes, recording each consult and decision. */

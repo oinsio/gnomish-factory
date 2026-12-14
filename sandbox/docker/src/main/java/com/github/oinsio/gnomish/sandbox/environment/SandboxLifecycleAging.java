@@ -59,8 +59,7 @@ final class SandboxLifecycleAging {
                             : standing + " running " + SweepVerdictEmitter.roleLabel(c));
             return;
         }
-        Instant finishedAt = timing.finishedAt() != null ? timing.finishedAt() : timing.createdAt();
-        reapByAge(object, c, Duration.between(finishedAt, now), thresholds, standing + " stopped");
+        reapByAge(object, c, stoppedAge(timing, now), thresholds, standing + " stopped");
     }
 
     /**
@@ -98,7 +97,9 @@ final class SandboxLifecycleAging {
     /**
      * Acts, then emits what actually happened: a {@code docker} action that failed leaves the object
      * where it was, so it is reported as skipped-no-verdict (the "runtime error during evaluation"
-     * row of `sandbox-lifecycle`) rather than as a disposal that never took place.
+     * row of `sandbox-lifecycle`) rather than as a disposal that never took place. A removal that
+     * took place carries the count of the denials read from the guard it removed (design D17 of
+     * fix-egress-denial-channel).
      */
     void disposeAndEmit(
             ListedDockerObject object,
@@ -106,11 +107,21 @@ final class SandboxLifecycleAging {
             SweepVerdictCategory category,
             String reason,
             Duration age) {
-        if (actions.dispose(c, object)) {
-            verdicts.emit(c, object.name(), category, reason, age);
+        SandboxLifecycleActions.Removal removal = actions.dispose(c, object);
+        if (removal.gone()) {
+            verdicts.emitRemoval(c, object.name(), category, reason, age, removal.guardDenials());
         } else {
             verdicts.emitSkipped(c, object.name(), SkippedVerdictSource.RUNTIME, "dispose failed: " + reason, age);
         }
+    }
+
+    /**
+     * How long a stopped container has been stopped: from its finish, or its creation when the
+     * runtime reports no finish — the quantity the reap age is measured against.
+     */
+    static Duration stoppedAge(ObjectTiming timing, Instant now) {
+        Instant finishedAt = timing.finishedAt() != null ? timing.finishedAt() : timing.createdAt();
+        return Duration.between(finishedAt, now);
     }
 
     /**

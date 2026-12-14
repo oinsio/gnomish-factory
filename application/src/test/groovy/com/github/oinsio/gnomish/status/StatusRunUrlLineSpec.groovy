@@ -28,7 +28,7 @@ class StatusRunUrlLineSpec extends Specification {
     private static final String RUN_URL = 'https://github.com/acme/widgets/actions/runs/7'
 
     private static CheckResult check(String label, Verdict verdict) {
-        new CheckResult(new CheckRef(0, UntrustedText.manifest(label)), verdict, Duration.ofMillis(5), Severity.BLOCKING)
+        new CheckResult(new CheckRef(0, UntrustedText.manifest(label)), verdict, Duration.ofMillis(5), Severity.BLOCKING, [])
     }
 
     private static AttemptRecord round(List<CheckResult> checks) {
@@ -86,7 +86,7 @@ class StatusRunUrlLineSpec extends Specification {
                         check('external:ci', new Verdict.Pass(RUN_URL, []))
                     ])
                 ], [], null,
-                UsageSnapshot.EMPTY, null, null)
+                UsageSnapshot.EMPTY, null, null, [])
 
         expect:
         new StatusTextRenderer(ReportPlane.COMMENT).renderFull(report).contains(

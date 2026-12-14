@@ -191,30 +191,124 @@ When a check request ends, the factory SHALL read the guard of the box the reque
 - **WHEN** a verification or judge box passes its self-check and its check is refused nothing
 - **THEN** the check's result carries no denial
 
+### Requirement: A consult's denials are recorded with the consult
+When a request of an arbiter's consult ends, the factory SHALL read the guard of the box the request ran in, and the asking round's record of the consult SHALL carry the denials of all the consult's requests. A consult's denials SHALL change no decision, SHALL enter no text the gnome receives and SHALL not be rendered in the tracker.
+**Implements**: FR20, UX7 of fix-egress-denial-channel
+**Notes**: The arbiter reads text the gnome could shape; its refused requests are the operator's evidence, not the gnome's feedback.
+
+#### Scenario: A refused consult shows its denial
+- **WHEN** an arbiter's consult requests a destination outside the allowlist in its own box and answers
+- **THEN** the asking round's record of the consult carries the denial, and neither the round's own denials list nor any check's does
+
+#### Scenario: A retried consult keeps the denials of every try
+- **WHEN** a consult's first request is refused a destination and fails on infrastructure, and its second request answers
+- **THEN** the consult's record carries the denial of the first request
+
+#### Scenario: A consult's denial changes no decision
+- **WHEN** a consult's record carries a denial
+- **THEN** the decision built from the consult, the text the gnome's next round receives and the tracker's comments are what they would be without it
+
+#### Scenario: A consult on the host records no denial
+- **WHEN** a consult runs with no box
+- **THEN** its record carries an empty denials list
+
+### Requirement: A bound environment is released through the read of its denials
+An environment bound for one request of a check or of a consult SHALL be released by one operation, which reads the environment's denials before it releases it, and a read that fails SHALL fail neither the request nor the release.
+**Implements**: FR21, NFR-R1 of fix-egress-denial-channel
+
+#### Scenario: A consult's box is read before it is released
+- **WHEN** a consult's request ends in a box whose guard holds a denial
+- **THEN** the denial is read before the box is released
+
+#### Scenario: An unreadable consult guard fails no consult
+- **WHEN** the read of a consult's guard throws
+- **THEN** the consult's answer stands, its record carries no denial, the box is released and one coded line names the executor and the role
+
+#### Scenario: No second releaser exists
+- **WHEN** the production sources of the composition root are scanned
+- **THEN** the release of a bound environment is run in exactly one file
+
+### Requirement: A request that throws keeps its denials
+A request of a check or of a consult that throws after its environment was bound SHALL end as an infrastructure failure of that request carrying the denials read from the environment, and SHALL not be issued again. A refusal that ends the run SHALL pass unchanged, and the denials read before it SHALL be reported in one coded line that names their number and no destination.
+**Implements**: FR23, NFR-R1 of fix-egress-denial-channel
+
+#### Scenario: A check whose request threw keeps its try's denials
+- **WHEN** a check's request is refused a destination in its box and then throws
+- **THEN** the check's result is an infrastructure failure that carries the denial, and one coded line names the executor and the role with the cause
+
+#### Scenario: A pending check whose poll threw keeps its denials
+- **WHEN** the poll of a pending check is refused a destination in its box and then throws
+- **THEN** the check's result is an infrastructure failure that carries the denial
+
+#### Scenario: A consult whose request threw keeps its denials
+- **WHEN** a consult's request is refused a destination in its box and then throws
+- **THEN** the consult's record is a consult that could not be consulted and carries the denial
+
+#### Scenario: A release that throws keeps the try's denials
+- **WHEN** a request answers after a denial and the release of its environment throws
+- **THEN** the request ends as an infrastructure failure that carries the denial
+
+#### Scenario: A run-ending refusal passes with its denials counted
+- **WHEN** a request is refused a destination in its box and then raises a refusal that ends the run
+- **THEN** the refusal reaches the run unchanged, and one coded line names the executor, the role and one denial
+
 ### Requirement: Denials of an interrupted round are recorded at resume
-When a resume reads the guard of a kept box, the denials no record at the branch tip reports SHALL be written to the task's interrupted-round denials in the commit that records the resume, once each. A guard holding such denials SHALL be removed only after that commit landed.
+Before a factory process removes a kept box, it SHALL read the box's guard. The denials no record at the task's registered commit reports SHALL be written, once each, to the task's interrupted-round denials by a commit of the factory's own, and a guard holding such denials SHALL be removed by a factory process only after that commit landed. A write that fails SHALL leave the box kept.
 **Implements**: FR16, FR17, NFR-R4, NFR-R5, UX6 of fix-egress-denial-channel
 **Notes**: A round no process finished has no attempt record and no escalation to hold its denials, which is why the task holds them.
 
 #### Scenario: An interrupted round's denial reaches the task record
 - **WHEN** a factory process is killed in a round after the gnome was refused a destination, and another process resumes the task
-- **THEN** the resume's commit records that denial among the task's interrupted-round denials
+- **THEN** a commit written before the resumed round starts records that denial among the task's interrupted-round denials
 
 #### Scenario: A kill between the read and the commit loses nothing
-- **WHEN** the resuming process is killed after it read the kept guard and before its commit landed
+- **WHEN** the resuming process is killed after it read the kept guard and before the denials commit landed
 - **THEN** the kept box, guard included, is still present, and the next resume records the denial exactly once
 
 #### Scenario: A guard already recorded adds nothing
 - **WHEN** a resume reads a kept guard whose denials an earlier resume recorded and whose removal did not happen
-- **THEN** no denial is recorded again, and the guard is removed
+- **THEN** no denial is recorded again, no commit is written, and the guard is removed
 
 #### Scenario: A kept guard with nothing to record goes with its box
-- **WHEN** a kept box's guard holds no denial the tip does not report
-- **THEN** the guard is removed with the rest of the box, before the resume's commit
+- **WHEN** a kept box's guard holds no denial the registered commit does not report
+- **THEN** the guard is removed with the rest of the box, and no commit is written for it
 
 #### Scenario: An unreadable kept guard does not block the resume
 - **WHEN** a kept box's guard log cannot be read
 - **THEN** the resume proceeds, records no denial from it, and logs the box it could not read
+
+#### Scenario: A resume from a recorded outcome reads the kept guard first
+- **WHEN** a task whose registered commit records a park is resumed while a kept box's guard holds a denial no record reports
+- **THEN** the denials commit lands before the box is removed and before the commit that records the resume
+
+#### Scenario: Discarded work keeps its denials
+- **WHEN** a resume with `--discard-work` finds a kept box whose guard holds a denial no record reports, on a tip that is no interrupted verification
+- **THEN** the denial is recorded among the task's interrupted-round denials and the box is removed with its work
+
+#### Scenario: A denials commit that cannot land keeps the box
+- **WHEN** the denials commit loses its ref transaction to another writer
+- **THEN** the box, guard included, is still present, and a later settlement records the denial exactly once
+
+#### Scenario: A delivered task's kept guard is reported, not recorded
+- **WHEN** the cleanup of a delivered task removes a kept box whose guard holds a denial
+- **THEN** one coded line names the task key and the denial, no commit is written, and the box is removed
+
+### Requirement: A resumed verification carries its round's denials
+When the task's registered commit is an interrupted verification, the factory SHALL write no commit for a kept guard's denials; it SHALL report them in one coded line, and the round whose verification is resumed SHALL carry them as its own.
+**Implements**: FR16, FR17, NFR-R4 of fix-egress-denial-channel
+**Notes**: A commit on a snapshot would erase the interrupted verification, and a kept box left for later would be salvaged against the rule that releases it unsalvaged; so the box goes at once and the line is the trace of the one window.
+
+#### Scenario: A resumed verification carries its round's denials
+- **WHEN** a factory process is killed during the verification of a round that was refused a destination, and another process resumes the verification
+- **THEN** no commit is written on the snapshot, and the attempt record that closes the verification carries the denial among the round's own
+
+#### Scenario: A resumed verification reports what it hands over
+- **WHEN** the resume of an interrupted verification reads a kept guard holding a denial no record reports
+- **THEN** one coded line names the task key and the denial before the box is removed
+
+#### Scenario: A pending round's kept guard is reported, not recorded
+- **WHEN** the registered commit is a pending round and a kept box's guard holds a denial no record reports
+- **THEN** one coded line names the task key and the denial, no commit is written, and the box is removed
 
 ## MODIFIED Requirements
 

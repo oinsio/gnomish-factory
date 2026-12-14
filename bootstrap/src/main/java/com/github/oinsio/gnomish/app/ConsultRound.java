@@ -49,7 +49,12 @@ import org.jspecify.annotations.Nullable;
  * working copy. It is bound per try and released when the try ends, whatever it answered or threw:
  * the request is handed to the run's {@link InfrastructureRetry}, which issues it again in a new
  * environment only after an {@code environment} failure (D14), and the earlier tries' usage reaches
- * the consult mapping beside the last result.
+ * the consult mapping beside the last result. Each try ends through the consult's {@link BoundTry},
+ * the one owner of a try's end (design D20 of fix-egress-denial-channel), which reads the try's egress
+ * denials from the environment before releasing it, best-effort, so the consult's answer stands
+ * whatever the read does; the denials of every try are collected there, oldest try first, and ride
+ * the consult's outcome to the asking round's record (D20). A consult that fails before any
+ * environment is bound carries none.
  *
  * <p>A decided consult is recorded through the task's one decision append, {@link
  * TaskRepository#appendDecision}, with the attempt-counter reset in the same write (D7, D12), and then
@@ -57,7 +62,8 @@ import org.jspecify.annotations.Nullable;
  * task branch. The in-place run has none and no durable medium at all — its rounds are kept in memory
  * too — so its decision lives in the engine's context only.
  *
- * <p>Implements FR5, FR7, FR12, NFR-S2, NFR-R2 of add-decision-arbiter.
+ * <p>Implements FR5, FR7, FR12, NFR-S2, NFR-R2 of add-decision-arbiter; FR20, FR21, NFR-R1 of
+ * fix-egress-denial-channel.
  */
 final class ConsultRound implements DecisionRound {
 
@@ -132,6 +138,8 @@ final class ConsultRound implements DecisionRound {
                 List.of(),
                 null);
         var entry = registry.resolve(new ExecutorName(executor));
+        // The end of every try of this consult, and the denials of each, which the outcome carries (D20).
+        var tries = new BoundTry(executor, Role.DECISION);
         var retried = retry.issue(new IssuedRequest() {
             @Override
             public String executor() {
@@ -145,19 +153,18 @@ final class ConsultRound implements DecisionRound {
 
             @Override
             public ExecutorResult issue() {
-                var bound = entry.consulted(round.workspace());
-                try {
-                    return bound.executor().start(consult);
-                } finally {
-                    // An environment lives for this one try: a retry binds a new one (D14).
-                    bound.release().run();
-                }
+                // An environment lives for this one try: a retry binds a new one (D14).
+                return tries.run(
+                        entry.consulted(round.workspace()),
+                        bound -> bound.executor().start(consult));
             }
         });
-        return ConsultResultMapping.toConsult(executor, request, retried.result(), retried.earlierUsage());
+        return ConsultResultMapping.toConsult(
+                executor, request, retried.result(), retried.earlierUsage(), tries.denials());
     }
 
     private static ConsultOutcome cannotConsult(String why) {
-        return new ConsultOutcome.CannotConsult(UntrustedText.factory(why), ExecutorUsage.none());
+        // Found before any environment is bound: no try ran, so no denial exists.
+        return new ConsultOutcome.CannotConsult(UntrustedText.factory(why), ExecutorUsage.none(), List.of());
     }
 }

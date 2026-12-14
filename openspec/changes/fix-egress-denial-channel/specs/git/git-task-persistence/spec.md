@@ -39,16 +39,24 @@ Each check result in `state.json` SHALL carry a denials list of the shape attemp
 - **WHEN** a check's request answers `pending` after a denial and the pending record is committed
 - **THEN** the pending poll entry carries the denial, and the check's result carries it once the check is answered
 
+### Requirement: Consult denials in the state file
+A recorded consult in `state.json` SHALL carry a denials list of the shape attempt denials have, additive under contract v1. The list SHALL influence no derived field.
+**Implements**: FR20 of fix-egress-denial-channel
+
+#### Scenario: A consult's denials persist with its record
+- **WHEN** an asking round whose consult was refused a destination is committed to the task branch
+- **THEN** the consult's entry on that round's stop carries the denial, and the attempt's own denials list does not
+
+#### Scenario: A state file without consult denials stays readable
+- **WHEN** a state file whose recorded consult carries no denials field is read
+- **THEN** it parses under contract v1 with that list read as empty
+
 ### Requirement: Interrupted-round denials in task.json
-`task.json` SHALL carry the denials of rounds no record reports as a list of its own, appended by the commit that records a resume, each entry once by its identity. Every later rewrite of the document, in host and in container mode, SHALL keep the list. The list SHALL influence no derived field.
+`task.json` SHALL carry the denials of rounds no record reports as a list of its own, each entry once by its identity. Every later rewrite of the document, in host and in container mode, SHALL keep the list. The list SHALL influence no derived field.
 **Implements**: FR16, NFR-R4 of fix-egress-denial-channel
 
-#### Scenario: The resume's commit appends the list
-- **WHEN** a resume read a kept guard holding a denial the tip does not report
-- **THEN** the commit that records the resume writes that denial into the list, with its identity
-
-#### Scenario: An entry is appended once
-- **WHEN** a resume reads a denial whose identity the list already holds
+#### Scenario: An entry is held once
+- **WHEN** a denial whose identity the list already holds is offered to it
 - **THEN** the list is unchanged
 
 #### Scenario: A later rewrite keeps the list
@@ -62,6 +70,30 @@ Each check result in `state.json` SHALL carry a denials list of the shape attemp
 #### Scenario: The list changes no reconstructed field
 - **WHEN** two `task.json` documents differ only in the list
 - **THEN** the task state a reader reconstructs from them is equal
+
+### Requirement: The denials commit
+The interrupted-round denials SHALL be appended by a denials commit: a lifecycle commit of the factory's own that rewrites `task.json` and no other path, stands on the branch tip and lands with its register in one ref transaction, the register moving over a range above it only when that range passed its judgement. It SHALL record no outcome and move no position, and SHALL never be written on a registered commit that is an interrupted verification or holds no envelope.
+**Implements**: FR16, FR17, NFR-R4 of fix-egress-denial-channel
+
+#### Scenario: The denials commit appends the list
+- **WHEN** a settlement read a kept guard holding a denial the registered commit does not report
+- **THEN** the denials commit writes that denial into the list, with its identity, and changes no other path
+
+#### Scenario: An entry is appended once
+- **WHEN** a settlement reads a denial whose identity the list already holds
+- **THEN** no commit is written
+
+#### Scenario: The denials commit changes no shape
+- **WHEN** a denials commit lands on a registered commit
+- **THEN** the branch classifier answers for it the shape it answered for the commit below, and the next pickup acts as it would have on that commit
+
+#### Scenario: A denials commit on a tip above its register
+- **WHEN** the branch tip is above the register by a mid-round harvest and a kept guard holds a denial no record reports
+- **THEN** the denials commit stands on the tip, keeps the harvested content, and the register names it
+
+#### Scenario: No denials commit lands on a snapshot
+- **WHEN** the registered commit is an interrupted verification and a kept guard holds a denial no record reports
+- **THEN** the registered commit is unchanged and the verification is still recognised
 
 ## MODIFIED Requirements
 

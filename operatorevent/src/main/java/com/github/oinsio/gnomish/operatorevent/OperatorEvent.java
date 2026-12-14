@@ -479,7 +479,33 @@ public enum OperatorEvent {
     // saw that one guard start reached its denial cap; one WARN per start and read, naming the box,
     // the start and the largest suppressed count read, a lower bound, beside the overflow finding.
     // Replaces GF118, the retired truncation line of the old reader.
-    GUARD_DENIAL_CAP_REACHED("GF217");
+    GUARD_DENIAL_CAP_REACHED("GF217"),
+    // sandbox egress (fix-egress-denial-channel, FR14, NFR-R1, design D14): the read of one check
+    // try's egress denials threw; the try records no denial and its check is judged as if the read
+    // had answered none. One WARN per try, naming the executor, with the cause.
+    CHECK_DENIALS_UNREADABLE("GF218"),
+    // sandbox egress (fix-egress-denial-channel, FR23, NFR-R1, design D21): the request of a check's
+    // or a consult's try threw after its environment was bound, or the environment's release threw;
+    // the try answers an infrastructure failure (reason no-result) that carries the try's denials.
+    // One ERROR per try, naming the role and the executor, with the throwable.
+    BOUND_TRY_THREW("GF219"),
+    // sandbox egress (fix-egress-denial-channel, FR23, design D21): a try whose environment's read
+    // returned denials ended in a throw that passes to the run (a refusal that ends the run), so no
+    // record carries them; one WARN naming the role, the executor and their number, no destination.
+    BOUND_TRY_DENIALS_UNRECORDED("GF220"),
+    // sandbox lifecycle (fix-egress-denial-channel, FR18, NFR-O3, design D17): the sweep or the aged
+    // reaper read a guard it was about to remove and found denial records; one WARN per guard read,
+    // naming the guard, the task key, the number of denials and their destinations. The guard is
+    // removed after it, and the removal's ledger line carries the count alone.
+    SWEPT_GUARD_HELD_DENIALS("GF221"),
+    // sandbox egress (fix-egress-denial-channel, FR16, FR17, design D16): a settlement of kept boxes
+    // read guards holding denials no record reports, on a registered commit that takes no denials
+    // commit — an interrupted verification (whose resumed round takes them, or a pending round), a
+    // tip with no envelope (a delivered task), or a write that adds nothing because a concurrent
+    // settlement's denials commit already holds every entry; one WARN per settlement, naming the
+    // task key, what becomes of the denials and their destinations, written before the boxes are
+    // removed.
+    KEPT_GUARD_DENIALS_UNRECORDED("GF222");
 
     private final String code;
     private final String head;

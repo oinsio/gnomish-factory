@@ -19,7 +19,7 @@ import org.slf4j.LoggerFactory;
  * their creation minted; and {@link #rejected}, the box an environment created a moment ago and keeps
  * because its self-check rejected it. {@code BoxReentryBoundarySpec} pins both.
  *
- * <p>Implements FR9, NFR-R4 of harden-verification-integrity; FR7, FR12 of fix-egress-denial-channel.
+ * <p>Implements FR9, NFR-R4 of harden-verification-integrity; FR7, FR12, FR16 of fix-egress-denial-channel.
  */
 public final class KeptBox {
 
@@ -79,13 +79,15 @@ public final class KeptBox {
         GuardLogFailure failure = read.failure();
         if (failure instanceof GuardLogFailure.Unreachable unreachable) {
             log.debug(
-                    "kept guard log of {} is unreadable; no denials read", name.environmentKey(), unreachable.cause());
+                    "the kept guard of {} is unreadable; no denials read",
+                    FactoryDockerLabels.containerName(name),
+                    unreachable.cause());
             return Optional.empty();
         }
         if (failure instanceof GuardLogFailure.Refused refused) {
             log.debug(
-                    "kept guard log of {} was refused; no denials read: {}",
-                    name.environmentKey(),
+                    "the kept guard of {} is unreadable, its log refused; no denials read: {}",
+                    FactoryDockerLabels.containerName(name),
                     refused.stderr().forLog());
             return Optional.empty();
         }
@@ -94,16 +96,19 @@ public final class KeptBox {
 
     /**
      * Salvages the box's un-harvested work through a salvage helper over its volume, then disposes
-     * the helper, and the box only when its content is on the branch — constructive before
-     * destructive (design D20, D21); a box with no volume is only disposed. A box whose salvage did not
-     * settle (superseded by the branch, or not read) is kept, stopped, for the next resume or until
-     * its retention age. The caller stopped a container still running first. A salvage that throws —
-     * the helper refused included — leaves the box as it is, with its work, for the next resume.
+     * the helper — never the box: its disposal is the settlement's, after its guard's denials are
+     * recorded (design D16 of fix-egress-denial-channel), and only when its content is on the branch —
+     * constructive before destructive (design D20, D21). A box with no volume has nothing to salvage
+     * and settles. A box whose salvage did not settle (superseded by the branch, or not read) is kept,
+     * stopped, for the next resume or until its retention age. The caller stopped a container still
+     * running first. A salvage that throws — the helper refused included — leaves the box as it is,
+     * with its work, for the next resume.
      *
      * @param helpers the creation of the helper, stamped by the present tenure; never null
      * @param work what runs in the helper: the salvage script and the harvest's fetch; never null
+     * @return whether the salvage settled, so the box may go
      */
-    void salvage(SalvageHelpers helpers, KeptWorkSalvage work) {
+    boolean salvage(SalvageHelpers helpers, KeptWorkSalvage work) {
         boolean settled = true;
         if ((objects & VOLUME) != 0) {
             SalvageHelper helper = helpers.over(name);
@@ -113,16 +118,19 @@ public final class KeptBox {
                 helper.dispose();
             }
         }
-        if (settled) {
-            dispose();
-        } else {
+        if (!settled) {
             log.info(
                     "kept box {} is kept: its salvage did not reach the branch",
                     FactoryDockerLabels.containerName(name));
         }
+        return settled;
     }
 
-    /** Removes the box's container, guard, volume and network by their names (best-effort, idempotent). */
+    /**
+     * Removes the box's container, guard, volume and network by their names (best-effort,
+     * idempotent). Called only by {@link KeptBoxSettlement} and {@link KeptGuardDenials}, once the
+     * guard was read ({@code GuardLogReadOwnerSpec}).
+     */
     void dispose() {
         new ContainerEnvironmentDisposal(docker).dispose(name);
     }

@@ -166,15 +166,18 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
             DockerResult.of(0, listings.getOrDefault(args, ''), '')
         }
 
-        when:
-        environments(KEY).disposeExisting()
+        when: 'the guards hold nothing, so the handle has nothing left to dispose'
+        environments(KEY).disposeExisting().disposeBoxes()
 
-        then: 'nothing is salvaged or started: each box goes, the task container first, then its guard, the volume and the network'
+        then: 'nothing is salvaged or started: each box is stopped when it has a container, its guard read (design D16 of fix-egress-denial-channel), and it goes, the task container first, then its guard, the volume and the network'
         docker.runs.findAll {
             !(it in listings.keySet())
         } == ['k0', 'k1'].collectMany {
             def box = new BoxName(KEY, ObjectRole.MAIN_BOX, it)
-            [
+            (it == 'k0' ? [
+                DockerCommands.stop(FactoryDockerLabels.containerName(box))
+            ] : []) + [
+                GuardCommands.guardLogs(box, GuardRecords.TAIL_LINES),
                 DockerCommands.removeContainer(FactoryDockerLabels.containerName(box)),
                 GuardCommands.removeGuard(box),
                 DockerCommands.removeVolume(FactoryDockerLabels.volumeName(box)),
@@ -198,12 +201,13 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
 
         when:
         def seam = environments(KEY)
-        salvage ? seam.salvageKept('gnomish/' + KEY, {
+        def left = salvage ? seam.salvageKept('gnomish/' + KEY, {
             handed << it
             true
         } as KeptWorkSalvage) : seam.releaseKept()
 
         then: 'a helper ran the salvage only when asked, and the kept volume is gone either way'
+        left.denials().isEmpty()
         handed*.class == (salvage ? [SalvageHelper] : [])
         docker.runs.count { it.take(2) == ['run', '-d'] } == (salvage ? 1 : 0)
         docker.runs.contains(DockerCommands.removeVolume('gnomish-vol-' + KEY + '-k0'))

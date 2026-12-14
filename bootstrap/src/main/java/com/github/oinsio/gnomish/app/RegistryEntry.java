@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.adapter.agent.runner.AgentRunners;
 import com.github.oinsio.gnomish.adapter.agent.runner.AgentStageRounds;
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw;
 import com.github.oinsio.gnomish.app.port.check.BoundCheck;
+import com.github.oinsio.gnomish.app.port.check.TryDenials;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
@@ -33,14 +34,15 @@ import org.jspecify.annotations.Nullable;
  * of add-decision-arbiter). The entry keeps nothing it bound.
  *
  * <p>Implements FR1, FR3, FR13 of migrate-verify-to-executor-contract; FR9, FR10 of
- * define-executor-contract; FR14 of extract-agent-round-runner; FR7 of add-decision-arbiter.
+ * define-executor-contract; FR14 of extract-agent-round-runner; FR7 of add-decision-arbiter; FR14 of
+ * fix-egress-denial-channel.
  */
 final class RegistryEntry {
 
     private final ExecutorName name;
     private final DescribeSource describe;
     private final @Nullable RoundExecutorFactory rounds;
-    private final @Nullable CheckBinding check;
+    private final @Nullable BuiltInCheck check;
     private final @Nullable BoxedBinding boxed;
     private final @Nullable ConsultBinding consult;
 
@@ -48,7 +50,7 @@ final class RegistryEntry {
             ExecutorName name,
             DescribeSource describe,
             @Nullable RoundExecutorFactory rounds,
-            @Nullable CheckBinding check,
+            @Nullable BuiltInCheck check,
             @Nullable BoxedBinding boxed,
             @Nullable ConsultBinding consult) {
         this.name = name;
@@ -101,9 +103,19 @@ final class RegistryEntry {
                 checks::bind);
     }
 
-    /** The entry of an executor that runs check rounds, bound to each check and working copy by {@code check}. */
-    static RegistryEntry check(ExecutorName name, Describe describe, CheckBinding check) {
-        return new RegistryEntry(name, () -> describe, null, check, null, null);
+    /**
+     * The entry of an executor that runs check rounds, bound to each check and working copy by {@code
+     * check}, in no environment of its own: each try reads {@code denials}, the box the run's check
+     * source holds across the chain (design D14 of fix-egress-denial-channel).
+     *
+     * @param name the executor's name; never null
+     * @param describe the executor's describe answer; never null
+     * @param check what binds the executor to one check round; never null
+     * @param denials the read of the run's held box, which every check try of the entry asks; never null
+     * @return the entry; never null
+     */
+    static RegistryEntry check(ExecutorName name, Describe describe, CheckBinding check, TryDenials denials) {
+        return new RegistryEntry(name, () -> describe, null, new BuiltInCheck(check, denials), null, null);
     }
 
     /** The executor's name; never null. */
@@ -143,7 +155,16 @@ final class RegistryEntry {
      * @throws IllegalStateException when the executor runs no check round in this run
      */
     BoundCheck bound(VerifyCheck.Executor judged, CheckRef ref, Workspace workspace, StageDefinition stage) {
-        return boxed != null ? boxed.bind(ref, workspace) : BoundCheck.unboxed(executor(judged, ref, workspace, stage));
+        if (boxed != null) {
+            return boxed.bind(ref, workspace);
+        }
+        // A built-in runs in the environment the run's check source holds (a held verification box, or
+        // the host), so its try reads that source's held box (design D14 of fix-egress-denial-channel).
+        return new BoundCheck(
+                executor(judged, ref, workspace, stage),
+                null,
+                () -> {},
+                builtIn().denials());
     }
 
     /**
@@ -173,11 +194,18 @@ final class RegistryEntry {
      * @throws IllegalStateException when the executor runs no check round in this run
      */
     Executor executor(VerifyCheck.Executor judged, CheckRef ref, Workspace workspace, StageDefinition stage) {
+        return builtIn().binding().bind(judged, ref, workspace, stage);
+    }
+
+    private BuiltInCheck builtIn() {
         if (check == null) {
             throw new IllegalStateException("executor '" + name.value() + "' runs no check round in this run");
         }
-        return check.bind(judged, ref, workspace, stage);
+        return check;
     }
+
+    /** A built-in's check half: its binding, and the read of the box the run's check source holds. */
+    private record BuiltInCheck(CheckBinding binding, TryDenials denials) {}
 
     /** Where an entry's describe answer comes from: the answer it was built with, or its dialect's. */
     @FunctionalInterface

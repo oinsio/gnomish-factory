@@ -1,8 +1,10 @@
 package com.github.oinsio.gnomish.app.port.git;
 
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,7 +21,13 @@ import org.jspecify.annotations.Nullable;
  * adapter's own {@code TaskJsonContent}, whose {@code outcome} was the {@code task.json} DTO
  * itself; the adapter now maps that DTO onto {@link RecordedOutcome} as it reads.
  *
- * <p>Implements FR3, FR4 of add-git-workflow; FR12b of split-into-modules.
+ * <p>A rewrite carries a record over whole ({@code TaskJsonMapper.toDto} takes it with only the
+ * three components a write decides), so the interrupted-round denials survive every rewrite by
+ * type: dropping them means building a record that lacks them (design D16 of
+ * fix-egress-denial-channel).
+ *
+ * <p>Implements FR3, FR4 of add-git-workflow; FR12b of split-into-modules; FR16 of
+ * fix-egress-denial-channel.
  *
  * @param context the task's identity, description and decisions; never null
  * @param baseCommit the commit the task branch was created from; never null
@@ -32,6 +40,9 @@ import org.jspecify.annotations.Nullable;
  * @param pin the durable base pin — the ref name, its namespace and the tier that produced it, or
  *     {@link BasePin#UNPINNED} for a legacy {@code baseCommit}-only document (FR7 of
  *     add-base-ref-resolution)
+ * @param interruptedRoundDenials the denials of rounds no record reports, each once by its identity,
+ *     appended by the denials commit (FR16 of fix-egress-denial-channel); empty for a task that has
+ *     none; they influence no other component
  */
 public record TaskRecord(
         TaskContext context,
@@ -40,4 +51,10 @@ public record TaskRecord(
         @Nullable RecordedOutcome outcome,
         @Nullable EscalationReport lastEscalation,
         boolean trackerWritePending,
-        BasePin pin) {}
+        BasePin pin,
+        List<Denial> interruptedRoundDenials) {
+
+    public TaskRecord {
+        interruptedRoundDenials = List.copyOf(interruptedRoundDenials);
+    }
+}

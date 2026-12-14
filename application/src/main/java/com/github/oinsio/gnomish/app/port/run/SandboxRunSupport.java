@@ -5,12 +5,14 @@ import com.github.oinsio.gnomish.app.port.git.PendingVerification;
 import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -92,10 +94,22 @@ public interface SandboxRunSupport {
      * are what the killed checks wrote (design D22 of migrate-verify-to-executor-contract), so each box
      * an earlier tenure left is stopped, its guard read, and disposed with its leftovers — the next
      * box is created from the branch, at the registered commit, as the host's discarded worktree is.
+     *
+     * <p>No commit lands on such a register (design D16 of fix-egress-denial-channel): the denials
+     * the kept guards held that no record reports are reported in one coded line and, over a
+     * verifiable interrupted verification, returned for the resumed round to carry as its own.
+     *
+     * @return the denials the resumed verification takes; empty over a pending round, or when no
+     *     guard held one to record; never null
      */
-    void releaseLeftovers();
+    List<Denial> releaseLeftovers();
 
-    /** Disposes a kept environment left by a previous instance ({@code --discard-work}, FR6). */
+    /**
+     * Disposes a kept environment left by a previous instance ({@code --discard-work}, FR6). A kept
+     * guard holding denials no record reports is read first and its denials recorded by a denials
+     * commit before its box goes (design D16 of fix-egress-denial-channel); a commit that cannot land
+     * propagates and leaves the box kept.
+     */
     void disposeExistingEnvironment();
 
     /**

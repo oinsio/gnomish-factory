@@ -104,7 +104,7 @@ abstract class ProviderHoldVerdictSpecBase extends Specification {
 
         @Override
         ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
-            ConsultResultMapping.toConsult('arbiter', request, answers.removeFirst(), [])
+            ConsultResultMapping.toConsult('arbiter', request, answers.removeFirst(), [], [])
         }
 
         @Override

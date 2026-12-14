@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.pipeline.Severity;
 import java.time.Duration;
+import java.util.List;
 
 /**
  * The outcome of running one verify check: which check ({@link CheckRef}), the
@@ -20,17 +21,28 @@ import java.time.Duration;
  * the ledger's {@code roundOutcome} line — reads it here. A result no check produced (an
  * executor-reported quality failure) is {@link Severity#BLOCKING}.
  *
- * <p>Implements FR4 of add-stage-engine; FR6, UX2 of harden-verification-integrity.
+ * <p>The {@code denials} are the egress denials of the requests the check made, read where each
+ * request's try ended and joined across a pending check's polls (design D14 of
+ * fix-egress-denial-channel). They are observability only: {@link #failsStage()}, {@link
+ * #advisoryNote()}, the round's overall verdict and the retry feedback read the {@code verdict} and
+ * never them (D15); the state mapper and the status report do.
+ *
+ * <p>Implements FR4 of add-stage-engine; FR6, UX2 of harden-verification-integrity; FR15 of
+ * fix-egress-denial-channel.
  *
  * @param checkRef the identity of the check that ran
  * @param verdict the outcome the check reached
  * @param duration the wall time the check took; never negative
  * @param severity whether the check's verdict gates the stage; never null
+ * @param denials the egress denials of the check's requests; defensively copied, unmodifiable,
+ *     possibly empty
  */
-public record CheckResult(CheckRef checkRef, Verdict verdict, Duration duration, Severity severity) {
+public record CheckResult(
+        CheckRef checkRef, Verdict verdict, Duration duration, Severity severity, List<Denial> denials) {
 
     public CheckResult {
         duration = requireNonNegative(duration, "duration");
+        denials = List.copyOf(denials);
     }
 
     /**

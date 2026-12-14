@@ -53,7 +53,7 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
 
         and: 'the asking round was committed with the consult on its stop, the decision built from that record'
         persistence.entries[0].state.attempts()[0].stop() == request.consulted(new RecordedConsult('claude', DecisionScope.TASK, AT,
-                new RecordedConsult.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'))))
+                new RecordedConsult.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1')), []))
         decision == DecisionBuilder.consulted('plan', persistence.entries[0].state.attempts()[0].stop() as Stop.DecisionNeeded).get()
 
         and: 'the next round is briefed with the decision and numbered from the reset'
@@ -72,7 +72,7 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
     def "FR6: a consult that cannot decide escalates the request with the arbiter's reason and records nothing"() {
         given:
         executor.scripted << asks()
-        def cannot = new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule covers it'), CONSULT_USAGE)
+        def cannot = new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule covers it'), CONSULT_USAGE, [])
         arbiter.outcomes << cannot
 
         when:
@@ -84,7 +84,7 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
         report.question().forLog() == 'Keep the old endpoint?'
         report.options()*.forLog() == ['keep it', 'remove it']
         report.consults() == [
-            new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(cannot.reason()))
+            new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(cannot.reason()), [])
         ]
 
         and: 'the report is the one the committed stop raises, the consult recorded on it (D12)'
@@ -104,7 +104,7 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
     def "FR6: a consult that cannot be consulted escalates the request with the failure in its history"() {
         given:
         executor.scripted << asks()
-        def failed = new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), ExecutorUsage.none())
+        def failed = new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), ExecutorUsage.none(), [])
         arbiter.outcomes << failed
 
         when:
@@ -112,7 +112,7 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
 
         then:
         (outcome.report() as EscalationReport.DecisionNeeded).consults() == [
-            new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotConsult(failed.reason()))
+            new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotConsult(failed.reason()), [])
         ]
         (persistence.entries[0].state.attempts()[0].stop() as Stop.DecisionNeeded).consult() ==
                 (outcome.report() as EscalationReport.DecisionNeeded).consults()[0]
@@ -146,7 +146,7 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
     def "NFR-O1: the consult's usage joins the asking round as a decision participant, folded into the totals"() {
         given:
         executor.scripted << asks()
-        arbiter.outcomes << new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE)
+        arbiter.outcomes << new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE, [])
 
         when:
         def outcome = run(pipeline(stage('plan')))

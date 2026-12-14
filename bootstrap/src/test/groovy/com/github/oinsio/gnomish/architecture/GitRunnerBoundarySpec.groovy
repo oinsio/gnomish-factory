@@ -37,6 +37,9 @@ class GitRunnerBoundarySpec extends Specification {
         // FR22 of harden-verification-integrity: the admission's bean takes the process's one runner
         'bootstrap/src/main/java/com/github/oinsio/gnomish/app/AdmitConfiguration.java',
         'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerRunSupport.java',
+        // the container run's rounds, split out of the support it is built by: it hands the runner
+        // to the round box, the round source, the persistence and the attempt delivery it constructs
+        'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerRounds.java',
         'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerTipReader.java',
         // FR12 of define-executor-contract: the conformance kit's command builds its RepositoryInit
         'bootstrap/src/main/java/com/github/oinsio/gnomish/app/conformance/ExecutorVerifyCommand.java',

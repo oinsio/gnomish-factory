@@ -32,124 +32,12 @@ plugins {
 // `TrackerAdapterFactory.probeRead` default method and its `TrackerReadVerdict`. No pre-existing
 // type changed, so no pre-1.0 version bump is owed and `japicmpApiGate` stays green.
 //
-// 0.15.0 -> 0.16.0 (extract-agent-round-runner, D2, D11, D12), 0.16.0 -> 0.17.0
-// (harden-verification-integrity, D17, D21, D28, FR10, FR15, tasks 4.3, 9.1), 0.17.0 -> 0.18.0
-// (add-decision-arbiter, D7, D8, D12, D15, FR6, NFR-C1) and 0.18.0 -> 0.19.0
-// (add-subscription-limit-gate, D5, D9, D10, D20, FR15, FR16: `Tracker` extends `ConditionTracker`,
-// `ReadyTask.heldBy`, `markHeld` name a `ConditionIdentity`): BREAKING moves 14-17; the removed and
-// changed types are listed in README, "Versioning"; `compat-baseline/` regenerated each time.
-//
-// D16 and D20 of migrate-verify-to-executor-contract: 0.14.0 -> 0.15.0, the thirteenth BREAKING
-// move — `TrackerConfig` carries the admitted tracker endpoint; `TrackerAdapterFactory.endpoint()`,
-// `ConnectionProfiles.endpoint`, `domain.egress` and GF188/GF189 added (D16); the pending key of
-// `ExecutionResult.Pending` and `PendingTurn` retyped to the `:pendingkey` leaf's `PendingKey`, which
-// joins the published jar graph (D20); `TaskState` gained the `pendingPolls` component (the open
-// round's list) and `PendingPollRecord` was added, naming its round by a nullable `RoundToken`
-// (D21, task 4.1r; `AttemptRecord` is unchanged); the check SPI was removed and
-// `AttemptCommitWorkspace` moved to `:domain` (FR14, D16, D18, task 6.1 — absorbed into this same
-// bump, no second one); `VerdictAnswer.Sarif` lost its one-argument constructor, so every producer
-// states its run URL (D23, task 4.0d — absorbed into the same bump); `compat-baseline/` regenerated
-// over the five jars.
-//
-// D4, D11, D13, D14 of define-executor-contract: 0.13.0 -> 0.14.0, the twelfth BREAKING move — the
-// engine's result, usage and state shapes (README, "Versioning"); `compat-baseline/` regenerated.
-//
-// D19 of add-sandbox-base-image: 0.12.0 -> 0.13.0, the eleventh BREAKING move — two retired
-// `OperatorEvent` constants removed (README, "Versioning"); `compat-baseline/` regenerated.
-//
-// FR13, NFR-S2 of tighten-spec-contract (design D13): 0.11.0 -> 0.12.0, the tenth BREAKING move.
-// `BranchTipFacts` reads the registered commit: `cleanupCommitInHistory` gave way to
-// `registeredCleanup` and `TipRelation` (README, "Versioning"); `compat-baseline/` regenerated.
-//
-// FR23 (and FR17, FR22) of supervise-daemon-loops-and-embed-dashboard: 0.10.0 -> 0.11.0, the
-// ninth BREAKING move. Each plugin SPI factory now has exactly one `create`, taking a host-built
-// context object (design D21): `TrackerAdapterFactory.create(TrackerAdapterContext)` replaces the
-// `create(secrets, config, instanceId)` / `create(..., epochs)` overload chain, and
-// `CheckClientFactory.create(CheckClientContext)` replaces `create(secrets, subsection)` /
-// `create(..., runContext)`. The old forms are deleted, not deprecated — no third-party plugin
-// exists (NG10) — and a host collaborator added later is a new accessor on the context, never an
-// overload. The same change retires the `:domain` `Clock` port for `java.time.InstantSource`
-// (`TrackerHealthTracker` and the re-exposed engine types take the JDK source, FR17) and moves
-// `SystemClock`/`ThreadSleeper` out of `:domain`, carrying real time as the new `TimeEquipment`
-// value (FR22) that both contexts expose. The same 0.11.0 also removes three `OperatorEvent`
-// constants the supervised loop retired (`WORKTREE_JANITOR_TICK_FAILED`, `SNAPSHOT_TICK_FAILED`,
-// `SANDBOX_LIFECYCLE_TICK_FAILED` — GF073, GF077, GF105; FR6), so the operatorevent jar was
-// re-baselined too. Pre-1.0, a breaking change is a MINOR bump;
-// `compat-baseline/` was regenerated (`updateApiCompatibilityBaseline`) in the same change so a
+// Every version bump since 0.1.0 — the change and decisions behind it, and what it broke — is
+// recorded once, as a row of README, "Versioning" (0.20.0 of fix-egress-denial-channel, D12, is
+// the eighteenth BREAKING move). Pre-1.0, a breaking change is a MINOR bump, and
+// `compat-baseline/` is regenerated (`updateApiCompatibilityBaseline`) in the same change, so a
 // reviewer sees the break and the bump that accepts it in one diff.
-//
-// FR1, FR5, FR11 of make-checkpoint-gate-durable: 0.9.0 -> 0.10.0, the eighth BREAKING move.
-// A recorded position no longer implies an authorisation not yet recorded, and the re-exposed
-// `:domain` records carry what that takes, so each loses its old canonical constructor:
-// `AttemptRecord` gained `stop` (the verdict rides the round record, design D3),
-// `RoundOutcome.NeedsDecision` lost its question and options (they ride the record's stop now,
-// one durable copy instead of two), and `BranchTipFacts` gained the
-// recorded position, so the classifier can name the `AwaitingApproval` shape (design D1).
-// `Position` gained the `AwaitingApproval` variant — an addition, but a sealed one, so an
-// exhaustive reader must name it. Pre-1.0, a breaking change is a MINOR bump; `compat-baseline/`
-// was regenerated (`updateApiCompatibilityBaseline`) in the same change so a reviewer sees the
-// break and the bump that accepts it in one diff.
-//
-// FR3 of remove-interactive-console: 0.8.0 -> 0.9.0, the seventh BREAKING move. The
-// re-exposed `:domain` aggregator `PipelineValidator.validate` now takes the factory's
-// configured check providers beside the model (design D3), so the one-argument form is gone —
-// kept, it would be the overload that skips the unconfigured-provider rule. Pre-1.0, a breaking
-// change is a MINOR bump; `compat-baseline/` was regenerated (`updateApiCompatibilityBaseline`)
-// in the same commit so a reviewer sees the break and the bump that accepts it in one diff.
-//
-// FR4 of type-untrusted-text: 0.7.0 -> 0.8.0, the sixth BREAKING move. Free text the tracker
-// or a check controls is now carried as `UntrustedText` rather than `String`, which retypes
-// components on this module's own surface and on the `:domain` types it re-exposes — so every
-// affected record loses its old canonical constructor and accessor signature:
-// `TaskSnapshot.title` and `TaskSnapshot.body` (this module's own port DTO — an adapter author
-// now mints them, which is the point of the break); `AbortRecord.cause` (likewise its own);
-// and, among the re-exposed `:domain` types inside the semver promise, `Verdict.CannotVerify`
-// with both its components, together with the `PollStatus.CannotVerify`,
-// `EscalationReport.CannotVerify`/`CannotExecute` and attempt/execution records that carry the
-// same retyped text. Pre-1.0, a breaking change is a MINOR bump; `compat-baseline/` was
-// regenerated (`updateApiCompatibilityBaseline`) in the same commit over the current four-jar
-// set — `gnomish-plugin-api`, `domain`, `untrustedtext`, `operatorevent` — so a reviewer sees
-// the break and the bump that accepts it in one diff.
-//
-// FR8 of split-logtext-leaves: 0.6.0 -> 0.7.0, a NON-breaking move. No signature on this
-// module's surface changed — `FindingsSanitizer` keeps `strip`, `capTail` and `forLog` — but the
-// two JDK-only leafs this change carves out of `:logtext`, `:untrustedtext` and `:operatorevent`,
-// enter the published jar graph: the text leaf directly, because `FindingsSanitizer` delegates to
-// it, and the catalog leaf transitively through `:domain`, whose engine emitters take their
-// `[GFnnn]` head from it. The japicmp surface is every project artifact on this module's runtime
-// classpath, so `compat-baseline/` was regenerated in the same commit to the four jars the gate
-// now compares against. Pre-1.0, a MINOR bump records the changed jar graph: the baseline jar set
-// is part of the gate's input, and a silently changed graph is the drift the gate exists to catch.
-//
-// FR1, FR2 of fix-claim-epoch-fence: 0.5.0 -> 0.6.0, the fifth BREAKING move. The read-side
-// epoch fence left the surface: `BranchShape` lost its `StaleEpoch` variant (a sealed permitted
-// subclass, so the removal is binary-incompatible for every exhaustive reader), `BranchTipFacts`
-// lost its `liveEpoch` and `tipEpoch` components and its old canonical constructor,
-// `RecoveryDisposition` lost `DISCARD` — `StaleEpoch` was its only user — and `ClaimEpoch` is no
-// longer `Comparable`, since no core reader compares two epochs any more. Pre-1.0, a breaking
-// change is a MINOR bump; `compat-baseline/` was regenerated in the same commit so a reviewer
-// sees the break and the bump that accepts it in one diff.
-//
-// FR2 of fix-denial-attribution-durability: 0.4.0 -> 0.5.0, the fourth BREAKING move
-// (README, "Versioning"); `compat-baseline/` regenerated.
-//
-// FR19 of harden-task-branch-contract: 0.3.0 -> 0.4.0, the third BREAKING move — the tracker
-// port classifies totally (README, "Versioning"); `compat-baseline/` regenerated.
-//
-// FR13 of harden-task-branch-contract: 0.2.0 -> 0.3.0, the second BREAKING move.
-// `ClaimResult.Acquired` gained the claim epoch the tracker issues with a claim and
-// `ClaimVersion` gained the same epoch beside its marker identity, so both lose their
-// old canonical constructors. Pre-1.0, a breaking change is a MINOR bump;
-// `compat-baseline/` was regenerated in the same commit so a reviewer sees the break
-// and the bump that accepts it in one diff.
-//
-// FR2 of fix-denial-report-attachment: 0.1.0 -> 0.2.0, the first BREAKING move of
-// the surface. `AttemptRecord` and both `ExecutionResult` variants — re-exposed
-// `:domain` types, so inside the semver promise — gained a `denials` component,
-// which removes their old canonical constructors. Pre-1.0, a breaking change is
-// a MINOR bump; `compat-baseline/` was regenerated in the same commit so a
-// reviewer sees the break and the bump that accepts it in one diff.
-version = '0.19.0'
+version = '0.20.0'
 
 description = 'Third-party contract surface: tracker/secrets ports, the tracker SPI factory with its validator, and the findings sanitizer.'
 

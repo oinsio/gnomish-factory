@@ -30,7 +30,10 @@ import org.slf4j.LoggerFactory;
  * a torn last line is tolerated by {@link LedgerLineReader}, and a well-formed line whose {@code
  * category} is missing or unrecognized (a newer factory version's vocabulary) is skipped rather
  * than raised — the render must survive it. The stamp fields (UX4 of harden-verification-integrity)
- * are optional: a line written before them, or naming an unstamped object, reads as null.
+ * are optional: a line written before them, or naming an unstamped object, reads as null. The
+ * line's {@code guardDenials} (the count of denials the sweep read from a guard before the removal,
+ * NFR-O3 of fix-egress-denial-channel) is not read: the table shows the removal, and a line with
+ * the count reads exactly as one without it.
  *
  * <p>Implements NFR-O3, UX1 of add-serve-sandbox-lifecycle. Implements FR10 of add-project-registry.
  * Implements UX4 of harden-verification-integrity.

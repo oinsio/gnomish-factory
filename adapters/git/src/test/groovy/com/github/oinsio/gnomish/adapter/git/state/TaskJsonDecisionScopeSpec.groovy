@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git.state
 
 import com.github.oinsio.gnomish.app.port.git.BasePin
+import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -23,7 +24,7 @@ class TaskJsonDecisionScopeSpec extends Specification {
 
     private static TaskJsonDto write(Decision decision) {
         def context = new TaskContext('task-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [decision])
-        TaskJsonMapper.toDto(context, 'abc123', AT, null, null, false, BasePin.UNPINNED)
+        TaskJsonMapper.toDto(new TaskRecord(context, 'abc123', AT, null, null, false, BasePin.UNPINNED, []), null, null, false)
     }
 
     private static String entryJson(TaskJsonDto dto) {

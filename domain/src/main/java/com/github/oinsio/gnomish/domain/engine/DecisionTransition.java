@@ -192,7 +192,7 @@ final class DecisionTransition {
         } catch (RunEndingRefusal refused) {
             throw refused; // the run's refusal, never a consult that could not be consulted (D3)
         } catch (RuntimeException ex) {
-            outcome = new ConsultOutcome.CannotConsult(StackTraces.render(ex), ExecutorUsage.none());
+            outcome = new ConsultOutcome.CannotConsult(StackTraces.render(ex), ExecutorUsage.none(), List.of());
         }
         gate.told(admission, new RoundEnd.Consulted(outcome));
         return outcome;

@@ -4,8 +4,10 @@ import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException.Unavailability;
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
+import com.github.oinsio.gnomish.app.port.check.TryDenials;
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
@@ -47,7 +49,8 @@ import org.jspecify.annotations.Nullable;
  * that cannot be sealed fails the box as a materialization does.
  *
  * <p>Implements FR8, FR13, NFR-R1 of add-sandbox-core; FR3 of polish-sandbox-forensics; FR3, FR11,
- * NFR-S1 of migrate-verify-to-executor-contract; FR1, FR8, FR11, FR14 of harden-verification-integrity; FR4 of add-subscription-limit-gate.
+ * NFR-S1 of migrate-verify-to-executor-contract; FR1, FR8, FR11, FR14 of harden-verification-integrity; FR4 of add-subscription-limit-gate;
+ * FR14 of fix-egress-denial-channel.
  */
 public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSource, FreshBoxSource {
 
@@ -122,6 +125,20 @@ public final class SandboxCheckEnvironmentSource implements CheckEnvironmentSour
                 // The box outlives the check: the source disposes it when the chain ended.
             }
         };
+    }
+
+    /**
+     * The new denials of the verification box the chain holds, or none when it holds none (design
+     * D14 of fix-egress-denial-channel): each built-in check's try reads it once, and the box's read
+     * answers only what it recorded since its previous read, so the checks of one chain — which run
+     * one after the other on the engine's thread — each get their own.
+     */
+    @Override
+    public List<Denial> heldBoxDenials() {
+        HeldBox current = held.get();
+        return current == null
+                ? List.of()
+                : TryDenials.of(current.environment()).read();
     }
 
     /** Disposes the attempt's verification box, if the chain created one (design D11). */

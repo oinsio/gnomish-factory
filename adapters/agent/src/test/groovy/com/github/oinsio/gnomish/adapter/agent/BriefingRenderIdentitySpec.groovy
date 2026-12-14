@@ -49,7 +49,7 @@ class BriefingRenderIdentitySpec extends Specification {
         new CheckResult(new CheckRef(0, UntrustedText.manifest('command:make check')),
         new Verdict.Fail([
             new Finding('tests are red', 'BuildSpec.groovy', null)
-        ]), Duration.ZERO, Severity.BLOCKING)
+        ]), Duration.ZERO, Severity.BLOCKING, [])
     ]
 
     private static String section(Closure render) {

@@ -15,7 +15,8 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.OwnershipFixture
  * harden-verification-integrity; ADR 0021, "What the sweep may judge"): an unowned running round
  * box is stopped and a stopped one kept; the guard, the judge and verification boxes and the three
  * helpers — seed helper, salvage helper, probe with the volume it mounted for itself — are disposed
- * at once; an owned object, the stopped round box awaiting its verdict included, is untouched. Each
+ * at once, but for the guard of a listed round box, which is stopped or kept and leaves with the
+ * box's key triple (design D18 of fix-egress-denial-channel); an owned object, the stopped round box awaiting its verdict included, is untouched. Each
  * row runs one whole pass of {@link SandboxLifecycleSweep}.
  *
  * <p>FR12, D13, D14, D15 of harden-verification-integrity.
@@ -32,6 +33,7 @@ class SandboxLifecycleSweepMatrixSpec extends SandboxLifecycleMatrixSpecBase {
     // Scenario: sandbox/sandbox-lifecycle / Abandoned running box is stopped, not destroyed
     // Scenario: sandbox/sandbox-lifecycle / An unowned stopped main box is left to the aged reaper
     // Scenario: sandbox/sandbox-lifecycle / Unowned guard removed at once
+    // Scenario: sandbox/sandbox-lifecycle / A kept box's guard is aged with its box
     // Scenario: sandbox/sandbox-lifecycle / Unowned judge box removed at once
     // Scenario: sandbox/sandbox-lifecycle / Orphaned seed helper removed at once
     // Scenario: sandbox/sandbox-lifecycle / An unowned salvage helper or probe is removed at once
@@ -70,6 +72,23 @@ class SandboxLifecycleSweepMatrixSpec extends SandboxLifecycleMatrixSpecBase {
         ] | LEFTOVER | [DISPOSED_RECONSTRUCTIBLE] | [
             DockerCommands.removeContainer('gnomish-guard-k1')
         ] | []
+        'running kept box with its guard' | [
+            stamped('gnomish-box-k1', CONTAINER, 'main', 'k1', up()),
+            stamped('gnomish-guard-k1', CONTAINER, 'guard', 'k1', up())
+        ] | LEFTOVER | [
+            STOPPED_ORPHAN,
+            STOPPED_ORPHAN
+        ] | [
+            DockerCommands.stop('gnomish-box-k1'),
+            DockerCommands.stop('gnomish-guard-k1')
+        ] | []
+        'aged kept box with its stopped guard' | [
+            stamped('gnomish-box-k1', CONTAINER, 'main', 'k1', down(OLD)),
+            stamped('gnomish-guard-k1', CONTAINER, 'guard', 'k1', down(OLD))
+        ] | LEFTOVER | [
+            DISPOSED_AGED,
+            KEPT_UNDER_THRESHOLD
+        ] | [] | ['k1']
         'judge box' | [
             stamped('gnomish-box-k1-j', CONTAINER, 'judge', 'k1-j', up())
         ] | LEFTOVER | [DISPOSED_RECONSTRUCTIBLE] | [] | ['k1-j']

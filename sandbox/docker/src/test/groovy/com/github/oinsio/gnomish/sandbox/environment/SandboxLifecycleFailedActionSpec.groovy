@@ -27,7 +27,7 @@ class SandboxLifecycleFailedActionSpec extends SandboxLifecycleDecisionSpecBase 
         when:
         decision.decideContainer(
                 obj('gnomish-box-x'), cls('x', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED), running(), UNOWNED, NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.SKIPPED_NO_VERDICT
@@ -40,7 +40,7 @@ class SandboxLifecycleFailedActionSpec extends SandboxLifecycleDecisionSpecBase 
         when:
         decision.decideContainer(
                 obj('gnomish-guard-x'), cls('x', ObjectRole.GUARD, OwnershipMode.TRACKED), running(), UNOWNED, NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.SKIPPED_NO_VERDICT

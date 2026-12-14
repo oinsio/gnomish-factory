@@ -30,6 +30,10 @@ import org.jspecify.annotations.Nullable;
  * @param stamp the instance and claim epoch the object was stamped with, {@link SweepStamp#NONE}
  *     for an object that carries neither (UX4 of harden-verification-integrity: a stop or dispose
  *     names the stamp it judged); never null
+ * @param guardDenials the number of denial records the sweep read from a guard before the removal
+ *     this verdict reports (design D17 of fix-egress-denial-channel; NFR-O3, NFR-S4): the count
+ *     only, never a destination; null when the removal read no guard — the object is not a guard
+ *     and takes none with it, or its guard could not be read
  */
 public record SweepVerdict(
         SweepVerdictCategory category,
@@ -40,7 +44,8 @@ public record SweepVerdict(
         String reason,
         @Nullable Duration age,
         @Nullable SkippedVerdictSource skipSource,
-        SweepStamp stamp) {
+        SweepStamp stamp,
+        @Nullable Integer guardDenials) {
 
     public SweepVerdict {
         requireSourceOnSkipOnly(category, skipSource);

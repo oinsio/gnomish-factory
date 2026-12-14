@@ -97,7 +97,7 @@ final class HostVerificationKill {
      */
     static PendingPollRecord landPending(TaskGit git, Path worktree, String taskId, CurrentRound cell, int round) {
         def entry = new PendingPollRecord(new PendingSubject.Check(new CheckRef(0, UntrustedText.manifest(CHECK))), round, cell.opened(),
-                new PendingKey('run-1'), Instant.parse('2026-11-12T09:00:00Z'))
+                new PendingKey('run-1'), Instant.parse('2026-11-12T09:00:00Z'), [])
         def registered = stateAt(worktree, cell.closed().registered())
         git.store().attemptPersistence(worktree, taskId, cell).persistPending(taskId, registered.withPendingPolls([entry]))
         entry

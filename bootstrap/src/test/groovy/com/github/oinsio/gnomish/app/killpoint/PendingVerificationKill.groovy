@@ -121,7 +121,7 @@ final class PendingVerificationKill {
         entries.collect { List<Object> entry ->
             def check = entry[0] as VerifyCheck
             new PendingPollRecord(new PendingSubject.Check(CheckRef.of(world.definition.stages().first().verify().indexOf(check), check)), round,
-                    entry.size() > 2 ? entry[2] as RoundToken : cell.opened(), new PendingKey(entry[1] as String), SINCE)
+                    entry.size() > 2 ? entry[2] as RoundToken : cell.opened(), new PendingKey(entry[1] as String), SINCE, [])
         }
     }
 

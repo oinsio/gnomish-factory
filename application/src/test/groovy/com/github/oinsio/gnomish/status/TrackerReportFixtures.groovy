@@ -35,7 +35,7 @@ final class TrackerReportFixtures {
                 new Verdict.Fail((1..20).collect {
                     new Finding("finding ${it} of round ${number}", 'A.java:1', null)
                 }),
-                Duration.ofMillis(5), Severity.ADVISORY)
+                Duration.ofMillis(5), Severity.ADVISORY, [])
         AttemptRecords.identified('T-1', stage, AttemptRecords.TOKEN, number, AttemptRecord.Result.PASSED, Instant.EPOCH,
                 [check], ExecutorUsage.none(), [], Stop.none())
     }

@@ -159,6 +159,6 @@ class FindingsFunnelSpec extends Specification {
     }
 
     private static CheckResult result(int index, String label, Verdict verdict) {
-        new CheckResult(new CheckRef(index, UntrustedText.manifest(label)), verdict, Duration.ZERO, Severity.BLOCKING)
+        new CheckResult(new CheckRef(index, UntrustedText.manifest(label)), verdict, Duration.ZERO, Severity.BLOCKING, [])
     }
 }

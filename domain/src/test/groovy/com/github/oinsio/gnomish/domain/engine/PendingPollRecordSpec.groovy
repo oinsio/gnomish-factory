@@ -22,7 +22,7 @@ class PendingPollRecordSpec extends Specification {
     //     constructed and is compared by content, for either subject
     def "a pending poll record exposes the #subject.class.simpleName subject, attempt, token, key and instant it was built with"() {
         when:
-        def record = new PendingPollRecord(subject, 0, token, new PendingKey('run-1'), SINCE)
+        def record = new PendingPollRecord(subject, 0, token, new PendingKey('run-1'), SINCE, [])
 
         then:
         record.subject() == subject
@@ -30,7 +30,7 @@ class PendingPollRecordSpec extends Specification {
         record.token() == token
         record.key() == new PendingKey('run-1')
         record.since() == SINCE
-        record == new PendingPollRecord(subject, 0, token, new PendingKey('run-1'), SINCE)
+        record == new PendingPollRecord(subject, 0, token, new PendingKey('run-1'), SINCE, [])
 
         where: 'a branch-mode round names its token; the in-place run has none'
         subject | token
@@ -42,24 +42,24 @@ class PendingPollRecordSpec extends Specification {
     // FR20, D21: the round is part of the identity — the same key under another token is another entry
     def "two records differing only in their round token are not equal"() {
         expect:
-        new PendingPollRecord(new PendingSubject.Check(CHECK), 0, TOKEN, new PendingKey('run-1'), SINCE) !=
-                new PendingPollRecord(new PendingSubject.Check(CHECK), 0,
-                RoundToken.of('fedcba9876543210fedcba9876543210fedcba98'), new PendingKey('run-1'), SINCE)
+        new PendingPollRecord(new PendingSubject.Check(CHECK), 0, TOKEN, new PendingKey('run-1'), SINCE, []) !=
+        new PendingPollRecord(new PendingSubject.Check(CHECK), 0,
+        RoundToken.of('fedcba9876543210fedcba9876543210fedcba98'), new PendingKey('run-1'), SINCE, [])
     }
 
     // D11 of extract-agent-round-runner: the subject is part of the identity — a check's entry is
     //     never the round's, and every round subject is the same subject
     def "a check's entry and the round's entry of one key are not equal, and two round subjects are"() {
         expect:
-        new PendingPollRecord(new PendingSubject.Check(CHECK), 0, TOKEN, new PendingKey('run-1'), SINCE) !=
-                new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('run-1'), SINCE)
+        new PendingPollRecord(new PendingSubject.Check(CHECK), 0, TOKEN, new PendingKey('run-1'), SINCE, []) !=
+        new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('run-1'), SINCE, [])
         new PendingSubject.Round() == PendingSubject.ROUND
     }
 
     // FR2: an attempt number counts rounds from zero
     def "a negative attempt is refused"() {
         when:
-        new PendingPollRecord(new PendingSubject.Check(CHECK), -1, TOKEN, new PendingKey('run-1'), SINCE)
+        new PendingPollRecord(new PendingSubject.Check(CHECK), -1, TOKEN, new PendingKey('run-1'), SINCE, [])
 
         then:
         def e = thrown(IllegalArgumentException)

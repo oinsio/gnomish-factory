@@ -19,7 +19,7 @@ class SweepActionLineSpec extends Specification {
     private static SweepActionLine line(SweepVerdictCategory category) {
         new SweepActionLine(
                 INSTANCE, AT, 'gnomish-task-1-box', 'main-box', 'tracked', 'task-1',
-                category, 'unowned running main-box', Duration.ofMinutes(15), SweepStamp.NONE)
+                category, 'unowned running main-box', Duration.ofMinutes(15), SweepStamp.NONE, null)
     }
 
     // NFR-O2: only the three acting categories become their own line.
@@ -56,7 +56,7 @@ class SweepActionLineSpec extends Specification {
         when:
         new SweepActionLine(
                 INSTANCE, AT, objectName, role, mode, taskKey,
-                SweepVerdictCategory.STOPPED_ORPHAN, reason, null, SweepStamp.NONE)
+                SweepVerdictCategory.STOPPED_ORPHAN, reason, null, SweepStamp.NONE, null)
 
         then:
         def error = thrown(IllegalArgumentException)
@@ -76,6 +76,6 @@ class SweepActionLineSpec extends Specification {
         expect:
         new SweepActionLine(
                 INSTANCE, AT, 'box', 'main-box', 'tracked', 'task-1',
-                SweepVerdictCategory.STOPPED_ORPHAN, 'reason', null, SweepStamp.NONE).age() == null
+                SweepVerdictCategory.STOPPED_ORPHAN, 'reason', null, SweepStamp.NONE, null).age() == null
     }
 }

@@ -9,6 +9,9 @@ import com.github.oinsio.gnomish.app.port.git.TaskSalvage
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.git.WorktreeSalvager
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
+import com.github.oinsio.gnomish.domain.engine.Denial
+import com.github.oinsio.gnomish.domain.engine.DenialIdentity
+import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import java.nio.file.Path
 import spock.lang.Specification
@@ -87,7 +90,7 @@ class NoSalvageOverVerificationSpec extends Specification {
 
         then:
         salvages * support.salvageLeftovers('PROJ-1')
-        (1 - salvages) * support.releaseLeftovers()
+        (1 - salvages) * support.releaseLeftovers() >> []
         pending == registered.orElse(null)
 
         where:
@@ -106,8 +109,26 @@ class NoSalvageOverVerificationSpec extends Specification {
 
         then:
         0 * support.salvageLeftovers(_)
-        1 * support.releaseLeftovers()
-        pending.is(PENDING_ROUND)
+        1 * support.releaseLeftovers() >> []
+        pending == PENDING_ROUND
+    }
+
+    // FR16 of fix-egress-denial-channel (design D16): what the release of the kept boxes returns,
+    //     the denials of kept guards no record reports, is the resumed round's own, so it rides the
+    //     verification handed back; red with the release's value dropped.
+    def "FR16, D16: the denials the release of the kept boxes hands over ride the verification handed back"() {
+        given:
+        def support = Mock(SandboxRunSupport)
+        def denial = new Denial(new Finding('egress denied: paste.example.com:443', null, null), new DenialIdentity('f' * 32, '2'))
+
+        when:
+        def pending = NoSalvageOverVerification.overKeptBoxes(support, Optional.of(SNAPSHOT), 'PROJ-1')
+
+        then:
+        1 * support.releaseLeftovers() >> [denial]
+        0 * support.salvageLeftovers(_)
+        pending == SNAPSHOT.withDenials([denial])
+        pending.denials() == [denial]
     }
 
     def "FR19: a revocation stop salvages in its own live box and says whether it kept the leftovers out"() {

@@ -74,7 +74,7 @@ class OptionalUsageSpec extends Specification {
         def context = new TaskContext("manual-task-1", UntrustedText.tracker("Human-only task"), UntrustedText.tracker("body"), [])
 
         and: "a realistic StatusReport, mirroring StatusReportJsonMapperSpec's construction pattern"
-        def report = StatusReport.build(context, state, null, null)
+        def report = StatusReport.build(context, state, null, null, [])
 
         when: "rendered to JSON and parsed back into a generic tree, independent of formatting"
         def json = mapper.serialize(report)
@@ -120,7 +120,7 @@ class OptionalUsageSpec extends Specification {
         def context = new TaskContext("manual-task-2", UntrustedText.tracker("Judged task"), UntrustedText.tracker("body"), [])
 
         when:
-        def tree = objectMapper.readTree(mapper.serialize(StatusReport.build(context, state, null, null)))
+        def tree = objectMapper.readTree(mapper.serialize(StatusReport.build(context, state, null, null, [])))
 
         then: "the vote's entry carries no costUsd key"
         tree.get("version").asInt() == 1

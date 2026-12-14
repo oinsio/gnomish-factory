@@ -62,7 +62,10 @@ class BoxReentryBoundarySpec extends Specification {
             // the run's keep, --discard-work disposal and the resume's salvage and release (D20),
             // and the sweep's key-scoped disposal
             ENV + 'KeptBoxSettlement.java',
-            ENV + 'ContainerEnvironmentDisposal.java'
+            ENV + 'ContainerEnvironmentDisposal.java',
+            // the sweep's read of the guards of the key it is about to dispose, found by the same
+            // selector the disposal uses (D17 of fix-egress-denial-channel); it reads, never removes
+            ENV + 'SweptGuardRead.java'
         ],
         // the salvage helper, a container of its own over a kept box's volume (D20): created in one
         // place, its argv composed in one place

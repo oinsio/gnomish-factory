@@ -93,8 +93,9 @@ final class StateDenialMapper {
     /**
      * An absent {@code denials} field reads as an empty list (FR4 of fix-denial-report-attachment,
      * FR2 of fix-denial-attribution-durability): the field is additive under contract v1, so a
-     * document written before it existed must keep parsing. Shared by {@link StateAttemptDto} and
-     * {@link EscalationReportDto.CannotExecute}, the two envelopes that carry denials.
+     * document written before it existed must keep parsing. Shared by {@link StateAttemptDto}, {@link
+     * StateCheckDto}, {@link StatePendingPollDto} and {@link EscalationReportDto.CannotExecute}, the
+     * shapes that carry denials (FR15, NFR-R2 of fix-egress-denial-channel).
      *
      * <p>Kept as an explicit static method rather than inline in either compact constructor — PIT's
      * record filter suppresses mutations inside a record's canonical constructor, which would

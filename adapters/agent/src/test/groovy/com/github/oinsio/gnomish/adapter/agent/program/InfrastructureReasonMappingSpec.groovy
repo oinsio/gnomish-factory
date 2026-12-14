@@ -40,7 +40,7 @@ class InfrastructureReasonMappingSpec extends Specification {
     }
 
     private static UntrustedText consult(ExecutorResult result) {
-        (ConsultResultMapping.toConsult('claude@built-in', REQUEST, result, []) as ConsultOutcome.CannotConsult).reason()
+        (ConsultResultMapping.toConsult('claude@built-in', REQUEST, result, [], []) as ConsultOutcome.CannotConsult).reason()
     }
 
     def "a round's and a consult's failure open with the #named token, the reason's family kept"() {

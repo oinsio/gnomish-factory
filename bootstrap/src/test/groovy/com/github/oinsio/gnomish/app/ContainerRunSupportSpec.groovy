@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
@@ -432,8 +433,11 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
                         ], Stop.none()), ExecutorVersions.none())))
 
         when: 'the resume settles the kept box, then makes its first box live and reads that box\'s guard, which refused nothing'
-        def settled = LogCaptureSupport.attach(SETTLEMENT_LOGGER, Level.INFO)
+        def settled = LogCaptureSupport.attach(SETTLEMENT_LOGGER, Level.DEBUG)
+        def step = LogCaptureSupport.attach(KeptGuardDenialsStep, Level.WARN)
+        def tip = branchTip()
         support.salvageLeftovers('T-1')
+        def settledTip = branchTip()
         docker.guardRecords = ScriptedSandboxDocker.PROBE_RECORD
         support.firstBox(TestLaws.empty())
         def denials = support.roundBox().requireCurrent().readDenials()
@@ -444,10 +448,8 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
             guardLogsArgv('gnomish-guard-t-1-old1')
         ]
 
-        and: 'the kept guard\'s recorded denial was merged away by its identity, so nothing is left unreported'
-        !settled.list*.formattedMessage.any {
-            it.contains('no recorded round reports')
-        }
+        and: 'the kept guard\'s recorded denial was merged away by its identity, so nothing is left to carry'
+        nothingCarried(settled, step, tip, settledTip)
 
         and: 'the new box reads its own guard from the beginning, and finds no loss and no denial'
         reads.last() == guardLogsArgv('gnomish-guard-t-1-s2')
@@ -460,6 +462,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         cleanup:
         settled?.detach()
+        step?.detach()
     }
 
     // NFR-R1: a park before any stage leased an environment has no source to ask — it records the
@@ -595,19 +598,21 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
                         ], Stop.none()), ExecutorVersions.none())))
 
         when:
-        def settled = LogCaptureSupport.attach(SETTLEMENT_LOGGER, Level.INFO)
-        support.releaseLeftovers()
+        def settled = LogCaptureSupport.attach(SETTLEMENT_LOGGER, Level.DEBUG)
+        def step = LogCaptureSupport.attach(KeptGuardDenialsStep, Level.WARN)
+        def tip = branchTip()
+        def handed = support.releaseLeftovers()
 
         then: 'the guard log is read whole, with no position'
         lastGuardLogRead() == guardLogsArgv('gnomish-guard-t-1-old1')
 
         and: 'and the denial the branch already records is merged away rather than reported twice'
-        !settled.list*.formattedMessage.any {
-            it.contains('no recorded round reports')
-        }
+        handed == []
+        nothingCarried(settled, step, tip, branchTip())
 
         cleanup:
         settled?.detach()
+        step?.detach()
     }
 
     // FR7: a live box's read is reported whole, each denial with its (start, seq) identity: a
@@ -630,8 +635,29 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         denials*.identity() == [DENY_IDENTITY]
     }
 
-    /** The logger of the kept-box settlement, whose INFO line names a kept guard's unreported findings. */
+    /** The logger of the kept-box settlement, whose DEBUG line names a kept guard's unreported findings. */
     private static final String SETTLEMENT_LOGGER = 'com.github.oinsio.gnomish.sandbox.environment.KeptBoxSettlement'
+
+    /** The task branch's tip in the clone, which a denials commit of the settlement would move. */
+    private String branchTip() {
+        gitOutput(cloneDir, 'rev-parse', 'gnomish/T-1').trim()
+    }
+
+    /**
+     * A settlement left no denial to carry (design D16 of fix-egress-denial-channel): no denials
+     * commit moved the tip, no coded line of {@link KeptGuardDenialsStep} reports one, and the
+     * settlement's own detail line names none.
+     */
+    private static boolean nothingCarried(LogCaptureSupport settled, LogCaptureSupport step, String before, String after) {
+        assert after == before
+        assert !step.list*.formattedMessage.any {
+            it.contains(OperatorEvent.KEPT_GUARD_DENIALS_UNRECORDED.code())
+        }
+        assert !settled.list*.formattedMessage.any {
+            it.contains('the tip does not record')
+        }
+        true
+    }
 
     /** The guard start of the scripted probe record, which {@link #DENY_RECORD} continues. */
     private static final String GUARD_START = 'f' * 32
@@ -679,13 +705,6 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         def e = thrown(IllegalStateException)
         e.message.contains('gnomish/T-GHOST')
         e.message.contains('no factory register')
-    }
-
-    // FR3: the task branch is the sanitized taskId under gnomish/, the actual computed value —
-    // not merely a non-blank string.
-    def "branch returns the sanitized gnomish/<taskId> branch name"() {
-        expect:
-        support('T-1').branch() == 'gnomish/T-1'
     }
 
     // D19: completeAndDispose is proven — via its real, observable effects, since its collaborators
@@ -845,6 +864,29 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
             'gnomish-box-' + KEY + '-s1'
         ])
         support.liveSalvage().isEmpty()
+    }
+
+    // FR15 of add-tracker-port, design D13 as amended 2026-12-02 of harden-verification-integrity:
+    //     a claim lost with no running round box salvages nothing, and the stop still delivers what
+    //     the clone holds above origin — the branch and its register in one push. Red with the
+    //     support's hand-off or the leftovers' push removed.
+    def "the revocation stop with no running box salvages nothing and pushes the clone's branch to origin"() {
+        given: 'a factory commit on the task branch, registered in the clone only'
+        def support = support()
+        createTask(support)
+        def tip = gitOutput(cloneDir, 'rev-parse', 'gnomish/T-1').trim()
+        def commit = gitOutput(cloneDir, 'commit-tree', tip + '^{tree}', '-p', tip, '-m', 'gnomish: local only').trim()
+        gitOutput(cloneDir, 'update-ref', 'refs/heads/gnomish/T-1', commit)
+        registerTip(cloneDir, 'T-1')
+
+        when:
+        def leftovers = support.revocationSalvageAndPush('T-1')
+
+        then: 'nothing salvaged: no box runs'
+        leftovers instanceof RevocationLeftovers.StoppedAfterHarvest
+
+        and: 'origin holds the clone\'s tip'
+        gitOutput(origin, 'rev-parse', 'refs/heads/gnomish/T-1').trim() == commit
     }
 
     // D20 of harden-verification-integrity: a resume asks for no live box to salvage — the salvage

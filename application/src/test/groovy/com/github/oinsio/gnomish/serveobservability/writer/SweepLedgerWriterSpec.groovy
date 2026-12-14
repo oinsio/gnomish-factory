@@ -51,7 +51,7 @@ class SweepLedgerWriterSpec extends Specification implements RotatingLedgerAppen
 
     private static SweepVerdict verdict(SweepVerdictCategory category, Duration age = Duration.ofMinutes(15)) {
         new SweepVerdict(category, 'gnomish-task-1-box', 'main-box', 'tracked', 'task-1', 'unowned running', age,
-                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE)
+                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE, null)
     }
 
     // NFR-O2: every stop and dispose becomes one line carrying object, role, task, reason, age.
@@ -83,6 +83,25 @@ class SweepLedgerWriterSpec extends Specification implements RotatingLedgerAppen
             SweepVerdictCategory.DISPOSED_AGED,
             SweepVerdictCategory.DISPOSED_RECONSTRUCTIBLE
         ]
+    }
+
+    // NFR-O3 of fix-egress-denial-channel: the count of denials the removal read from a guard reaches
+    //     its line, and a removal that read none writes no count
+    def "a disposal's guard denial count reaches its line"() {
+        given:
+        def disposal = new SweepVerdict(SweepVerdictCategory.DISPOSED_RECONSTRUCTIBLE, 'gnomish-guard-t-a1', 'guard',
+                'tracked', 'task-1', 'unowned guard', Duration.ofMinutes(15), null, SweepStamp.NONE, held)
+
+        when:
+        writer().onVerdict(disposal)
+
+        then:
+        ledgerLines().size() == 1
+        ledgerLines()[0].contains('"guardDenials"') == (held != null)
+        held == null || ledgerLines()[0].endsWith(""""guardDenials":${held}}""")
+
+        where:
+        held << [2, 0, null]
     }
 
     // NFR-O2: "untouched objects SHALL never be itemized in the ledger" — an hourly sweep over a

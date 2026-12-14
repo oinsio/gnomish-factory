@@ -65,7 +65,7 @@ class StateConsultWireSpec extends Specification {
         def outcome = SAMPLES[kind]
 
         when:
-        def state = stateWith(REQUEST.consulted(new RecordedConsult('claude@built-in', DecisionScope.TASK, AT, outcome)))
+        def state = stateWith(REQUEST.consulted(new RecordedConsult('claude@built-in', DecisionScope.TASK, AT, outcome, [])))
 
         then:
         outcome != null
@@ -79,7 +79,7 @@ class StateConsultWireSpec extends Specification {
     def "a decided consult with no rationale survives the write and read"() {
         given:
         def state = stateWith(REQUEST.consulted(new RecordedConsult('claude', DecisionScope.TASK, AT,
-                new RecordedConsult.Decided(UntrustedText.branchDocument('yes'), null))))
+                new RecordedConsult.Decided(UntrustedText.branchDocument('yes'), null), [])))
 
         expect:
         read(write(state)) == state
@@ -88,22 +88,22 @@ class StateConsultWireSpec extends Specification {
     // NFR-R1, D12: the consult is written beside the question, its fields named as the contract states
     def "the consult is written as a typed object on the stop, the #kind form"() {
         expect:
-        stopNode(REQUEST.consulted(new RecordedConsult('claude', DecisionScope.TASK, AT, outcome))).get('consult').toString() == json
+        stopNode(REQUEST.consulted(new RecordedConsult('claude', DecisionScope.TASK, AT, outcome, []))).get('consult').toString() == json
 
         where:
         kind | outcome || json
         'decided' | SAMPLES[RecordedConsult.Decided] ||
-                '{"type":"decided","author":"claude","scope":"task","at":"2026-12-07T10:15:30.123Z","chosen":"yes","rationale":"rule 2 says ship"}'
+                '{"type":"decided","author":"claude","scope":"task","at":"2026-12-07T10:15:30.123Z","chosen":"yes","rationale":"rule 2 says ship","denials":[]}'
         'cannotDecide' | SAMPLES[RecordedConsult.CannotDecide] ||
-                '{"type":"cannotDecide","author":"claude","scope":"task","at":"2026-12-07T10:15:30.123Z","reason":"no rule covers it"}'
+                '{"type":"cannotDecide","author":"claude","scope":"task","at":"2026-12-07T10:15:30.123Z","reason":"no rule covers it","denials":[]}'
         'cannotConsult' | SAMPLES[RecordedConsult.CannotConsult] ||
-                '{"type":"cannotConsult","author":"claude","scope":"task","at":"2026-12-07T10:15:30.123Z","reason":"environment: box not created"}'
+                '{"type":"cannotConsult","author":"claude","scope":"task","at":"2026-12-07T10:15:30.123Z","reason":"environment: box not created","denials":[]}'
     }
 
     // FR9, D8: no hand-listed subset — every scope survives the write and read, spelled by its wire token
     def "a consult recorded with scope #scope survives the write and read as the token '#scope.wire()'"() {
         given:
-        def state = stateWith(REQUEST.consulted(new RecordedConsult('claude', scope, AT, SAMPLES[RecordedConsult.CannotDecide])))
+        def state = stateWith(REQUEST.consulted(new RecordedConsult('claude', scope, AT, SAMPLES[RecordedConsult.CannotDecide], [])))
 
         expect:
         read(write(state)) == state
@@ -117,12 +117,12 @@ class StateConsultWireSpec extends Specification {
     // not know, reads as task: a decision shown too widely before it is lost
     def "a consult whose scope is #form reads with scope task"() {
         given:
-        def json = write(stateWith(REQUEST.consulted(new RecordedConsult('claude', DecisionScope.STAGE, AT, outcome))))
-                .replace('"scope":"stage",', replacement)
+        def json = write(stateWith(REQUEST.consulted(new RecordedConsult('claude', DecisionScope.STAGE, AT, outcome, []))))
+        .replace('"scope":"stage",', replacement)
 
         expect:
         (read(json).attempts()[0].stop() as Stop.DecisionNeeded).consult() ==
-                new RecordedConsult('claude', DecisionScope.TASK, AT, outcome)
+                new RecordedConsult('claude', DecisionScope.TASK, AT, outcome, [])
 
         where:
         form | replacement | outcome
@@ -148,7 +148,7 @@ class StateConsultWireSpec extends Specification {
     def "a consult's texts are re-minted as branch text on the read"() {
         given:
         def json = write(stateWith(REQUEST.consulted(new RecordedConsult('claude', DecisionScope.TASK, AT,
-                new RecordedConsult.Decided(UntrustedText.agent('yes'), UntrustedText.agent('because'))))))
+                new RecordedConsult.Decided(UntrustedText.agent('yes'), UntrustedText.agent('because')), []))))
 
         when:
         def consult = (read(json).attempts()[0].stop() as Stop.DecisionNeeded).consult()
@@ -163,8 +163,8 @@ class StateConsultWireSpec extends Specification {
     // NFR-R1, D12: a kind this build does not know fails closed — never read as an unanswered request
     def "an unknown consult.type makes the document unreadable"() {
         given:
-        def json = write(stateWith(REQUEST.consulted(new RecordedConsult('claude', DecisionScope.TASK, AT, SAMPLES[RecordedConsult.CannotDecide]))))
-                .replace('"type":"cannotDecide"', '"type":"somethingNew"')
+        def json = write(stateWith(REQUEST.consulted(new RecordedConsult('claude', DecisionScope.TASK, AT, SAMPLES[RecordedConsult.CannotDecide], []))))
+        .replace('"type":"cannotDecide"', '"type":"somethingNew"')
 
         when:
         read(json)

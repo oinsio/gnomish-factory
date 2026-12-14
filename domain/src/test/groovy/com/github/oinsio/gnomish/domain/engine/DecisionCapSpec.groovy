@@ -65,7 +65,7 @@ class DecisionCapSpec extends DecisionTransitionSpecBase {
     def "NFR-C1: a stage one consult short of its cap is consulted"() {
         given:
         executor.scripted << asks()
-        arbiter.outcomes << new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE)
+        arbiter.outcomes << new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE, [])
 
         when:
         def outcome = new Engine().run(pipeline(stage('plan', cap(2))), CONTEXT, consultedAlready(1), WORKSPACE, ports())
@@ -80,7 +80,7 @@ class DecisionCapSpec extends DecisionTransitionSpecBase {
     def "NFR-C1: a consult that could not decide is counted in the state its asking round commits"() {
         given:
         executor.scripted << asks()
-        arbiter.outcomes << new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE)
+        arbiter.outcomes << new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE, [])
 
         when:
         def outcome = run(pipeline(stage('plan')))
@@ -114,7 +114,7 @@ class DecisionCapSpec extends DecisionTransitionSpecBase {
 
         where:
         failed | answer || usage
-        'could not be consulted' | new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), CONSULT_USAGE) || CONSULT_USAGE
+        'could not be consulted' | new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), CONSULT_USAGE, []) || CONSULT_USAGE
         'threw' | new IllegalStateException('registry has no such entry') || ExecutorUsage.none()
     }
 
@@ -125,7 +125,7 @@ class DecisionCapSpec extends DecisionTransitionSpecBase {
         executor.scripted << asks() << asks() << completed()
         builtinRunner.scripted << new Verdict.Pass(null, [])
         def failed = new ConsultOutcome.CannotConsult(UntrustedText.factory('environment: after 3 tries: box not created'),
-                ExecutorUsage.none())
+                ExecutorUsage.none(), [])
         arbiter.outcomes << failed << decided()
         def definition = pipeline(stage('plan', cap(1)))
 
@@ -180,7 +180,7 @@ class DecisionCapSpec extends DecisionTransitionSpecBase {
         given:
         executor.scripted << asks() << completed() << asks()
         builtinRunner.scripted << new Verdict.Pass(null, [])
-        arbiter.outcomes << decided() << new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE)
+        arbiter.outcomes << decided() << new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE, [])
 
         when:
         def outcome = run(pipeline(stage('plan', cap(1)), stage('build', cap(1))))

@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.git.PendingVerification
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
@@ -188,6 +189,11 @@ final class AttemptBoxWitness {
             timed("chain end ${chain}".toString()) { inner.chainEnded(key) }
             facts["chain ${chain}: boxes left after its end".toString()] = otherBoxes()
             sweeps.pass("chain ${chain} ended")
+        }
+
+        @Override
+        List<Denial> heldBoxDenials() {
+            inner.heldBoxDenials()
         }
     }
 }

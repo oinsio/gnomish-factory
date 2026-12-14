@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.check.BoundCheck;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource;
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException;
 import com.github.oinsio.gnomish.app.port.check.FreshBoxSource;
+import com.github.oinsio.gnomish.app.port.check.TryDenials;
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptCommitWorkspace;
 import com.github.oinsio.gnomish.domain.engine.port.RunEndingRefusal;
@@ -36,10 +37,13 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A box that cannot be materialized, or a working copy with no attempt commit, binds an executor
  * that answers every operation {@code failed/infrastructure} naming why, with no process spawned —
- * a cannot-verify the operator sees, never an exception out of the check round.
+ * a cannot-verify the operator sees, never an exception out of the check round. A request that ran
+ * in its box reads that box's denials when its try ends ({@link TryDenials#of}; design D14 of
+ * fix-egress-denial-channel).
  *
  * <p>Implements FR1, FR3, FR11, NFR-S1 of migrate-verify-to-executor-contract; FR15 of
- * extract-agent-round-runner; FR7 of add-decision-arbiter; FR4 of add-subscription-limit-gate.
+ * extract-agent-round-runner; FR7 of add-decision-arbiter; FR4 of add-subscription-limit-gate; FR14 of
+ * fix-egress-denial-channel.
  */
 public final class ProgramCheckBinding {
 
@@ -132,7 +136,9 @@ public final class ProgramCheckBinding {
                 GuardedExecutor.over(
                         ProgramFailures.Subject.PROGRAM, program.declaration().name(), box.environment(), executor),
                 executor,
-                box::close);
+                box::close,
+                // The request's own box: its try reads that box's guard (D14 of fix-egress-denial-channel).
+                TryDenials.of(box.environment()));
     }
 
     private BoundCheck refused(InfrastructureReason why, String cause) {

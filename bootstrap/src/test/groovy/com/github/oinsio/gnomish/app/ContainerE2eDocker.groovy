@@ -147,7 +147,7 @@ class ContainerE2eDocker {
         ]).trim() == 'true'
     }
 
-    /** The named container's full id — the identity a guard's denial cursor names as its source. */
+    /** The named container's full id, as {@code docker inspect} reports it. */
     static String containerId(String containerName) {
         run([
             'inspect',

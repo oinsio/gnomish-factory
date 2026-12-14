@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.agent.program.ProgramRoundEquipment
 import com.github.oinsio.gnomish.adapter.check.FilesExistExecutor
 import com.github.oinsio.gnomish.adapter.law.PipelineLaw
 import com.github.oinsio.gnomish.app.describe.ProgramBounds
+import com.github.oinsio.gnomish.app.port.check.TryDenials
 import com.github.oinsio.gnomish.app.port.git.AttemptChanges
 import com.github.oinsio.gnomish.app.port.git.AttemptChangesSource
 import com.github.oinsio.gnomish.app.port.git.AttemptRange
@@ -109,7 +110,7 @@ class CheckRoundProtectedChangesSpec extends Specification {
                     throw new IllegalStateException('no poll')
                 }
             ] as com.github.oinsio.gnomish.executorcontract.Executor
-        } as CheckBinding)
+        } as CheckBinding, TryDenials.NONE)
         def definition = new PipelineDefinition('1', new AutonomyLimits(1), [], null, [])
         def registry = ExecutorRegistry.of(DescribedLaws.none(), definition, LAW, equipment(),
                 BuiltInEntriesFixture.of(new VirtualClock()), null, recording)

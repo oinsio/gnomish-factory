@@ -1,15 +1,19 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
+import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.sandbox.ResourceLimits
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
+import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Path
 import spock.lang.Specification
 
 /**
  * FR9, NFR-R4, design D20 of harden-verification-integrity (task 2.4): {@code KeptBox.salvage} runs
- * the salvage in a helper over the box's volume, then disposes the helper and the box — constructive
- * before destructive — and the boxes a resume reaches are those the present tenure did not create.
+ * the salvage in a helper over the box's volume, then disposes the helper — constructive before
+ * destructive — and the boxes a resume reaches are those the present tenure did not create. FR16 of
+ * fix-egress-denial-channel (design D16; task 8.2): the salvage disposes no box; it answers whether
+ * it settled, and the box's disposal is the settlement's, after its guard's denials are handed back.
  */
 class KeptBoxSalvageSpec extends Specification {
 
@@ -19,6 +23,15 @@ class KeptBoxSalvageSpec extends Specification {
     def link = new BoxGitLink(Path.of('/factory/clone'), { String c, String b -> } as ContainerHarvest)
     def helpers = new SalvageHelpers(equipment, ownership, link, 'gnomish/k1')
     def old = new BoxName('k1', ObjectRole.MAIN_BOX, 'old1')
+    LogCaptureSupport kept
+
+    def setup() {
+        kept = LogCaptureSupport.attach(KeptBox, Level.INFO)
+    }
+
+    def cleanup() {
+        kept.detach()
+    }
 
     /** The box found with the objects {@code listed} names, one listing per kind. */
     private KeptBox found(Map<ObjectKind, String> listed) {
@@ -35,33 +48,26 @@ class KeptBoxSalvageSpec extends Specification {
         box
     }
 
-    private static List<List<String>> disposalOf(BoxName box) {
-        [
-            DockerCommands.removeContainer(FactoryDockerLabels.containerName(box)),
-            GuardCommands.removeGuard(box),
-            DockerCommands.removeVolume(FactoryDockerLabels.volumeName(box)),
-            DockerCommands.removeNetwork(FactoryDockerLabels.networkName(box)),
-        ]
-    }
-
-    def "D20: a box with a volume is salvaged in a helper, then the helper and the box are disposed"() {
+    def "D20, D16: a box with a volume is salvaged in a helper, then the helper is disposed, and the salvage answers it settled"() {
         given:
         def box = found((ObjectKind.CONTAINER): container, (ObjectKind.VOLUME): 'gnomish-vol-k1-old1\n')
         List<TaskExecutionEnvironment> handed = []
 
         when:
-        box.salvage(helpers, { TaskExecutionEnvironment helper ->
+        def settled = box.salvage(helpers, { TaskExecutionEnvironment helper ->
             handed << helper
             true
         } as KeptWorkSalvage)
 
-        then: 'the salvage ran in the helper, before any removal'
+        then: 'the salvage ran in the helper, and only the helper is removed: the box is the settlement\'s'
+        settled
+        kept.list.isEmpty()
         handed*.class == [SalvageHelper]
         (handed.first() as SalvageHelper).container() == 'gnomish-salvage-k1-s1'
         docker.runs.first()[0..2] == ['run', '-d', '--rm']
         docker.runs.drop(1) == [
             DockerCommands.removeContainer('gnomish-salvage-k1-s1')
-        ] + disposalOf(old)
+        ]
 
         where:
         container << ['gnomish-box-k1-old1\n', '']
@@ -73,25 +79,30 @@ class KeptBoxSalvageSpec extends Specification {
         def box = found((ObjectKind.CONTAINER): 'gnomish-box-k1-old1\n', (ObjectKind.VOLUME): 'gnomish-vol-k1-old1\n')
 
         when:
-        box.salvage(helpers, { false } as KeptWorkSalvage)
+        def settled = box.salvage(helpers, { false } as KeptWorkSalvage)
 
-        then: 'only the helper is removed; the box, its volume, guard and network stay until their retention age'
+        then: 'the salvage answers it did not settle, and only the helper is removed; the box, its volume, guard and network stay until their retention age'
         docker.runs.drop(1) == [
             DockerCommands.removeContainer('gnomish-salvage-k1-s1')
         ]
+        !settled
+        kept.list*.formattedMessage == [
+            'kept box gnomish-box-k1-old1 is kept: its salvage did not reach the branch'
+        ]
     }
 
-    def "D20: a box with no volume has nothing to salvage and is only disposed"() {
+    def "D20, D16: a box with no volume has nothing to salvage and settles, its disposal left to the settlement"() {
         given:
         def box = found((ObjectKind.CONTAINER): 'gnomish-box-k1-old1\n', (ObjectKind.NETWORK): 'gnomish-net-k1-old1\n')
         def ran = false
 
         when:
-        box.salvage(helpers, { ran = true } as KeptWorkSalvage)
+        def settled = box.salvage(helpers, { ran = true } as KeptWorkSalvage)
 
         then:
+        settled
         !ran
-        docker.runs == disposalOf(old)
+        docker.runs.isEmpty()
     }
 
     def "D20: a box whose helper was refused is kept with its work, and the salvage fails"() {

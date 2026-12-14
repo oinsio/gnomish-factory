@@ -253,13 +253,13 @@ class LedgerJsonMapperSpec extends Specification {
         new SweepActionLine(
                 instance(), Instant.parse("2026-08-02T21:00:00Z"), "gnomish-task-99-box", "main-box", "tracked",
                 "task-99", category, "unowned running main-box", Duration.ofMinutes(15),
-                new SweepStamp(UntrustedText.subprocess("gnomish-factory-ab12cd"), new ClaimEpoch(3)))
+                new SweepStamp(UntrustedText.subprocess("gnomish-factory-ab12cd"), new ClaimEpoch(3)), null)
     }
 
     static SweepActionLine sweepActionLineWithoutAge() {
         new SweepActionLine(
                 instance(), Instant.parse("2026-08-02T21:00:00Z"), "gnomish-task-99-box", "main-box", "tracked",
-                "task-99", SweepVerdictCategory.STOPPED_ORPHAN, "unowned running main-box", null, SweepStamp.NONE)
+                "task-99", SweepVerdictCategory.STOPPED_ORPHAN, "unowned running main-box", null, SweepStamp.NONE, null)
     }
 
     static SweepTickLine sweepTickLine() {

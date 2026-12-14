@@ -73,7 +73,7 @@ class AgentRoundLaunchSpec extends Specification {
             new CheckResult(new CheckRef(0, UntrustedText.manifest('command:make check')),
             new Verdict.Fail([
                 new Finding(finding, null, null)
-            ]), Duration.ZERO, Severity.BLOCKING)
+            ]), Duration.ZERO, Severity.BLOCKING, [])
         ]
         new StageExecutor.Request(first.context(), first.stage(), first.workspace(), 1, feedback)
     }

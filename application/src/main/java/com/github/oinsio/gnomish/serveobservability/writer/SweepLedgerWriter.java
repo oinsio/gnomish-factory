@@ -66,7 +66,8 @@ public final class SweepLedgerWriter implements SweepVerdictListener, SweepTickL
                 verdict.category(),
                 verdict.reason(),
                 verdict.age(),
-                verdict.stamp()));
+                verdict.stamp(),
+                verdict.guardDenials()));
     }
 
     @Override

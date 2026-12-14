@@ -133,6 +133,10 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
     }
 
     // Scenario: sandbox/sandbox-lifecycle / Abandoned running box is stopped, not destroyed
+    // Scenario: sandbox/sandbox-lifecycle / A kept box's guard is aged with its box
+    // D18 of fix-egress-denial-channel: the sweep finds the zombie's guard unowned, its key naming a
+    //     listed main box, so it stops the guard and keeps it with the box rather than disposing it on
+    //     sight; the box's own removal (here by the resume's settlement) takes the guard with it.
     // D20 of harden-verification-integrity: the resume salvages the stopped zombie's volume through a
     //     helper, never starting the box again, and disposes the box after the salvage.
     def "sweep stops a zombie box (never disposes it), and a later resume salvages the surviving volume"() {
@@ -152,10 +156,12 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         then:
         thrown(RunKills.SimulatedKill)
 
-        and: 'the kept box is stopped, volume and network retained (keep semantics)'
+        and: 'the kept box is stopped, volume and network retained (keep semantics), its guard kept with it'
         def boxName = ContainerE2eDocker.named('box', taskId)
+        def guardName = ContainerE2eDocker.named('guard', taskId)
         ContainerE2eDocker.containerExists(boxName)
         !ContainerE2eDocker.containerRunning(boxName)
+        ContainerE2eDocker.containerExists(guardName)
 
         when: 'the box is restarted and a leftover planted — modelling a hang, not a clean death: still running when found'
         ContainerE2eDocker.start(boxName)
@@ -175,7 +181,16 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         summary.contains('stopped')
         ContainerE2eDocker.containerExists(boxName)
         !ContainerE2eDocker.containerRunning(boxName)
-        ContainerE2eDocker.taskObjects(taskId).size() == 3 // box + volume + network, all still present
+
+        and: 'D18 of fix-egress-denial-channel: the kept box\'s guard is not disposed on sight but stopped and kept with its box'
+        ContainerE2eDocker.containerExists(guardName)
+        !ContainerE2eDocker.containerRunning(guardName)
+        ContainerE2eDocker.taskObjects(taskId).toSet() == [
+            boxName,
+            guardName,
+            ContainerE2eDocker.named('vol', taskId),
+            ContainerE2eDocker.named('net', taskId)
+        ].toSet() // guard + box + volume + network, all still present
 
         when: 'a later resume runs from the branch alone'
         new ContainerResumeRunner(newAssembly(factoryProps), TaskGitFixture.real(), 'taskId',
@@ -192,8 +207,9 @@ class SandboxLifecycleZombieE2ESpec extends Specification implements BareGitRepo
         salvageSha
         gitOutput(cloneDir, 'ls-tree', '-r', '--name-only', salvageSha).contains('leftover.txt')
 
-        and: 'the zombie box was disposed after its salvage, never run again, and no helper is left'
+        and: 'the zombie box was disposed after its salvage, with its guard, never run again, and no helper is left'
         !ContainerE2eDocker.containerExists(boxName)
+        !ContainerE2eDocker.containerExists(guardName)
         ContainerE2eDocker.taskObjects(taskId).every {
             !it.startsWith('gnomish-salvage-') && !it.endsWith(boxName.substring(boxName.lastIndexOf('-')))
         }

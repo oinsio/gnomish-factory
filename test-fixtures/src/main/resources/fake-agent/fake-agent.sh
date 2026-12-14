@@ -13,6 +13,8 @@
 #   - prints the scenario's scripted stream-json to stdout, one event per line
 #   - copies the scenario's workspace-files/ tree (if any) into the cwd the
 #     caller launched us in — the fake's stand-in for "the agent wrote files"
+#   - asks for the host named in request-denied (if any) through the round's
+#     proxy — the fake's stand-in for a request the egress guard refuses
 #   - writes the scenario's decision.json (if any) to $GNOMISH_ANSWER_FILE,
 #     when that env var is set — the fake's stand-in for a decision request
 #     in the answer file (FR9 of extract-agent-round-runner)
@@ -158,6 +160,15 @@ fi
 # caller launched us in (the stage workspace, or a harness temp dir in tests).
 if [ -d "$SCENARIO_DIR/workspace-files" ]; then
     cp -R "$SCENARIO_DIR/workspace-files/." .
+fi
+
+# 2a. Optional refused request (fix-egress-denial-channel, task 9.1): when the scenario carries
+# request-denied, the fake asks for http://<its content>/ through the proxy the round's
+# environment names, the way a gnome's tool asks for a destination outside the allowlist. The
+# answer is ignored and nothing of it reaches stdout or stderr. Meant for a box only: on a host no
+# guard stands between the round and the network.
+if [ -f "$SCENARIO_DIR/request-denied" ]; then
+    curl -q -s -o /dev/null --max-time 15 "http://$(cat "$SCENARIO_DIR/request-denied")/" >/dev/null 2>&1 || true
 fi
 
 # 2b. Optional leftovers (task 11.1 of harden-verification-integrity): when the scenario carries

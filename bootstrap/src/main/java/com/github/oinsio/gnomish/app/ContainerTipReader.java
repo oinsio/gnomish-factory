@@ -3,20 +3,25 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.adapter.git.FactoryRegisterRead;
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner;
 import com.github.oinsio.gnomish.adapter.git.RefTipSource;
+import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck;
 import com.github.oinsio.gnomish.adapter.git.TaskBranchRefs;
 import com.github.oinsio.gnomish.adapter.git.TipRecordedDenials;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonDto;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
+import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
+import com.github.oinsio.gnomish.app.port.git.PendingVerification;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.gitobjects.MissingObjectException;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -25,9 +30,14 @@ import org.slf4j.LoggerFactory;
 /**
  * Everything a container run reads back from its task branch as bare git objects, with no working
  * copy and no live box (FR6, FR17 of add-sandbox-core): the registered commit's {@code state.json}
- * and {@code task.json}, and the denial cursor recorded alongside them. Every read here is at the
+ * and {@code task.json}, the interrupted verification it may name, the local tip a terminal
+ * boundary reconciles, and the denial identities the tip records. Every read of a file is at the
  * task's registered commit, never at the branch tip (design D13 of tighten-spec-contract): the
  * mid-round harvest moves the branch alone, so the tip may carry what the gnome wrote.
+ *
+ * <p>An instance per run, built by {@link ContainerRunSupport} over the run's clone and its
+ * bare-object facade; the two static reads of the denial identities serve the environments seam,
+ * which is built before the run's support.
  *
  * <p>Split out of {@link ContainerRunTermination}, whose remaining half writes the run's terminal
  * boundary — sweep, complete, park, abort, keep. The two halves face opposite directions across the
@@ -44,16 +54,41 @@ final class ContainerTipReader {
     /** Factory-authored state files are small; a 1&nbsp;MiB read cap is generous (NFR-S3). */
     private static final long FILE_READ_CAP = 1L << 20;
 
-    private ContainerTipReader() {}
+    private final GitObjects gitObjects;
+    private final FactoryRegisterRead register;
+    private final SnapshotTipCheck tips;
+    private final Path cloneDir;
+    private final String taskId;
+
+    ContainerTipReader(GitProcessRunner runner, Path cloneDir, String taskId, GitObjects gitObjects) {
+        this.gitObjects = gitObjects;
+        this.register = new FactoryRegisterRead(runner);
+        this.tips = new SnapshotTipCheck(runner, cloneDir);
+        this.cloneDir = cloneDir;
+        this.taskId = taskId;
+    }
+
+    /** The snapshot-without-state classifier of resume (FR21, D15): the one recogniser. */
+    Optional<PendingVerification> pendingVerification() {
+        return tips.inspect(taskId);
+    }
+
+    /**
+     * The local tip of the task branch, from this mode's native reader — the bare-object {@code
+     * resolveRef} (design D3 of fix-lifecycle-push); empty when the branch vanished from under the run.
+     */
+    Optional<ObjectId> localTip() {
+        return gitObjects.resolveRef(TaskBranchRefs.head(taskId));
+    }
 
     /** Reads the last durably committed {@code state.json} at the registered commit as bare objects (FR17). */
-    static TaskState readFinalState(ContainerRunSupport support) {
-        return StateJsonMapper.fromDto(readStateDto(support));
+    TaskState readFinalState() {
+        return StateJsonMapper.fromDto(readStateDto());
     }
 
     /** The registered commit's {@code state.json} as its wire DTO — the domain state plus what it omits. */
-    private static StateJsonDto readStateDto(ContainerRunSupport support) {
-        byte[] bytes = support.gitObjects.readBlob(registered(support), EnvelopePaths.STATE_JSON_PATH, FILE_READ_CAP);
+    private StateJsonDto readStateDto() {
+        byte[] bytes = gitObjects.readBlob(registered(), EnvelopePaths.STATE_JSON_PATH, FILE_READ_CAP);
         return StateJsonMapper.readDto(UntrustedText.branchDocument(new String(bytes, StandardCharsets.UTF_8)));
     }
 
@@ -70,17 +105,17 @@ final class ContainerTipReader {
      * twin {@code HostResumeMechanics#readFinalState} narrows the same way, on {@code
      * NoSuchFileException}, and likewise logs nothing on its legal arm.
      */
-    static TaskState readStateOrInitial(ContainerRunSupport support, String firstStage) {
+    TaskState readStateOrInitial(String firstStage) {
         try {
-            return readFinalState(support);
+            return readFinalState();
         } catch (MissingObjectException absent) {
             return TaskState.atStageStart(firstStage);
         }
     }
 
     /** Reads the registered commit's {@code task.json} as bare objects — context, outcome, escalation (FR17). */
-    static TaskRecord readTaskJson(ContainerRunSupport support) {
-        byte[] bytes = support.gitObjects.readBlob(registered(support), EnvelopePaths.TASK_JSON_PATH, FILE_READ_CAP);
+    TaskRecord readTaskJson() {
+        byte[] bytes = gitObjects.readBlob(registered(), EnvelopePaths.TASK_JSON_PATH, FILE_READ_CAP);
         return TaskJsonMapper.fromDto(
                 TaskJsonMapper.readDto(UntrustedText.branchDocument(new String(bytes, StandardCharsets.UTF_8))));
     }
@@ -116,11 +151,10 @@ final class ContainerTipReader {
     }
 
     /** The registered commit the reads above are made at — the register's one reader resolves it. */
-    private static ObjectId registered(ContainerRunSupport support) {
-        return new FactoryRegisterRead(support.runner)
-                .registered(support.cloneDir, support.taskId)
+    private ObjectId registered() {
+        return register.registered(cloneDir, taskId)
                 .map(registered -> ObjectId.of(registered.id()))
-                .orElseThrow(() -> new IllegalStateException(
-                        "task branch \"" + support.branch + "\" has no factory register naming its record"));
+                .orElseThrow(() -> new IllegalStateException("task branch \"" + TaskIdSanitizer.branchName(taskId)
+                        + "\" has no factory register naming its record"));
     }
 }

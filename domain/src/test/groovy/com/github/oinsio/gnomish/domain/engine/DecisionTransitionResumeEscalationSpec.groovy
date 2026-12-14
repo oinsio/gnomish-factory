@@ -40,8 +40,8 @@ class DecisionTransitionResumeEscalationSpec extends DecisionTransitionSpecBase 
 
         where:
         kind | outcome | reason
-        'could not decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule covers it'), CONSULT_USAGE) | 'no rule covers it'
-        'could not be consulted' | new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), ExecutorUsage.none()) | 'transport error'
+        'could not decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule covers it'), CONSULT_USAGE, []) | 'no rule covers it'
+        'could not be consulted' | new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), ExecutorUsage.none(), []) | 'transport error'
     }
 
     // NFR-C1, D12: a request recorded with no consult because the cap was spent re-raises the cap's report

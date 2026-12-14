@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.status.StatusReport;
 import com.github.oinsio.gnomish.status.StatusTextRenderer;
 import java.nio.file.Path;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -66,7 +67,7 @@ final class CompletedResume {
      * @param finalState the task's last recorded state; never null
      */
     static void print(RunAssembly assembly, TaskContext context, TaskState finalState) {
-        var report = StatusReport.build(context, finalState, null, null);
+        var report = StatusReport.build(context, finalState, null, null, List.of());
         assembly.dialogConsole().print(new StatusTextRenderer().renderFull(report) + ConsoleIO.LINE_END);
     }
 }

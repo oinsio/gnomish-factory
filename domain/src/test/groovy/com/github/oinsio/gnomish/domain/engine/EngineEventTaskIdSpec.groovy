@@ -24,7 +24,7 @@ class EngineEventTaskIdSpec extends Specification {
     }
 
     private static CheckResult sampleCheckResult() {
-        new CheckResult(sampleCheckRef(), new Verdict.Pass(null, []), Duration.ofMillis(5), Severity.BLOCKING)
+        new CheckResult(sampleCheckRef(), new Verdict.Pass(null, []), Duration.ofMillis(5), Severity.BLOCKING, [])
     }
 
     private static EngineEvent.PendingPolled samplePolled(AttemptKey key = sampleKey()) {
@@ -40,7 +40,7 @@ class EngineEventTaskIdSpec extends Specification {
 
     private static EngineEvent.ArbiterConsulted sampleConsulted(AttemptKey key = sampleKey()) {
         new EngineEvent.ArbiterConsulted(key, new RecordedConsult('claude', DecisionScope.TASK, java.time.Instant.EPOCH,
-                new RecordedConsult.CannotDecide(UntrustedText.agent('no rule'))), UntrustedText.agent('Keep it?'))
+                new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), []), UntrustedText.agent('Keep it?'))
     }
 
     private static TaskState sampleState() {

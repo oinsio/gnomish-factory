@@ -167,11 +167,11 @@ class SummaryAccumulatorListenerSpec extends Specification {
                 'scm-status', UntrustedText.subprocess('k-1'), Duration.ofMinutes(10), new ExecutionResult.Failed(
                         ExecutionResult.FailureClass.QUALITY, UntrustedText.factory('timed out'), [], null)))
         listener.onEvent(new EngineEvent.CheckFinished(key,
-                new CheckResult(new CheckRef(0, UntrustedText.manifest('files_exist')), new Verdict.Pass(null, []), Duration.ZERO, Severity.BLOCKING), null))
+                new CheckResult(new CheckRef(0, UntrustedText.manifest('files_exist')), new Verdict.Pass(null, []), Duration.ZERO, Severity.BLOCKING, []), null))
         listener.onEvent(new EngineEvent.ExecutionFinished(key, Participants.transform('ghost', ExecutorUsage.none()), new RoundExecutor('ghost', null), new ExecutionResult.Completed()))
         listener.onEvent(new EngineEvent.AttemptFinished(key, state(), new ToolTrace(key, [])))
         listener.onEvent(new EngineEvent.ArbiterConsulted(key, new RecordedConsult('claude', DecisionScope.TASK, Instant.EPOCH,
-                new RecordedConsult.CannotDecide(UntrustedText.agent('no rule'))), UntrustedText.agent('Keep it?')))
+                new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), []), UntrustedText.agent('Keep it?')))
         listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Completed(state(), FinalContextFixture.ANY)))
 
         then:

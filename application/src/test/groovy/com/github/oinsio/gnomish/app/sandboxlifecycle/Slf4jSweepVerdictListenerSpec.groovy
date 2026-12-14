@@ -34,7 +34,7 @@ class Slf4jSweepVerdictListenerSpec extends Specification {
                 'unowned running main-box',
                 age,
                 null,
-                stamp)
+                stamp, null)
     }
 
     /** Migrated to the shared helper (`.claude/rules/logging.md`) when task 5.5 touched this spec. */
@@ -50,7 +50,7 @@ class Slf4jSweepVerdictListenerSpec extends Specification {
 
     private static SweepVerdict of(SweepVerdictCategory category) {
         new SweepVerdict(category, 'gnomish-task-7-box', 'main-box', 'tracked', 'task-7', 'reason', null,
-                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE)
+                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE, null)
     }
 
     // NFR-O4: one line per verdict, carrying EVERY field of the event — a sink that dropped the

@@ -4,7 +4,9 @@ import com.github.oinsio.gnomish.adapter.agent.program.PendingTurnRun;
 import com.github.oinsio.gnomish.adapter.agent.program.ProgramResultMapping;
 import com.github.oinsio.gnomish.app.port.check.BoundCheck;
 import com.github.oinsio.gnomish.app.port.check.PendingAdoption;
+import com.github.oinsio.gnomish.app.port.check.TryDenials;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult;
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
@@ -49,8 +51,15 @@ import org.jspecify.annotations.Nullable;
  * matcher {@code diff-scope} uses, carried as {@code roleInputs.protectedChanges} and, for a judge,
  * rendered into its prompt's data block from the same list.
  *
+ * <p>A check try's egress denials are read where the try ends (design D14, D20 of
+ * fix-egress-denial-channel): each try runs through the request's {@link BoundTry}, the one owner of a
+ * try's end, which reads the binding's {@link TryDenials} after the request and before the release;
+ * the denials of every try of a request, earlier tries first, reach the engine's result beside the
+ * executor's own. The read is best-effort (NFR-R1): a read that throws is no denial, and the try's
+ * answer stands.
+ *
  * <p>Implements FR1, FR2, FR3, FR11, FR13, NFR-R1 of migrate-verify-to-executor-contract; FR4 of
- * extract-agent-round-runner; FR4, NFR-O1 of harden-verification-integrity; FR12 of add-decision-arbiter.
+ * extract-agent-round-runner; FR4, NFR-O1 of harden-verification-integrity; FR12 of add-decision-arbiter; FR14, FR21, NFR-R1 of fix-egress-denial-channel.
  */
 final class CheckRound implements StageExecutor {
 
@@ -77,7 +86,8 @@ final class CheckRound implements StageExecutor {
      */
     CheckRound(Executor bound, @Nullable PendingAdoption adoption, VerifyCheck.Executor check) {
         this(
-                () -> new BoundCheck(bound, adoption, () -> {}),
+                // Bound in no environment of its own: there is no guard whose denials to read.
+                () -> new BoundCheck(bound, adoption, () -> {}, TryDenials.NONE),
                 check,
                 InfrastructureRetry.once(),
                 VerdictInput.IDENTIFIER_ONLY,
@@ -122,12 +132,12 @@ final class CheckRound implements StageExecutor {
         return new StageExecutor() {
             @Override
             public ExecutionResult execute(Request request) {
-                return engineResult(check.executorName(), request, new RetriedResult(refusal, List.of()));
+                return engineResult(check.executorName(), request, new RetriedResult(refusal, List.of()), List.of());
             }
 
             @Override
             public ExecutionResult poll(Request request, PendingTurn turn) {
-                return engineResult(check.executorName(), request, new RetriedResult(refusal, List.of()));
+                return engineResult(check.executorName(), request, new RetriedResult(refusal, List.of()), List.of());
             }
         };
     }
@@ -159,11 +169,14 @@ final class CheckRound implements StageExecutor {
                 Bounds.none(),
                 List.of(),
                 null);
+        // The end of every try of this request, and the environment's denials of each, oldest try first.
+        var tries = new BoundTry(executor, Role.VERDICT);
         if (turn != null) {
             // A pending turn is continued only by its pending record: bound once, never issued again (NG7).
-            return engineResult(executor, request, new RetriedResult(once(verdict, turn), List.of()));
+            var polled = new RetriedResult(once(verdict, turn, tries), List.of());
+            return engineResult(executor, request, polled, tries.denials());
         }
-        return engineResult(executor, request, retry.issue(new IssuedRequest() {
+        var retried = retry.issue(new IssuedRequest() {
             @Override
             public String executor() {
                 return executor;
@@ -176,25 +189,26 @@ final class CheckRound implements StageExecutor {
 
             @Override
             public ExecutorResult issue() {
-                return once(verdict, null);
+                return once(verdict, null, tries);
             }
-        }));
+        });
+        return engineResult(executor, request, retried, tries.denials());
     }
 
-    /** One try: binds a new environment, sends the request as the turn selects, releases it. */
-    private ExecutorResult once(ExecutorRequest verdict, @Nullable PendingTurn turn) {
+    /**
+     * One try: binds a new environment and sends the request as the turn selects, through the
+     * request's {@code tries}, which read the try's denials and release the environment — a box lives
+     * for this one try: its start, or its adoption and poll.
+     */
+    private ExecutorResult once(ExecutorRequest verdict, @Nullable PendingTurn turn, BoundTry tries) {
         BoundCheck bound = binder.bind();
-        try {
-            return PendingTurnRun.run(bound.executor(), bound.adoption(), verdict, turn);
-        } finally {
-            // A box lives for this one try: its start, or its adoption and poll.
-            bound.release().run();
-        }
+        return tries.run(bound, b -> PendingTurnRun.run(b.executor(), b.adoption(), verdict, turn));
     }
 
-    private static ExecutionResult engineResult(String executor, Request request, RetriedResult retried) {
+    private static ExecutionResult engineResult(
+            String executor, Request request, RetriedResult retried, List<Denial> denials) {
         var key = new AttemptKey(request.context().taskId(), request.stage().name(), request.attempt());
         return ProgramResultMapping.toEngine(
-                executor, Role.VERDICT, key, retried.result(), List.of(), retried.earlierUsage());
+                executor, Role.VERDICT, key, retried.result(), denials, retried.earlierUsage());
     }
 }

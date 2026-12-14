@@ -102,7 +102,7 @@ class DecisionConsultRecordMediaSpec extends Specification implements BareGitRep
     def "NFR-O1, UX2: a request the arbiter could not decide is parked with its consult on both media"() {
         given:
         def consult = new RecordedConsult('claude@built-in', DecisionScope.TASK, AT,
-                new RecordedConsult.CannotDecide(UntrustedText.agent('no rule covers it')))
+                new RecordedConsult.CannotDecide(UntrustedText.agent('no rule covers it')), [])
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Ship it?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')

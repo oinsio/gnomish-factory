@@ -50,7 +50,7 @@ class EarlierUsageMappingSpec extends Specification {
     }
 
     static ExecutorUsage consultUsage(Usage last, List<Usage> earlier) {
-        ConsultResultMapping.toConsult('claude@built-in', REQUEST, failedWith(last), earlier).usage()
+        ConsultResultMapping.toConsult('claude@built-in', REQUEST, failedWith(last), earlier, []).usage()
     }
 
     // FR12, D14: a round's usage sums every try's, the earlier tries' tools first

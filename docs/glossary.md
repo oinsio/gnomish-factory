@@ -1585,28 +1585,84 @@ trusted/task tier split, and the law-root rule.
   never a request body). A denial is observability, not a gate: it rides the
   attempt it happened in into the report and changes no verdict, no stage
   outcome, and no retry feedback. *Never:* block, violation.
-- **Denial cursor** — the read position in a guard's denial log, paired with
-  the identity of the guard container it was read from. It defines which
-  denials belong to the round asking: each read starts where the previous one
-  ended. It becomes durable only in the same commit as the record it
-  delimits — `state.json` with the attempt, `task.json` with a
-  `cannotExecute` escalation — because the guard container outlives the
-  factory process. A resuming instance offers back the newest committed
-  position across both documents, and no lifecycle rewrite of either
-  document drops a committed cursor; the guard applies the offered position
-  only if it names the container now live. *Never:* offset, bookmark,
-  watermark.
-- **Denial identity** — the source-assigned event timestamp the guard's own
-  denial log carries for each denial, recorded beside the finding. It makes a
+- **Guard start** — one run of the guard's addon, from its load to the end
+  of its container's process. Each start mints its own id (32 lower-case hex
+  digits, drawn from a secure random source when the addon loads) and numbers
+  its records from one. A guard container restarted under the same container
+  id is a new start, so the start id, not the container id, is what keeps
+  two starts' records apart. Introduced by `fix-egress-denial-channel`
+  (design D3, D4). *Not:* the guard container. *Never:* guard session, guard
+  epoch.
+- **Record stream** — the guard container's standard error, which only the
+  addon writes: every **denial record** travels on it, and nothing else does.
+  The reader takes this half of `docker logs` and never parses the other
+  half, the guard process's own output, so no line of that half can become a
+  record whatever it holds. Introduced by `fix-egress-denial-channel`
+  (design D1, D2). *Not:* the guard container's whole log, which holds both
+  streams.
+- **Denial record** — one line the guard's addon writes on the **record
+  stream**: exactly one JSON object with a fixed envelope (`gnomish` =
+  `egress`, `v` = 1, the **guard start** id, the record's sequence number
+  within that start, a type) and the type's own fields. Three types exist:
+  `deny` (one refused request: kind, host, port, and for plain HTTP the
+  method and the query-free path), `selfcheck` (the first denial of the
+  self-check's probe destination in a start, which becomes no finding and is
+  what the self-check reads back), and `overflow` (the running count of
+  denials suppressed beyond the guard's cap, written at doubling counts). A
+  count of denial records, such as the guard's cap or "the guard held two",
+  counts `deny` records. One reader owns the parse (`GuardRecordParse`); a
+  line that is not a whole record of this shape is no record and is only
+  counted. Type: `GuardRecord`. Introduced by `fix-egress-denial-channel`
+  (design D3, D6, D7).
+- **Denial identity** — the pair of the **guard start** id and the record's
+  sequence number in that start, recorded beside the finding. It makes a
   re-read idempotent: denials already recorded at the branch tip are matched
-  by identity and attached once, so a lost cursor degrades to a no-op rather
-  than to duplicates. *Never:* denial id, event key.
-- **Loss marker** — a synthetic finding emitted into the denials list when
-  the factory can see that denials were lost: the guard log tail cap
-  saturated a read, or a committed cursor names a source that no longer holds
-  its log. It travels the same findings channel as denials, so a reader tells
-  "this task had no denials" from "this task's denial data was lost" without
-  leaving the report. *Never:* gap record, loss counter.
+  by identity and attached once, so a read that starts again from the guard's
+  first record degrades to a no-op rather than to duplicates. An identity
+  recorded before `fix-egress-denial-channel` pairs a container id with a
+  daemon timestamp; it stays valid and matches no new denial. Type:
+  `DenialIdentity` (`source`, `event`). *Never:* denial id, event key.
+- **Loss marker** — a synthetic finding emitted into the denials list for a
+  gap in one **guard start**'s numbering: the read saw a record more than one
+  above the last number it read for that start, so the records between were
+  written and never read (evicted from the read's window, or a write that
+  failed after its number was taken). It states the count, which comes from
+  the writer's numbering, and names the guard start; nothing is inferred from
+  the size of a read. It travels the same findings channel as denials, so a
+  reader tells "this task had no denials" from "this task's denial data was
+  lost" without leaving the report. It carries no **denial identity**.
+  *Never:* gap record, loss counter.
+- **Overflow finding** — the one synthetic finding a read emits for a
+  **guard start** whose cap was reached: from the largest suppressed count
+  the start's `overflow` **denial records** carried, it states that at least
+  that many further denials were refused and are not listed. The count is a
+  lower bound, since the guard writes the running count only at doubling
+  points. It travels the findings channel beside the **loss marker** and
+  carries no **denial identity**. Introduced by `fix-egress-denial-channel`
+  (design D7). *Not:* a loss marker — an overflow finding counts denials the
+  guard chose not to write, a loss marker records the guard wrote and the
+  read did not see.
+- **Interrupted-round denials** — the list in a task's `task.json`
+  (`interruptedRoundDenials`) of the denials of rounds that no process
+  finished: a round killed with its process has no attempt record and no
+  escalation to hold what its guard refused, so the task holds it. Before a
+  factory process removes a **kept box** it reads the box's **guard**; the
+  denials whose **denial identity** no record at the **registered commit**
+  reports are appended, once each, by the *denials commit*
+  (`gnomish: task interrupted-denials`), a lifecycle commit of the factory's
+  own that rewrites `task.json` alone, records no outcome and moves no
+  position, and only then is the box removed. No denials commit is written on
+  an interrupted verification or on a registered commit with no envelope (a
+  delivered task): a verifiable interrupted verification's resumed round
+  takes the denials into its own attempt record instead, and otherwise one
+  coded WARN (`[GF222]`) is their only trace. Every later rewrite of
+  `task.json` keeps the list; it changes no derived field, no verdict and no
+  feedback. The status report shows it as a section of its own, apart from
+  every finished round's denials; the tracker reports and the task list do
+  not. Type: `TaskRecord.interruptedRoundDenials`. Introduced by
+  `fix-egress-denial-channel` (design D16). *Not:* the denials of a round
+  whose executor died or timed out, which the escalation's
+  `lastEscalation.denials` carries.
 - **Artifact depot** — a host-side proxy for package registries; the box
   talks only to it, and it alone talks to the upstream registries.
 - **Docker-strategy ladder** — the ordered escalation of ways to give a task
@@ -1748,8 +1804,8 @@ trusted/task tier split, and the law-root rule.
   timing**, the guard config root and the ownership mode itself — what the
   installation decides about every box before any task exists. Its one method
   takes a task's inputs (the environment key, the **box git link**, the child
-  environment allowlist, the **project identity** and the read of the denial
-  position the branch tip records) and builds that task's environment seam.
+  environment allowlist, the **project identity** and the read of the **denial
+  identities** the branch tip records) and builds that task's environment seam.
   Built by the **container supports**. Type: `ContainerEnvironmentFactory`
   (introduced by `make-checkpoint-gate-durable`, D12). *Not:* the per-task
   seam `ContainerEnvironments` it builds.

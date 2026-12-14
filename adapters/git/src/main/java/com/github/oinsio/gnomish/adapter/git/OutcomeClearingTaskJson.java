@@ -38,7 +38,7 @@ final class OutcomeClearingTaskJson {
      */
     static TaskJsonDto of(TaskJsonDto current) {
         TaskRecord record = TaskJsonMapper.fromDto(current);
-        return rewrite(record, record.context());
+        return TaskJsonMapper.toDto(record, null, record.lastEscalation(), false);
     }
 
     /**
@@ -54,11 +54,15 @@ final class OutcomeClearingTaskJson {
         TaskContext context = record.context();
         List<Decision> decisions = new ArrayList<>(context.decisions());
         decisions.add(decision);
-        return rewrite(record, new TaskContext(context.taskId(), context.title(), context.body(), decisions));
-    }
-
-    private static TaskJsonDto rewrite(TaskRecord record, TaskContext context) {
-        return TaskJsonMapper.toDto(
-                context, record.baseCommit(), record.createdAt(), null, record.lastEscalation(), false, record.pin());
+        TaskRecord appended = new TaskRecord(
+                new TaskContext(context.taskId(), context.title(), context.body(), decisions),
+                record.baseCommit(),
+                record.createdAt(),
+                record.outcome(),
+                record.lastEscalation(),
+                record.trackerWritePending(),
+                record.pin(),
+                record.interruptedRoundDenials());
+        return TaskJsonMapper.toDto(appended, null, record.lastEscalation(), false);
     }
 }

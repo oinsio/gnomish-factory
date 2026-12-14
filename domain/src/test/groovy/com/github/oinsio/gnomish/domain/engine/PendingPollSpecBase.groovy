@@ -73,8 +73,13 @@ abstract class PendingPollSpecBase extends Specification {
         new ExecutionResult(status, null, ExecutorUsage.none(), TRACE, [])
     }
 
-    static PendingPollRecord entry(CheckRef check, String key, Instant since, RoundToken token = TOKEN, int attempt = 0) {
-        new PendingPollRecord(new PendingSubject.Check(check), attempt, token, new PendingKey(key), since)
+    static PendingPollRecord entry(CheckRef check, String key, Instant since, RoundToken token = TOKEN, int attempt = 0,
+            List<Denial> denials = []) {
+        new PendingPollRecord(new PendingSubject.Check(check), attempt, token, new PendingKey(key), since, denials)
+    }
+
+    static PendingPollRecord entry(CheckRef check, String key, Instant since, List<Denial> denials) {
+        entry(check, key, since, TOKEN, 0, denials)
     }
 
     /** The one owner of pending work, over the fake ports and virtual time. */

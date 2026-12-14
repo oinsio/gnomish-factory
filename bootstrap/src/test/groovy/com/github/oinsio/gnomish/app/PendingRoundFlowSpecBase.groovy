@@ -95,7 +95,7 @@ abstract class PendingRoundFlowSpecBase extends RoundFlowSpecBase {
             box
         }, runner, clone, TASK, rounds)
         def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, clone, TASK, rounds, clock),
-                null, freshBoxes(), objects(), new RemoteAttemptDelivery(runner, clone, TASK), rounds, null,
+                NoCommandCheckEnvironments.SOURCE, freshBoxes(), objects(), new RemoteAttemptDelivery(runner, clone, TASK), rounds, null,
                 RuntimeDiskProbe.noRuntime(), GitAttemptChanges.in(runner, clone))
         def assembly = newAssembly(agentProperties(), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
         def persistence = new PushBestEffortAttemptPersistence(

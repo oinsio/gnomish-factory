@@ -59,7 +59,7 @@ class GuardDenialReportBodySpec extends Specification {
         def state = new TaskState(new Position.AtStage('implement'), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def document = rendered(StatusReport.build(CONTEXT, state, null, null))
+        def document = rendered(StatusReport.build(CONTEXT, state, null, null, []))
 
         then: 'the entry holds the three metadata fields only, naming the destination'
         def entry = document.currentStage.attempts.first().denials.first()
@@ -81,7 +81,7 @@ class GuardDenialReportBodySpec extends Specification {
 
         when:
         def document = rendered(StatusReport.build(CONTEXT, TaskState.atStageStart('implement'), escalation,
-                new Outcome.Escalated(escalation)))
+                new Outcome.Escalated(escalation), []))
 
         then: 'the entry holds the three metadata fields only, naming the destination'
         def entry = document.lastEscalation.denials.first()

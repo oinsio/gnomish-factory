@@ -41,13 +41,13 @@ class StatusTextRendererSpec extends Specification {
     }
 
     private static AttemptRecord passedRound(int round = 0) {
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING, [])
         AttemptRecords.of(round, AttemptRecord.Result.PASSED, STARTED, [check], ExecutorUsage.none(), [], Stop.none())
     }
 
     private static AttemptRecord failedRound(int round = 0) {
         def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('command:./gradlew test')),
-                new Verdict.Fail([]), Duration.ofSeconds(5), Severity.BLOCKING)
+                new Verdict.Fail([]), Duration.ofSeconds(5), Severity.BLOCKING, [])
         AttemptRecords.of(round, AttemptRecord.Result.QUALITY_FAILURE, STARTED, [check],
         new ExecutorUsage(Duration.ofSeconds(5), [], [:]), [], Stop.none())
     }
@@ -91,7 +91,7 @@ class StatusTextRendererSpec extends Specification {
             UntrustedText.agent('refactor'),
             UntrustedText.agent('patch')
         ])
-        def report = StatusReport.build(ctx, state, escalation, null)
+        def report = StatusReport.build(ctx, state, escalation, null, [])
 
         when:
         def text = renderer.renderFull(report)
@@ -116,7 +116,7 @@ class StatusTextRendererSpec extends Specification {
         } + [
             new Decision('Supersedes: #3', null, 'tracker', STARTED, null, DecisionScope.TASK, 3)
         ]
-        def report = StatusReport.build(context(decisions), TaskState.atStageStart('implement'), null, null)
+        def report = StatusReport.build(context(decisions), TaskState.atStageStart('implement'), null, null, [])
 
         when:
         def text = new StatusTextRenderer().renderFull(report)
@@ -135,7 +135,7 @@ class StatusTextRendererSpec extends Specification {
         given:
         def renderer = new StatusTextRenderer()
         def state = TaskState.atStageStart('implement').advanceTo(new Position.PipelineEnd())
-        def report = StatusReport.build(context(), state, null, null)
+        def report = StatusReport.build(context(), state, null, null, [])
 
         when:
         def text = renderer.renderFull(report)
@@ -150,7 +150,7 @@ class StatusTextRendererSpec extends Specification {
         given:
         def renderer = new StatusTextRenderer()
         def state = new TaskState(new Position.AwaitingApproval('release'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
-        def report = StatusReport.build(context(), state, null, null)
+        def report = StatusReport.build(context(), state, null, null, [])
 
         when:
         def text = renderer.renderFull(report)
@@ -164,7 +164,7 @@ class StatusTextRendererSpec extends Specification {
         given:
         def renderer = new StatusTextRenderer()
         def state = TaskState.atStageStart('implement')
-        def report = StatusReport.build(context(), state, null, null)
+        def report = StatusReport.build(context(), state, null, null, [])
 
         when:
         def text = renderer.renderFull(report)
@@ -180,7 +180,7 @@ class StatusTextRendererSpec extends Specification {
     def "renderFull renders unknown totals when usage is unreported"() {
         given:
         def renderer = new StatusTextRenderer()
-        def report = StatusReport.build(context(), TaskState.atStageStart('implement'), null, null)
+        def report = StatusReport.build(context(), TaskState.atStageStart('implement'), null, null, [])
 
         when:
         def text = renderer.renderFull(report)
@@ -200,7 +200,7 @@ class StatusTextRendererSpec extends Specification {
         def state = new TaskState(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
 
         when:
-        def text = renderer.renderFull(StatusReport.build(context(), state, null, null))
+        def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
 
         then:
         text.contains('Totals: tokensByModel={a=TokenUsage[input=2, output=4, cacheCreation=6, cacheRead=8], z=TokenUsage[input=1, output=2, cacheCreation=3, cacheRead=4]}\n')
@@ -218,7 +218,7 @@ class StatusTextRendererSpec extends Specification {
         def state = new TaskState(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
 
         when:
-        def text = renderer.renderFull(StatusReport.build(context(), state, null, null))
+        def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
 
         then:
         text.contains('Totals: tokensByModel={j=TokenUsage[input=1, output=2, cacheCreation=3, cacheRead=4], '
@@ -235,7 +235,7 @@ class StatusTextRendererSpec extends Specification {
         def state = new TaskState(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
 
         when:
-        def text = renderer.renderFull(StatusReport.build(context(), state, null, null))
+        def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
 
         then:
         text.contains('  rounds folded: 1; cost $1.50\n')
@@ -249,7 +249,7 @@ class StatusTextRendererSpec extends Specification {
         def state = TaskState.atStageStart('implement')
 
         expect:
-        renderer.renderFull(StatusReport.build(context(), state, escalation, null)).contains(expectedFragment)
+        renderer.renderFull(StatusReport.build(context(), state, escalation, null, [])).contains(expectedFragment)
 
         where:
         escalation | expectedFragment
@@ -275,7 +275,7 @@ class StatusTextRendererSpec extends Specification {
         def state = TaskState.atStageStart('implement').recordQualityFailure(failedRound(0), ExecutorVersions.none())
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
 
         then:
         text.contains('Stage: implement\n')
@@ -289,13 +289,13 @@ class StatusTextRendererSpec extends Specification {
         given: 'a passing round that recorded one denial'
         def denial = new Finding(
                 'egress denied: paste.example.com:443', 'paste.example.com:443/upload', 'kind=http method=POST')
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING, [])
         def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [check],
         ExecutorUsage.none(), [Denial.unidentified(denial)], Stop.none())
         def state = new TaskState(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
 
         then: 'the denied destination and path are readable right under the round that caused them'
         text.contains('Round 0: passed')
@@ -315,13 +315,13 @@ class StatusTextRendererSpec extends Specification {
                 "egress denied: evil.example.com:443${esc}[31m",
                 "evil.example.com:443/x${esc}[2K\nRound 9:\tpassed\rHIDDEN",
                 'kind=http method=POST')
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING, [])
         def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [check],
         ExecutorUsage.none(), [Denial.unidentified(denial)], Stop.none())
         def state = new TaskState(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
 
         then: 'no control character survives, and the denial occupies exactly one line'
         !text.contains(esc)
@@ -345,7 +345,7 @@ class StatusTextRendererSpec extends Specification {
 
         when:
         def text = new StatusTextRenderer().renderFull(
-                StatusReport.build(context(), state, escalation, null))
+                StatusReport.build(context(), state, escalation, null, []))
 
         then: 'the reason and the denial read together, and no attempt was invented to hold it'
         text.contains('Last escalation: cannot execute: round timed out after 15m')
@@ -367,7 +367,7 @@ class StatusTextRendererSpec extends Specification {
         def escalation = new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [Denial.unidentified(denial)])
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), TaskState.atStageStart('implement'), escalation, null))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), TaskState.atStageStart('implement'), escalation, null, []))
 
         then: 'no control character survives and the denial stays one line'
         !text.contains(esc)
@@ -387,7 +387,7 @@ class StatusTextRendererSpec extends Specification {
         def escalation = new EscalationReport.CannotExecute(UntrustedText.subprocess('adapter crashed'), [])
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), TaskState.atStageStart('implement'), escalation, null))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), TaskState.atStageStart('implement'), escalation, null, []))
 
         then:
         text.contains('Last escalation: cannot execute: adapter crashed')
@@ -401,7 +401,7 @@ class StatusTextRendererSpec extends Specification {
         def state = new TaskState(new Position.AtStage('implement'), 1, [passedRound(0)], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
 
         then:
         text.contains('Round 0: passed')
@@ -421,13 +421,13 @@ class StatusTextRendererSpec extends Specification {
                         'egress denial log truncated: older denials inside the read window are lost',
                         'gnomish-PROJ-9',
                         'loss window: after the guard container\'s start'))
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING, [])
         def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [check],
         ExecutorUsage.none(), [denial, marker], Stop.none())
         def state = new TaskState(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
 
         then: 'both lines are there, in read order, through the one funnel-fenced finding line'
         text.readLines().count { it.contains('egress denial:') } == 2

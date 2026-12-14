@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.RecordedConsult;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
@@ -16,7 +17,9 @@ import org.jspecify.annotations.Nullable;
  * {@code consult} — a request no arbiter was asked about, or a document written before the field
  * existed — reads as absent. The consult's {@code scope} (design D8 as amended 2026-12-07) is read
  * through {@link DecisionScope#fromWire}: an absent or unknown token reads as {@link
- * DecisionScope#DEFAULT}, so a decision is shown too widely before it is lost.
+ * DecisionScope#DEFAULT}, so a decision is shown too widely before it is lost. The consult's
+ * denials map both ways through {@link StateDenialMapper}, the one denial shape attempts use, written
+ * on every consult and an absent list read as empty (design D20, NFR-R2 of fix-egress-denial-channel).
  *
  * <p>Split out of {@link StateStopMapper}: the consult's outcome kinds are their own wire table.
  *
@@ -24,7 +27,8 @@ import org.jspecify.annotations.Nullable;
  * chosen option, rationale and reason verbatim into the branch document, and re-mints each one as
  * branch text on the way back (design D3 of type-untrusted-text).
  *
- * <p>Implements FR5, FR6, FR9, NFR-R1 of add-decision-arbiter.
+ * <p>Implements FR5, FR6, FR9, NFR-R1 of add-decision-arbiter; FR20, NFR-R2 of
+ * fix-egress-denial-channel.
  */
 @UntrustedExit
 final class StateConsultMapper {
@@ -48,16 +52,17 @@ final class StateConsultMapper {
         String author = consult.author();
         String scope = consult.scope().wire();
         String at = consult.at().toString();
+        List<StateDenialDto> denials = StateDenialMapper.toDtos(consult.denials());
         return switch (consult.outcome()) {
             case RecordedConsult.Decided decided ->
                 new StateConsultDto.Decided(
-                        "decided", author, scope, at, decided.chosen().raw(), rawOrNull(decided.rationale()));
+                        "decided", author, scope, at, decided.chosen().raw(), rawOrNull(decided.rationale()), denials);
             case RecordedConsult.CannotDecide cannot ->
                 new StateConsultDto.CannotDecide(
-                        "cannotDecide", author, scope, at, cannot.reason().raw());
+                        "cannotDecide", author, scope, at, cannot.reason().raw(), denials);
             case RecordedConsult.CannotConsult failed ->
                 new StateConsultDto.CannotConsult(
-                        "cannotConsult", author, scope, at, failed.reason().raw());
+                        "cannotConsult", author, scope, at, failed.reason().raw(), denials);
         };
     }
 
@@ -70,19 +75,22 @@ final class StateConsultMapper {
                         scopeOf(decided.scope()),
                         Instant.parse(decided.at()),
                         new RecordedConsult.Decided(
-                                UntrustedText.branchDocument(decided.chosen()), textOrNull(decided.rationale())));
+                                UntrustedText.branchDocument(decided.chosen()), textOrNull(decided.rationale())),
+                        StateDenialMapper.fromDtos(decided.denials()));
             case StateConsultDto.CannotDecide cannot ->
                 new RecordedConsult(
                         cannot.author(),
                         scopeOf(cannot.scope()),
                         Instant.parse(cannot.at()),
-                        new RecordedConsult.CannotDecide(UntrustedText.branchDocument(cannot.reason())));
+                        new RecordedConsult.CannotDecide(UntrustedText.branchDocument(cannot.reason())),
+                        StateDenialMapper.fromDtos(cannot.denials()));
             case StateConsultDto.CannotConsult failed ->
                 new RecordedConsult(
                         failed.author(),
                         scopeOf(failed.scope()),
                         Instant.parse(failed.at()),
-                        new RecordedConsult.CannotConsult(UntrustedText.branchDocument(failed.reason())));
+                        new RecordedConsult.CannotConsult(UntrustedText.branchDocument(failed.reason())),
+                        StateDenialMapper.fromDtos(failed.denials()));
         };
     }
 

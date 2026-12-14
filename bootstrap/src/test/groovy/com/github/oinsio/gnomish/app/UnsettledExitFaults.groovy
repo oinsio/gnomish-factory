@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
@@ -173,6 +174,11 @@ final class UnsettledExitFaults {
                         @Override
                         void chainEnded(AttemptKey key) {
                             p.checkEnvironments().chainEnded(key)
+                        }
+
+                        @Override
+                        List<Denial> heldBoxDenials() {
+                            p.checkEnvironments().heldBoxDenials()
                         }
                     }
             new SandboxRunPieces(p.executorRounds(), checks, p.freshBoxes(), p.attemptReader(),
