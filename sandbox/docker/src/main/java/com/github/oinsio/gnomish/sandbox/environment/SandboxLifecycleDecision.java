@@ -20,13 +20,8 @@ import java.util.Set;
  * running/stopped age policy as a manual main box rather than risk destroying an active manual
  * session's ancillary containers.
  *
- * <p>One guard is the exception to "disposed on sight": the guard of a kept box, whose environment
- * key names a main box container the pass listed (design D18 of fix-egress-denial-channel). It
- * holds the only copy of an interrupted round's denials until a resume records them, so an unowned
- * one is stopped if running and otherwise kept, and is removed only with its box, when the aged
- * reaper disposes the key's triple and reads the guard first. The keys come from the one set the
- * sweep builds from its container listing, the same set that leaves a listed box's volume and
- * network to their container (design D2 of add-serve-sandbox-lifecycle).
+ * <p>One guard is the exception to "disposed on sight": the guard of a kept box, whose rule
+ * {@link KeptBoxGuardDecision} owns (design D18 of fix-egress-denial-channel).
  *
  * <p>Implements FR4, FR5, FR7 of add-serve-sandbox-lifecycle; FR12, NFR-R5 of
  * harden-verification-integrity; FR17, NFR-R4 of fix-egress-denial-channel.
@@ -36,11 +31,13 @@ final class SandboxLifecycleDecision {
     private final SandboxLifecycleActions actions;
     private final SweepVerdictEmitter verdicts;
     private final SandboxLifecycleAging aging;
+    private final KeptBoxGuardDecision keptBoxGuards;
 
     SandboxLifecycleDecision(DockerCli docker, TaskEnvironmentDisposal disposal, SweepVerdictListener listener) {
         this.actions = new SandboxLifecycleActions(docker, disposal);
         this.verdicts = new SweepVerdictEmitter(listener);
         this.aging = new SandboxLifecycleAging(actions, verdicts);
+        this.keptBoxGuards = new KeptBoxGuardDecision(aging, verdicts);
     }
 
     /**
@@ -65,7 +62,7 @@ final class SandboxLifecycleDecision {
             return;
         }
         OwnershipVerdict verdict = ownership.judge(c.stamped(age));
-        boolean keptBoxGuard = c.role() == ObjectRole.GUARD && mainBoxKeysWithContainer.contains(c.environmentKey());
+        boolean keptBoxGuard = KeptBoxGuardDecision.isKeptBoxGuard(c, mainBoxKeysWithContainer);
         if (settled(object, c, verdict, age, keptBoxGuard)) {
             return;
         }
@@ -78,7 +75,7 @@ final class SandboxLifecycleDecision {
             return;
         }
         if (keptBoxGuard && verdict != OwnershipVerdict.UNSTAMPED) {
-            keptWithItsBox(object, c, timing, now);
+            keptBoxGuards.keepWithItsBox(object, c, timing, now);
         } else if (verdict != OwnershipVerdict.UNSTAMPED) {
             aging.containerState(object, c, timing, now, thresholds, "unowned");
         } else if (timing.running()) {
@@ -114,24 +111,6 @@ final class SandboxLifecycleDecision {
             reason = (verdict == OwnershipVerdict.UNSTAMPED ? "unstamped" : "unowned") + " remnant";
         }
         aging.reapByAge(object, c, age, thresholds, reason);
-    }
-
-    /**
-     * An unowned guard of a kept box (design D18 of fix-egress-denial-channel): stopped if running,
-     * otherwise kept, and never disposed by its own age; the aged reaper removes it with its box.
-     */
-    private void keptWithItsBox(
-            ListedDockerObject object, SandboxLifecycleClassification c, ObjectTiming timing, Instant now) {
-        if (timing.running()) {
-            aging.stop(object, c, timing, now, "unowned running guard of a kept box");
-            return;
-        }
-        verdicts.emit(
-                c,
-                object.name(),
-                SweepVerdictCategory.KEPT_UNDER_THRESHOLD,
-                "unowned stopped guard, kept with its box",
-                SandboxLifecycleAging.stoppedAge(timing, now));
     }
 
     /** Whether the object is younger than the minimum age — reported untouched (row 1 for manual). */

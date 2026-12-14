@@ -2,11 +2,9 @@ package com.github.oinsio.gnomish.status;
 
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.CheckResult;
-import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Finding;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
-import com.github.oinsio.gnomish.domain.engine.Stop;
 import com.github.oinsio.gnomish.domain.engine.Verdict;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -15,7 +13,8 @@ import java.util.List;
 /**
  * Package-private line-formatting helpers for {@link StatusTextRenderer}: one
  * English line per domain concept (an escalation, a finding, an attempt's
- * result; a decision's head line and body are {@link DecisionLines}'). Split out from {@link
+ * result; a decision's head line and body are {@link DecisionLines}', an egress denial's
+ * {@link DenialLines}'). Split out from {@link
  * StatusTextRenderer} to keep both files under the project's file-size
  * guidance — the renderer assembles the
  * full-report block, this class formats the individual lines it assembles from.
@@ -99,9 +98,8 @@ final class StatusLineFormatter {
      * renders nothing. The URL and a finding are the check's answer, untrusted and not yet carried,
      * so they take the plane's {@link ReportPlane#line} exit; the label and the reason are carriers
      * and take {@link ReportPlane#render}. Both planes show the lines; only the neutralization
-     * differs by plane. Last under each check come its own egress denials, one {@link #denialLine}
-     * each behind the check's label, so a refusal reads under the check's own name and apart from
-     * the round's denials (FR19, UX5 of fix-egress-denial-channel).
+     * differs by plane. Last under each check come its own egress denials ({@link DenialLines#ofCheck};
+     * FR19, UX5 of fix-egress-denial-channel).
      */
     static List<String> checkLines(AttemptRecord record, ReportPlane plane) {
         List<String> lines = new ArrayList<>();
@@ -112,7 +110,7 @@ final class StatusLineFormatter {
             } else if (check.advisoryNote()) {
                 advisoryLines(lines, label, check.verdict(), plane);
             }
-            Denial.findings(check.denials()).forEach(denial -> lines.add(label + ": " + denialLine(denial, plane)));
+            lines.addAll(DenialLines.ofCheck(label, check, plane));
         }
         return lines;
     }
@@ -133,40 +131,15 @@ final class StatusLineFormatter {
 
     /**
      * Every line that hangs under a round's summary line: its {@link #checkLines}, then its egress
-     * denials in the shape a finding is read in (UX1 of fix-denial-report-attachment) — the reviewer
-     * needs to know nothing about guard logs to see that the gnome tried to reach somewhere it may
-     * not. A quiet round has none: no empty heading, no "0 denials" noise (UX2). The one owner of a
-     * round's detail, for the current stage's attempts and for a tracker report's round listing alike.
+     * denials ({@link DenialLines#ofRound}; UX1 of fix-denial-report-attachment) — the reviewer needs
+     * to know nothing about guard logs to see that the gnome tried to reach somewhere it may not. The
+     * one owner of a round's detail, for the current stage's attempts and for a tracker report's round
+     * listing alike.
      */
     static List<String> roundDetailLines(AttemptRecord record, ReportPlane plane) {
         List<String> lines = checkLines(record, plane);
-        Denial.findings(record.denials()).forEach(denial -> lines.add(denialLine(denial, plane)));
+        lines.addAll(DenialLines.ofRound(record, plane));
         return lines;
-    }
-
-    /**
-     * The lines of the egress denials of the consult that answered a round's decision request, one
-     * {@link #denialLine} each behind the tag {@code consult}, so a refusal of the arbiter reads with
-     * the decision-needed round it answered and apart from the round's own denials (FR22, UX7 of
-     * fix-egress-denial-channel; design D20). A round that raised no decision request, a request no
-     * consult answered, and a consult refused nothing have none. Not part of {@link
-     * #roundDetailLines}: the status report shows them, the tracker's round listing does not (NG4).
-     */
-    static List<String> consultLines(AttemptRecord record, ReportPlane plane) {
-        if (!(record.stop() instanceof Stop.DecisionNeeded asked) || asked.consult() == null) {
-            return List.of();
-        }
-        return Denial.findings(asked.consult().denials()).stream()
-                .map(denial -> "consult: " + denialLine(denial, plane))
-                .toList();
-    }
-
-    /**
-     * One egress denial as a line, through {@link #findingLine} and therefore the findings funnel,
-     * so a gnome-chosen host or path cannot rewrite the plane it is read on (NFR-S1).
-     */
-    static String denialLine(Finding denial, ReportPlane plane) {
-        return "egress denial: " + findingLine(denial, plane);
     }
 
     static String resultLabel(AttemptRecord.Result result) {

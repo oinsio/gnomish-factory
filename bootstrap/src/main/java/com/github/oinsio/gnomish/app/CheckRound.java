@@ -119,29 +119,6 @@ final class CheckRound implements StageExecutor {
         this.protectedChanges = protectedChanges;
     }
 
-    /**
-     * The round of a check refused ahead of its request — a judge whose criteria cannot be read: it
-     * binds nothing, asks no executor, and answers {@code refusal} through the one mapping every
-     * check round's answer takes.
-     *
-     * @param check the check; never null
-     * @param refusal the check's answer; never null
-     * @return the round; never null
-     */
-    static StageExecutor refused(VerifyCheck.Executor check, ExecutorResult refusal) {
-        return new StageExecutor() {
-            @Override
-            public ExecutionResult execute(Request request) {
-                return engineResult(check.executorName(), request, new RetriedResult(refusal, List.of()), List.of());
-            }
-
-            @Override
-            public ExecutionResult poll(Request request, PendingTurn turn) {
-                return engineResult(check.executorName(), request, new RetriedResult(refusal, List.of()), List.of());
-            }
-        };
-    }
-
     @Override
     public ExecutionResult execute(Request request) {
         return run(request, null);
@@ -205,8 +182,8 @@ final class CheckRound implements StageExecutor {
         return tries.run(bound, b -> PendingTurnRun.run(b.executor(), b.adoption(), verdict, turn));
     }
 
-    private static ExecutionResult engineResult(
-            String executor, Request request, RetriedResult retried, List<Denial> denials) {
+    /** The one mapping of a check round's answer, this round's and a {@link RefusedCheckRound}'s. */
+    static ExecutionResult engineResult(String executor, Request request, RetriedResult retried, List<Denial> denials) {
         var key = new AttemptKey(request.context().taskId(), request.stage().name(), request.attempt());
         return ProgramResultMapping.toEngine(
                 executor, Role.VERDICT, key, retried.result(), denials, retried.earlierUsage());

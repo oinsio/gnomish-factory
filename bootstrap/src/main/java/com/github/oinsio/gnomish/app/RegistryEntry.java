@@ -43,27 +43,24 @@ final class RegistryEntry {
     private final DescribeSource describe;
     private final @Nullable RoundExecutorFactory rounds;
     private final @Nullable BuiltInCheck check;
-    private final @Nullable BoxedBinding boxed;
-    private final @Nullable ConsultBinding consult;
+    private final @Nullable BoxedCheck boxed;
 
     private RegistryEntry(
             ExecutorName name,
             DescribeSource describe,
             @Nullable RoundExecutorFactory rounds,
             @Nullable BuiltInCheck check,
-            @Nullable BoxedBinding boxed,
-            @Nullable ConsultBinding consult) {
+            @Nullable BoxedCheck boxed) {
         this.name = name;
         this.describe = describe;
         this.rounds = rounds;
         this.check = check;
         this.boxed = boxed;
-        this.consult = consult;
     }
 
     /** The entry of an executor that runs stage rounds, named by {@code rounds}; never null. */
     static RegistryEntry stage(Describe describe, RoundExecutorFactory rounds) {
-        return new RegistryEntry(new ExecutorName(rounds.name()), () -> describe, rounds, null, null, null);
+        return new RegistryEntry(new ExecutorName(rounds.name()), () -> describe, rounds, null, null);
     }
 
     /**
@@ -77,9 +74,9 @@ final class RegistryEntry {
      */
     static RegistryEntry program(Describe describe, RoundExecutorFactory rounds, @Nullable ProgramCheckBinding checks) {
         return checks == null
-                ? new RegistryEntry(new ExecutorName(rounds.name()), () -> describe, rounds, null, null, null)
+                ? new RegistryEntry(new ExecutorName(rounds.name()), () -> describe, rounds, null, null)
                 : new RegistryEntry(
-                        new ExecutorName(rounds.name()), () -> describe, rounds, null, checks::bind, checks::consulted);
+                        new ExecutorName(rounds.name()), () -> describe, rounds, null, BoxedCheck.program(checks));
     }
 
     /**
@@ -99,8 +96,7 @@ final class RegistryEntry {
                 runners::describe,
                 new AgentStageRounds(runners, law),
                 null,
-                (ref, workspace) -> checks.bind(workspace),
-                checks::bind);
+                BoxedCheck.agent(checks));
     }
 
     /**
@@ -115,7 +111,7 @@ final class RegistryEntry {
      * @return the entry; never null
      */
     static RegistryEntry check(ExecutorName name, Describe describe, CheckBinding check, TryDenials denials) {
-        return new RegistryEntry(name, () -> describe, null, new BuiltInCheck(check, denials), null, null);
+        return new RegistryEntry(name, () -> describe, null, new BuiltInCheck(check, denials), null);
     }
 
     /** The executor's name; never null. */
@@ -155,16 +151,8 @@ final class RegistryEntry {
      * @throws IllegalStateException when the executor runs no check round in this run
      */
     BoundCheck bound(VerifyCheck.Executor judged, CheckRef ref, Workspace workspace, StageDefinition stage) {
-        if (boxed != null) {
-            return boxed.bind(ref, workspace);
-        }
-        // A built-in runs in the environment the run's check source holds (a held verification box, or
-        // the host), so its try reads that source's held box (design D14 of fix-egress-denial-channel).
-        return new BoundCheck(
-                executor(judged, ref, workspace, stage),
-                null,
-                () -> {},
-                builtIn().denials());
+        // A built-in runs in the environment the run's check source holds, and reads its held box.
+        return boxed != null ? boxed.bound(ref, workspace) : builtIn().bound(judged, ref, workspace, stage);
     }
 
     /**
@@ -177,24 +165,21 @@ final class RegistryEntry {
      *     a program in a run without fresh boxes)
      */
     BoundCheck consulted(Workspace workspace) {
-        if (consult == null) {
+        if (boxed == null) {
             throw new IllegalStateException("executor '" + name.value() + "' binds no decision round in this run");
         }
-        return consult.bind(workspace);
+        return boxed.consulted(workspace);
     }
 
     /**
-     * The check binding of a built-in: a new executor for one check round, in no environment of its own.
+     * The check binding of a built-in: a new executor for one check round, in no environment of its own,
+     * for the arguments {@link #bound} takes.
      *
-     * @param judged the check the executor judges; never null
-     * @param ref the judged check's identity in the round; never null
-     * @param workspace the check's working copy; never null
-     * @param stage the stage whose verify list holds the check; never null
      * @return the bound executor; never null
      * @throws IllegalStateException when the executor runs no check round in this run
      */
     Executor executor(VerifyCheck.Executor judged, CheckRef ref, Workspace workspace, StageDefinition stage) {
-        return builtIn().binding().bind(judged, ref, workspace, stage);
+        return builtIn().executor(judged, ref, workspace, stage);
     }
 
     private BuiltInCheck builtIn() {
@@ -204,25 +189,10 @@ final class RegistryEntry {
         return check;
     }
 
-    /** A built-in's check half: its binding, and the read of the box the run's check source holds. */
-    private record BuiltInCheck(CheckBinding binding, TryDenials denials) {}
-
     /** Where an entry's describe answer comes from: the answer it was built with, or its dialect's. */
     @FunctionalInterface
     private interface DescribeSource {
 
         Describe describe();
-    }
-
-    /** How an entry binds one check request in an environment of its own. */
-    @FunctionalInterface
-    private interface BoxedBinding {
-        BoundCheck bind(CheckRef ref, Workspace workspace);
-    }
-
-    /** How an entry binds one arbiter consult in an environment of its own. */
-    @FunctionalInterface
-    private interface ConsultBinding {
-        BoundCheck bind(Workspace workspace);
     }
 }

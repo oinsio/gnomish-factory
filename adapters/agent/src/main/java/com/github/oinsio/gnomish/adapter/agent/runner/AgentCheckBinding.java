@@ -31,23 +31,21 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * fresh boxes the request runs in a judge box of its own from the run's {@link FreshBoxSource}
  * (FR11 of harden-verification-integrity; design D14), materialized at the round's attempt commit,
  * its guard admitting the operator's sandbox egress and the hosts the dialect's describe declares;
- * in a run that has none it runs in a host environment over
- * the check's working copy — the judge's one stated exemption from "a verdict runs in a fresh box"
- * (D2), which {@code ProgramCheckPlacement} keeps refusing for a law's {@code program}. Either way the
- * check round releases the environment when the request ends. A host environment is sealed with the
- * run's law right after its materialize (a box is sealed by its source); a law that cannot be sealed
- * answers as an unusable environment does (design D8 as amended 2026-12-04 of
- * harden-verification-integrity).
+ * in a run that has none it runs in a host environment over the check's working copy — the judge's
+ * one stated exemption from "a verdict runs in a fresh box" (D2), which {@code ProgramCheckPlacement}
+ * keeps refusing for a law's {@code program}. Either way the check round releases the environment
+ * when the request ends. A host environment is sealed with the run's law right after its materialize
+ * (a box is sealed by its source); a law that cannot be sealed answers as an unusable environment
+ * does (design D8 as amended 2026-12-04 of harden-verification-integrity).
  *
  * <p>A working copy the placement cannot use, or a box that cannot be materialized, binds an executor
  * answering {@code failed/infrastructure} naming why, with no process spawned — a cannot-verify the
- * operator sees, never an exception out of the check round.
+ * operator sees, never an exception out of the check round. A request in a box of its own reads that
+ * box's denials when its try ends ({@link TryDenials#of}); a request on the host answers none (design
+ * D14 of fix-egress-denial-channel).
  *
- * <p>A request in a box of its own reads that box's denials when its try ends ({@link TryDenials#of});
- * a request on the host answers none (design D14 of fix-egress-denial-channel).
- *
- * <p>Implements FR14, FR15 of extract-agent-round-runner; FR1 of harden-verification-integrity; FR4 of add-subscription-limit-gate;
- * FR14 of fix-egress-denial-channel.
+ * <p>Implements FR14, FR15 of extract-agent-round-runner; FR1 of harden-verification-integrity; FR4
+ * of add-subscription-limit-gate; FR14 of fix-egress-denial-channel.
  */
 public final class AgentCheckBinding {
 
@@ -121,8 +119,7 @@ public final class AgentCheckBinding {
                             + UntrustedText.factory(String.valueOf(e.getMessage()))
                                     .excerpt(512));
         }
-        // A host environment holds no guard: a check on the host records no denial (D14 of
-        // fix-egress-denial-channel).
+        // A host environment holds no guard, so it records no denial (D14 of fix-egress-denial-channel).
         return guarded(environment, environment::dispose, TryDenials.NONE);
     }
 
@@ -140,11 +137,10 @@ public final class AgentCheckBinding {
         } catch (RunEndingRefusal refused) {
             throw refused; // the run's refusal, never this request's answer (D3 of add-subscription-limit-gate)
         } catch (RuntimeException e) {
-            // The source disposed what it built; the failure is this request's answer, reported by the
-            // check round's outcome — one failure, one log, at the engine's decision.
-            // Only a box the runtime could not create may be cured by a repeat (design D13 of
-            // add-decision-arbiter); the exception's owner names the reason.
-            // No request reached the executor, so the failure carries the reported zero (design D14).
+            // The source disposed what it built; the failure is this request's answer, logged once by the
+            // engine's decision. Only a box the runtime could not create may be cured by a repeat (D13 of
+            // add-decision-arbiter), the reason named by the exception's owner; no request reached the
+            // executor, so the failure carries the reported zero (design D14).
             return notIssued(
                     CheckEnvironmentUnavailableException.reasonOf(e),
                     "its fresh box at " + commit + " could not be materialized: "

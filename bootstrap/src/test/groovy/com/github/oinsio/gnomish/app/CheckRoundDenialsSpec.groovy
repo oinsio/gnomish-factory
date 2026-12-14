@@ -216,7 +216,7 @@ class CheckRoundDenialsSpec extends CheckRoundRetrySpecBase {
 
     def "FR14: a check refused ahead of its request carries no denial"() {
         when:
-        def result = CheckRound.refused(CHECK, environment()).execute(request())
+        def result = new RefusedCheckRound(CHECK, environment()).execute(request())
 
         then:
         result.denials() == []

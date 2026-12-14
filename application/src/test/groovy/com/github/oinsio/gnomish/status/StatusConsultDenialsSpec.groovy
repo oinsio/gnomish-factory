@@ -137,7 +137,7 @@ class StatusConsultDenialsSpec extends Specification {
         ])), []).attempts().first()
 
         expect:
-        StatusLineFormatter.consultLines(attempt, ReportPlane.COMMENT) == [
+        DenialLines.ofConsult(attempt, ReportPlane.COMMENT) == [
             'consult: egress denial: egress denied: pypi.org:443 (pypi.org:443/simple)'
         ]
     }
@@ -171,7 +171,7 @@ class StatusConsultDenialsSpec extends Specification {
         ExecutorUsage.none(), [], new Stop.BudgetExhausted(UntrustedText.agent('token bound reached')))
 
         expect:
-        StatusLineFormatter.consultLines(round, ReportPlane.CONSOLE).isEmpty()
+        DenialLines.ofConsult(round, ReportPlane.CONSOLE).isEmpty()
     }
 
     // FR22: a reader takes an absent field as empty, and a written one back as written

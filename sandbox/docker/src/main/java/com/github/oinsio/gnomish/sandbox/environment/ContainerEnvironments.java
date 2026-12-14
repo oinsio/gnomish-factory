@@ -97,15 +97,11 @@ public final class ContainerEnvironments {
      * The round-box environment for this task's key; self-checked on every materialize (FR8).
      *
      * <p>It is offered nothing the branch records about denials (design D10 of
-     * fix-egress-denial-channel): its guard is new with the box, since a box is never entered again
-     * (design D12 of harden-verification-integrity), so its log holds no round the factory already
-     * recorded and its first read starts from the guard's first record (FR11). What the tip records
-     * is merged against only by the read of a kept box's guard, through {@link #salvageKept} or
-     * {@link #releaseKept}.
-     *
-     * <p>The box is created for the round {@code served} names (design D11 of
-     * harden-verification-integrity), whose token its objects carry as the served label (D14 as
-     * amended).
+     * fix-egress-denial-channel): its guard is new with the box, which is never entered again (D12 of
+     * harden-verification-integrity), so its first read starts from the guard's first record (FR11);
+     * only a kept box's guard read ({@link #salvageKept}, {@link #releaseKept}) merges against the tip.
+     * The box is created for the round {@code served} names (D11), whose token its objects carry as
+     * the served label (D14 as amended).
      */
     public SelfCheckedEnvironment roundEnvironment(RoundToken served) {
         return builder.buildServing(baseKey, ObjectRole.MAIN_BOX, served.commit());
@@ -171,10 +167,9 @@ public final class ContainerEnvironments {
      * read once from its beginning, its un-harvested work salvaged by {@code work} in a salvage helper
      * over its volume, and is then disposed with the helper, unless its guard holds a denial no record
      * at the tip reports: such a box is kept, guard included, until the caller runs the returned
-     * handle (design D16 of fix-egress-denial-channel). Never a box this tenure created.
-     *
-     * {@code branch} is the task branch the kept boxes hold, {@code work} the salvage the helper
-     * runs; an unreachable runtime throws {@code ContainerRuntimeUnavailableException}.
+     * handle (design D16 of fix-egress-denial-channel). Never a box this tenure created. {@code
+     * branch} is the task branch the kept boxes hold, {@code work} the salvage the helper runs; an
+     * unreachable runtime throws {@code ContainerRuntimeUnavailableException}.
      *
      * @return the unreported denials of the kept guards and the handle that disposes their boxes
      */
