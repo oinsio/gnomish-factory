@@ -134,8 +134,8 @@ stateDiagram-v2
 - **THEN** the failure surfaces as an infrastructure error that retries under the existing policy without burning a quality attempt; no content ever makes the classifier throw
 
 ### Requirement: Classifier is the single entry to branch state
-Every reader of task-branch state — take routing, resume, reconciliation, status, usage, denial-cursor restore — SHALL obtain the shape only through the classifier, and per-shape handling SHALL be exhaustive by construction: adding a shape SHALL force every reader to handle it, with no default or catch-all branch.
-**Implements**: FR2 of harden-task-branch-contract
+Every reader of task-branch state — take routing, resume, reconciliation, status, usage, the read of recorded denial identities — SHALL obtain the shape only through the classifier, and per-shape handling SHALL be exhaustive by construction: adding a shape SHALL force every reader to handle it, with no default or catch-all branch.
+**Implements**: FR2 of harden-task-branch-contract; FR12 of fix-egress-denial-channel
 
 #### Scenario: No reader bypasses the classifier
 - **WHEN** any reading path inspects a task branch tip
