@@ -21,8 +21,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * The bare-object commit-building plumbing behind {@link GitObjectsTaskRepository} (design D19):
@@ -35,7 +33,9 @@ import org.slf4j.LoggerFactory;
  * is its only durable step. A kill before it leaves the tip unchanged, and the next pickup reads
  * the previous envelope pair and re-drives the transition: recovery is a plain roll-forward.
  *
- * <p>Every message it builds goes out through {@link #metadata(String, String)}, which stamps the
+ * <p>Every message it builds is the subject of the write's {@link TaskLifecycleEvent} ({@link
+ * ServiceCommitMessages#subject}; design D6 of fix-untruthful-operator-reports): a caller names the
+ * event and never passes a message. It goes out through one private method, which stamps the
  * tenure's claim epoch as a trailer (FR13 of harden-task-branch-contract) — the container-mode twin
  * of what {@link GitTaskRepository} does on the host for the commits it writes in its worktree, and
  * the reason there is one message-building method here rather than a stamp at each call site. The
@@ -43,8 +43,6 @@ import org.slf4j.LoggerFactory;
  * through this writer too (design D8 of fix-terminal-receipt-convergence).
  */
 record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity, Instant now, ClaimEpochSource epochs) {
-
-    private static final Logger log = LoggerFactory.getLogger(TaskLifecycleCommitWriter.class);
 
     /**
      * The factory's own identity, the author and committer of every lifecycle commit written over
@@ -179,14 +177,11 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
     /**
      * The bare-objects medium's task-lifecycle commit choke point — every lifecycle transition
      * recorded without a worktree passes through here, so the FR2 anchor of
-     * harden-logging-observability sits here rather than at each caller. A lifecycle commit is a
+     * harden-logging-observability ({@link LifecycleAnchor}, its one emitter, called once the commit
+     * has landed) is called here rather than at each caller. A lifecycle commit is a
      * closing commit on the tip (design D22 of harden-verification-integrity): it lands through the
      * pair's owner ({@link PairCommitWrite}) with the reading and the judgement of {@code closing};
      * a refused range only for the {@code Aborted} outcome (D26).
-     *
-     * <p>Kept in sync with {@link GitTaskRepository}: both media log one INFO line per lifecycle
-     * transition, after the commit succeeds, naming the task and the event — an anchor states that
-     * the transition is on the branch, and a failed commit has not put it there.
      */
     void build(String taskId, PairCommitWrite.Draft draft, TaskLifecycleEvent event, LifecycleRange.Closing closing) {
         var pair = new PairCommitWrite(gitObjects);
@@ -207,15 +202,12 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
         } catch (RuntimeException e) {
             throw new GitTaskRepositoryException(taskId, event, "building lifecycle commit", e);
         }
-        log.info("task lifecycle commit written for task {}: event={}", taskId, event);
+        LifecycleAnchor.written(taskId, event);
     }
 
-    CommitMetadata metadata(String taskId, TaskLifecycleEvent event) {
-        return metadata(taskId, ServiceCommitMessages.taskEvent(event));
-    }
-
-    CommitMetadata metadata(String taskId, String message) {
-        return stamped(ClaimEpochTrailer.stamp(message, epochs.epochFor(taskId).orElse(null)));
+    private CommitMetadata metadata(String taskId, TaskLifecycleEvent event) {
+        return stamped(ClaimEpochTrailer.stamp(
+                ServiceCommitMessages.subject(event), epochs.epochFor(taskId).orElse(null)));
     }
 
     /** The metadata of a message already carrying its trailers. */

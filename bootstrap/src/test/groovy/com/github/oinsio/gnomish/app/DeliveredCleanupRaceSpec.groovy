@@ -4,6 +4,7 @@ import static com.github.oinsio.gnomish.app.DeliveredCleanupMedium.CONTAINER
 import static com.github.oinsio.gnomish.app.DeliveredCleanupMedium.HOST
 
 import com.github.oinsio.gnomish.adapter.git.ServiceCommitMessages
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
@@ -131,7 +132,7 @@ class DeliveredCleanupRaceSpec extends Specification {
     private static boolean converged(DeliveredCleanupWorld world, List<Integer> exits, int movesBefore) {
         assert exits == [SKIPPED, SKIPPED]
         assert world.shape() == 'Delivered'
-        assert world.subjects().count(ServiceCommitMessages.cleanup()) == 1
+        assert world.subjects().count(ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)) == 1
         assert moves(world) == movesBefore + 1
         assert world.originCarriesCleanup()
         assert world.workspaceGone()

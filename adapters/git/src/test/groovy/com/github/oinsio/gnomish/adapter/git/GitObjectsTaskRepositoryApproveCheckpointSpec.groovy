@@ -129,7 +129,7 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
 
         then: 'exactly one commit, labelled as the approval'
         commitCount() == before + 1
-        gitOutput(bareDir, 'log', '-1', '--format=%s', REF) == ServiceCommitMessages.taskEvent(TaskLifecycleEvent.APPROVED)
+        gitOutput(bareDir, 'log', '-1', '--format=%s', REF) == ServiceCommitMessages.subject(TaskLifecycleEvent.APPROVED)
 
         and: 'state.json is the approved state: past the gate, the attempt history untouched'
         tipState() == approved()

@@ -121,7 +121,7 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
 
         then: 'exactly one commit, labelled as a resumed visit'
         commitCount() == before + 1
-        gitOutput(bareDir, 'log', '-1', '--format=%s', REF) == ServiceCommitMessages.taskEvent(TaskLifecycleEvent.RESUMED)
+        gitOutput(bareDir, 'log', '-1', '--format=%s', REF) == ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED)
 
         and: 'state.json is the reset handed in'
         tipState() == exhausted().resetAttempts()

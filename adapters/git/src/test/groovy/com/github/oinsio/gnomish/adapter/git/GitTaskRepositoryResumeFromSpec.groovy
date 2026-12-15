@@ -100,7 +100,7 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
         then: 'exactly one commit, labelled as a resumed visit'
         commitCount() == before + 1
         runner.run(worktree(), 'log', '-1', '--format=%s').stdout().forParsing().trim() ==
-                ServiceCommitMessages.taskEvent(TaskLifecycleEvent.RESUMED)
+                ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED)
 
         and: 'state.json is the reset handed in'
         tipState() == exhausted().resetAttempts()

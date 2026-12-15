@@ -11,13 +11,15 @@ import java.io.Serial;
  * step fails. {@link TaskRepository} (app/port) is documented as a strict port — a failed
  * lifecycle write must never return silently — so every such failure surfaces as this unchecked
  * exception, carrying the taskId, the lifecycle event in play, and (when available) the failing
- * step's detail for diagnosis.
+ * step's detail for diagnosis. The event is printed by its word ({@link TaskLifecycleEvent#word}),
+ * the word the commit's subject and the anchor line carry, so a failure names its write as {@code
+ * git log} does (design D6 of fix-untruthful-operator-reports).
  *
  * <p>Kept separate from {@code GitPersistFailedException} (also {@code :adapters:git}): that
  * type's fields (stage, round) describe a round-scoped {@code AttemptPersistence} failure, a
  * different seam (design D1) from this port's task-scoped lifecycle events.
  *
- * <p>Implements FR1 of add-git-workflow.
+ * <p>Implements FR1 of add-git-workflow; FR2 of fix-untruthful-operator-reports.
  */
 public final class GitTaskRepositoryException extends RuntimeException {
 
@@ -42,7 +44,8 @@ public final class GitTaskRepositoryException extends RuntimeException {
      * @param detail the failing command's captured stderr, or the factory's own explanation
      */
     public GitTaskRepositoryException(String taskId, TaskLifecycleEvent event, String reason, UntrustedText detail) {
-        super("failed to record task " + event + " for taskId \"" + taskId + "\" (" + reason + "): " + detail.forLog());
+        super("failed to record task " + event.word() + " for taskId \"" + taskId + "\" (" + reason + "): "
+                + detail.forLog());
     }
 
     /**
@@ -52,6 +55,6 @@ public final class GitTaskRepositoryException extends RuntimeException {
      * @param cause the underlying exception
      */
     public GitTaskRepositoryException(String taskId, TaskLifecycleEvent event, String reason, Throwable cause) {
-        super("failed to record task " + event + " for taskId \"" + taskId + "\" (" + reason + ")", cause);
+        super("failed to record task " + event.word() + " for taskId \"" + taskId + "\" (" + reason + ")", cause);
     }
 }

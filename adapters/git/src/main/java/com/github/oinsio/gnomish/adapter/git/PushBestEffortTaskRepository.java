@@ -33,7 +33,8 @@ import java.time.InstantSource;
  * untouched and pushes nothing — durability is the recorded branch state.
  *
  * <p>Implements FR1, FR2, FR6, NFR-O1, NFR-R1 of fix-lifecycle-push; FR7 of
- * harden-task-branch-contract.
+ * harden-task-branch-contract; FR1, FR2 of fix-untruthful-operator-reports (a push is labelled by
+ * the write's event).
  */
 // Not a record: this is a behavior-bearing decorator (the constructor synthesizes the LifecyclePush
 // seam from the runner argument rather than passing it through), not immutable data, kept as a plain
@@ -81,28 +82,28 @@ public final class PushBestEffortTaskRepository implements TaskRepository {
     @Override
     public void appendDecision(String taskId, Decision decision, TaskState resetState) {
         delegate.appendDecision(taskId, decision, resetState);
-        pushFor(taskId, TaskLifecycleEvent.RESUMED.name());
+        pushFor(taskId, TaskLifecycleEvent.RESUMED);
     }
 
     @Override
     public void approveCheckpoint(String taskId, Position.AwaitingApproval gate, TaskState approved) {
         delegate.approveCheckpoint(taskId, gate, approved);
-        pushFor(taskId, TaskLifecycleEvent.APPROVED.name());
+        pushFor(taskId, TaskLifecycleEvent.APPROVED);
     }
 
     @Override
     public void resumeFrom(String taskId, TaskState reset) {
         delegate.resumeFrom(taskId, reset);
-        pushFor(taskId, TaskLifecycleEvent.RESUMED.name());
+        pushFor(taskId, TaskLifecycleEvent.RESUMED);
     }
 
     @Override
     public void recordOutcome(String taskId, TaskOutcome outcome, TrackerWrite trackerWrite) {
         delegate.recordOutcome(taskId, outcome, trackerWrite);
-        pushFor(taskId, TaskOutcomeLifecycleEvent.of(outcome).name());
+        pushFor(taskId, TaskOutcomeLifecycleEvent.of(outcome));
     }
 
-    private void pushFor(String taskId, String event) {
+    private void pushFor(String taskId, TaskLifecycleEvent event) {
         push.pushAfter(taskId, event, cloneDir, TaskIdSanitizer.branchName(taskId));
     }
 }

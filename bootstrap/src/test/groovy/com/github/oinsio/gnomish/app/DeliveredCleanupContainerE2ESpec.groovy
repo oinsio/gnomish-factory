@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.git.ServiceCommitMessages
 import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeProbe
 import com.github.oinsio.gnomish.app.port.secrets.fake.MapSecretsProvider
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
@@ -64,8 +65,8 @@ class DeliveredCleanupContainerE2ESpec extends Specification implements AppAssem
         then: 'it is delivered, and the tip is Delivered: one cleanup commit on top of the Completed outcome'
         exit == 0
         world.shape() == 'Delivered'
-        world.subjects().count(ServiceCommitMessages.cleanup()) == 1
-        world.subjects().last() == ServiceCommitMessages.cleanup()
+        world.subjects().count(ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)) == 1
+        world.subjects().last() == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
 
         and: "the task's box, volume and network are gone, and origin carries the cleanup and its register"
         ContainerE2eDocker.taskObjects(DeliveredCleanupWorld.TASK_ID).isEmpty()

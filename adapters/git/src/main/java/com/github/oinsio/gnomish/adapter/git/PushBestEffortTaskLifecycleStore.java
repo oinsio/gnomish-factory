@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.git;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.BasePin;
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.Position;
@@ -20,7 +21,9 @@ import java.time.InstantSource;
  * tracker-write-confirmed commit and the {@code Completed} cleanup commit (FR10 of
  * harden-task-branch-contract). Each is a lifecycle operation of its own with its own push: the
  * terminal tracker write runs between the outcome commit and the cleanup commit, so the two cannot
- * share one push.
+ * share one push. Each push is labelled by the event of the write it carries ({@code
+ * WRITE_CONFIRMED}, {@code CLEANUP}), never by a string of its own (design D6 of
+ * fix-untruthful-operator-reports).
  *
  * <p>One decorator class per port rather than one class casting its delegate: the shared
  * writes are delegated to a {@link PushBestEffortTaskRepository} built over the same delegate, so
@@ -35,27 +38,10 @@ import java.time.InstantSource;
  * commit at the next task touchpoint on whichever instance picks the task up, and a park's delivery
  * fence pushes the outcome commit before the tracker announces the park.
  *
- * <p>Implements FR1, FR2, NFR-O1, NFR-R1 of fix-lifecycle-push; FR10 of harden-task-branch-contract.
+ * <p>Implements FR1, FR2, NFR-O1, NFR-R1 of fix-lifecycle-push; FR10 of harden-task-branch-contract;
+ * FR1, FR2 of fix-untruthful-operator-reports.
  */
 public final class PushBestEffortTaskLifecycleStore implements TaskLifecycleStore {
-
-    /**
-     * The WARN label for the confirm commit. Not a {@code TaskLifecycleEvent}: that enum is the
-     * closed set of writes {@code ServiceCommitMessages.taskEvent} produces a commit message for,
-     * and the confirm commit carries its own fixed message from {@code
-     * ServiceCommitMessages.trackerWriteConfirmed()} instead — the same reason as the cleanup
-     * commit below.
-     */
-    private static final String TRACKER_WRITE_CONFIRMED = "TRACKER_WRITE_CONFIRMED";
-
-    /**
-     * The WARN label for the {@code Completed} cleanup commit, a lifecycle write of its own now that
-     * it is the destructive last step of the completion sequence rather than a tail of {@code
-     * recordOutcome} (FR10 of harden-task-branch-contract). Not a {@code TaskLifecycleEvent} for the
-     * same reason as above: the cleanup commit carries its own fixed message from {@code
-     * ServiceCommitMessages}, not an event's.
-     */
-    private static final String CLEANUP = "CLEANUP";
 
     private final TaskLifecycleStore delegate;
     private final PushBestEffortTaskRepository base;
@@ -110,16 +96,16 @@ public final class PushBestEffortTaskLifecycleStore implements TaskLifecycleStor
     @Override
     public void confirmTerminalWrite(String taskId) {
         delegate.confirmTerminalWrite(taskId);
-        pushFor(taskId, TRACKER_WRITE_CONFIRMED);
+        pushFor(taskId, TaskLifecycleEvent.WRITE_CONFIRMED);
     }
 
     @Override
     public void finishCleanup(String taskId) {
         delegate.finishCleanup(taskId);
-        pushFor(taskId, CLEANUP);
+        pushFor(taskId, TaskLifecycleEvent.CLEANUP);
     }
 
-    private void pushFor(String taskId, String event) {
+    private void pushFor(String taskId, TaskLifecycleEvent event) {
         push.pushAfter(taskId, event, cloneDir, TaskIdSanitizer.branchName(taskId));
     }
 }

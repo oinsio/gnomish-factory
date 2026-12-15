@@ -1,6 +1,6 @@
 package com.github.oinsio.gnomish.e2e
 
-import static com.github.oinsio.gnomish.adapter.git.ServiceCommitMessages.taskEvent
+import static com.github.oinsio.gnomish.adapter.git.ServiceCommitMessages.subject
 import static com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent.APPROVED
 import static com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent.COMPLETED
 import static com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent.ESCALATED
@@ -11,6 +11,7 @@ import static com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent.STARTED
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.git.ServiceCommitMessages
 import com.github.oinsio.gnomish.app.TerminalOutcomeRender
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import java.nio.file.Path
@@ -81,9 +82,9 @@ class ReferenceE2ESessionSpec extends AbstractE2eProcessSpec {
 
         and: 'FR1: the escalation is parked on the branch before the exit'
         pushedSubjects(clone) == [
-            taskEvent(STARTED),
+            subject(STARTED),
             roundSubject('work', 0),
-            taskEvent(ESCALATED)
+            subject(ESCALATED)
         ]
 
         when: 'process 2 runs the printed command with the decision filled in, stdin closed'
@@ -98,12 +99,12 @@ class ReferenceE2ESessionSpec extends AbstractE2eProcessSpec {
 
         and: 'the decision resume reset the attempts, round 0 failed the command check, the retry passed, and the pause is parked; each completed round was verified at its snapshot (D22 of migrate-verify-to-executor-contract)'
         pushedSubjects(clone).drop(3) == [
-            taskEvent(RESUMED),
+            subject(RESUMED),
             snapshotSubject('work', 0),
             roundSubject('work', 0),
             snapshotSubject('work', 1),
             roundSubject('work', 1),
-            taskEvent(PAUSED)
+            subject(PAUSED)
         ]
 
         when: 'process 3 runs the printed command as printed, stdin closed'
@@ -120,9 +121,9 @@ class ReferenceE2ESessionSpec extends AbstractE2eProcessSpec {
 
         and: 'FR5 (make-run-headless), FR4 (make-checkpoint-gate-durable): no round ran past the checkpoint — the approval moved the task past it, then it completed and cleaned up'
         pushedSubjects(clone).drop(9) == [
-            taskEvent(APPROVED),
-            taskEvent(COMPLETED),
-            ServiceCommitMessages.cleanup()
+            subject(APPROVED),
+            subject(COMPLETED),
+            ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
         ]
 
         and: 'UX3: no process printed a stack trace'

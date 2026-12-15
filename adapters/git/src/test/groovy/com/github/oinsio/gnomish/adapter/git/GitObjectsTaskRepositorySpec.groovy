@@ -109,7 +109,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
 
         and: 'the commit carries the STARTED lifecycle message'
         gitOutput(bareDir, 'log', '-1', '--format=%s', refFor('PROJ-1')) ==
-                ServiceCommitMessages.taskEvent(TaskLifecycleEvent.STARTED)
+                ServiceCommitMessages.subject(TaskLifecycleEvent.STARTED)
 
         and: 'it is authored and committed by the factory identity'
         gitOutput(bareDir, 'log', '-1', '--format=%an <%ae> / %cn <%ce>', refFor('PROJ-1')) ==
@@ -175,7 +175,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     // container-mode task's branch story reads identically to a host-mode one's.
     def "FR2: each bare-object lifecycle transition logs exactly one INFO anchor naming the event"() {
         given:
-        def capture = LogCaptureSupport.attach(TaskLifecycleCommitWriter)
+        def capture = LogCaptureSupport.attach(LifecycleAnchor)
 
         when:
         repository.createTask(sampleContext(), baseCommit(), PIN, TaskState.atStageStart('implement'))
@@ -189,8 +189,8 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         anchors.every {
             it.level == Level.INFO && it.formattedMessage.contains('PROJ-1')
         }
-        anchors[0].formattedMessage.contains("event=${TaskLifecycleEvent.STARTED}")
-        anchors[1].formattedMessage.contains("event=${TaskLifecycleEvent.COMPLETED}")
+        anchors[0].formattedMessage.endsWith("event=started")
+        anchors[1].formattedMessage.endsWith("event=completed")
 
         cleanup:
         capture.detach()
@@ -382,7 +382,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
 
         then:
         gitOutput(bareDir, 'log', '-1', '--format=%s', refFor('PROJ-1')) ==
-                ServiceCommitMessages.taskEvent(TaskLifecycleEvent.RESUMED)
+                ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED)
 
         and:
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))))
@@ -407,7 +407,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
 
         then: 'the outcome-recording commit is the tip and carries the expected message'
         gitOutput(bareDir, 'log', '-1', "--format=%s", refFor('PROJ-1'))
-                == ServiceCommitMessages.taskEvent(expectedEvent)
+                == ServiceCommitMessages.subject(expectedEvent)
 
         and: 'task.json at the tip shows the recorded outcome type — Completed included, since its cleanup is a separate step (FR10 of harden-task-branch-contract)'
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))))
@@ -476,7 +476,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         dto.trackerWritePending() == null
 
         and: 'the outcome commit is the only commit the park added'
-        gitOutput(bareDir, 'log', '-1', '--format=%s', refFor('PROJ-1')) == ServiceCommitMessages.taskEvent(event)
+        gitOutput(bareDir, 'log', '-1', '--format=%s', refFor('PROJ-1')) == ServiceCommitMessages.subject(event)
 
         where:
         event | outcome
@@ -497,7 +497,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         then:
         gitOutput(bareDir, 'ls-tree', refFor('PROJ-1'), '--', '.gnomish-task') != ''
         gitOutput(bareDir, 'log', '-1', '--format=%s', refFor('PROJ-1'))
-                == ServiceCommitMessages.taskEvent(TaskLifecycleEvent.COMPLETED)
+                == ServiceCommitMessages.subject(TaskLifecycleEvent.COMPLETED)
     }
 
     // FR10 of harden-task-branch-contract: the park's receipt, container-side.
@@ -591,9 +591,9 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         gitOutput(bareDir, 'ls-tree', refFor('PROJ-1'), '--', '.gnomish-task') == ''
 
         and: 'the tip is the cleanup commit and its parent is the COMPLETED outcome commit'
-        gitOutput(bareDir, 'log', '-1', '--format=%s', refFor('PROJ-1')) == ServiceCommitMessages.cleanup()
+        gitOutput(bareDir, 'log', '-1', '--format=%s', refFor('PROJ-1')) == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
         gitOutput(bareDir, 'log', '-1', '--format=%s', "${refFor('PROJ-1')}~1") ==
-                ServiceCommitMessages.taskEvent(TaskLifecycleEvent.COMPLETED)
+                ServiceCommitMessages.subject(TaskLifecycleEvent.COMPLETED)
 
         and: 'the completed task.json is still readable from the parent commit — history preserved'
         def historical = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1', '~1'))))
@@ -612,7 +612,9 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
 
         then:
         gitOutput(bareDir, 'ls-tree', refFor('PROJ-1'), '--', '.gnomish-task') != ''
-        allCommitMessages().every { it != ServiceCommitMessages.cleanup() }
+        allCommitMessages().every {
+            it != ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
+        }
 
         where:
         outcome << [

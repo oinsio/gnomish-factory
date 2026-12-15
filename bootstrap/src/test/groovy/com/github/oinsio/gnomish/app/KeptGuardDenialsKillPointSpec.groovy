@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.app.ContainerRunSupport
 import com.github.oinsio.gnomish.app.ContainerTipReader
 import com.github.oinsio.gnomish.app.KeptGuardDenialsStep
 import com.github.oinsio.gnomish.app.RunKills
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.baseref.BaseRule
@@ -259,7 +260,7 @@ class KeptGuardDenialsKillPointSpec extends Specification implements BareGitRepo
         then: 'the denials commit is the tip and the register'
         pending == null
         def tip = rev(BRANCH)
-        subjectAt(tip) == ServiceCommitMessages.interruptedDenials()
+        subjectAt(tip) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
         registeredId(cloneDir, TASK) == tip
         !aboveRegister || isAncestor(before.harvested, tip)
         if (boxWork) {
@@ -318,7 +319,7 @@ class KeptGuardDenialsKillPointSpec extends Specification implements BareGitRepo
 
         then: 'the shape the table names: the denials recorded at the register, the box still kept'
         def recorded = rev(BRANCH)
-        subjectAt(recorded) == ServiceCommitMessages.interruptedDenials()
+        subjectAt(recorded) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
         registeredId(cloneDir, TASK) == recorded
         isAncestor(before.tip, recorded)
         boxWork || assertCarriedOverGnomeTip(recorded, before)
@@ -428,7 +429,7 @@ class KeptGuardDenialsKillPointSpec extends Specification implements BareGitRepo
         first == null
         k1Before.count { (it.formattedMessage as String).contains('(K1)') } >= 1
         def tip = rev(BRANCH)
-        subjectAt(tip) == ServiceCommitMessages.interruptedDenials()
+        subjectAt(tip) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
         rev(tip + '^') == snapshot
         registeredId(cloneDir, TASK) == tip
         gitOutput(cloneDir, 'show', tip + ':.gnomish-task/state.json') ==

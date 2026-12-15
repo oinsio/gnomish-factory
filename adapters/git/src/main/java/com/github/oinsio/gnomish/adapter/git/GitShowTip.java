@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException;
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
@@ -89,7 +90,7 @@ final class GitShowTip {
         //     itself wrote (the register names only factory closing commits), compared for equality
         //     with the fixed cleanup subject; only the boolean leaves.
         return result.exitCode() == 0
-                && ServiceCommitMessages.cleanup()
+                && ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
                         .equals(result.stdout().forParsing().strip());
     }
 }

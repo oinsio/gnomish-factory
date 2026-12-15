@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.git
 import com.github.oinsio.gnomish.adapter.git.state.MalformedStateFileException
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.domain.engine.ExecutorRole
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
@@ -129,7 +130,7 @@ class TaskHistorySpec extends Specification {
         def completed = 'c' * 40
         def git = new ScriptedGit()
                 .answer(['show'], 128, '', 'fatal: path does not exist')
-                .answer(['log'], 0, ServiceCommitMessages.cleanup() + '\n')
+                .answer(['log'], 0, ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP) + '\n')
                 .answer(['rev-parse'], 0, completed + '\n')
 
         when:

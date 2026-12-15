@@ -7,7 +7,7 @@ once, in group 9.
 
 ## 1. Vocabulary and rule
 
-- [ ] 1.1 Add the glossary entry **Pickup** and restate **Canonical task summary** (stage
+- [x] 1.1 Add the glossary entry **Pickup** and restate **Canonical task summary** (stage
   attempts; the pickup's rounds, wall time and tokens; the task's rounds and tokens) and the
   **Attempt** entry's "visit of a stage" cross-reference in `docs/glossary.md`. Verify: the
   entries exist and no entry says "attempts used" for the summary. (FR14, D1)
@@ -20,7 +20,7 @@ once, in group 9.
 
 ## 2. Lifecycle events (FR1, FR2, D6, D11 row 1)
 
-- [ ] 2.1 Add `CLEANUP`, `WRITE_CONFIRMED` and `INTERRUPTED_DENIALS` to `TaskLifecycleEvent`;
+- [x] 2.1 Add `CLEANUP`, `WRITE_CONFIRMED` and `INTERRUPTED_DENIALS` to `TaskLifecycleEvent`;
   make `ServiceCommitMessages` render the subject of every event (`gnomish: cleanup`,
   `gnomish: task write-confirmed` and `gnomish: task interrupted-denials` byte for byte as
   today) and expose the event's word; delete `cleanup()`, `trackerWriteConfirmed()` and
@@ -29,7 +29,7 @@ once, in group 9.
   shared subject. Verify: `:adapters:git:test --tests '*ServiceCommitMessagesSpec'`; the specs
   that drive the delivery read, `GitTaskRepositoryCleanupSpec`, `GitObjectsTaskRepositorySpec`
   and `GitShowTipTerminationSpec`, by name; PIT on `ServiceCommitMessages` and `GitShowTip`.
-- [ ] 2.2 Route the writers through the event. Consumers to visit, each shown to pass an event
+- [x] 2.2 Route the writers through the event. Consumers to visit, each shown to pass an event
   and no message: `GitTaskRepository` (`commitWith` loses its message parameter;
   `confirmTerminalWrite` and its `restoredWorktree` read name `WRITE_CONFIRMED`; the cleanup's
   `LifecycleRange.read` names `CLEANUP`), `TerminalWriteMarker`, `GitObjectsTerminalCommits`
@@ -45,12 +45,12 @@ once, in group 9.
   `WRITE_CONFIRMED`; the "why `RESUMED`" paragraph goes). Verify: the existing specs of those
   classes, by name; PIT on the changed classes. Report the sweep: `grep -rn
   "TaskLifecycleEvent\.\(RESUMED\|COMPLETED\)" adapters/git/src/main`, each hit justified.
-- [ ] 2.3 Extract the anchor line into one emitter in `adapters/git`, called by
+- [x] 2.3 Extract the anchor line into one emitter in `adapters/git`, called by
   `GitTaskRepository.commitStaged` and `TaskLifecycleCommitWriter.write`, printing the event's
   word; make `GitTaskRepositoryException` print the same word. Update the two `Kept in sync
   with` markers (the anchor sentence leaves the pair). Verify: the specs asserting the anchor,
   by name, with the new word; PIT on the emitter.
-- [ ] 2.4 Label the pushes by the event: `PushBestEffortTaskLifecycleStore` drops its two
+- [x] 2.4 Label the pushes by the event: `PushBestEffortTaskLifecycleStore` drops its two
   string constants, `PushBestEffortTaskRepository` passes the event, `pushFor` takes a
   `TaskLifecycleEvent`. Verify: their specs by name, including the scenario "A push names the
   write it carries"; PIT on both.

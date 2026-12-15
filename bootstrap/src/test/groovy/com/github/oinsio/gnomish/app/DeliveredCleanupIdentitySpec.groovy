@@ -4,6 +4,7 @@ import static com.github.oinsio.gnomish.app.DeliveredCleanupMedium.CONTAINER
 import static com.github.oinsio.gnomish.app.DeliveredCleanupMedium.HOST
 
 import com.github.oinsio.gnomish.adapter.git.ServiceCommitMessages
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import java.nio.file.Path
 import spock.lang.Specification
@@ -67,8 +68,8 @@ class DeliveredCleanupIdentitySpec extends Specification {
 
         and: 'the tip is Delivered: one cleanup commit, on top of the Completed outcome'
         world.shape() == 'Delivered'
-        world.subjects().count(ServiceCommitMessages.cleanup()) == 1
-        world.subjects().last() == ServiceCommitMessages.cleanup()
+        world.subjects().count(ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)) == 1
+        world.subjects().last() == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
 
         and: "the task's workspace is gone and origin carries the cleanup and its register"
         world.workspaceGone()

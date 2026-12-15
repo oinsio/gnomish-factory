@@ -50,11 +50,8 @@ import java.nio.file.Path;
  * <p>Kept in sync with {@link GitObjectsTerminalCommits#clearPending}: both read the DTO they
  * rewrite from the tip, clear exactly the {@code trackerWritePending} field and preserve every
  * other envelope field verbatim, so a park reconciled in one mode reads as settled in the other —
- * and both must label the write {@link TaskLifecycleEvent#RESUMED}. That label records nothing: the
- * confirm commit's message is the fixed {@link ServiceCommitMessages#trackerWriteConfirmed()} and
- * no reader parses it, so the event reaches only the failure exception and the FR2 anchor line.
- * The twin's javadoc carries the full reasoning for why the confirm commit owns no event constant
- * of its own.
+ * and both name the write {@link TaskLifecycleEvent#WRITE_CONFIRMED}: its read, its failure and the
+ * confirming commit the caller lands (design D6 of fix-untruthful-operator-reports).
  *
  * <p>Implements FR10, D10 of add-claim-heartbeat; FR5 of harden-task-branch-contract.
  */
@@ -84,13 +81,14 @@ final class TerminalWriteMarker {
      */
     static void clearPending(GitRunner runner, Path worktree, String taskId) {
         Path taskJson = worktree.resolve(EnvelopePaths.TASK_JSON_PATH);
-        TaskJsonDto cleared = RequiredTaskJson.atRegisterOf(runner, worktree, taskId, TaskLifecycleEvent.RESUMED)
+        TaskJsonDto cleared = RequiredTaskJson.atRegisterOf(
+                        runner, worktree, taskId, TaskLifecycleEvent.WRITE_CONFIRMED)
                 .dto()
                 .withTrackerWritePending(null);
         try {
             AtomicFileWriter.write(taskJson, TaskStateJson.mapper().writeValueAsString(cleared));
         } catch (IOException e) {
-            throw new GitTaskRepositoryException(taskId, TaskLifecycleEvent.RESUMED, "writing task.json", e);
+            throw new GitTaskRepositoryException(taskId, TaskLifecycleEvent.WRITE_CONFIRMED, "writing task.json", e);
         }
     }
 }
