@@ -18,5 +18,14 @@ description = "Round token in spec examples: a 40-hex git commit SHA, not a secr
 regexTarget = "line"
 # The round token is the commit a round opened on; `roundToken` trips
 # generic-api-key by its key name. Only a bare 40-hex value under that exact
-# key is allowed.
-regexes = ['''"roundToken":\s*"[0-9a-f]{40}"''']
+# key is allowed, with or without a space before the colon (Jackson's pretty
+# printer writes `"roundToken" : "…"`, as in status-report-v1.reference.json).
+#
+# A pending poll in state.json names its round by the same commit id under
+# `token`, followed by the poll's `key` (StatePendingPollDto). `token` alone is
+# too broad a key to allow, since a classic GitHub token is 40 hex as well, so
+# the shape also requires the `"key":` that follows it on the same line.
+regexes = [
+  '''"roundToken"\s*:\s*"[0-9a-f]{40}"''',
+  '''"token"\s*:\s*"[0-9a-f]{40}",\s*"key"\s*:''',
+]
