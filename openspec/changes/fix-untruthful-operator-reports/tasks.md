@@ -54,7 +54,7 @@ once, in group 9.
   string constants, `PushBestEffortTaskRepository` passes the event, `pushFor` takes a
   `TaskLifecycleEvent`. Verify: their specs by name, including the scenario "A push names the
   write it carries"; PIT on both.
-- [ ] 2.5 Add `LifecycleEventOwnerSpec` to `:bootstrap` (the anchor's sentence and the subject
+- [x] 2.5 Add `LifecycleEventOwnerSpec` to `:bootstrap` (the anchor's sentence and the subject
   prefix each in exactly one production file, the scan asserted to reach both) and
   `LifecycleAnchorIdentitySpec` (every event written on a real repository, both media where the
   event exists on both; anchor word = subject word). Verify: both specs green, and red with
