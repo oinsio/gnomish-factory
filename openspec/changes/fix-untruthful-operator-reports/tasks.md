@@ -194,7 +194,7 @@ once, in group 9.
   checkSpecContract` passes with every scenario of the six deltas marked.
 - [ ] 9.2 Root `./gradlew check` green, once; fix what fails and rerun.
 - [ ] 9.3 Report the old-way sweeps of D11, with the grep and every hit:
-  `ServiceCommitMessages.cleanup\|trackerWriteConfirmed`; `"TRACKER_WRITE_CONFIRMED"\|"CLEANUP"`;
+  `ServiceCommitMessages.cleanup\|trackerWriteConfirmed\|interruptedDenials`; `"TRACKER_WRITE_CONFIRMED"\|"CLEANUP"`;
   `byModel(.*finalState` in `status` and `app/take`; `renderTokens`; the six kind literals.
   Recommend a commit message; do not commit.
 

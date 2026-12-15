@@ -127,7 +127,7 @@ in tickets, since built by `add-tracker-port`), NG6 of `harden-task-branch-contr
 ### Functional
 
 - **FR1**: every lifecycle write the task repository commits has its own lifecycle event; the
-  cleanup commit and the tracker-write confirmation each get one. The commit subject, the anchor
+  cleanup commit, the tracker-write confirmation and the denials commit each get one. The commit subject, the anchor
   line's word, the label of a failure and the label of the push are derived from that event, and
   no writer supplies a subject and an event separately.
 - **FR2**: the lifecycle anchor line names the commit by the word its subject carries.

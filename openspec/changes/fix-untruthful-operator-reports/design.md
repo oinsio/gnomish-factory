@@ -183,8 +183,9 @@ sealed interface; the exhaustive switch and the gate stand in for it.
 **D12 — No transition changes (NFR-R3).** `crash-consistency.md` does not apply beyond this
 statement: every write keeps its steps, order and content, except the text of the finish
 report, which is rendered before the transition's intent as today and from the same read. The
-two new events take the arms `COMPLETED` and `RESUMED` took in every switch, none of which
-decides behaviour. `lock-scope.md`: the holder of D3 is a concurrent map with no lock held
+three new events take the arms of the events they borrowed in every switch: `CLEANUP` the arm
+of `COMPLETED`, `WRITE_CONFIRMED` and `INTERRUPTED_DENIALS` the arm of `RESUMED`; none of those
+arms decides behaviour. `lock-scope.md`: the holder of D3 is a concurrent map with no lock held
 across a call. `daemon-loops.md`: no thread is added.
 
 **D13 — The logging rule's new section is the operator's edit (FR14).** The rule half of FR14
