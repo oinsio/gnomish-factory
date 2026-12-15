@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.serve.SlotLedger
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import spock.lang.Specification
 
@@ -78,7 +79,7 @@ class SlotEntryAssemblerSpec extends Specification {
         def task = new TaskRef('task-3')
         ledger.acquire()
         ledger.assign(task)
-        progress.onEvent(new EngineEvent.RunStarted('task-3', new Position.PipelineEnd(), 4))
+        progress.onEvent(new EngineEvent.RunStarted('task-3', new Position.PipelineEnd(), 4, UsageSnapshot.EMPTY))
 
         when:
         def entries = SlotEntryAssembler.assemble(ledger, progress)

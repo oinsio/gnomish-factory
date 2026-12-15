@@ -62,11 +62,11 @@ once, in group 9.
 
 ## 3. Pickup usage and the summary (FR3, FR4, FR5, FR8, FR9, D2–D4, D7, D11 rows 2, 3)
 
-- [ ] 3.1 Add `UsageFold.since(before, after)`: tokens per role and model, rounds and cost of
+- [x] 3.1 Add `UsageFold.since(before, after)`: tokens per role and model, rounds and cost of
   what `after` holds beyond `before`; refuses an `after` that does not extend `before`. Spec:
   `since(s, s)` is empty; `fold` then `since` returns the folded round; an incomplete cost stays
   incomplete; the refusal. Verify: `:domain:test --tests '*UsageFold*'`; PIT on `UsageFold`.
-- [ ] 3.2 Carry the starting totals on `EngineEvent.RunStarted` (emitted from the resumed state
+- [x] 3.2 Carry the starting totals on `EngineEvent.RunStarted` (emitted from the resumed state
   at `Engine.java:47`); update every listener's arm. Verify: `:domain:test --tests
   '*EngineEvent*' --tests '*EngineSpec'`, `:application:compileTestGroovy`.
 - [ ] 3.3 Add the escalation kind words as one function over the sealed `EscalationReport` and

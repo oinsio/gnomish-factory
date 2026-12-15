@@ -20,6 +20,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
@@ -56,7 +57,7 @@ class SummaryAccumulatorListenerSpec extends Specification {
     }
 
     private static void run(SummaryAccumulatorListener listener, TaskOutcome outcome) {
-        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0))
+        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0, UsageSnapshot.EMPTY))
         listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, outcome))
     }
 
@@ -157,7 +158,7 @@ class SummaryAccumulatorListenerSpec extends Specification {
         def key = new AttemptKey(TASK_ID, 'implement', 1)
 
         when:
-        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0))
+        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0, UsageSnapshot.EMPTY))
         listener.onEvent(new EngineEvent.AttemptStarted(key))
         listener.onEvent(new EngineEvent.CheckStarted(key, new CheckRef(0, UntrustedText.manifest('files_exist'))))
         listener.onEvent(new EngineEvent.PendingPolled(key, new PendingSubject.Check(new CheckRef(0, UntrustedText.manifest('files_exist'))),

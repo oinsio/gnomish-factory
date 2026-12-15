@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.RoundExecutor
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -50,7 +51,7 @@ class LoggingEventListenerSpec extends Specification {
 
         when:
         def events = capture {
-            listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 1))
+            listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 1, UsageSnapshot.EMPTY))
         }
 
         then:

@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.RoundExecutor
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.pipeline.Severity
@@ -49,7 +50,7 @@ class HeartbeatProgressSpec extends Specification {
     //     so a beat before the first attempt event still names where the work is.
     def "RunStarted at a stage records the stage and burned attempts"() {
         when:
-        progress.onEvent(new EngineEvent.RunStarted(TASK, new Position.AtStage('plan'), 2))
+        progress.onEvent(new EngineEvent.RunStarted(TASK, new Position.AtStage('plan'), 2, UsageSnapshot.EMPTY))
 
         then:
         progress.progressFor(TASK) == new HeartbeatProgress.Progress('plan', 2)
@@ -58,7 +59,7 @@ class HeartbeatProgressSpec extends Specification {
     // FR1 of make-checkpoint-gate-durable: a task held at a gate beats under the stage that passed.
     def "RunStarted at a gate records the gate's stage"() {
         when:
-        progress.onEvent(new EngineEvent.RunStarted(TASK, new Position.AwaitingApproval('release'), 1))
+        progress.onEvent(new EngineEvent.RunStarted(TASK, new Position.AwaitingApproval('release'), 1, UsageSnapshot.EMPTY))
 
         then:
         progress.progressFor(TASK) == new HeartbeatProgress.Progress('release', 1)
@@ -67,7 +68,7 @@ class HeartbeatProgressSpec extends Specification {
     // FR1: RunStarted at PipelineEnd records the explicit end marker as the stage.
     def "RunStarted at PipelineEnd records the end marker"() {
         when:
-        progress.onEvent(new EngineEvent.RunStarted(TASK, new Position.PipelineEnd(), 0))
+        progress.onEvent(new EngineEvent.RunStarted(TASK, new Position.PipelineEnd(), 0, UsageSnapshot.EMPTY))
 
         then:
         progress.progressFor(TASK) == new HeartbeatProgress.Progress('(end)', 0)

@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.Severity
@@ -132,7 +133,7 @@ class RoundOutcomeLedgerWriterCheckSpec extends Specification implements Rotatin
     def "no other engine event writes a line, a check finish carrying no outcome included"() {
         when:
         writer().onEvent(new EngineEvent.AttemptStarted(KEY))
-        writer().onEvent(new EngineEvent.RunStarted('TASK-9', new Position.AtStage('build'), 0))
+        writer().onEvent(new EngineEvent.RunStarted('TASK-9', new Position.AtStage('build'), 0, UsageSnapshot.EMPTY))
         writer().onEvent(new EngineEvent.CheckStarted(KEY, new CheckRef(0, UntrustedText.manifest('judge:criteria.md'))))
         writer().onEvent(finished(0, null))
 

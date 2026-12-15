@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -65,7 +66,7 @@ class SummaryAssemblerPairEquivalenceSpec extends Specification {
         def listener = new SummaryAccumulatorListener()
 
         when: 'the manual-run end assembles from the engine bookends'
-        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0))
+        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0, UsageSnapshot.EMPTY))
         listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, engineOutcome))
 
         and: 'the serve/take end assembles from the terminal result of the same run'
@@ -96,7 +97,7 @@ class SummaryAssemblerPairEquivalenceSpec extends Specification {
         def gate = state(new Position.AwaitingApproval('release'))
 
         when:
-        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, gate.position(), 0))
+        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, gate.position(), 0, UsageSnapshot.EMPTY))
         listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Paused(gate, FinalContextFixture.ANY, 'release')))
         AnchorLog.taskSummary(TaskSummaryAssembler.assemble(
                         new TakeResult.AwaitingHuman(gate, ParkReason.CHECKPOINT, 'paused at a checkpoint'), Duration.ofSeconds(9)))
@@ -114,7 +115,7 @@ class SummaryAssemblerPairEquivalenceSpec extends Specification {
         def listener = new SummaryAccumulatorListener()
 
         when:
-        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.PipelineEnd(), 0))
+        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.PipelineEnd(), 0, UsageSnapshot.EMPTY))
         listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Completed(state(new Position.PipelineEnd()), FinalContextFixture.ANY)))
         AnchorLog.taskSummary(TaskSummaryAssembler.assemble(
                         new TakeResult.Delivered(state(new Position.PipelineEnd()), 'done'), Duration.ofSeconds(9)))
