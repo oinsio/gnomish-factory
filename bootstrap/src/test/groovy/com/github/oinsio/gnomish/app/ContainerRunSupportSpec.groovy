@@ -467,7 +467,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
     // NFR-R1: a park before any stage leased an environment has no source to ask — it records the
     //     escalation cursorless rather than failing, and the resumed run re-reads the guard tail.
-    // Scenario: git/git-task-persistence / An unanswerable cursor never fails the park
+    // Scenario: git/git-task-persistence / No written document carries a read position
     def "NFR-R1: a park with no environment leased records the escalation without a position"() {
         given:
         def support = support()

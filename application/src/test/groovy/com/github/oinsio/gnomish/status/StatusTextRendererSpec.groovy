@@ -412,7 +412,7 @@ class StatusTextRendererSpec extends Specification {
     //     channel, so the render must show it exactly like a denial — that is what lets a report
     //     say "no data" instead of implying "no denials". The wording is DenialLossMarker's; this
     //     spec pins the channel, not the sentence.
-    // Scenario: sandbox/sandbox-egress / A saturated tail cap surfaces as loss
+    // Scenario: sandbox/sandbox-egress / A loss marker gates nothing
     def "UX3: a loss marker renders beside the denials it stands in for"() {
         given: 'a round reporting one real denial and one synthetic loss marker, neither identified'
         def denial = Denial.unidentified(
