@@ -78,7 +78,7 @@ class StateCheckSeverityWireSpec extends Specification {
         given:
         def checks = VERDICTS.withIndex().collect { verdict, i ->
             new CheckResult(new CheckRef(0, UntrustedText.branchDocument('command:check-' + i)), verdict,
-            Duration.ofMillis(i), severity)
+            Duration.ofMillis(i), severity, [])
         }
 
         when:

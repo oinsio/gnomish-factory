@@ -2,7 +2,9 @@
 
 Status: accepted (2026-08-27, introduced by `harden-task-branch-contract`;
 amended 2026-10-13 by `tighten-spec-contract` — the branch is read at its
-registered commit, and a closing commit lands with the factory register)
+registered commit, and a closing commit lands with the factory register;
+amended 2026-12-13 by `fix-egress-denial-channel` — the denial stream keeps no
+durable position, and its loss is counted from the source's numbering)
 
 ## Context
 
@@ -32,8 +34,9 @@ recovery owner.
 
 Precedents: Kubernetes controllers (level-triggered reconciliation, not
 edge-triggered steps), crash-only software (the recovery path *is* the startup
-path), and this project's own denial cursor (the position rides the record it
-delimits).
+path), and this project's own egress denial records (the source numbers them,
+so a read that starts again from the beginning converges without a stored
+position).
 
 ```mermaid
 flowchart LR
@@ -121,36 +124,46 @@ restart; systems that record the gate this way do not produce the defect class.
 ### Consumed streams: the position rides the record
 
 A factory instance also reads *external append-only streams* it does not own —
-today the egress guard's denial log, whose container outlives the process that
-reads it. Consuming such a stream advances a read position, which is durable
-state of exactly the kind the media-are-the-journal principle governs: a
-position that outlives its record re-attributes events to the wrong record, and
-a position that dies with the process re-reports events already recorded.
+today the egress guard's record stream, whose container outlives the process
+that reads it. Consuming such a stream advances a read position. A position
+kept durably is state of exactly the kind the media-are-the-journal principle
+governs: a position that outlives its record re-attributes events to the wrong
+record, and a position that dies with the process re-reports events already
+recorded unless the events carry an identity.
 Three rules, in the order a transition applies them (provenance:
-`fix-denial-attribution-durability`; precedent: Kafka/Flink offset-with-output,
-auditd/Falco loss counters):
+`fix-denial-attribution-durability`, amended by `fix-egress-denial-channel`;
+precedent: Kafka/Flink offset-with-output, auditd/Falco loss counters):
 
-1. **The position becomes durable only with the record it delimits**, in the
-   same commit — never as a write of its own. It may lag the record after a
-   kill, never lead it, so the worst frozen state re-reads events rather than
-   losing them. Every record kind that consumes the stream carries a position:
-   here the attempt in `state.json` and the `cannotExecute` escalation in
-   `task.json`, and a lifecycle rewrite of either document carries the
-   committed position forward rather than dropping it.
+1. **A position that must be durable becomes durable only with the record it
+   delimits**, in the same commit — never as a write of its own. It may lag
+   the record after a kill, never lead it, so the worst frozen state re-reads
+   events rather than losing them. A position rule 2 makes redundant is not
+   kept durably at all.
 2. **Recorded events carry a source-assigned identity**, so a re-read merges
    idempotently: events already recorded on the branch are matched by identity and
-   attached once. This is what turns rule 1's worst case from duplicates into a
-   no-op, and it is why losing a position is recoverable without a second
-   durable store.
-3. **Known loss is reported in-band.** When the reader can see it lost events —
-   a saturated tail cap, a source that no longer holds its log — it records a
-   marker through the same channel the events use, so a reader distinguishes
-   "nothing happened" from "no data". A counter or a log line is not enough:
-   the report a human reads is the surface that must say it.
+   attached once. This turns the worst case of a lost or absent position from
+   duplicates into a no-op, so losing a position is recoverable without a
+   second durable store.
+3. **Known loss is reported in-band.** When the reader can see it lost events,
+   it records a marker through the same channel the events use, so a reader
+   distinguishes "nothing happened" from "no data". A counter or a log line is
+   not enough: the report a human reads is the surface that must say it. Loss
+   is judged from the source's own numbering, never inferred from the size of
+   a read.
 
-Reading the position is best-effort — an unanswerable position falls back to a
-full re-read, which rule 2 makes cheap — while writing it inherits the
-atomicity of the commit it rides.
+The denial stream applies rules 2 and 3 and needs no durable position under
+rule 1 (provenance: `fix-egress-denial-channel`, which deleted the denial read
+position the attempt in `state.json` and the `cannotExecute` escalation in
+`task.json` used to carry). Every record the guard writes carries a **denial
+identity**, the pair of its **guard start** id and its sequence number in that
+start. A box serves one attempt (ADR 0021), so a live guard holds no denial of
+a round already recorded, and a read of a kept guard starts again from its
+first record and drops by identity what the tip records. The only position is
+the reader's in memory, per guard start: the last number it returned, so
+repeated reads of one live guard in one process return each record once. A
+gap in one start's numbering is a **loss marker** whose count comes from the
+writer, and a cap the guard itself reached is an **overflow finding**; both
+travel the findings channel beside the denials.
 
 **Corollary: a reader of a medium that keeps the past judges liveness by
 identity, never by presence.** The task branch and a box's working copy keep
@@ -358,7 +371,8 @@ accepted.
   corollary and the read-through-the-fetch corollary.
 - `docs/glossary.md` — branch shape, tracker shape, sweep universe, recovery
   owner, claim epoch, intent/receipt, quarantine, gate, awaiting approval,
-  approval, resumed write, round token.
+  approval, resumed write, round token, guard start, denial identity, loss
+  marker, overflow finding.
 - The `stage-engine` capability — the advancement contract the gate changes;
   the `task-branch-contract` capability — the `AwaitingApproval` shape.
 - ADR 0002 — the claim lease this contract fences with.

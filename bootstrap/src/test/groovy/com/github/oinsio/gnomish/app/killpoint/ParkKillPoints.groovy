@@ -1,7 +1,5 @@
 package com.github.oinsio.gnomish.app.killpoint
 
-import com.github.oinsio.gnomish.adapter.git.DenialCursorSource
-import com.github.oinsio.gnomish.adapter.git.state.EgressCursorDto
 import com.github.oinsio.gnomish.app.ParkPipelines
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
@@ -12,7 +10,6 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
-import com.github.oinsio.gnomish.sandbox.DenialCursor
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -37,9 +34,6 @@ final class ParkKillPoints {
     /** The park's own report, as the effect posts it. */
     static final String REPORT = 'parked for a human'
 
-    /** The position the denial-bearing world's environment answers, and the park therefore commits. */
-    static final DenialCursor DRAINED = new DenialCursor('sha256:guard', '2026-09-05T10:05:00Z')
-
     private static final Denial DENIAL = Denial.unidentified(
     new Finding('egress denied: paste.example.com:443', 'paste.example.com:443/upload', null))
 
@@ -54,28 +48,21 @@ final class ParkKillPoints {
     }
 
     /**
-     * The same three steps for the one escalation that also lands a durable read position: a {@code
-     * cannotExecute} park whose drained denials ride the outcome commit, together with the cursor
-     * that delimits them (FR3, FR5 of fix-denial-attribution-durability).
+     * The same three steps for a {@code cannotExecute} park whose drained denials ride the outcome
+     * commit (FR3 of fix-denial-attribution-durability; FR10 of fix-egress-denial-channel).
      *
      * <p>Its own row rather than a case inside the park row above, because the payload under test is
-     * different: no window may freeze a tip that lost the position, and the receipt clearing the
-     * pending marker is a lifecycle rewrite like any other — the rewrite that erased it before
-     * fix-denial-attribution-durability. Container medium only: host mode has no egress guard, so it
-     * mints no position.
+     * different: no window may freeze a tip carrying a read position, whichever of the outcome commit
+     * and the receipt wrote it last. Container medium only: host mode has no egress guard.
      *
      * @param medium the branch medium's name, as an assertion message shows it
-     * @param worldFor {@code (PipelineDefinition, DenialCursorSource) -> TakeKillPointWorld}
+     * @param worldFor {@code (PipelineDefinition) -> TakeKillPointWorld}
      */
     static KillPointTransition denialTransition(String medium, Closure worldFor) {
-        row("${medium} cannotExecute park with drained denials", { d ->
-            worldFor.call(d, {
-                Optional.of(DRAINED)
-            } as DenialCursorSource)
-        },
-        new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [DENIAL]), { TakeKillPointWorld w ->
-            assert w.tipCursor() == new EgressCursorDto(DRAINED.source(), DRAINED.position())
-        })
+        row("${medium} cannotExecute park with drained denials", worldFor,
+                new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [DENIAL]), { TakeKillPointWorld w ->
+                    assert !w.tipCarriesReadPosition()
+                })
     }
 
     private static KillPointTransition row(

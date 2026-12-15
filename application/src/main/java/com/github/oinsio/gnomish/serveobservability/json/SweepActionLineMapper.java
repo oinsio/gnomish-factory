@@ -15,14 +15,18 @@ import java.time.Duration;
  * is, and that mapper stays outside the allowlist. JSON escaping keeps the line one line whatever
  * the label holds; the dashboard's {@code SweepActionAggregator} reads both stamp fields back.
  *
- * <p>Implements NFR-O2 of add-serve-sandbox-lifecycle; UX4 of harden-verification-integrity.
+ * <p>Implements NFR-O2 of add-serve-sandbox-lifecycle; UX4 of harden-verification-integrity; NFR-O3
+ * of fix-egress-denial-channel.
  */
 @UntrustedExit
 final class SweepActionLineMapper {
 
     private SweepActionLineMapper() {}
 
-    /** The DTO of {@code line}: every verdict field, and the stamp's instance and epoch or nulls. */
+    /**
+     * The DTO of {@code line}: every verdict field, the stamp's instance and epoch or nulls, and the
+     * count of the denials the removal read from a guard (absent from the line when none was read).
+     */
     static SweepActionLineDto toDto(SweepActionLine line) {
         Duration age = line.age();
         SweepStamp stamp = line.stamp();
@@ -41,6 +45,7 @@ final class SweepActionLineMapper {
                 line.reason(),
                 age == null ? null : age.toSeconds(),
                 instance == null ? null : instance.raw(),
-                epoch == null ? null : epoch.token());
+                epoch == null ? null : epoch.token(),
+                line.guardDenials());
     }
 }

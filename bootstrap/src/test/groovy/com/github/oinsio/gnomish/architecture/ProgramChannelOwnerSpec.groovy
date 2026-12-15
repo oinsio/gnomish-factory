@@ -40,6 +40,9 @@ class ProgramChannelOwnerSpec extends Specification {
     private static final Map<String, Map<String, String>> OTHER_VOCABULARIES = [
         (DOCKER + 'GuardCommands.java'): ['"start"': "docker's own `start` subcommand of the egress guard"],
         (DOCKER + 'EgressGuard.java'): ['"start"': 'the name of a guard repair step in its log line'],
+        (DOCKER + 'GuardAddon.java'): ['"start"': "the guard start id field of the record envelope the addon writes (fix-egress-denial-channel, D3)"],
+        (DOCKER + 'GuardRecordParse.java'): ['"start"': 'the guard start id field of the record envelope the reader accepts (fix-egress-denial-channel, D3)'],
+        ('test-fixtures/src/main/groovy/com/github/oinsio/gnomish/sandbox/environment/ScriptedSandboxDocker.groovy'): ['"start"': "the guard start id field of the scripted guard's self-check record (fix-egress-denial-channel, D3)"],
         ('executor-contract/src/main/java/com/github/oinsio/gnomish/executorcontract/Capability.java'): ['"poll"': "the describe capability's wire token, a value of the describe schema, not an operation word"],
         ('adapters/agent/src/main/java/com/github/oinsio/gnomish/adapter/agent/program/DescribedProgram.java'): ['"describe"': 'the name of a record component in its null check'],
         ('bootstrap/src/main/java/com/github/oinsio/gnomish/app/conformance/KitCase.java'): ['"describe"': "the conformance kit's case name, a word of the kit's case vocabulary (kept in sync with steps/executor-run.sh)"],

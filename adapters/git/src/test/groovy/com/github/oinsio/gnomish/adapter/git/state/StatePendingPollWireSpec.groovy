@@ -35,7 +35,7 @@ class StatePendingPollWireSpec extends Specification {
 
     private static PendingPollRecord poll(int index, int attempt, RoundToken token, String key) {
         new PendingPollRecord(new PendingSubject.Check(new CheckRef(index,
-                UntrustedText.branchDocument('executor:scm-status:ci'))), attempt, token, new PendingKey(key), SINCE)
+                UntrustedText.branchDocument('executor:scm-status:ci'))), attempt, token, new PendingKey(key), SINCE, [])
     }
 
     private static TaskState state() {
@@ -81,7 +81,8 @@ class StatePendingPollWireSpec extends Specification {
     }
 
     // D20 as amended: the shape as the design states it — a root array whose elements carry the
-    //     check's index in full, their own attempt and token; the attempts carry no pending object
+    //     check's index in full, their own attempt and token; the attempts carry no pending object;
+    //     FR15 of fix-egress-denial-channel: each element carries its denials, an empty list as []
     def "the pending polls are written as a root array, each entry naming its check, attempt and token"() {
         when:
         def tree = TaskStateJson.mapper().readTree(write(state().withPendingPolls([
@@ -92,9 +93,9 @@ class StatePendingPollWireSpec extends Specification {
         then:
         tree.get('pendingPolls').toString() == '[' +
                 '{"subject":"check","check":{"index":2,"ref":"executor:scm-status:ci"},"attempt":1,"token":"' + COMMIT +
-                '","key":"run-1","since":"2026-11-12T09:01:30Z"},' +
+                '","key":"run-1","since":"2026-11-12T09:01:30Z","denials":[]},' +
                 '{"subject":"check","check":{"index":3,"ref":"executor:scm-status:ci"},"attempt":1,' +
-                '"key":"run-2","since":"2026-11-12T09:01:30Z"}]'
+                '"key":"run-2","since":"2026-11-12T09:01:30Z","denials":[]}]'
         !tree.get('attempts').get(0).has('pendingPoll')
     }
 

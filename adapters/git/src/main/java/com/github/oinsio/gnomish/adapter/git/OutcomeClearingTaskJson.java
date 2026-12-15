@@ -15,15 +15,15 @@ import java.util.List;
  * begins a new visit, so the recorded {@code outcome} is cleared and the tracker-write-pending
  * marker set to false, while everything else the tip carries goes forward verbatim — the {@code
  * baseCommit}, {@code createdAt}, pin, {@code lastEscalation} (display data, so the last question
- * stays visible after the resume) and the denial cursor (FR5 of
- * fix-denial-attribution-durability: a lifecycle rewrite reads no denial source, so it must not
- * erase the position the tip carries).
+ * stays visible after the resume). A field the domain does not model is not carried: the denial
+ * read position an earlier contract wrote disappears here (FR10 of fix-egress-denial-channel).
  *
  * <p>One owner for both media: {@link GitTaskRepository} and {@link GitObjectsTaskRepository}
  * build the document here, so the fields an outcome-clearing write lands cannot drift between the
  * worktree commit and the bare-object commit.
  *
- * <p>Implements FR5 of add-git-workflow; FR3, FR8 of make-checkpoint-gate-durable.
+ * <p>Implements FR5 of add-git-workflow; FR3, FR8 of make-checkpoint-gate-durable; FR10 of
+ * fix-egress-denial-channel.
  */
 final class OutcomeClearingTaskJson {
 
@@ -38,7 +38,7 @@ final class OutcomeClearingTaskJson {
      */
     static TaskJsonDto of(TaskJsonDto current) {
         TaskRecord record = TaskJsonMapper.fromDto(current);
-        return rewrite(current, record, record.context());
+        return TaskJsonMapper.toDto(record, null, record.lastEscalation(), false);
     }
 
     /**
@@ -54,18 +54,15 @@ final class OutcomeClearingTaskJson {
         TaskContext context = record.context();
         List<Decision> decisions = new ArrayList<>(context.decisions());
         decisions.add(decision);
-        return rewrite(current, record, new TaskContext(context.taskId(), context.title(), context.body(), decisions));
-    }
-
-    private static TaskJsonDto rewrite(TaskJsonDto current, TaskRecord record, TaskContext context) {
-        return TaskJsonMapper.toDto(
-                        context,
-                        record.baseCommit(),
-                        record.createdAt(),
-                        null,
-                        record.lastEscalation(),
-                        false,
-                        record.pin())
-                .withEgressCursor(current.egressCursor());
+        TaskRecord appended = new TaskRecord(
+                new TaskContext(context.taskId(), context.title(), context.body(), decisions),
+                record.baseCommit(),
+                record.createdAt(),
+                record.outcome(),
+                record.lastEscalation(),
+                record.trackerWritePending(),
+                record.pin(),
+                record.interruptedRoundDenials());
+        return TaskJsonMapper.toDto(appended, null, record.lastEscalation(), false);
     }
 }

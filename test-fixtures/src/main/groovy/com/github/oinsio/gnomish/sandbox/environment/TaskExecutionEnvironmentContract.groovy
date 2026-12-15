@@ -2,8 +2,6 @@ package com.github.oinsio.gnomish.sandbox.environment
 
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.contract.PortContractSupport
-import com.github.oinsio.gnomish.sandbox.DenialCursor
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
@@ -255,27 +253,7 @@ abstract class TaskExecutionEnvironmentContract extends Specification implements
         def e = materialized()
 
         expect: 'a truthful empty answer, never null and never a failure'
-        e.readDenials().denials() == []
-
-        and: 'FR3 of fix-denial-attribution-durability: no position travels without findings'
-        e.readDenials().positionAfter().isEmpty()
-    }
-
-    // FR5 of fix-denial-report-attachment: the cursor is offered, never imposed — an environment
-    //     with no denial source has no position to hand back and accepts an offer as a no-op
-    def "denialCursor and restoreDenials answer through the port, whatever the denial source"() {
-        given: 'a materialized environment that has read no denials'
-        def e = materialized()
-
-        expect: 'no position to commit yet'
-        e.denialCursor().isEmpty()
-
-        when: 'a cursor from an unrelated source is offered'
-        e.restoreDenials(DenialRestoration.at(new DenialCursor('some-other-source', '2026-08-19T10:00:00Z')))
-
-        then: 'the offer is accepted without failing, and denials still read truthfully'
-        noExceptionThrown()
-        e.readDenials().denials() == []
+        e.readDenials() == []
     }
 
     // FR1, FR6: waitForExitOrTimeout returns Exited for a fast command

@@ -64,8 +64,8 @@ class StateJsonMapperSpec extends Specification {
         def tree = TaskStateJson.mapper().readTree(TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(state)))
         def attempt = tree.get('attempts').get(0)
 
-        then: 'the top level carries the position, the attempts, totals and the pin (the denial cursor is its own requirement)'
-        tree.fieldNames().toList() - 'egressCursor' == [
+        then: 'the top level carries the position, the attempts, totals and the pin, and no read position'
+        tree.fieldNames().toList() == [
             'version',
             'position',
             'attemptsUsed',
@@ -176,7 +176,7 @@ class StateJsonMapperSpec extends Specification {
 
     def "toDto flattens every Verdict kind onto StateCheckDto"() {
         given:
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), verdict, Duration.ofMillis(500), Severity.BLOCKING)
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), verdict, Duration.ofMillis(500), Severity.BLOCKING, [])
         def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, startedAt, [check], ExecutorUsage.none(), [], Stop.none())
         def state = new TaskState(new Position.AtStage("implement"), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
@@ -223,13 +223,13 @@ class StateJsonMapperSpec extends Specification {
             Participants.verdict('claude', 0, Unpriced.of(tokens)),
             Participants.verdict('claude', 1, [:])
         ]
-        def check1 = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), new Verdict.Pass(null, []), Duration.ofMillis(200), Severity.BLOCKING)
+        def check1 = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), new Verdict.Pass(null, []), Duration.ofMillis(200), Severity.BLOCKING, [])
         def check2 = new CheckResult(
                 new CheckRef(0, UntrustedText.manifest("judge:acceptance.md")),
                 new Verdict.Fail([
                     new Finding("missing case", "Foo.java:10", null)
                 ]),
-                Duration.ofMillis(300), Severity.BLOCKING)
+                Duration.ofMillis(300), Severity.BLOCKING, [])
         def attempt0 = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, startedAt, [check2], usage, [], Stop.none())
         def attempt1 = AttemptRecords.of(1, AttemptRecord.Result.PASSED, startedAt.plusSeconds(60), [check1],
         AttemptRecords.executed(usage) + votes, [], Stop.none())
@@ -299,7 +299,7 @@ class StateJsonMapperSpec extends Specification {
         given: 'a verdict whose words were captured from a subprocess'
         def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("external:ci")),
                 new Verdict.CannotVerify(UntrustedText.subprocess("timeout"), UntrustedText.subprocess("poll exceeded")),
-                Duration.ofMillis(1000), Severity.BLOCKING)
+                Duration.ofMillis(1000), Severity.BLOCKING, [])
         def record = AttemptRecords.of(0, AttemptRecord.Result.CANNOT_VERIFY, startedAt, [check], ExecutorUsage.none(), [], Stop.none())
         def state = new TaskState(new Position.AtStage("verify"), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
@@ -338,7 +338,7 @@ class StateJsonMapperSpec extends Specification {
         def executorCheck = new CheckResult(new CheckRef(0, UntrustedText.manifest("executor:build")),
                 new Verdict.Fail([
                     new Finding("the migration drops a column", "V3.sql:12", "irreversible")
-                ]), Duration.ZERO, Severity.BLOCKING)
+                ]), Duration.ZERO, Severity.BLOCKING, [])
         def record = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, startedAt, [executorCheck],
         new ExecutorUsage(Duration.ofSeconds(3), [], Unpriced.of(["model-a": new TokenUsage(5, 6, 0, 0)])),
         [], Stop.none())
@@ -368,7 +368,7 @@ class StateJsonMapperSpec extends Specification {
                             [
                                 new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), new Verdict.Fail([
                                     new Finding("bad", null, null)
-                                ]), Duration.ofMillis(400), Severity.BLOCKING)
+                                ]), Duration.ofMillis(400), Severity.BLOCKING, [])
                             ],
                             AttemptRecords.executed(new ExecutorUsage(Duration.ofSeconds(5), [], Unpriced.of(["model-a": new TokenUsage(10, 20, 0, 0)]))) +
                             [
@@ -391,7 +391,7 @@ class StateJsonMapperSpec extends Specification {
         given:
         def mapper = TaskStateJson.mapper()
         def dto = new StateJsonDto(1, new StatePositionDto.AtStage("atStage", "implement"), 0, [],
-        new UsageSnapshotDto([:], new UsageCostDto(BigDecimal.ZERO, [:], true), 0, null), null, null, null, 0)
+        new UsageSnapshotDto([:], new UsageCostDto(BigDecimal.ZERO, [:], true), 0, null), null, null, 0)
 
         when:
         def json = mapper.writeValueAsString(dto)
@@ -461,43 +461,33 @@ class StateJsonMapperSpec extends Specification {
         dto.attemptsUsed() == 0
     }
 
-    // FR5 of fix-denial-report-attachment: the cursor delimiting an attempt's denials is committed
-    //     with that attempt, so a resuming instance continues the delta instead of replaying the
-    //     guard container's whole surviving log onto its first round
-    // Scenario: git/git-task-persistence / The cursor is committed with the attempt it delimits
-    def "FR5: toDto carries the environment's denial cursor into the document"() {
-        given:
-        def state = TaskState.atStageStart("implement")
-        def cursor = new EgressCursorDto("sha256:guard-container", "2026-08-19T10:00:00.000000001Z")
+    // FR10, NFR-R2 of fix-egress-denial-channel: a document written before the read position was
+    //     deleted still parses, and the position is ignored as any unknown field
+    // Scenario: git/git-task-persistence / A state file carrying a read position stays readable
+    def "FR10: a state file carrying a read position reconstructs what the same file without it does"() {
+        given: 'a state with an attempt and usage, rendered, and the same document with the old field'
+        def usage = new ExecutorUsage(Duration.ofSeconds(3), [], Unpriced.of(["model-a": new TokenUsage(10, 20, 0, 0)]))
+        def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, startedAt, [], AttemptRecords.executed(usage), [], Stop.none())
+        def state = new TaskState(new Position.AtStage("implement"), 1, [record], UsageFold.foldAll([record]), ExecutorVersions.none())
+        def mapper = TaskStateJson.mapper()
+        def without = mapper.writeValueAsString(StateJsonMapper.toDto(state))
+        def tree = mapper.readTree(without)
+        tree.putObject('egressCursor').put('source', 'sha256:guard-container').put('position', '2026-08-19T10:00:00.000000001Z')
+        def with = mapper.writeValueAsString(tree)
 
         when:
-        def json = TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(state, cursor))
+        def read = StateJsonMapper.fromDto(StateJsonMapper.readDto(UntrustedText.branchDocument(with)))
+        def plain = StateJsonMapper.fromDto(StateJsonMapper.readDto(UntrustedText.branchDocument(without)))
 
-        then:
-        StateJsonMapper.readDto(UntrustedText.branchDocument(json)).egressCursor() == cursor
-    }
+        then: 'the position, attempts and usage are those of the file without the field'
+        with.contains('"egressCursor"')
+        read == plain
+        read.position() == state.position()
+        read.attempts() == state.attempts()
+        read.totals() == state.totals()
 
-    // Scenario: git/git-task-persistence / A writer with no denial source records no cursor
-    def "FR5: a writer with no denial source records no cursor"() {
-        expect:
-        StateJsonMapper.toDto(TaskState.atStageStart("implement")).egressCursor() == null
-    }
-
-    // Scenario: git/git-task-persistence / A state file written before the cursor existed stays readable
-    def "FR5: a state file written before the cursor existed still parses, with no cursor"() {
-        given: 'a pre-cursor document — the field is additive under contract v1'
-        def json = '''
-        {
-          "version": 1,
-          "position": {"type": "atStage", "stage": "implement"},
-          "attemptsUsed": 0,
-          "attempts": [],
-          "totals": {"byRole": {}, "cost": {"priced": 0, "unpricedTokens": {}, "complete": true}, "rounds": 0}
-        }
-        '''
-
-        expect:
-        StateJsonMapper.readDto(UntrustedText.branchDocument(json)).egressCursor() == null
+        and: 'a rewrite of what was read drops the field'
+        !mapper.writeValueAsString(StateJsonMapper.toDto(read)).contains('egressCursor')
     }
 
     // Scenario: git/git-task-persistence / Unknown version refuses resume
@@ -553,7 +543,7 @@ class StateJsonMapperSpec extends Specification {
         given: 'a passing round whose environment denied one egress attempt'
         def denial = new Finding(
                 "egress denied: paste.example.com:443", "paste.example.com:443/upload", "kind=http method=POST")
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), new Verdict.Pass(null, []), Duration.ofMillis(9), Severity.BLOCKING)
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("command:./gradlew test")), new Verdict.Pass(null, []), Duration.ofMillis(9), Severity.BLOCKING, [])
         def record = AttemptRecords.of(
                 0,
                 AttemptRecord.Result.PASSED,
@@ -622,11 +612,13 @@ class StateJsonMapperSpec extends Specification {
     //     rather than a doubled report, so it must survive the same round-trip the finding does
     // Scenario: git/git-task-persistence / A denial's identity is kept when known and when unknown
     // Scenario: git/git-task-persistence / Denials persist with the attempt
+    // FR3 of fix-egress-denial-channel (D4): the identity is the guard start id and the record's
+    //     sequence number, under the wire keys the document always had
     def "FR7: an attempt denial's identity survives the state-file round-trip"() {
-        given: 'a round whose denial the guard stamped with its own source and event time'
+        given: 'a round whose denial the guard numbered within its start'
         def denial = new Denial(
                 new Finding("egress denied: paste.example.com:443", "paste.example.com:443", "kind=connect"),
-                new DenialIdentity('sha256:container-1', '2026-08-19T10:00:00.000000001Z'))
+                new DenialIdentity('0123456789abcdef0123456789abcdef', '3'))
         def record = AttemptRecords.of(
                 0, AttemptRecord.Result.PASSED, startedAt, [], ExecutorUsage.none(), [denial], Stop.none())
         def state = new TaskState(new Position.AtStage("implement"), 1, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
@@ -635,10 +627,50 @@ class StateJsonMapperSpec extends Specification {
         def json = TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(state))
 
         then: 'the identity rides the denial entry, not the shared finding shape'
-        json.contains('"identity":{"source":"sha256:container-1","at":"2026-08-19T10:00:00.000000001Z"}')
+        json.contains('"identity":{"source":"0123456789abcdef0123456789abcdef","at":"3"}')
 
         and: 'and comes back identical, so the merge can recognize the event again'
         StateJsonMapper.fromDto(TaskStateJson.mapper().readValue(json, StateJsonDto)) == state
+    }
+
+    // NFR-R2 of fix-egress-denial-channel (D4): the wire keys did not change, so a document written
+    //     before the guard numbered its records parses as it did and keeps its identity; it matches
+    //     no new record, which is right, because its guard is disposed
+    // Scenario: git/git-task-persistence / An identity of the earlier shape stays readable
+    def "NFR-R2: a denial identity pairing a container id with a daemon timestamp stays readable"() {
+        given: 'a v1 attempt whose denial identity has the earlier (container id, timestamp) shape'
+        def json = '''
+        {
+          "version": 1,
+          "position": {"type": "atStage", "stage": "implement"},
+          "attemptsUsed": 1,
+          "attempts": [{
+            "taskId": "T-1",
+            "stage": "implement",
+            "roundToken": "0123456789abcdef0123456789abcdef01234567",
+            "round": 0,
+            "result": "passed",
+            "startedAt": "2026-07-18T09:00:00Z",
+            "checks": [],
+            "denials": [{"message": "egress denied: paste.example.com:443",
+                         "identity": {"source": "sha256:container-1", "at": "2026-08-19T10:00:00.000000001Z"}}],
+            "usage": [{"role": "transform", "executor": "agent-cli", "provenance": "absent", "byTool": [], "byModel": {}}]
+          }],
+          "totals": {"byRole": {}, "cost": {"priced": 0, "unpricedTokens": {}, "complete": true}, "rounds": 0}
+        }
+        '''
+
+        when:
+        def state = StateJsonMapper.fromDto(StateJsonMapper.readDto(UntrustedText.branchDocument(json)))
+
+        then: 'the denial keeps that identity, component for component'
+        state.attempts()[0].denials()*.identity() == [
+            new DenialIdentity('sha256:container-1', '2026-08-19T10:00:00.000000001Z')
+        ]
+
+        and: 'and writes back under the same wire keys'
+        TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(state))
+                .contains('"identity":{"source":"sha256:container-1","at":"2026-08-19T10:00:00.000000001Z"}')
     }
 
     // FR7: additive under contract v1 — "unknown, keep": an entry written before identities

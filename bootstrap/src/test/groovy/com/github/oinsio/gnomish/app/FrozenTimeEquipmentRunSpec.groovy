@@ -62,10 +62,10 @@ class FrozenTimeEquipmentRunSpec extends Specification implements BareGitRepoFix
 
     /**
      * The fields copied from the egress guard's denial log: the guard process inside the box stamps
-     * them on its own clock ({@code DenialCursor} positions are the guard's instants), so they are a
-     * foreign medium the factory reads, not a stamp of any factory time source.
+     * them on its own clock, so they are a foreign medium the factory reads, not a stamp of any
+     * factory time source.
      */
-    private static final Set<String> GUARD_STAMPED = ['denials', 'egressCursor'] as Set
+    private static final Set<String> GUARD_STAMPED = ['denials'] as Set
 
     @TempDir
     Path tempDir

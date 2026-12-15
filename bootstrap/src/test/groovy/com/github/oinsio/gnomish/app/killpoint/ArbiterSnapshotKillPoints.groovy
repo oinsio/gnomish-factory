@@ -136,7 +136,7 @@ final class ArbiterSnapshotKillPoints {
                     @Override
                     ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
                         pickup.consults++
-                        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), ExecutorUsage.none())
+                        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), ExecutorUsage.none(), [])
                     }
 
                     @Override

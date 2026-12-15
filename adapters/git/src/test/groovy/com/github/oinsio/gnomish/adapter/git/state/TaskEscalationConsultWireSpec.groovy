@@ -37,7 +37,7 @@ class TaskEscalationConsultWireSpec extends Specification {
     ]
 
     private static RecordedConsult consult(RecordedConsult.Outcome outcome, DecisionScope scope = DecisionScope.TASK) {
-        new RecordedConsult('claude@built-in', scope, AT, outcome)
+        new RecordedConsult('claude@built-in', scope, AT, outcome, [])
     }
 
     private static String write(EscalationReport report, List<Decision> decisions = []) {

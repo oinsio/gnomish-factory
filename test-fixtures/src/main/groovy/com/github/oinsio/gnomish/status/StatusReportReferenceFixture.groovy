@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
+import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorRole
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -14,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.ModelUsage
 import com.github.oinsio.gnomish.domain.engine.ParticipantUsage
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedConsult
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
@@ -78,24 +80,85 @@ final class StatusReportReferenceFixture {
         ])
     }
 
-    /** One quality-failure attempt (a passing and a failing check) plus the task totals. */
+    /**
+     * One quality-failure attempt (a passing and a failing check, the failing one refused a request),
+     * then a decision round whose consult was refused a request ({@link #referenceDecisionRound}),
+     * plus the task totals.
+     */
     static TaskState referenceTaskState() {
-        def passCheck = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
+        def passCheck = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING, [])
         def failFinding = new Finding('command exited with 1', null, '…output tail…')
+        // FR19 of fix-egress-denial-channel: the failing check was refused one request, so the
+        //     canonical document pins a check's denials byte-exactly (the passing check, refused
+        //     nothing, pins the absent field); the identity rides state.json only
+        def checkDenial = new Denial(new Finding(
+                        'egress denied: plugins.gradle.org:443', 'plugins.gradle.org:443/m2/x.pom', 'kind=http method=GET'),
+                new DenialIdentity('guard-start-1', '7'))
         def failCheck = new CheckResult(
-                new CheckRef(1, UntrustedText.manifest('command:./gradlew test')), new Verdict.Fail([failFinding]), Duration.ofMillis(41250), Severity.BLOCKING)
+                new CheckRef(1, UntrustedText.manifest('command:./gradlew test')), new Verdict.Fail([failFinding]), Duration.ofMillis(41250), Severity.BLOCKING, [checkDenial])
 
         def attempt = AttemptRecords.identified(
                 TASK_ID, 'implement', RoundToken.of('9f1c2b7a4e6d8c0b1a2f3e4d5c6b7a8f9e0d1c2b'),
                 1, AttemptRecord.Result.QUALITY_FAILURE, Instant.parse('2026-07-16T14:35:10Z'),
                 [passCheck, failCheck], [executed()], [], Stop.none())
 
-        new TaskState(new Position.AtStage('implement'), 1, [attempt], referenceTotals(), ExecutorVersions.none())
+        new TaskState(new Position.AtStage('implement'), 1, [
+            attempt,
+            referenceDecisionRound()
+        ], referenceTotals(), ExecutorVersions.none())
     }
 
-    /** The whole canonical report: the state above, the recorded escalation, no outcome. */
+    /**
+     * The canonical stage's second round: it asked a human, and the arbiter's consult that answered
+     * the request could not decide and was refused one request (FR22 of fix-egress-denial-channel),
+     * so the canonical document pins a decision request's {@code consultDenials} byte-exactly; the
+     * identity rides state.json only. A decision round burns no attempt, so {@code attemptsUsed}
+     * stays 1.
+     */
+    static AttemptRecord referenceDecisionRound() {
+        def consultDenial = new Denial(new Finding(
+                        'egress denied: pypi.org:443', 'pypi.org:443/simple/requests/', 'kind=http method=GET'),
+                new DenialIdentity('guard-start-2', '3'))
+        def consult = new RecordedConsult('claude@built-in', DecisionScope.TASK, Instant.parse('2026-07-16T14:41:02Z'),
+                new RecordedConsult.CannotDecide(UntrustedText.agent('no recorded decision covers it')), [consultDenial])
+        def stop = new Stop.DecisionNeeded(UntrustedText.agent('Pin the client library or vendor it?'), [
+            UntrustedText.agent('pin'),
+            UntrustedText.agent('vendor')
+        ], consult)
+        AttemptRecords.identified(
+                TASK_ID, 'implement', RoundToken.of('4b7e1d0c9a8f7e6d5c4b3a291807f6e5d4c3b2a1'),
+                2, AttemptRecord.Result.DECISION_NEEDED, Instant.parse('2026-07-16T14:40:00Z'),
+                [], [asked()], [], stop)
+    }
+
+    /**
+     * The decision round's one participant: the stage's executor, which asked and reported no usage.
+     */
+    private static ParticipantUsage asked() {
+        new ParticipantUsage(ExecutorRole.TRANSFORM, 'claude', null, UsageProvenance.ABSENT, null, [], [:])
+    }
+
+    /**
+     * The whole canonical report: the state above, the recorded escalation, no outcome, and the
+     * task's interrupted-round denials ({@link #referenceInterruptedRoundDenials}).
+     */
     static StatusReport referenceReport() {
-        StatusReport.build(referenceContext(), referenceTaskState(), referenceEscalation(), null)
+        StatusReport.build(referenceContext(), referenceTaskState(), referenceEscalation(), null,
+                referenceInterruptedRoundDenials())
+    }
+
+    /**
+     * The task's interrupted-round denials: one request a round that was not finished was refused,
+     * recorded in task.json by the denials commit (FR19, UX6 of fix-egress-denial-channel; design
+     * D16), so the canonical document pins the task's {@code interruptedRoundDenials} byte-exactly;
+     * the identity rides task.json only.
+     */
+    static List<Denial> referenceInterruptedRoundDenials() {
+        [
+            new Denial(new Finding(
+                    'egress denied: registry.npmjs.org:443', 'registry.npmjs.org:443/left-pad', 'kind=http method=GET'),
+            new DenialIdentity('guard-start-3', '5'))
+        ]
     }
 
     /**

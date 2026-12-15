@@ -52,7 +52,7 @@ class PendingTransformRoundSpec extends PendingTransformRoundSpecBase {
         persistence.pending.size() == 1
         persistence.pending[0].taskId == 'TASK-1'
         persistence.pending[0].state == TaskState.atStageStart('build').withPendingPolls([
-            new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), startedAt)
+            new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), startedAt, [])
         ])
         executor.writesBefore == [0, 1]
 
@@ -80,10 +80,10 @@ class PendingTransformRoundSpec extends PendingTransformRoundSpecBase {
         then: 'two pending writes: the start\'s entry, then its rotation — same subject, attempt, token and since'
         persistence.pending*.state == [
             TaskState.atStageStart('build').withPendingPolls([
-                new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), startedAt)
+                new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), startedAt, [])
             ]),
             TaskState.atStageStart('build').withPendingPolls([
-                new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-43'), startedAt)
+                new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-43'), startedAt, [])
             ])
         ]
 

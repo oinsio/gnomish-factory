@@ -1,7 +1,9 @@
 package com.github.oinsio.gnomish.adapter.agent;
 
 import com.github.oinsio.gnomish.app.port.agent.RoundEnvironmentSource;
+import com.github.oinsio.gnomish.app.port.check.TryDenials;
 import com.github.oinsio.gnomish.domain.engine.Denial;
+import com.github.oinsio.gnomish.executorcontract.Role;
 import com.github.oinsio.gnomish.logtext.LogText;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import java.util.List;
@@ -17,13 +19,18 @@ import org.slf4j.LoggerFactory;
  * what the engine must escalate on — so a throwing environment is caught, logged and reported as
  * no denials on both sides (NFR-R1 of fix-denial-report-attachment).
  *
+ * <p>A try's denials — of a check's {@code verdict} request or an arbiter's {@code decision}
+ * request — take the same stance ({@link #ofCheckTry}): the one owner of a try's end asks them through
+ * this class, so the best-effort read of a try is not a second copy of the stage round's (design D14,
+ * D20 of fix-egress-denial-channel).
+ *
  * <p>Its own class rather than two private helpers because that stance is a responsibility, not a
  * pair of calls: the two entry points differ only in which loss the operator is being told about,
  * and keeping them together is what stops one of them from being "improved" into a throwing read.
  *
  * <p>Implements FR3, NFR-R1 of fix-denial-report-attachment; FR1, FR3 of
  * fix-denial-attribution-durability; read by the {@code program} executor's rounds too (FR10 of
- * define-executor-contract).
+ * define-executor-contract); FR14, FR21, NFR-R1 of fix-egress-denial-channel.
  */
 public final class RoundDenialRead {
 
@@ -40,7 +47,7 @@ public final class RoundDenialRead {
      */
     public static List<Denial> onFinish(RoundEnvironmentSource.Round round) {
         try {
-            return round.environment().readDenials().denials();
+            return round.environment().readDenials();
         } catch (RuntimeException e) {
             log.warn(
                     OperatorEvent.ROUND_DENIALS_UNREADABLE_ON_FINISH.head()
@@ -58,10 +65,8 @@ public final class RoundDenialRead {
      * the {@code CannotExecute} escalation, which is the failed round's only place to land denials (FR1 of
      * fix-denial-attribution-durability). Draining is also what keeps them from becoming the NEXT
      * round's report, since the guard's per-round delta cursor advances only on a read and an
-     * in-process resume reuses the same environment. The position that read leaves behind is the
-     * one the park commits with the escalation these denials land on (FR3 of
-     * fix-denial-attribution-durability) — the environment holds it until then, so the drain
-     * cannot advance a position past a record that never gets written. Best-effort squared: the
+     * in-process resume reuses the same environment. The read hands back the denials alone, with no
+     * position beside them (design D11 of fix-egress-denial-channel). Best-effort squared: the
      * read is already best-effort (NFR-R1) and a throw out of it here would mask the
      * infrastructure failure that brought the round down, so it is caught, logged, and reported
      * as no denials.
@@ -70,7 +75,7 @@ public final class RoundDenialRead {
      */
     public static List<Denial> onFailure(RoundEnvironmentSource.Round round) {
         try {
-            List<Denial> denials = round.environment().readDenials().denials();
+            List<Denial> denials = round.environment().readDenials();
             log.warn(
                     OperatorEvent.ROUND_DENIALS_ORPHANED_ON_FAILURE.head()
                             + "round failed before close; {} egress denial(s) drained onto the escalation: {}",
@@ -81,6 +86,36 @@ public final class RoundDenialRead {
             log.warn(
                     OperatorEvent.ROUND_DENIALS_UNREADABLE_ON_FAILURE.head()
                             + "could not read the egress denials of a failed round",
+                    e);
+            return List.of();
+        }
+    }
+
+    /**
+     * The denials one try's environment recorded, or none when the read throws (design D14, D20 of
+     * fix-egress-denial-channel): the try's answer is already in hand, and a try's denials are
+     * observability beside its verdict or its decision, so a throwing read must not be what fails the
+     * check or the consult (NFR-R1). The line names the role beside the executor, since a registry
+     * name alone does not say which kind of request lost its read; the role is a token of the
+     * contract's closed vocabulary, written into the sentence, so the line's one argument stays the
+     * executor.
+     *
+     * @param read the try's read, as its binding supplied it; never null
+     * @param executor the registry name of the try's executor, which the line names; never null
+     * @param role the role of the try's request ({@code verdict}, {@code decision}), which the line
+     *     names; never null
+     * @return the try's denials, or an empty list when the read threw
+     */
+    public static List<Denial> ofCheckTry(TryDenials read, String executor, Role role) {
+        try {
+            return read.read();
+        } catch (RuntimeException e) {
+            log.warn(
+                    OperatorEvent.CHECK_DENIALS_UNREADABLE.head()
+                            + "could not read the egress denials of a try; recording none: role="
+                            + role.wire()
+                            + " executor={}",
+                    executor,
                     e);
             return List.of();
         }

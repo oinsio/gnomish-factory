@@ -19,10 +19,11 @@ import java.time.Instant
 import spock.lang.Specification
 
 /**
- * NFR-S1 of fix-denial-report-attachment; NFR-S1 of fix-denial-attribution-durability: a denied
+ * NFR-S1 of fix-denial-report-attachment; NFR-S1 of fix-denial-attribution-durability; FR2 of
+ * fix-egress-denial-channel: a denied
  * request's own payload never reaches {@code status.json}. The guard line here is hostile — it
- * carries a body and a query string the addon would never print — and it travels the whole real
- * path: {@link GuardDenialLog} parses it, the denial rides an attempt or a {@code cannotExecute}
+ * carries a body and a query string the addon would never write — and it travels the whole real
+ * path: {@link GuardRecords} reads it off the guard's record stream, the denial rides an attempt or a {@code cannotExecute}
  * escalation, and {@link StatusReportJsonMapper} renders the report. The entry that comes out is
  * the three metadata fields of a finding, and the payload is nowhere in the document.
  */
@@ -30,8 +31,10 @@ class GuardDenialReportBodySpec extends Specification {
 
     private static final String PAYLOAD = 'stolen-payload-0x5f3759df'
 
-    private static final String GUARD_LINE = EgressGuardConfig.DENY_MARKER + '{"kind":"http","host":"paste.example.com",' +
-    '"port":443,"method":"POST","path":"/upload?token=' + PAYLOAD + '","body":"' + PAYLOAD + '"}\n'
+    private static final String GUARD_LINE = GuardRecordLines.lines([
+        GuardRecordLines.line('deny', [kind: 'http', host: 'paste.example.com', port: 443, method: 'POST',
+            path: '/upload?token=' + PAYLOAD, body: PAYLOAD, seq: 1])
+    ])
 
     private static final TaskContext CONTEXT =
     new TaskContext('BODY-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [])
@@ -41,7 +44,11 @@ class GuardDenialReportBodySpec extends Specification {
     }
 
     private static List denials() {
-        GuardDenialLog.denials('gnomish-BODY-1', null, GUARD_LINE)
+        def docker = new RecordingDockerCli()
+        docker.onRun = { List<String> args ->
+            DockerResult.of(0, '', GUARD_LINE)
+        }
+        new GuardRecords(docker).read(BoxNames.name('BODY-1'), GuardLastRead.NONE).denials()
     }
 
     // Scenario: observability/status-report / An attempt denial carries no request body
@@ -52,7 +59,7 @@ class GuardDenialReportBodySpec extends Specification {
         def state = new TaskState(new Position.AtStage('implement'), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def document = rendered(StatusReport.build(CONTEXT, state, null, null))
+        def document = rendered(StatusReport.build(CONTEXT, state, null, null, []))
 
         then: 'the entry holds the three metadata fields only, naming the destination'
         def entry = document.currentStage.attempts.first().denials.first()
@@ -74,7 +81,7 @@ class GuardDenialReportBodySpec extends Specification {
 
         when:
         def document = rendered(StatusReport.build(CONTEXT, TaskState.atStageStart('implement'), escalation,
-                new Outcome.Escalated(escalation)))
+                new Outcome.Escalated(escalation), []))
 
         then: 'the entry holds the three metadata fields only, naming the destination'
         def entry = document.lastEscalation.denials.first()

@@ -32,7 +32,7 @@ class FailedRoundGateSpec extends Specification {
     static final Verdict CANNOT = new Verdict.CannotVerify(UntrustedText.factory('down'), UntrustedText.factory(''))
 
     static CheckResult check(int index, Verdict verdict) {
-        new CheckResult(new CheckRef(index, UntrustedText.factory('check')), verdict, Duration.ZERO, Severity.BLOCKING)
+        new CheckResult(new CheckRef(index, UntrustedText.factory('check')), verdict, Duration.ZERO, Severity.BLOCKING, [])
     }
 
     static AttemptRecord record(List<CheckResult> checks, Stop stop = Stop.none(),

@@ -77,13 +77,13 @@ class DecisionRoundSpec extends Specification {
         where:
         variant | component | build
         'Decided' | 'chosen' | {
-            new ConsultOutcome.Decided(UntrustedText.agent(' '), null, ExecutorUsage.none())
+            new ConsultOutcome.Decided(UntrustedText.agent(' '), null, ExecutorUsage.none(), [])
         }
         'CannotDecide' | 'reason' | {
-            new ConsultOutcome.CannotDecide(UntrustedText.agent(''), ExecutorUsage.none())
+            new ConsultOutcome.CannotDecide(UntrustedText.agent(''), ExecutorUsage.none(), [])
         }
         'CannotConsult' | 'reason' | {
-            new ConsultOutcome.CannotConsult(UntrustedText.agent(' '), ExecutorUsage.none())
+            new ConsultOutcome.CannotConsult(UntrustedText.agent(' '), ExecutorUsage.none(), [])
         }
     }
 
@@ -94,9 +94,9 @@ class DecisionRoundSpec extends Specification {
         def rationale = UntrustedText.subprocess('why')
 
         expect:
-        new ConsultOutcome.Decided(chosen, rationale, ExecutorUsage.none()).chosen().is(chosen)
-        new ConsultOutcome.CannotDecide(rationale, ExecutorUsage.none()).reason().is(rationale)
-        new ConsultOutcome.CannotConsult(rationale, ExecutorUsage.none()).reason().is(rationale)
+        new ConsultOutcome.Decided(chosen, rationale, ExecutorUsage.none(), []).chosen().is(chosen)
+        new ConsultOutcome.CannotDecide(rationale, ExecutorUsage.none(), []).reason().is(rationale)
+        new ConsultOutcome.CannotConsult(rationale, ExecutorUsage.none(), []).reason().is(rationale)
     }
 
     // FR4, D2: every construction that predates the arbiter gets the Local Default

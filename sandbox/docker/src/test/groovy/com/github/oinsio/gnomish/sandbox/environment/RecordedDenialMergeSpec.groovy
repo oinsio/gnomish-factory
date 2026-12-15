@@ -32,7 +32,6 @@ class RecordedDenialMergeSpec extends Specification {
 
         expect:
         merge.merge(read) == read
-        !merge.recordsAny()
     }
 
     def "FR7: a denial already recorded at the tip is not attached again"() {
@@ -52,7 +51,6 @@ class RecordedDenialMergeSpec extends Specification {
         merged*.finding()*.message() == [
             'egress denied: b.example.com:443'
         ]
-        merge.recordsAny()
     }
 
     // FR7: an unidentified denial matches nothing, so the merge keeps it — design D3 prefers a

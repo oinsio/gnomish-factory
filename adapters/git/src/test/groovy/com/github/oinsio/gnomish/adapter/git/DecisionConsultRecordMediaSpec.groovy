@@ -83,8 +83,7 @@ class DecisionConsultRecordMediaSpec extends Specification implements BareGitRep
                 GitObjects.open(bareDir, Files.createDirectories(root.resolve('index'))), new GitProcessRunner(), bareDir,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
-                ClaimEpochSource.NONE,
-                DenialCursorSource.NONE)
+                ClaimEpochSource.NONE)
         repository.createTask(context(decisions), TaskStart.commit(bareDir, 'refs/heads/base'),
                 new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT), state())
         repository.recordOutcome('PROJ-1', parked(report), TrackerWrite.OWED)
@@ -103,7 +102,7 @@ class DecisionConsultRecordMediaSpec extends Specification implements BareGitRep
     def "NFR-O1, UX2: a request the arbiter could not decide is parked with its consult on both media"() {
         given:
         def consult = new RecordedConsult('claude@built-in', DecisionScope.TASK, AT,
-                new RecordedConsult.CannotDecide(UntrustedText.agent('no rule covers it')))
+                new RecordedConsult.CannotDecide(UntrustedText.agent('no rule covers it')), [])
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('Ship it?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')

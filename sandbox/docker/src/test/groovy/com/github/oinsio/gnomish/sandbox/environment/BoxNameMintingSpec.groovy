@@ -106,7 +106,7 @@ class BoxNameMintingSpec extends Specification {
         }
     }
 
-    def "FR9: a box built but not yet created reads no guard log and holds no denial cursor"() {
+    def "FR9: a box built but not yet created reads no guard log"() {
         given:
         def box = seam().verificationEnvironment('c0ffee')
 
@@ -114,9 +114,7 @@ class BoxNameMintingSpec extends Specification {
         def read = box.readDenials()
 
         then: 'no guard exists to have denied anything: nothing is read, nothing asked of the daemon'
-        read.denials() == []
-        read.positionAfter().isEmpty()
-        box.denialCursor().isEmpty()
+        read == []
         docker.runs.isEmpty()
     }
 }

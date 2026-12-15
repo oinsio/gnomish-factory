@@ -30,7 +30,10 @@ final class ContainerResumePreparation {
      * Prepares the resume in two steps, in order. First the snapshot check: a registered snapshot
      * or pending commit is an interrupted verification (FR21 of add-sandbox-core) — the round is
      * complete on the branch. Then, under {@code --discard-work}, every box of the task is disposed
-     * so the next box seeds a fresh clone at the recorded tip; otherwise, unless the position is past
+     * so the next box seeds a fresh clone at the recorded tip — over an interrupted verification
+     * through {@link NoSalvageOverVerification#overKeptBoxes}, which releases them unsalvaged and
+     * gives their denials the resumed round as carrier (design D16 of fix-egress-denial-channel);
+     * otherwise, unless the position is past
      * the pipeline's end, the boxes an earlier tenure left are settled by {@link
      * NoSalvageOverVerification#overKeptBoxes} — their leftovers salvaged through a helper over each
      * volume only when the register names no interrupted verification — with no live box asked for
@@ -48,8 +51,14 @@ final class ContainerResumePreparation {
             SandboxRunSupport support, boolean discardWork, Position position, String taskId) {
         Optional<PendingVerification> registered = support.pendingVerification();
         if (discardWork) {
+            if (registered.isPresent()) {
+                // Over an interrupted verification the boxes are released as without the flag, so
+                // their guards' denials have the resumed round as carrier and no commit lands on
+                // the snapshot (design D16 of fix-egress-denial-channel).
+                return NoSalvageOverVerification.overKeptBoxes(support, registered, taskId);
+            }
             support.disposeExistingEnvironment();
-            return registered.orElse(null);
+            return null;
         }
         if (stageToReattach(position) == null) {
             return registered.orElse(null);

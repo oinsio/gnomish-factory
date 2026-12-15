@@ -88,19 +88,38 @@ class EgressGuardIntegrationSpec extends Specification implements BareGitRepoFix
         then:
         noExceptionThrown()
 
-        when: 'the denials the denied-host probe provoked are read back through the PORT type'
+        when: 'a process in the box asks the guard for the probe destination after the self-check'
+        // The self-check's own probe is typed by the guard and is no finding (FR6 of
+        // fix-egress-denial-channel); a later request to the same host is an ordinary denial.
+        def request = env.exec(ExecCommand.of([
+            'curl',
+            '-q',
+            '-sS',
+            '-o',
+            '/dev/null',
+            '--max-time',
+            '15',
+            '-x',
+            guard.proxyUrl(),
+            'http://' + EnvironmentSelfCheck.DENIED_PROBE_HOST + '/'
+        ]))
+        request.output().stream().readAllBytes()
+        request.waitForExit()
+
+        and: 'the denials are read back through the PORT type'
         // FR1 of fix-denial-report-attachment: the consumer at the round boundary holds
         // TaskExecutionEnvironment, never this adapter — the denials must arrive that way.
         TaskExecutionEnvironment port = new SelfCheckedEnvironment(env, selfCheck, guard)
-        def findings = port.readDenials().denials()*.finding()
+        def findings = port.readDenials()*.finding()
 
-        then: 'the blocked destination is a visible structured finding (NFR-O1, UX3)'
+        then: 'the blocked destination is a visible structured finding, once (NFR-O1, UX3)'
+        findings.size() == 1
         findings.any {
             it.message().contains(EnvironmentSelfCheck.DENIED_PROBE_HOST)
         }
 
         when: 'a second round closes with no new denial in between'
-        def secondRound = port.readDenials().denials()*.finding()
+        def secondRound = port.readDenials()*.finding()
 
         then: 'the delta cursor kept the first round\'s denial off the second attempt (D3, UX2)'
         secondRound == []

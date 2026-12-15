@@ -31,6 +31,13 @@ trait InBoxPendingRound implements BareGitRepoFixture {
     static final String TASK = 'PEND-1'
     static final String BRANCH = TaskIdSanitizer.branchName(TASK)
     static final String STATE = '.gnomish-task/state.json'
+    /**
+     * The seed's {@code state.json}: it carries the denial read position an earlier contract wrote,
+     * so every writer in these specs runs over a tip whose document still holds the field (FR10 of
+     * fix-egress-denial-channel).
+     */
+    static final String SEED_STATE =
+    '{"stateVersion":1,"egressCursor":{"source":"sha256:guard","position":"2026-11-30T10:00:00.000000001Z"}}'
 
     abstract Path getTempDir()
 
@@ -45,7 +52,7 @@ trait InBoxPendingRound implements BareGitRepoFixture {
     void setupPendingRound(RoundClose close = RoundClose.VERIFIABLE) {
         cloneDir = initWorkingRepo(tempDir, 'factory-clone')
         Files.createDirectories(cloneDir.resolve('.gnomish-task'))
-        Files.writeString(cloneDir.resolve(STATE), '{"stateVersion":1}')
+        Files.writeString(cloneDir.resolve(STATE), SEED_STATE)
         new File(cloneDir.toFile(), 'seed.txt').text = 'seed'
         commitAll(cloneDir)
         gitOutput(cloneDir, 'branch', BRANCH)
@@ -75,14 +82,14 @@ trait InBoxPendingRound implements BareGitRepoFixture {
     TaskState pendingState(String... keys) {
         TaskState.atStageStart('implement').withPendingPolls(keys.toList().withIndex().collect { String key, int i ->
             new PendingPollRecord(new PendingSubject.Check(new CheckRef(i, UntrustedText.factory('executor:ci'))), 1, rounds.opened(),
-            new PendingKey(key), Instant.parse('2026-11-12T09:00:00Z'))
+            new PendingKey(key), Instant.parse('2026-11-12T09:00:00Z'), [])
         })
     }
 
     /** The round's own pending write (design D11 of extract-agent-round-runner): one {@code Round} entry. */
     TaskState roundPendingState(String key) {
         TaskState.atStageStart('implement').withPendingPolls([
-            new PendingPollRecord(PendingSubject.ROUND, 1, rounds.opened(), new PendingKey(key), Instant.parse('2026-11-24T09:00:00Z'))
+            new PendingPollRecord(PendingSubject.ROUND, 1, rounds.opened(), new PendingKey(key), Instant.parse('2026-11-24T09:00:00Z'), [])
         ])
     }
 

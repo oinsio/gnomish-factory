@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.serveobservability.json;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -22,6 +23,10 @@ import org.jspecify.annotations.Nullable;
  * @param stampInstance the instance the object was stamped with — the label's value verbatim, not
  *     the writing process's {@code instance}; null when the object carries none
  * @param stampEpoch the claim epoch the object was stamped with; null when it carries none
+ * @param guardDenials the number of denial records the sweep read from a guard before the removal
+ *     (NFR-O3, NFR-S4 of fix-egress-denial-channel); <em>absent</em> from the line, not null, when
+ *     the removal read no guard, so a line that read none reads like a line written before the
+ *     field existed. Never a destination: the ledger carries no task content
  */
 public record SweepActionLineDto(
         int version,
@@ -36,4 +41,5 @@ public record SweepActionLineDto(
         String reason,
         @Nullable Long ageSeconds,
         @Nullable String stampInstance,
-        @Nullable Long stampEpoch) {}
+        @Nullable Long stampEpoch,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable Integer guardDenials) {}

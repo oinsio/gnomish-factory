@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.EgressProperties
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
-import com.github.oinsio.gnomish.adapter.git.DenialCursorSource
 import com.github.oinsio.gnomish.adapter.git.GitAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
@@ -108,15 +107,7 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
 
     /** The container medium: the clone's objects, {@link GitObjectsTaskRepository}, the container routes. */
     TakeKillPointWorld takeContainerWorld(Path root, PipelineDefinition definition) {
-        takeContainerWorld(root, definition, DenialCursorSource.NONE)
-    }
-
-    /**
-     * The container medium whose lifecycle writer asks {@code cursors} for the denial read position
-     * an escalation commits (FR5 of fix-denial-attribution-durability).
-     */
-    TakeKillPointWorld takeContainerWorld(Path root, PipelineDefinition definition, DenialCursorSource cursors) {
-        takeContainerWorld(root, definition, cursors, new ScriptedSandboxDocker())
+        takeContainerWorld(root, definition, new ScriptedSandboxDocker())
     }
 
     /**
@@ -124,7 +115,7 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
      * and script what their harvest holds (design D28 rule 4 of harden-verification-integrity).
      */
     TakeKillPointWorld takeContainerWorld(
-            Path root, PipelineDefinition definition, DenialCursorSource cursors, ScriptedSandboxDocker docker) {
+            Path root, PipelineDefinition definition, ScriptedSandboxDocker docker) {
         Path clone = takeClone(root)
         def registered = RegisteredCloneFixture.registered(root.resolve('home'), clone)
         def git = TaskGitFixture.real()
@@ -137,7 +128,7 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
             } as Integer
         })
         world.store = RegisteringStore.of(
-                new GitObjectsTaskRepository(objects, new GitProcessRunner(), clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), git.epochs(), cursors),
+                new GitObjectsTaskRepository(objects, new GitProcessRunner(), clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), git.epochs()),
                 new GitProcessRunner(), clone)
         world.roundWriter = { TaskState expected ->
             new ContainerRoundWriter(world, root, objects).write(expected)

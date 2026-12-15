@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.port.check.BoundCheck
 import com.github.oinsio.gnomish.app.port.check.PendingAdoption
+import com.github.oinsio.gnomish.app.port.check.TryDenials
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.fake.BudgetedVirtualSleeper
@@ -29,7 +30,8 @@ import spock.lang.Specification
 /**
  * The fixture of the check round's retry specs (FR12 of add-decision-arbiter, design D14): a {@link
  * CheckRound} whose binder hands out, per try, an executor answering the next scripted result, over
- * the run's retry owner on virtual time; it counts the bindings and the releases.
+ * the run's retry owner on virtual time; it counts the bindings and the releases, and records, in
+ * order, each try's read of its denials and its release.
  */
 abstract class CheckRoundRetrySpecBase extends Specification {
 
@@ -39,6 +41,7 @@ abstract class CheckRoundRetrySpecBase extends Specification {
     final InfrastructureRetry retry = new InfrastructureRetry(VirtualTimeEquipment.waitingOn(sleeper))
     int bound = 0
     int released = 0
+    final List<String> steps = []
 
     static StageExecutor.Request request() {
         new StageExecutor.Request(new TaskContext('TASK-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
@@ -62,18 +65,32 @@ abstract class CheckRoundRetrySpecBase extends Specification {
                 usage, [])
     }
 
-    /** A round whose binder hands out, per try, an executor answering the next of {@code answers}. */
-    CheckRound round(List<ExecutorResult> answers, PendingAdoption adoption = null) {
+    /**
+     * A round whose binder hands out, per try, an executor answering the next of {@code answers}, and
+     * the next of {@code reads} as the try's read of its denials ({@link TryDenials#NONE} once they
+     * run out).
+     */
+    CheckRound round(List<ExecutorResult> answers, PendingAdoption adoption = null, List<TryDenials> reads = []) {
         def remaining = new ArrayList<>(answers)
+        def remainingReads = new ArrayList<>(reads)
         def binder = {
             ->
             bound++
             def answer = remaining.remove(0)
+            def read = remainingReads ? remainingReads.remove(0) : TryDenials.NONE
             new BoundCheck([
                 start: { request -> answer },
                 poll: { request, key -> answer },
                 describe: { -> null }
-            ] as Executor, adoption, { -> released++ })
+            ] as Executor, adoption, {
+                ->
+                released++
+                steps << 'release'
+            }, {
+                ->
+                steps << 'read'
+                read.read()
+            } as TryDenials)
         } as CheckBinder
         new CheckRound(binder, CHECK, retry, VerdictInput.IDENTIFIER_ONLY, new ProtectedChanges([]))
     }

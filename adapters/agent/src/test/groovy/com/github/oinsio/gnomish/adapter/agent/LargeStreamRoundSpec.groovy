@@ -93,7 +93,7 @@ class LargeStreamRoundSpec extends Specification {
             new CheckResult(new CheckRef(0, UntrustedText.manifest('command:make check')),
             new Verdict.Fail([
                 new Finding("finding ${it}: " + ('x' * 1000), null, null)
-            ]), Duration.ZERO, Severity.BLOCKING)
+            ]), Duration.ZERO, Severity.BLOCKING, [])
         }
         def request = new StageExecutor.Request(first.context(), first.stage(), first.workspace(), 3, history)
         def prompt = new ExecutorPromptBuilder(EXECUTOR_LAW).build(request, ClaudeStages.answerInstruction())

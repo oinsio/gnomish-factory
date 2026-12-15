@@ -92,8 +92,8 @@ class ArbiterConsultLineSpec extends Specification {
         where:
         kind | outcome
         'decided' | decided()
-        'cannot-decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule covers it'), CONSULT_USAGE)
-        'cannot-consult' | new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), ExecutorUsage.none())
+        'cannot-decide' | new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule covers it'), CONSULT_USAGE, [])
+        'cannot-consult' | new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), ExecutorUsage.none(), [])
     }
 
     def "NFR-O1: a request on a stage with no arbiter is no consult and writes no line"() {
@@ -169,6 +169,6 @@ class ArbiterConsultLineSpec extends Specification {
     }
 
     private static ConsultOutcome.Decided decided() {
-        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), CONSULT_USAGE)
+        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), CONSULT_USAGE, [])
     }
 }

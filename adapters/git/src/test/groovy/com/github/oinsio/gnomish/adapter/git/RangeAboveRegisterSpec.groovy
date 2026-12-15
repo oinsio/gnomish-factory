@@ -63,8 +63,7 @@ class RangeAboveRegisterSpec extends Specification implements BareGitRepoFixture
                 clone,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
-                ClaimEpochSource.NONE,
-                DenialCursorSource.NONE)
+                ClaimEpochSource.NONE)
         repository.createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(clone, 'refs/remotes/origin/base'), PIN, TaskState.atStageStart('implement'))
         repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,

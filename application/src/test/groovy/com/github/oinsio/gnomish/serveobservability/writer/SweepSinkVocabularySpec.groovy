@@ -49,7 +49,7 @@ class SweepSinkVocabularySpec extends Specification implements RotatingLedgerApp
         given: 'the verdict the sweep gives an unowned stopped main box'
         def verdict = new SweepVerdict(category, 'gnomish-box-7', 'main-box', 'tracked', 'task-7',
                 'unowned stopped main-box', Duration.ofDays(8),
-                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE)
+                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE, null)
         def ledger = new SweepLedgerWriter(ledgerAppenderFor(homeDir.resolve('serve'), NOW),
                 new InstanceInfo('gnome-1', 'host1', '1.0.0'), new VirtualClock(NOW))
 
@@ -93,7 +93,7 @@ class SweepSinkVocabularySpec extends Specification implements RotatingLedgerApp
     def "FR9: a kept-under-threshold verdict reads the same in both logs and writes no ledger line"() {
         given: 'the verdict the sweep gives an unowned stopped main box under the age threshold'
         def verdict = new SweepVerdict(SweepVerdictCategory.KEPT_UNDER_THRESHOLD, 'gnomish-box-7', 'main-box', 'tracked',
-                'task-7', 'unowned stopped main-box', Duration.ofDays(1), null, SweepStamp.NONE)
+                'task-7', 'unowned stopped main-box', Duration.ofDays(1), null, SweepStamp.NONE, null)
         def ledger = new SweepLedgerWriter(ledgerAppenderFor(homeDir.resolve('serve'), NOW),
                 new InstanceInfo('gnome-1', 'host1', '1.0.0'), new VirtualClock(NOW))
 

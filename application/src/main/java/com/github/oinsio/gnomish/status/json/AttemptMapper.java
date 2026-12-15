@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.CheckResult;
 import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.Finding;
+import com.github.oinsio.gnomish.domain.engine.RecordedConsult;
 import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import com.github.oinsio.gnomish.domain.engine.Stop;
 import com.github.oinsio.gnomish.domain.engine.Verdict;
@@ -11,6 +12,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import com.github.oinsio.gnomish.usage.wire.ParticipantUsageWire;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Maps {@link AttemptRecord} and its nested {@link CheckResult}/{@link Verdict}
@@ -22,7 +24,7 @@ import java.util.List;
  * with no {@code default} arm, mirroring the domain's own idiom.
  *
  * <p>Implements FR11, M3 of add-manual-run; FR10, FR12 of make-checkpoint-gate-durable; FR14 of
- * define-executor-contract (the attempt's identity).
+ * define-executor-contract (the attempt's identity); FR19, FR22 of fix-egress-denial-channel.
  *
  * <p>Annotated {@link UntrustedExit} (design D2 of type-untrusted-text): the {@code --json}
  * document is a parser's input, written byte for byte, so a check's own words go in as they
@@ -73,7 +75,8 @@ final class AttemptMapper {
                         decisionNeeded.question().raw(),
                         decisionNeeded.options().stream()
                                 .map(UntrustedText::raw)
-                                .toList());
+                                .toList(),
+                        consultDenials(decisionNeeded.consult()));
             case Stop.CannotVerify cannotVerify ->
                 new StopDto.CannotVerify(
                         "cannotVerify",
@@ -86,12 +89,22 @@ final class AttemptMapper {
         };
     }
 
+    /**
+     * The denials of the consult that answered a decision request, through the one finding shape,
+     * so the identity never reaches the document; none for a request no consult answered (FR22,
+     * UX7 of fix-egress-denial-channel; design D20).
+     */
+    private static List<FindingDto> consultDenials(@Nullable RecordedConsult consult) {
+        return consult == null ? List.of() : toFindings(Denial.findings(consult.denials()));
+    }
+
     private static List<CheckDto> toChecks(List<CheckResult> checks) {
         return checks.stream().map(AttemptMapper::toCheck).toList();
     }
 
     static CheckDto toCheck(CheckResult check) {
         long durationMillis = check.duration().toMillis();
+        List<FindingDto> denials = toFindings(Denial.findings(check.denials()));
         return switch (check.verdict()) {
             case Verdict.Pass pass ->
                 new CheckDto(
@@ -102,7 +115,8 @@ final class AttemptMapper {
                         null,
                         null,
                         pass.runUrl(),
-                        check.severity().wire());
+                        check.severity().wire(),
+                        denials);
             case Verdict.Fail fail ->
                 new CheckDto(
                         check.checkRef().label().raw(),
@@ -112,7 +126,8 @@ final class AttemptMapper {
                         null,
                         null,
                         null,
-                        check.severity().wire());
+                        check.severity().wire(),
+                        denials);
             case Verdict.CannotVerify cannotVerify ->
                 new CheckDto(
                         check.checkRef().label().raw(),
@@ -122,7 +137,8 @@ final class AttemptMapper {
                         cannotVerify.reason().raw(),
                         cannotVerify.details().raw(),
                         null,
-                        check.severity().wire());
+                        check.severity().wire(),
+                        denials);
         };
     }
 

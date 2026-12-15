@@ -121,7 +121,7 @@ class PendingCommitResumeSpec extends Specification implements BareGitRepoFixtur
         new File(box.workingCopy.toFile(), 'work.txt').text = 'gnome work'
         new EnvironmentRoundSnapshot(box, runner, cloneDir, live).snapshot(TASK, 'build', ROUND, RoundClose.VERIFIABLE)
         def entry = new PendingPollRecord(new PendingSubject.Check(new CheckRef(0, UntrustedText.factory('executor:ci'))), ROUND, live.opened(),
-                new PendingKey('run-1'), Instant.parse('2026-11-12T09:00:00Z'))
+                new PendingKey('run-1'), Instant.parse('2026-11-12T09:00:00Z'), [])
         persistence(live).persistPending(TASK, stateAt(registered()).withPendingPolls([entry]))
         entry
     }

@@ -15,7 +15,7 @@ status answer data/stdout-git#local-done 0
 * answer - 0
 
 [closed-stdout-stall]
-# Closes its stdout at once, so a capped read ends, then stays alive (TipStateCursorTerminationSpec).
+# Closes its stdout at once, so a capped read ends, then stays alive (StandInLibrarySpec).
 * close-stdout
 * stall 600
 

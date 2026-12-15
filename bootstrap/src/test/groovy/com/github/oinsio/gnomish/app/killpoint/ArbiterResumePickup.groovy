@@ -103,7 +103,7 @@ final class ArbiterResumePickup {
                     @Override
                     ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
                         consults++
-                        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), ExecutorUsage.none())
+                        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), ExecutorUsage.none(), [])
                     }
 
                     @Override

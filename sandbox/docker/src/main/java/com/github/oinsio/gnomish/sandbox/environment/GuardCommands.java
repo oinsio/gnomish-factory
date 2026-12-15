@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.sandbox.environment;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Pure builders for the {@code docker} argument vectors of the egress guard
@@ -16,7 +15,8 @@ import org.jspecify.annotations.Nullable;
  * ({@link ImageContract}), the values the sandbox base image bakes into its proxy configuration, so
  * every builder that needs them takes the contract as a parameter.
  *
- * <p>Implements FR7, FR8, NFR-O1 of add-sandbox-core; FR6 of add-sandbox-base-image.
+ * <p>Implements FR7, FR8, NFR-O1 of add-sandbox-core; FR6 of add-sandbox-base-image; FR1 of
+ * fix-egress-denial-channel.
  */
 final class GuardCommands {
 
@@ -37,6 +37,11 @@ final class GuardCommands {
      * read-only. Config lives outside the box; the task container has no route
      * to the guard's filesystem (NFR-S2). {@code connection_strategy=lazy} keeps
      * the guard from dialing upstream before the addon's allowlist decision.
+     *
+     * <p>{@code flow_detail=0} and {@code termlog_verbosity=error} keep mitmdump quiet: the
+     * daemon counts {@code --tail} over both streams of the guard's log, so a loud standard output
+     * would evict the addon's records from the read's window even though only standard error is
+     * parsed (design D2 of fix-egress-denial-channel, FR1).
      *
      * <p>The guard image's own declared volume paths — the default mitmproxy image
      * declares its confdir — are occupied by {@code overrides} after the read-only
@@ -76,6 +81,10 @@ final class GuardCommands {
                 Integer.toString(contract.guardPort()),
                 "--set",
                 "connection_strategy=lazy",
+                "--set",
+                "flow_detail=0",
+                "--set",
+                "termlog_verbosity=error",
                 "-s",
                 CONFIG_MOUNT + "/" + EgressGuardConfig.SCRIPT_FILE));
         return List.copyOf(argv);
@@ -99,36 +108,14 @@ final class GuardCommands {
     }
 
     /**
-     * {@code logs --tail --timestamps} of the guard container — the bounded read
-     * behind denial findings (NFR-O1, NFR-C1): the addon prints one marked JSON
-     * line per denial to stdout, and the tail cap bounds what a denial storm can
-     * make the factory read.
-     *
-     * <p>{@code --timestamps} and the optional {@code --since} are the per-round
-     * delta (D3 of fix-denial-report-attachment): the guard container outlives
-     * the rounds of a lease, so a read from the previous read's daemon-side
-     * timestamp is what keeps a round's report free of an earlier round's
-     * denials. {@code since} is null on the first read of a guard — the whole log
-     * from container start.
+     * {@code logs --tail} of the guard container, with neither {@code --timestamps} nor {@code
+     * --since} — the one read of the guard's record stream, run by {@link GuardRecords} (design
+     * D5, D13 of fix-egress-denial-channel): a record carries its own identity and the position is
+     * the reader's last-read number per start, so no daemon timestamp is read or passed. The tail
+     * bound stays the read's bound (NFR-C1).
      */
-    static List<String> guardLogs(BoxName name, int tailLines, @Nullable String since) {
-        var argv = new ArrayList<>(List.of("logs", "--tail", Integer.toString(tailLines), "--timestamps"));
-        if (since != null) {
-            argv.add("--since");
-            argv.add(since);
-        }
-        argv.add(FactoryDockerLabels.guardName(name));
-        return List.copyOf(argv);
-    }
-
-    /**
-     * {@code inspect} the guard container's runtime id — the identity a durable
-     * denial cursor is matched against (FR5 of fix-denial-report-attachment): a
-     * position read from one container means nothing in another, and applying it
-     * to a foreign log could filter real denials out of the report.
-     */
-    static List<String> inspectGuardId(BoxName name) {
-        return List.of("inspect", "-f", "{{.Id}}", FactoryDockerLabels.guardName(name));
+    static List<String> guardLogs(BoxName name, int tailLines) {
+        return List.of("logs", "--tail", Integer.toString(tailLines), FactoryDockerLabels.guardName(name));
     }
 
     /** {@code inspect} the guard container's running state — the outage probe (NFR-R1). */

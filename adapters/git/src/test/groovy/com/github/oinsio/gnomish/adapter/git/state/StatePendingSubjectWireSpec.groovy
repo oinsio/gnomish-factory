@@ -35,7 +35,7 @@ class StatePendingSubjectWireSpec extends Specification {
 
     private static TaskState state(PendingSubject subject) {
         TaskState.atStageStart('verify').withPendingPolls([
-            new PendingPollRecord(subject, 1, TOKEN, new PendingKey('run-1'), SINCE)
+            new PendingPollRecord(subject, 1, TOKEN, new PendingKey('run-1'), SINCE, [])
         ])
     }
 

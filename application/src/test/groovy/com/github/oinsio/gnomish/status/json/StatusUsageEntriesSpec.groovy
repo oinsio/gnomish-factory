@@ -57,7 +57,7 @@ class StatusUsageEntriesSpec extends Specification {
         def state = new TaskState(new Position.AtStage("implement"), 0, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def json = new ObjectMapper().readValue(mapper.serialize(StatusReport.build(context, state, null, null)), Map)
+        def json = new ObjectMapper().readValue(mapper.serialize(StatusReport.build(context, state, null, null, [])), Map)
         def entries = json.currentStage.attempts[0].usage
 
         then: 'the executor entry carries its role, name, provenance, wall time, tools and models, no vote'
@@ -96,7 +96,7 @@ class StatusUsageEntriesSpec extends Specification {
         def state = new TaskState(new Position.AtStage("implement"), 0, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
-        def vote = mapper.toDto(StatusReport.build(context, state, null, null)).currentStage().attempts()[0].usage()[1]
+        def vote = mapper.toDto(StatusReport.build(context, state, null, null, [])).currentStage().attempts()[0].usage()[1]
 
         then:
         vote.provenance() == RecordedProvenance.ABSENT

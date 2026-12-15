@@ -81,6 +81,19 @@ public final class ServiceCommitMessages {
         return PREFIX + "task write-confirmed";
     }
 
+    /**
+     * The denials commit's message: fixed, no parameters (FR16 of fix-egress-denial-channel,
+     * design D16). Written when a kept guard's denials no record reports are appended to {@code
+     * task.json}'s interrupted-round denials. Like the tracker-write-confirmed message it is an
+     * audit-trail line, not a parsing contract: no reader of a commit subject names it, and every
+     * one of them answers for it what it answers for any subject it does not name.
+     *
+     * @return {@code "gnomish: task interrupted-denials"}
+     */
+    public static String interruptedDenials() {
+        return PREFIX + "task interrupted-denials";
+    }
+
     private static String eventName(TaskLifecycleEvent event) {
         return switch (event) {
             case STARTED -> "started";

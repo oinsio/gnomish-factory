@@ -45,15 +45,6 @@ final class RecordedDenialMerge {
     }
 
     /**
-     * Whether the branch records any denial of its own. It is what separates "this task never
-     * recorded a denial" from "this task recorded denials whose source is gone" — the second is a
-     * loss worth a marker (FR8, design D6), the first is a quiet task that must show nothing.
-     */
-    boolean recordsAny() {
-        return !recorded.isEmpty();
-    }
-
-    /**
      * {@code read} without the denials the branch already records, in read order.
      *
      * @param read the denials this read returned; never null

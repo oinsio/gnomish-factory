@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.github.oinsio.gnomish.DoNotMutate;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -8,10 +9,19 @@ import org.jspecify.annotations.Nullable;
  * The {@code task.json} v1 contract's top-level shape (design D3): identity,
  * origin, chronological decisions, the terminal {@code outcome}, and {@code
  * lastEscalation} kept separately so it survives an outcome reset on resume
- * (FR5), and the {@code egressCursor} the escalation's drained denials were read
- * up to (FR3 of fix-denial-attribution-durability).
+ * (FR5).
  *
- * <p>Implements FR3, FR4 of add-git-workflow.
+ * <p>No component carries a denial read position (FR10 of fix-egress-denial-channel, design
+ * D10): a document written before that change may carry the read-position field, which
+ * the reader ignores as any unknown field ({@link TaskStateJson#mapper()}), and the next rewrite
+ * drops it.
+ *
+ * <p>{@code interruptedRoundDenials} is additive under contract v1 (FR16 of
+ * fix-egress-denial-channel, design D16): absent reads as empty, and an empty list is not written,
+ * so a task that never had a kept guard's denials keeps the document it had. Both withers carry it,
+ * so a rewrite built from the tip's copy keeps it without a line of its own.
+ *
+ * <p>Implements FR3, FR4 of add-git-workflow; FR10, FR16 of fix-egress-denial-channel.
  *
  * @param version the state-file contract version, {@code 1}
  * @param taskId the opaque task identifier
@@ -30,16 +40,9 @@ import org.jspecify.annotations.Nullable;
  *     reconcile-on-resume reads to complete an orphaned park (FR10 of
  *     add-claim-heartbeat); {@code null}/{@code false} means no park write is
  *     outstanding
- * @param egressCursor the environment's denial read position as it stood when the
- *     escalation beside it was recorded, or {@code null} when there is none —
- *     environment bookkeeping, never task state, and never rendered into {@code
- *     status.json} (FR3 of fix-denial-attribution-durability); additive under
- *     contract v1, so a document written before the field existed binds it to
- *     {@code null} and the run reads its denial source from the start
  * @param baseRef the resolved ref {@code baseCommit} was resolved from, or {@code null} when
  *     unpinned — a legacy document written before the pin existed carries {@code baseCommit} alone
- *     (FR7 of add-base-ref-resolution); additive under contract v1, exactly like {@code
- *     egressCursor}
+ *     (FR7 of add-base-ref-resolution); additive under contract v1
  * @param baseRule the wire token of the {@code BaseRule} tier that produced {@code baseRef}, or
  *     {@code null} when unpinned; always present together with {@code baseRef} (FR7 of
  *     add-base-ref-resolution)
@@ -48,6 +51,8 @@ import org.jspecify.annotations.Nullable;
  *     nothing, and every document written before this field existed binds it to {@code null}, so
  *     resume classifies the name at resume time as it did before (D7 of add-base-ref-resolution,
  *     revised 2026-09-10); additive under contract v1, exactly like {@code baseRef}
+ * @param interruptedRoundDenials the denials of rounds no record reports, each once by its identity,
+ *     in the shape attempt denials have (FR16 of fix-egress-denial-channel); never null
  */
 public record TaskJsonDto(
         int version,
@@ -60,10 +65,14 @@ public record TaskJsonDto(
         @Nullable TaskOutcomeDto outcome,
         @Nullable EscalationReportDto lastEscalation,
         @Nullable Boolean trackerWritePending,
-        @Nullable EgressCursorDto egressCursor,
         @Nullable String baseRef,
         @Nullable String baseRule,
-        @Nullable String baseKind) {
+        @Nullable String baseKind,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<StateDenialDto> interruptedRoundDenials) {
+
+    public TaskJsonDto {
+        interruptedRoundDenials = StateDenialMapper.absentAsEmpty(interruptedRoundDenials);
+    }
 
     /**
      * This document with the tracker-write-pending marker set to {@code pending} and every other
@@ -72,8 +81,7 @@ public record TaskJsonDto(
      *
      * <p>A wither rather than a re-listed canonical constructor at each rewrite site (design D8 of
      * fix-denial-attribution-durability): a positional rebuild silently drops whatever field the
-     * contract gained since it was written, which is exactly how the denial cursor was erased on
-     * {@code state.json}'s RESUMED rewrite.
+     * contract gained since it was written.
      *
      * <p>PIT documented exception (`.claude/rules/testing.md`, JVMTI redefinition limit):
      * {@code @DoNotMutate} because PIT's Gregor engine crashes its own minion JVM (RUN_ERROR, not
@@ -98,22 +106,21 @@ public record TaskJsonDto(
                 outcome,
                 lastEscalation,
                 pending,
-                egressCursor,
                 baseRef,
                 baseRule,
-                baseKind);
+                baseKind,
+                interruptedRoundDenials);
     }
 
     /**
-     * This document with the environment's denial read position replaced and every other field
-     * carried forward verbatim — how the {@code cannotExecute} park attaches the position its
-     * drained denials were read up to, in the same commit as the escalation (FR3 of
-     * fix-denial-attribution-durability).
+     * This document with its interrupted-round denials replaced and every other field carried
+     * forward verbatim — the denials commit's document (design D16 of fix-egress-denial-channel),
+     * which keeps the registered outcome as written rather than rebuilding it from a domain value.
      *
-     * @param cursor the position to record, or {@code null} for "no cursor to resume from"
-     * @return this document with the cursor replaced
+     * @param denials the whole new list
+     * @return this document with the list replaced
      */
-    public TaskJsonDto withEgressCursor(@Nullable EgressCursorDto cursor) {
+    public TaskJsonDto withInterruptedRoundDenials(List<StateDenialDto> denials) {
         return new TaskJsonDto(
                 version,
                 taskId,
@@ -125,9 +132,9 @@ public record TaskJsonDto(
                 outcome,
                 lastEscalation,
                 trackerWritePending,
-                cursor,
                 baseRef,
                 baseRule,
-                baseKind);
+                baseKind,
+                denials);
     }
 }

@@ -6,12 +6,10 @@ import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
-import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.subprocess.Termination;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.List;
 
 /**
@@ -40,10 +38,11 @@ import java.util.List;
  *
  * <p>A refusal moves nothing factory-side and throws; the box's {@code HEAD} then names the refused
  * commit, so the round's state commit is not on the registered commit and its parent-check aborts the
- * task. The {@code state.json} carries the registered commit's denial cursor unchanged
- * ({@link EnvironmentRoundDocuments#state}).
+ * task. The {@code state.json} is rendered from the state alone, with no denial read position
+ * ({@link EnvironmentRoundDocuments#state}; FR10 of fix-egress-denial-channel).
  *
- * <p>Implements FR2, FR20, NFR-R1 of migrate-verify-to-executor-contract.
+ * <p>Implements FR2, FR20, NFR-R1 of migrate-verify-to-executor-contract; FR10 of
+ * fix-egress-denial-channel.
  */
 final class InBoxPendingCommit {
 
@@ -90,11 +89,7 @@ final class InBoxPendingCommit {
         String taskId = write.taskId();
         AttemptKey key = write.key();
         String registered = round.registered();
-        // Read only: the writer here builds nothing, it carries the registered commit's cursor forward.
-        var cursor = new TaskLifecycleCommitWriter(
-                        gitObjects, TaskLifecycleCommitWriter.FACTORY_IDENTITY, Instant.EPOCH, epochs)
-                .tipStateCursor(taskId, ObjectId.of(registered));
-        byte[] stateBytes = EnvironmentRoundDocuments.state(taskId, key, state, cursor);
+        byte[] stateBytes = EnvironmentRoundDocuments.state(taskId, key, state);
         String scratch = environment.scratchRoot();
         String statePath = scratch + "/gnomish-pending-state.json";
         environment.putFile(statePath, stateBytes);

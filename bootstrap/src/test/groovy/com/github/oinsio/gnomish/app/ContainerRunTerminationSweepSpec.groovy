@@ -40,7 +40,7 @@ class ContainerRunTerminationSweepSpec extends Specification {
         def support = new ContainerRunSupport(new GitProcessRunner(), tempDir, 'T-1', environments, pass, ClaimEpochSource.NONE)
 
         when:
-        ContainerRunTermination.sweepOrphans(support)
+        support.sweepOrphans()
 
         then:
         calls.size() == 1
@@ -56,7 +56,7 @@ class ContainerRunTerminationSweepSpec extends Specification {
                 new GitProcessRunner(), tempDir, 'T-1', environments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
 
         when:
-        ContainerRunTermination.sweepOrphans(support)
+        support.sweepOrphans()
 
         then:
         noExceptionThrown()
@@ -90,7 +90,7 @@ class ContainerRunTerminationSweepSpec extends Specification {
         logbackLogger.addAppender(appender)
 
         when:
-        ContainerRunTermination.sweepOrphans(support)
+        support.sweepOrphans()
 
         then:
         appender.list.any {

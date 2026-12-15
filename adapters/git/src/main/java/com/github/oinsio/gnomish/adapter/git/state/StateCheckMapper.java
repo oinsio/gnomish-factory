@@ -23,8 +23,11 @@ import org.jspecify.annotations.Nullable;
  * StateStopMapper} and {@link StatePendingPollMapper} were, to keep that file within the project's
  * file-size invariant.
  *
+ * <p>The check's denials go both ways through {@link StateDenialMapper}, the one denial shape of
+ * the state file (FR15 of fix-egress-denial-channel).
+ *
  * <p>Implements FR3, FR4 of add-git-workflow; FR7 of migrate-verify-to-executor-contract; FR6 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR15, NFR-R2 of fix-egress-denial-channel.
  *
  * <p>An {@link UntrustedExit} (design D2 of type-untrusted-text): a check's label and a
  * cannot-verify's reason and details are written verbatim into {@code state.json}; the read side
@@ -39,6 +42,7 @@ final class StateCheckMapper {
         long durationMillis = check.duration().toMillis();
         String label = check.checkRef().label().raw();
         String severity = check.severity().wire();
+        List<StateDenialDto> denials = StateDenialMapper.toDtos(check.denials());
         return switch (check.verdict()) {
             case Verdict.Pass pass ->
                 new StateCheckDto(
@@ -49,7 +53,8 @@ final class StateCheckMapper {
                         null,
                         null,
                         pass.runUrl(),
-                        severity);
+                        severity,
+                        denials);
             case Verdict.Fail fail ->
                 new StateCheckDto(
                         label,
@@ -59,7 +64,8 @@ final class StateCheckMapper {
                         null,
                         null,
                         null,
-                        severity);
+                        severity,
+                        denials);
             case Verdict.CannotVerify cannotVerify ->
                 new StateCheckDto(
                         label,
@@ -69,7 +75,8 @@ final class StateCheckMapper {
                         cannotVerify.reason().raw(),
                         cannotVerify.details().raw(),
                         null,
-                        severity);
+                        severity,
+                        denials);
         };
     }
 
@@ -90,7 +97,12 @@ final class StateCheckMapper {
                                 UntrustedText.branchDocument(Objects.requireNonNull(dto.details(), "details")));
                     default -> throw new IllegalArgumentException("Unknown Verdict: " + dto.verdict());
                 };
-        return new CheckResult(ref, verdict, Duration.ofMillis(dto.durationMillis()), severityOf(dto.severity()));
+        return new CheckResult(
+                ref,
+                verdict,
+                Duration.ofMillis(dto.durationMillis()),
+                severityOf(dto.severity()),
+                StateDenialMapper.fromDtos(dto.denials()));
     }
 
     /** The severity a recorded token names; an absent token is a pre-severity record's default. */

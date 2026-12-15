@@ -1,6 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git
 
-import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
+import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
@@ -9,10 +9,10 @@ import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
-import com.github.oinsio.gnomish.sandbox.DenialCursor
+import com.github.oinsio.gnomish.gitobjects.TreeEdit
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -24,13 +24,16 @@ import spock.lang.TempDir
  * FR8 of harden-verification-integrity (design D19): a sandboxed round's state commit is built from
  * objects in the factory clone — the round's last registered commit's tree with {@code state.json}
  * and the trace replaced, that commit its only parent, the branch and the register moved together —
- * with no write into the round box and no fetch from it; and a resume that recorded no round box
- * (an interrupted verification) carries the registered commit's denial cursor forward.
+ * with no write into the round box and no fetch from it; and the registered commit's document gives
+ * the state commit no denial read position (FR10 of fix-egress-denial-channel): the seed's
+ * {@code state.json} carries one ({@code SEED_STATE}).
  */
 class StateCommitOutsideBoxSpec extends Specification implements InBoxPendingRound {
 
     static final String TRACE = '.gnomish-task/attempts/implement/1/trace.jsonl'
-    static final DenialCursor CURSOR = new DenialCursor('sha256:guard', '2026-11-30T10:00:00.000000001Z')
+    /** The read position an earlier contract wrote into {@code state.json}: its source and position. */
+    static final String OLD_SOURCE = 'sha256:guard'
+    static final String OLD_POSITION = '2026-11-30T10:00:00.000000001Z'
 
     @TempDir
     Path tempDir
@@ -50,13 +53,30 @@ class StateCommitOutsideBoxSpec extends Specification implements InBoxPendingRou
         new EnvironmentAttemptPersistence(view, runner, cloneDir, objects, rounds, ClaimEpochSource.NONE, new VirtualClock())
     }
 
-    private def cursorAt(String commit) {
-        StateJsonMapper.readDto(UntrustedText.branchDocument(gitOutput(cloneDir, 'show', commit + ':' + STATE))).egressCursor()
+    private boolean carriesReadPosition(String commit) {
+        gitOutput(cloneDir, 'show', commit + ':' + STATE).contains('egressCursor')
+    }
+
+    /**
+     * Rewrites the registered commit's {@code state.json} with the read position an earlier contract
+     * wrote, landed with its register, so the next round sits on a tip whose document carries it.
+     */
+    private void plantReadPosition() {
+        def mapper = TaskStateJson.mapper()
+        def tree = mapper.readTree(gitOutput(cloneDir, 'show', registered() + ':' + STATE))
+        tree.putObject('egressCursor').put('source', OLD_SOURCE).put('position', OLD_POSITION)
+        def objects = GitObjects.open(cloneDir.resolve('.git'), Files.createDirectories(tempDir.resolve('plant-tmp')))
+        new RegisteredCommitWrite(objects, ClaimEpochSource.NONE, new VirtualClock()).land(
+                TASK, 'gnomish: round implement#1', registered(),
+                [
+                    new TreeEdit.PutFile(STATE, mapper.writeValueAsString(tree).getBytes(StandardCharsets.UTF_8))
+                ])
     }
 
     // Scenario: git/git-task-persistence / The round's record is built outside the box
+    // Scenario: git/git-task-persistence / No written document carries a read position
     def "FR8: the state commit is the registered commit's tree with state.json and the trace replaced, and the box is not written"() {
-        given: 'a round box whose in-memory read position is known and which fails any write, exec or harvest'
+        given: 'a round box which fails any write, exec or harvest'
         def boxHead = gitOutput(box.workingCopy, 'rev-parse', 'HEAD')
         def stopped = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('stopped'))) {
                     @Override
@@ -79,7 +99,6 @@ class StateCommitOutsideBoxSpec extends Specification implements InBoxPendingRou
                         throw new AssertionError('harvest from the stopped box')
                     }
                 }
-        stopped.denialCursor = CURSOR
 
         when:
         persistenceOver({
@@ -95,22 +114,25 @@ class StateCommitOutsideBoxSpec extends Specification implements InBoxPendingRou
         gitOutput(cloneDir, 'log', '-1', '--format=%s', stateCommit) == 'gnomish: round implement#1'
         gitOutput(cloneDir, 'show', stateCommit + ':' + TRACE).contains('bash')
 
-        and: 'the state carries the round box\'s read position'
-        cursorAt(stateCommit).position() == CURSOR.position()
+        and: 'the registered commit carried a read position; the state carries none'
+        carriesReadPosition(snapshot)
+        !carriesReadPosition(stateCommit)
 
         and: 'the round box\'s working copy is where the snapshot left it'
         gitOutput(box.workingCopy, 'rev-parse', 'HEAD') == boxHead
     }
 
-    // An interrupted verification resumes with no round box (design D11): the denial position is the
-    //     registered commit's, carried forward, so the record never leads the denials it delimits.
-    def "FR8: with no round box recorded the state commit carries the registered commit's denial cursor forward"() {
-        given: 'round 1 closed with a cursor, and round 2 snapshotted in a box of its own'
-        box.denialCursor = CURSOR
+    // FR10 of fix-egress-denial-channel: an interrupted verification resumes with no round box
+    //     (design D11 of harden-verification-integrity); its state commit takes nothing from the
+    //     registered commit's document, whose read position an earlier contract wrote
+    // Scenario: git/git-task-persistence / No written document carries a read position
+    def "FR10: with no round box recorded the state commit carries no read position over a tip whose state.json has one"() {
+        given: 'round 1 closed over the seed, its state.json given the old read position again, and round 2 snapshotted'
         persistenceOver({
             -> Optional.of(box as com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment)
         })
         .persist(TASK, RoundStates.recorded(trace(1).key()), trace(1))
+        plantReadPosition()
         def next = boxOver(new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('next'))))
         new File(next.workingCopy.toFile(), 'more.txt').text = 'more work'
         def second = new EnvironmentRoundSnapshot(next, runner, cloneDir, OpenedRound.reopen(rounds, cloneDir, BRANCH))
@@ -123,8 +145,8 @@ class StateCommitOutsideBoxSpec extends Specification implements InBoxPendingRou
 
         then:
         parentsOf(tip()) == second
-        cursorAt(tip()).position() == CURSOR.position()
-        cursorAt(tip()).source() == CURSOR.source()
+        carriesReadPosition(second)
+        !carriesReadPosition(tip())
     }
 
     // FR23 of add-sandbox-core, D19: with no harvested state commit left to disagree with the record,

@@ -3,9 +3,6 @@ package com.github.oinsio.gnomish.sandbox.environment
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.DenialCursor
-import com.github.oinsio.gnomish.sandbox.DenialRead
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
 import com.github.oinsio.gnomish.sandbox.LawDir
@@ -79,43 +76,19 @@ class LeasedEnvironmentSpec extends Specification {
         seenHandle.is(handle)
     }
 
-    // FR6: readDenials is the leased box's own delta AND its position, not the port's empty default
-    def "readDenials comes from the leased environment, findings and position together"() {
+    // FR6: readDenials is the leased box's own delta, not the port's empty default
+    // FR10 of fix-egress-denial-channel: the denials come back alone, no position beside them
+    // Scenario: sandbox/execution-environment / A delegating view forwards the denial surface
+    def "readDenials comes from the leased environment"() {
         given:
         def denial = new Finding('egress denied: POST paste.example/x', 'paste.example', null)
-        def cursor = new DenialCursor('guard-abc', '2026-08-28T10:00:00.000000001Z')
 
         when:
         def read = leased.readDenials()
 
         then:
-        1 * box.readDenials() >> new DenialRead([Denial.unidentified(denial)], Optional.of(cursor))
-        read.denials()*.finding() == [denial]
-        read.positionAfter().get().is(cursor)
-    }
-
-    // FR6: the cursor the factory commits with an attempt is the leased box's, not an empty default
-    def "denialCursor comes from the leased environment"() {
-        given:
-        def cursor = new DenialCursor('guard-abc', '2026-08-28T10:00:00.000000001Z')
-
-        when:
-        def read = leased.denialCursor()
-
-        then:
-        1 * box.denialCursor() >> Optional.of(cursor)
-        read.get().is(cursor)
-    }
-
-    // FR6: a restore offer reaches the leased box — swallowed here, no resume would ever position
-    def "restoreDenials reaches the leased environment"() {
-        given:
-        def cursor = new DenialCursor('guard-abc', '2026-08-28T10:00:00.000000001Z')
-
-        when:
-        leased.restoreDenials(DenialRestoration.at(cursor))
-        then:
-        1 * box.restoreDenials(DenialRestoration.at(cursor))
+        1 * box.readDenials() >> [Denial.unidentified(denial)]
+        read*.finding() == [denial]
     }
 
     // FR12: the lease owns the lifecycle — the view refuses materialize and dispose

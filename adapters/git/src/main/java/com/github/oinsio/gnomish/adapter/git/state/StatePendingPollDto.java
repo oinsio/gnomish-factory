@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,8 +20,14 @@ import org.jspecify.annotations.Nullable;
  * StatePendingPollMapper#fromDtos} can refuse a missing field as a malformed state file rather
  * than the binder failing with a generic message.
  *
+ * <p>{@code denials} are the egress denials of the requests of the subject that answered {@code
+ * pending}, in the one denial shape attempts use ({@link StateDenialMapper}), so the poll that
+ * answers the check in any process joins them into its result; written on every element, possibly
+ * empty, as an attempt's list is, and absent from an element written before it existed, which reads
+ * as an empty list (FR15, NFR-R2 of fix-egress-denial-channel).
+ *
  * <p>Implements FR2, FR20 of migrate-verify-to-executor-contract; FR10, NFR-R3 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR15, NFR-R2 of fix-egress-denial-channel.
  *
  * @param subject the subject's wire token, {@code check} or {@code round}; {@code null} in an
  *     element written before the token existed
@@ -29,6 +36,8 @@ import org.jspecify.annotations.Nullable;
  * @param token the round token's commit id; {@code null} in the in-place run
  * @param key the pending key, as the leaf's {@code PendingKey} value
  * @param since the instant the first {@code pending} answer was taken, ISO-8601 UTC
+ * @param denials the denials of the subject's pending requests; empty when there were none or the
+ *     element predates the field
  */
 public record StatePendingPollDto(
         @Nullable String subject,
@@ -36,7 +45,12 @@ public record StatePendingPollDto(
         @Nullable Integer attempt,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable String token,
         @Nullable String key,
-        @Nullable String since) {
+        @Nullable String since,
+        List<StateDenialDto> denials) {
+
+    public StatePendingPollDto {
+        denials = StateDenialMapper.absentAsEmpty(denials);
+    }
 
     /**
      * The check's identity in full: unlike the checks list, which carries the label only, the

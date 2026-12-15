@@ -133,7 +133,7 @@ class AttemptChangesFlowSpec extends PendingRoundFlowSpecBase {
             box
         }, runner, clone, TASK, cell)
         def pieces = new SandboxRunPieces(new SandboxRoundEnvironmentSource(roundBox, TestLaws.empty(), runner, clone, TASK, cell, clock),
-                null, null, objects(), new RemoteAttemptDelivery(runner, clone, TASK), cell,
+                NoCommandCheckEnvironments.SOURCE, null, objects(), new RemoteAttemptDelivery(runner, clone, TASK), cell,
                 interrupted(listed.range().attempt().hex()), RuntimeDiskProbe.noRuntime(), GitAttemptChanges.in(runner, clone))
         def resumed = newAssembly(FakeAgentSupport.propertiesFor('plain-round'), VirtualTimeEquipment.on(clock)).withSandbox(pieces)
 

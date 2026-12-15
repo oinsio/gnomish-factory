@@ -88,7 +88,7 @@ public final class SandboxLifecycleSweep {
         // epoch the book still holds when it is read here (ADR 0021, decisions 5 and 7).
         OwnershipPass ownershipPass = ownership.afterListing(thresholds.minimumAge());
 
-        containers.forEach(o -> evaluateContainer(o, ownershipPass, now, thresholds));
+        containers.forEach(o -> evaluateContainer(o, ownershipPass, now, thresholds, mainBoxKeysWithContainer));
         volumes.forEach(o -> evaluateRemnant(o, ownershipPass, now, thresholds, mainBoxKeysWithContainer));
         networks.forEach(o -> evaluateRemnant(o, ownershipPass, now, thresholds, mainBoxKeysWithContainer));
     }
@@ -105,7 +105,8 @@ public final class SandboxLifecycleSweep {
             ListedDockerObject object,
             OwnershipPass ownershipPass,
             Instant now,
-            SandboxLifecycleThresholds thresholds) {
+            SandboxLifecycleThresholds thresholds,
+            Set<String> mainBoxKeysWithContainer) {
         SandboxLifecycleClassification c = SandboxLifecycleClassification.of(object);
         if (c == null) {
             return;
@@ -115,7 +116,8 @@ public final class SandboxLifecycleSweep {
         // verdict", FR12 of harden-logging-observability).
         reader.containerTiming(object.name())
                 .ifPresentOrElse(
-                        timing -> decision.decideContainer(object, c, timing, ownershipPass, now, thresholds),
+                        timing -> decision.decideContainer(
+                                object, c, timing, ownershipPass, now, thresholds, mainBoxKeysWithContainer),
                         () -> decision.skipUnreadable(object, c, "container timing could not be read"));
     }
 

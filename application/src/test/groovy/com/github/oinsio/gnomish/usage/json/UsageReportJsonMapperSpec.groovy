@@ -39,7 +39,7 @@ class UsageReportJsonMapperSpec extends Specification {
         def checks = [
             new CheckResult(new CheckRef(0, UntrustedText.manifest('tests')), new Verdict.Fail([
                 new Finding('boom', 'Foo.java:10', null)
-            ]), Duration.ofMillis(500), Severity.BLOCKING)
+            ]), Duration.ofMillis(500), Severity.BLOCKING, [])
         ]
         def executorUsage = new ExecutorUsage(Duration.ofMillis(1500),
                 [
@@ -105,7 +105,7 @@ class UsageReportJsonMapperSpec extends Specification {
         ])
         def attempt = AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.parse('2026-07-18T09:00:00Z'),
                 [
-                    new CheckResult(new CheckRef(0, UntrustedText.manifest('lint')), pass, Duration.ofMillis(5), Severity.BLOCKING)
+                    new CheckResult(new CheckRef(0, UntrustedText.manifest('lint')), pass, Duration.ofMillis(5), Severity.BLOCKING, [])
                 ],
                 ExecutorUsage.none(), [], Stop.none())
 
@@ -143,7 +143,7 @@ class UsageReportJsonMapperSpec extends Specification {
             new Verdict.CannotVerify(UntrustedText.factory('r'), UntrustedText.factory('d'))
         ]
         def checks = verdicts.collect {
-            new CheckResult(new CheckRef(0, UntrustedText.manifest('lint')), it, Duration.ZERO, severity)
+            new CheckResult(new CheckRef(0, UntrustedText.manifest('lint')), it, Duration.ZERO, severity, [])
         }
         def attempt = AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.parse('2026-07-18T09:00:00Z'), checks,
                 ExecutorUsage.none(), [], Stop.none())

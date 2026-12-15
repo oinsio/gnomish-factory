@@ -72,6 +72,12 @@ class EnvironmentSelfCheckSpec extends Specification {
             if (args == GuardCommands.inspectRuntime(BoxNames.name('k1'))) {
                 return DockerResult.of(0, 'runc\n', '')
             }
+            if (args == GuardCommands.guardLogs(BoxNames.name('k1'), GuardRecords.TAIL_LINES)) {
+                // design D6 of fix-egress-denial-channel: the denied probe's refusal, read back as its record
+                return DockerResult.of(0, '', GuardRecordLines.lines([
+                    GuardRecordLines.line('selfcheck', [seq: 1])
+                ]))
+            }
             DockerResult.of(0, '', '')
         }
         environment.onExec = probes

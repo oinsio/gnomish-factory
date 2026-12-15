@@ -50,14 +50,14 @@ class ProviderConditionCloserProofSpec extends Specification {
         name | end || proves
         'completed, reported' | executed(new ExecutionResult.Completed(), REPORTED) || true
         'decision request, reported' | decisionRequest(REPORTED) || true
-        'decided, reported' | new RoundEnd.Consulted(new ConsultOutcome.Decided(UntrustedText.agent('a'), null, REPORTED)) || true
-        'cannot decide, reported' | new RoundEnd.Consulted(new ConsultOutcome.CannotDecide(UntrustedText.agent('no'), REPORTED)) || true
+        'decided, reported' | new RoundEnd.Consulted(new ConsultOutcome.Decided(UntrustedText.agent('a'), null, REPORTED, [])) || true
+        'cannot decide, reported' | new RoundEnd.Consulted(new ConsultOutcome.CannotDecide(UntrustedText.agent('no'), REPORTED, [])) || true
         'completed, usage absent' | executed(new ExecutionResult.Completed(), ABSENT) || false
         'decision request, usage absent' | decisionRequest(ABSENT) || false
         'failed, reported' | executed(failed(), REPORTED) || false
         'pending, reported' | executed(pending(), REPORTED) || false
-        'decided, usage absent' | new RoundEnd.Consulted(new ConsultOutcome.Decided(UntrustedText.agent('a'), null, ABSENT)) || false
-        'cannot decide, usage absent' | new RoundEnd.Consulted(new ConsultOutcome.CannotDecide(UntrustedText.agent('no'), ABSENT)) || false
-        'cannot consult, reported' | new RoundEnd.Consulted(new ConsultOutcome.CannotConsult(UntrustedText.agent('down'), REPORTED)) || false
+        'decided, usage absent' | new RoundEnd.Consulted(new ConsultOutcome.Decided(UntrustedText.agent('a'), null, ABSENT, [])) || false
+        'cannot decide, usage absent' | new RoundEnd.Consulted(new ConsultOutcome.CannotDecide(UntrustedText.agent('no'), ABSENT, [])) || false
+        'cannot consult, reported' | new RoundEnd.Consulted(new ConsultOutcome.CannotConsult(UntrustedText.agent('down'), REPORTED, [])) || false
     }
 }

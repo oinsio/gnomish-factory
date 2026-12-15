@@ -1,16 +1,15 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport;
-import com.github.oinsio.gnomish.sandbox.DenialCursor;
-import com.github.oinsio.gnomish.sandbox.DenialRead;
-import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import com.github.oinsio.gnomish.sandbox.ExecCommand;
 import com.github.oinsio.gnomish.sandbox.ExecHandle;
 import com.github.oinsio.gnomish.sandbox.LawDir;
 import com.github.oinsio.gnomish.sandbox.SealedTree;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -164,33 +163,12 @@ public final class SelfCheckedEnvironment implements TaskExecutionEnvironment {
     }
 
     /**
-     * The guard's denials since the previous call — the per-round delta the guard's
-     * own cursor maintains — paired with the position after them (design D7 of
-     * fix-denial-attribution-durability), best-effort (an unreadable log reads as
+     * The guard's denials since the previous call — the per-round delta the guard
+     * keeps in memory per guard start — best-effort (an unreadable log reads as
      * empty, never a failure; NFR-R1 of fix-denial-report-attachment).
      */
     @Override
-    public DenialRead readDenials() {
+    public List<Denial> readDenials() {
         return guard.readDenials();
-    }
-
-    /**
-     * The guard's read position, for the factory to commit with the attempt it
-     * delimits (FR5 of fix-denial-report-attachment).
-     */
-    @Override
-    public Optional<DenialCursor> denialCursor() {
-        return guard.denialCursor();
-    }
-
-    /**
-     * Offers the branch tip's recorded denial position and identities to the guard,
-     * which applies the position only if it names the guard's live container (FR5 of
-     * fix-denial-report-attachment) and merges every read against the identities (FR7
-     * of fix-denial-attribution-durability).
-     */
-    @Override
-    public void restoreDenials(DenialRestoration restoration) {
-        guard.restoreDenials(restoration);
     }
 }

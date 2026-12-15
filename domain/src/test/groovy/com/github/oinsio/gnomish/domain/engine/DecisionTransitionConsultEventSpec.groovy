@@ -52,8 +52,8 @@ class DecisionTransitionConsultEventSpec extends DecisionTransitionSpecBase {
         where:
         kind | decides | outcome | recorded
         'decided' | true | decided() | RecordedConsult.Decided
-        'cannot-decide' | false | new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule covers it'), CONSULT_USAGE) | RecordedConsult.CannotDecide
-        'cannot-consult' | false | new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), ExecutorUsage.none()) | RecordedConsult.CannotConsult
+        'cannot-decide' | false | new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule covers it'), CONSULT_USAGE, []) | RecordedConsult.CannotDecide
+        'cannot-consult' | false | new ConsultOutcome.CannotConsult(UntrustedText.factory('transport error'), ExecutorUsage.none(), []) | RecordedConsult.CannotConsult
     }
 
     def "NFR-O1: a request on a stage with no arbiter is no consult and emits no event"() {

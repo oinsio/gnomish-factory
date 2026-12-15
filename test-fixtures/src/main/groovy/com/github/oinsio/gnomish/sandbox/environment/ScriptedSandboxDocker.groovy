@@ -3,12 +3,12 @@ package com.github.oinsio.gnomish.sandbox.environment
 import com.github.oinsio.gnomish.adapter.git.ContainerHarvestFetch
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
+import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
@@ -38,6 +38,17 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
      * whose parse it wants to assert on.
      */
     String guardLog = ''
+
+    /**
+     * The guard log's record stream, its stderr half (design D1 of fix-egress-denial-channel): by
+     * default the addon's {@code selfcheck} record of the denied probe, so every self-check reads it
+     * back (design D6); its start is its own, so a scenario's records may number from one.
+     */
+    String guardRecords = PROBE_RECORD
+
+    /** The addon's {@code selfcheck} record of the denied-destination probe, ended by a line break. */
+    static final String PROBE_RECORD = '{"gnomish":"egress","v":1,"start":"' + 'f' * 32 +
+    '","seq":1,"type":"selfcheck","kind":"http","host":"' + EnvironmentSelfCheck.DENIED_PROBE_HOST + '","port":80}\n'
 
     /**
      * What a {@code docker exec} of the agent CLI inside the box prints — the round's stream-json.
@@ -132,7 +143,7 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
                 return DockerResult.of(0, 'runc\n', '') // runtime matches the configured default
             }
             if (args[0] == 'logs') {
-                return DockerResult.of(0, guardLog, '') // the guard's denial log, scripted per scenario
+                return DockerResult.of(0, guardLog, guardRecords) // the guard's log, scripted per scenario
             }
             DockerResult.of(0, '', '')
         }
@@ -167,9 +178,9 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
      * Builds a per-task {@link ContainerEnvironments} over this scripted docker —
      * the daemon-free stand-in for {@code ContainerEnvironmentFactory.forTask}, exposed
      * here because the seam constructor and {@code DockerCli} are package-private.
-     * {@code restoration} is what every round environment built here is offered (FR17 of
-     * make-checkpoint-gate-durable); a spec whose flow reads the branch tip passes the
-     * production supplier, the rest keep the default of nothing recorded.
+     * {@code recorded} is the identities the tip records, read by the settlement of kept boxes
+     * (design D10, D13 of fix-egress-denial-channel); a spec whose flow reads the branch tip
+     * passes the production supplier, the rest keep the default of nothing recorded.
      */
     ContainerEnvironments environments(
             String key,
@@ -177,8 +188,8 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
             SandboxProperties sandbox,
             Path guardRoot,
             RunOwnership ownership = StampFixture.manual(PROJECT),
-            Supplier<DenialRestoration> restoration = {
-                -> DenialRestoration.none()
+            Supplier<Set<DenialIdentity>> recorded = {
+                -> [] as Set<DenialIdentity>
             }) {
         def timing = new BoxTiming(new TimeEquipment(
                         // A fixed instant git accepts as a commit date (the epoch is rejected), never the
@@ -195,7 +206,7 @@ class ScriptedSandboxDocker extends RecordingDockerCli {
                 } as ContainerHarvest),
                 ChildEnvAllowlist.none(),
                 ownership,
-                restoration,
+                recorded,
                 [])
     }
 

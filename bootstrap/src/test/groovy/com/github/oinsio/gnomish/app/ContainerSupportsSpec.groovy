@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.run.ContainerRuntimeProbe
 import com.github.oinsio.gnomish.app.port.secrets.SecretsProvider
 import com.github.oinsio.gnomish.app.port.secrets.fake.MapSecretsProvider
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership
+import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
@@ -60,18 +61,27 @@ class ContainerSupportsSpec extends Specification implements BareGitRepoFixture,
     }
 
     // FR20: the lifecycle pass is built with the mode's factory, not per run — two runs of one mode
-    // sweep through the very same pass.
+    // sweep through the very same pass. Observed by the sweep itself: the mode's factory, its pass
+    // replaced by one that records, hands that pass to every run it creates.
     def "two runs of one mode share the mode's sandbox lifecycle pass"() {
         given:
-        def manual = newSupports().manualSupport()
+        def manual = (ContainerRunSupportFactory) newSupports().manualSupport()
+        List<Path> swept = []
+        SandboxLifecyclePass recording = { Path dir, SweepOwnership ownership ->
+            swept << dir
+            ''
+        }
+        def mode = new ContainerRunSupportFactory(
+                manual.childEnv(), manual.subsections(), manual.ownershipMode(), manual.epochs(), manual.scope(),
+                manual.sandboxProperties(), manual.factoryProperties(), manual.environments(), recording,
+                manual.reclaimOwnership())
 
         when:
-        def first = (ContainerRunSupport) manual.create(cloneDir, 'T-1', pipeline(), [])
-        def second = (ContainerRunSupport) manual.create(cloneDir, 'T-2', pipeline(), [])
+        mode.create(cloneDir, 'T-1', pipeline(), []).sweepOrphans()
+        mode.create(cloneDir, 'T-2', pipeline(), []).sweepOrphans()
 
         then:
-        first.sandboxLifecyclePass.is(second.sandboxLifecyclePass)
-        first.sandboxLifecyclePass.is(((ContainerRunSupportFactory) manual).sandboxLifecyclePass())
+        swept == [cloneDir, cloneDir]
     }
 
     // FR19, FR20: one environment factory per mode, holding the installation's own settings, and

@@ -249,8 +249,8 @@ With no operator binding configured, stages SHALL bind to the container adapter.
 - **THEN** the run refuses with the explanatory error and no process executes on the host
 
 ### Requirement: Denial findings readable through the port
-The `TaskExecutionEnvironment` port SHALL expose the environment's egress denial findings as structured findings, so consumers reach denials through the contract without knowing the adapter. Each finding SHALL be paired with its source-assigned identity — the denial source's own event timestamp and the source identity — so consumers can merge re-reads idempotently.
-**Implements**: FR1, NFR-R1 of fix-denial-report-attachment; FR7 of fix-denial-attribution-durability
+The `TaskExecutionEnvironment` port SHALL expose the environment's egress denial findings as structured findings, so consumers reach denials through the contract without knowing the adapter. Each finding SHALL be paired with its source-assigned identity — the id of the guard start that recorded it and the sequence number that start assigned — so consumers can merge re-reads idempotently. The port SHALL expose no read position and SHALL accept none.
+**Implements**: FR1, NFR-R1 of fix-denial-report-attachment; FR7 of fix-denial-attribution-durability; FR3, FR10, NFR-R1 of fix-egress-denial-channel
 
 #### Scenario: Sandboxed environment surfaces its guard denials
 - **WHEN** a consumer holding the port type asks a sandboxed environment for denial findings after a round with a denied request
@@ -268,46 +268,13 @@ The `TaskExecutionEnvironment` port SHALL expose the environment's egress denial
 - **WHEN** the denial source is missing or unreadable when an attempt is recorded and its report is built
 - **THEN** the attempt and the report carry an empty denial list, and neither fails because of the denial source
 
-### Requirement: Denial read position survives the process
-The denial findings a round receives are the delta since the previous read, tracked by a cursor the environment advances. The `TaskExecutionEnvironment` port SHALL expose that cursor — a read position paired with the identity of the source it was read from — so the factory can commit it with the attempt it delimits, and SHALL accept a cursor committed by an earlier lease before the first read of the current one.
-**Implements**: FR17 of make-checkpoint-gate-durable; FR5 of fix-denial-report-attachment; FR6 of fix-denial-attribution-durability; FR9 of harden-verification-integrity
-**Notes**: The cursor must survive the process because a denial source outlives the factory process that created it. A restored cursor is an offer, not an instruction.
-
-#### Scenario: A resumed lease reports only its own rounds' denials
-- **WHEN** an environment is offered the cursor committed by an earlier lease, naming the denial source it is now attached to, and its first round closes
-- **THEN** it reports only the denials recorded after that position, not those the source still holds from earlier rounds
-
-#### Scenario: A cursor from another denial source is ignored
-- **WHEN** an environment is offered a cursor whose source identity is not its own live denial source — a resume on another machine, or onto a recreated source
-- **THEN** the position is ignored and the environment reads its own source from the beginning, so no real denial is filtered out of the report
-
-#### Scenario: Guard-less environment has no cursor
-- **WHEN** a host (non-sandboxed) environment is asked for its denial cursor, or offered one
-- **THEN** it exposes none and accepts the offer without failing
-
 #### Scenario: A delegating view forwards the denial surface
-- **WHEN** the factory reads the denial cursor, reads findings, or restores a cursor through a delegating view of the port over a guard-backed environment
-- **THEN** the delegate's real answers come back — never the interface defaults — and the committed state carries the cursor the delegate reported
+- **WHEN** the factory reads denial findings through a delegating view of the port over a guard-backed environment
+- **THEN** the delegate's real answer comes back — never the interface default
 
-#### Scenario: A reattached box carries the recorded position
-- **WHEN** a container-mode task is resumed while the guard of its kept box survives, and the branch tip records a denial cursor naming that guard and the identities reported with it
-- **THEN** the resume's read of that guard starts from the recorded position, so no denial the record already reported is read again, and the next round's box reads its own guard from the beginning
-
-#### Scenario: The offer is read when the box is built, not when the run was assembled
-- **WHEN** a lifecycle commit that moves the recorded cursor lands between the run's assembly and the first environment build
-- **THEN** the environment is offered the position the tip records at build time
-
-#### Scenario: Every box build carries the offer
-- **WHEN** a container round environment is built — for a round's open, for a round restored from its pending record, or as the first box before any round
-- **THEN** the one component that builds container round environments makes the offer as part of the build, from the branch tip as it stands at that moment
-
-#### Scenario: No separate offering step exists
-- **WHEN** a caller obtains a container round environment through the run-support surface
-- **THEN** the surface offers no separate step to offer a cursor, and the environment the round's live box hands out already carries the offer
-
-#### Scenario: The cursor round-trip runs through the production delegating view
-- **WHEN** a cursor read through the production delegating view of the port is committed and later restored through it onto the same guard-backed source
-- **THEN** the restored environment reports only the denials recorded after that position — the round-trip is pinned on the production view, not on a test double
+#### Scenario: The port carries no read position
+- **WHEN** a consumer holds the port type
+- **THEN** the port offers no operation that returns a denial read position and none that accepts one
 
 ### Requirement: Docker management commands are bounded
 Every docker management command the factory issues (create, run, inspect, remove, list, and the

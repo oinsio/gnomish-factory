@@ -33,7 +33,8 @@ class RuntimeDiskProbeOwnerSpec extends Specification {
 
     private static final String ASSEMBLER = 'bootstrap/src/main/java/com/github/oinsio/gnomish/app/RunAssembler.java'
 
-    private static final String SUPPORT = 'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerRunSupport.java'
+    // The container run's rounds, split out of ContainerRunSupport: the one builder of the sandboxed pieces
+    private static final String SUPPORT = 'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerRounds.java'
 
     private static final String CREATIONS = /DockerCommands\.(createNetwork|createVolume|runContainer|seedClone)\s*\(/
 

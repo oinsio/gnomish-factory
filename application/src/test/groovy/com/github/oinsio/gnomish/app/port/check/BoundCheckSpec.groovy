@@ -6,7 +6,8 @@ import spock.lang.Specification
 /**
  * FR3, FR11 of migrate-verify-to-executor-contract (design D11 as amended 2026-11-14): a bound check
  * names its executor, the executor's adoption role when it takes one, and the release of the environment it was bound in; an executor bound in no
- * environment of its own releases nothing, and neither member may be missing.
+ * environment of its own releases nothing and reads no denial, and no required member may be missing
+ * (FR14 of fix-egress-denial-channel, design D14: every binding names its read of a try's denials).
  */
 class BoundCheckSpec extends Specification {
 
@@ -21,20 +22,27 @@ class BoundCheckSpec extends Specification {
         then:
         bound.executor().is(executor)
         bound.adoption() == null
+        bound.denials().read() == []
         noExceptionThrown()
+    }
+
+    def "FR14: the read of an executor bound in no guarded environment answers no denial"() {
+        expect:
+        TryDenials.NONE.read() == []
     }
 
     def "FR11: a bound check refuses a missing #member"() {
         when:
-        new BoundCheck(executor, null, release)
+        new BoundCheck(executor, null, release, denials)
 
         then:
         def refused = thrown(NullPointerException)
         refused.message == member
 
         where:
-        member | executor | release
-        'executor' | null | ({ -> } as Runnable)
-        'release' | ([:] as Executor) | null
+        member | executor | release | denials
+        'executor' | null | ({ -> } as Runnable) | TryDenials.NONE
+        'release' | ([:] as Executor) | null | TryDenials.NONE
+        'denials' | ([:] as Executor) | ({ -> } as Runnable) | null
     }
 }

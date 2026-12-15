@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableExcep
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentUnavailableException.Unavailability;
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace;
 import com.github.oinsio.gnomish.domain.engine.AttemptKey;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
@@ -13,6 +14,7 @@ import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import com.github.oinsio.gnomish.sandbox.environment.HostTaskExecutionEnvironment;
 import com.github.oinsio.gnomish.subprocess.ProcessLaunch;
 import java.time.InstantSource;
+import java.util.List;
 
 /**
  * The host-mode {@link CheckEnvironmentSource} (G4, D20: host isolation
@@ -70,4 +72,10 @@ record HostCheckEnvironmentSource(InstantSource clock, ChildEnvAllowlist childEn
     /** Nothing is held across a chain: each check's environment was disposed at its own close. */
     @Override
     public void chainEnded(AttemptKey key) {}
+
+    /** Host mode has no box and no guard: a check on the host records no denial (D14 of fix-egress-denial-channel). */
+    @Override
+    public List<Denial> heldBoxDenials() {
+        return List.of();
+    }
 }

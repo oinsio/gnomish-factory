@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.agent.program;
 
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult;
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage;
 import com.github.oinsio.gnomish.domain.engine.Stop;
@@ -39,8 +40,11 @@ import org.jspecify.annotations.Nullable;
  * cannot-consult's reason opens with its infrastructure reason's token, as a round's does (design
  * D13) — the usage by {@link ProgramUsage}: this class only decides what the consult's answer means.
  *
+ * <p>The consult's egress denials ride every outcome as the caller collected them, beside the usage
+ * (design D20 of fix-egress-denial-channel): this class classifies the answer and never reads them.
+ *
  * <p>Implements FR4, FR11, FR12, NFR-R2, NFR-S1, M3 of add-decision-arbiter; FR4 of
- * add-subscription-limit-gate.
+ * add-subscription-limit-gate; FR20 of fix-egress-denial-channel.
  */
 public final class ConsultResultMapping {
 
@@ -62,53 +66,69 @@ public final class ConsultResultMapping {
      * @return the mapped outcome; never null
      */
     public static ConsultOutcome toConsult(
-            String executor, Stop.DecisionNeeded request, ExecutorResult result, List<Usage> earlierUsage) {
+            String executor,
+            Stop.DecisionNeeded request,
+            ExecutorResult result,
+            List<Usage> earlierUsage,
+            List<Denial> denials) {
         ExecutorUsage usage = ProgramUsage.toEngine(result.usage(), earlierUsage);
         return switch (result.status()) {
-            case COMPLETED -> completed(executor, request, result, usage);
-            case FAILED -> failed(ProgramResultMapping.failed(executor, result), usage);
-            case PENDING -> cannotDecide(executor, "answered pending, which a consult does not poll", usage);
+            case COMPLETED -> completed(executor, request, result, usage, denials);
+            case FAILED -> failed(ProgramResultMapping.failed(executor, result), usage, denials);
+            case PENDING -> cannotDecide(executor, "answered pending, which a consult does not poll", usage, denials);
         };
     }
 
-    private static ConsultOutcome failed(ExecutionResult.Failed failure, ExecutorUsage usage) {
+    private static ConsultOutcome failed(ExecutionResult.Failed failure, ExecutorUsage usage, List<Denial> denials) {
         return failure.failureClass() == ExecutionResult.FailureClass.INFRASTRUCTURE
-                ? new ConsultOutcome.CannotConsult(failure.reason(), usage)
-                : new ConsultOutcome.CannotDecide(failure.reason(), usage);
+                ? new ConsultOutcome.CannotConsult(failure.reason(), usage, denials)
+                : new ConsultOutcome.CannotDecide(failure.reason(), usage, denials);
     }
 
     private static ConsultOutcome completed(
-            String executor, Stop.DecisionNeeded request, ExecutorResult result, ExecutorUsage usage) {
+            String executor,
+            Stop.DecisionNeeded request,
+            ExecutorResult result,
+            ExecutorUsage usage,
+            List<Denial> denials) {
         @Nullable AnswerReading reading = ProgramCompletedAnswer.readingOf(result);
         return switch (reading) {
-            case null -> cannotDecide(executor, "completed with no answer", usage);
-            case AnswerReading.Malformed(var reason) -> noResult(executor, reason, result, usage);
-            case AnswerReading.Parsed(Answer.Select select) -> selected(executor, request, select, usage);
+            case null -> cannotDecide(executor, "completed with no answer", usage, denials);
+            case AnswerReading.Malformed(var reason) -> noResult(executor, reason, result, usage, denials);
+            case AnswerReading.Parsed(Answer.Select select) -> selected(executor, request, select, usage, denials);
             case AnswerReading.Parsed(Answer.Verdict ignored) ->
-                cannotDecide(executor, "answered a verdict where a decision was asked", usage);
+                cannotDecide(executor, "answered a verdict where a decision was asked", usage, denials);
             case AnswerReading.Parsed(Answer.DecisionRequest ignored) ->
-                cannotDecide(executor, "asked a question where a decision was asked", usage);
+                cannotDecide(executor, "asked a question where a decision was asked", usage, denials);
         };
     }
 
     private static ConsultOutcome selected(
-            String executor, Stop.DecisionNeeded request, Answer.Select select, ExecutorUsage usage) {
+            String executor,
+            Stop.DecisionNeeded request,
+            Answer.Select select,
+            ExecutorUsage usage,
+            List<Denial> denials) {
         String chosen = select.chosen().forConsole();
         List<UntrustedText> matches = request.options().stream()
                 .filter(option -> option.forConsole().equals(chosen))
                 .distinct()
                 .toList();
         if (matches.size() == 1) {
-            return new ConsultOutcome.Decided(matches.getFirst(), select.rationale(), usage);
+            return new ConsultOutcome.Decided(matches.getFirst(), select.rationale(), usage, denials);
         }
         String quoted = "'" + select.chosen().excerpt(EXCERPT_CHARS) + "'";
         return matches.isEmpty()
                 ? cannotDecide(
-                        executor, "chose " + quoted + ", which is none of the options the request offered", usage)
+                        executor,
+                        "chose " + quoted + ", which is none of the options the request offered",
+                        usage,
+                        denials)
                 : cannotDecide(
                         executor,
                         "chose " + quoted + ", which matches more than one option the request offered",
-                        usage);
+                        usage,
+                        denials);
     }
 
     /**
@@ -117,18 +137,22 @@ public final class ConsultResultMapping {
      * so its reason opens with {@code no-result}, as a refused answer file's does.
      */
     private static ConsultOutcome noResult(
-            String executor, UntrustedText malformed, ExecutorResult result, ExecutorUsage usage) {
+            String executor,
+            UntrustedText malformed,
+            ExecutorResult result,
+            ExecutorUsage usage,
+            List<Denial> denials) {
         ExecutorResult refused = ProgramFailures.discarded(
                 ProgramFailures.Subject.PROGRAM,
                 executor,
                 InfrastructureReason.NO_RESULT,
                 "completed with a malformed answer: " + malformed.excerpt(EXCERPT_CHARS),
                 result);
-        return failed(ProgramResultMapping.failed(executor, refused), usage);
+        return failed(ProgramResultMapping.failed(executor, refused), usage, denials);
     }
 
-    private static ConsultOutcome cannotDecide(String executor, String why, ExecutorUsage usage) {
+    private static ConsultOutcome cannotDecide(String executor, String why, ExecutorUsage usage, List<Denial> denials) {
         return new ConsultOutcome.CannotDecide(
-                UntrustedText.factory("consult executor '" + executor + "' " + why), usage);
+                UntrustedText.factory("consult executor '" + executor + "' " + why), usage, denials);
     }
 }

@@ -1,8 +1,10 @@
 package com.github.oinsio.gnomish.status.json;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The JSON contract's per-attempt {@code stop}: {@code none}, {@code decisionNeeded(question,
@@ -11,7 +13,8 @@ import java.util.List;
  * attempt — {@code none} for a round that raised no stop — and a pre-release amendment of contract
  * v1: the version stays 1.
  *
- * <p>Implements FR10, FR12 of make-checkpoint-gate-durable; FR7 of define-executor-contract.
+ * <p>Implements FR10, FR12 of make-checkpoint-gate-durable; FR7 of define-executor-contract; FR22,
+ * UX7 of fix-egress-denial-channel.
  */
 @JsonTypeInfo(
         use = JsonTypeInfo.Id.NAME,
@@ -34,13 +37,34 @@ public sealed interface StopDto {
     record None(String type) implements StopDto {}
 
     /**
-     * The executor asked a human before any check ran.
+     * The executor asked a human before any check ran. {@code consultDenials} carries the egress
+     * denials of the arbiter's consult that answered the request, in the finding shape the round's
+     * {@code denials} use and without their identities, apart from the round's list. It is written
+     * only when the consult was refused something, so a consult refused nothing — or a request no
+     * consult answered — shows no section for them; a reader takes an absent field as empty (FR22,
+     * UX7 of fix-egress-denial-channel; design D20), and the record makes it one.
      *
      * @param type the discriminator, always {@code "decisionNeeded"}
      * @param question the question the round recorded
      * @param options the answer options the round recorded, possibly empty
+     * @param consultDenials the egress denials of the request's consult; omitted when empty
      */
-    record DecisionNeeded(String type, String question, List<String> options) implements StopDto {}
+    record DecisionNeeded(
+            String type,
+            String question,
+            List<String> options,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FindingDto> consultDenials)
+            implements StopDto {
+
+        public DecisionNeeded {
+            consultDenials = absentAsEmpty(consultDenials);
+        }
+
+        /** A document written without the field (no consult, or one refused nothing) reads as empty. */
+        private static List<FindingDto> absentAsEmpty(@Nullable List<FindingDto> denials) {
+            return denials == null ? List.of() : List.copyOf(denials);
+        }
+    }
 
     /**
      * The verify chain could not reach a verdict.

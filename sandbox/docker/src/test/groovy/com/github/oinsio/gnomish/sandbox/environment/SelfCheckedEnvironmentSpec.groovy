@@ -3,8 +3,6 @@ package com.github.oinsio.gnomish.sandbox.environment
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.DenialCursor
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
 import com.github.oinsio.gnomish.sandbox.LawDir
@@ -180,73 +178,39 @@ class SelfCheckedEnvironmentSpec extends Specification {
     def "FR1: readDenials surfaces the guard's denials through the port type"() {
         given: 'a guard whose log holds one denied destination'
         docker.onRun = { List<String> args ->
-            args[0] == 'logs'
-            ? DockerResult.of(0, '2026-08-19T10:00:00.000000000Z GNOMISH-EGRESS-DENY '
-            + '{"kind":"connect","host":"evil.example.com","port":443}\n', '')
-            : DockerResult.of(0, '', '')
+            args[0] == 'logs' ? DockerResult.of(0, '', evilRecord()) : DockerResult.of(0, '', '')
         }
         TaskExecutionEnvironment environment = checkedEnvironment()
 
         expect: 'the denial reads back through the port, with no downcast to the adapter type'
-        environment.readDenials().denials()*.finding()*.message() == [
+        environment.readDenials()*.finding()*.message() == [
             'egress denied: evil.example.com:443'
         ]
     }
 
-    // FR5 of fix-denial-report-attachment: the cursor delimiting a round's denials reaches the
-    // factory — and comes back on resume — through the port, never by naming the guard
+    // FR10 of fix-egress-denial-channel: the denial surface the port still has — the read and the
+    // (now always empty) position — reaches the guard through the port, never by naming the guard
     // Scenario: sandbox/execution-environment / A delegating view forwards the denial surface
-    def "FR5: the denial cursor is read and restored through the port type"() {
-        given: 'a guard container with a known identity and one denial'
+    def "FR10: the denial surface is read through the port type"() {
+        given: 'a guard with one denial record'
         docker.onRun = { List<String> args ->
-            if (args == GuardCommands.inspectGuardId(BoxNames.name('k1'))) {
-                return DockerResult.of(0, 'sha256:container-1\n', '')
-            }
-            args[0] == 'logs'
-                    ? DockerResult.of(0, '2026-08-19T10:00:00.000000000Z GNOMISH-EGRESS-DENY '
-                    + '{"kind":"connect","host":"evil.example.com","port":443}\n', '')
-                    : DockerResult.of(0, '', '')
+            args[0] == 'logs' ? DockerResult.of(0, '', evilRecord()) : DockerResult.of(0, '', '')
         }
         TaskExecutionEnvironment environment = checkedEnvironment()
 
         when: 'a round reads its denials'
-        environment.readDenials().denials()*.finding()
+        def read = environment.readDenials()
 
-        then: 'the position to commit is reachable through the contract'
-        environment.denialCursor().orElseThrow()
-                == new DenialCursor('sha256:container-1', '2026-08-19T10:00:00.000000001Z')
+        then: 'the guard\'s denial arrives with its identity, and nothing else comes back beside it'
+        read.size() == 1
+        read.first().identity() != null
+    }
 
-        when: 'a resumed lease — a fresh guard wrapper — is handed the cursor of THIS container'
-        def continuingGuard = new EgressGuard(docker, BoxNames.minted('k1'), 'mitm:12', [], Path.of('/tmp/guard-k1'), StampFixture.tracked('proj-1'))
-        TaskExecutionEnvironment continuing = new SelfCheckedEnvironment(
-                delegate,
-                new EnvironmentSelfCheck(delegate, continuingGuard, docker, BoxNames.minted('k1'), 'runc', [], { d -> }),
-                continuingGuard)
-        continuing.restoreDenials(DenialRestoration.at(new DenialCursor('sha256:container-1', '2026-08-19T10:00:00.000000001Z')))
-        continuing.readDenials().denials()*.finding()
-
-        then: 'the offer reached the guard: the read starts at the committed position'
-        docker.runs.last() == [
-            'logs',
-            '--tail',
-            '1000',
-            '--timestamps',
-            '--since',
-            '2026-08-19T10:00:00.000000001Z',
-            'gnomish-guard-k1-s1'
-        ]
-
-        when: 'a resumed lease is instead handed a cursor from another container'
-        def resumedGuard = new EgressGuard(docker, BoxNames.minted('k1'), 'mitm:12', [], Path.of('/tmp/guard-k1'), StampFixture.tracked('proj-1'))
-        TaskExecutionEnvironment resumed = new SelfCheckedEnvironment(
-                delegate,
-                new EnvironmentSelfCheck(delegate, resumedGuard, docker, BoxNames.minted('k1'), 'runc', [], { d -> }),
-                resumedGuard)
-        resumed.restoreDenials(DenialRestoration.at(new DenialCursor('sha256:container-elsewhere', '2026-08-19T11:00:00Z')))
-        then: 'the offer reached the guard, which dropped it and read the live log from its start'
-        resumed.readDenials().denials()*.finding()*.message() == [
-            'egress denied: evil.example.com:443'
-        ]
+    /** One connect denial record of the guard, on the standard-error half (design D1). */
+    private static String evilRecord() {
+        GuardRecordLines.lines([
+            GuardRecordLines.line('deny', [seq: 1, kind: 'connect', host: 'evil.example.com', port: 443, method: null, path: null])
+        ])
     }
 
     /** The environment under test: the real self-check over the mocked delegate and the guard. */
@@ -255,7 +219,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
                 delegate, new EnvironmentSelfCheck(delegate, guard, docker, BoxNames.minted('k1'), 'runc', [], { d -> }), guard)
     }
 
-    /** A daemon that reports the guard running and accepts everything else. */
+    /** A daemon that reports the guard running, holds the probe's record and accepts everything else. */
     def runningGuard = { List<String> args ->
         args == GuardCommands.inspectGuardRunning(BoxNames.name('k1'))
         ? DockerResult.of(0, 'true\n', '')
@@ -263,7 +227,8 @@ class SelfCheckedEnvironmentSpec extends Specification {
         ? DockerResult.of(0, 'true\n', '')
         : (args == GuardCommands.inspectRuntime(BoxNames.name('k1'))
         ? DockerResult.of(0, 'runc\n', '')
-        : DockerResult.of(0, '', '')))
+        // design D6 of fix-egress-denial-channel: the denied probe's refusal, read back as its record
+        : (args[0] == 'logs' ? DockerResult.of(0, '', ScriptedSandboxDocker.PROBE_RECORD) : DockerResult.of(0, '', ''))))
     }
 
     private static ExecHandle probeHandle(int code, String out) {
@@ -280,7 +245,7 @@ class SelfCheckedEnvironmentSpec extends Specification {
         TaskExecutionEnvironment environment = checkedEnvironment()
 
         expect:
-        environment.readDenials().denials()*.finding() == []
+        environment.readDenials()*.finding() == []
     }
 
     // D14 of tighten-spec-contract (F85): the round's guard probe reaches the guard through the

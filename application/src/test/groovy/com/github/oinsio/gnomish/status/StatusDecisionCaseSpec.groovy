@@ -31,12 +31,12 @@ class StatusDecisionCaseSpec extends Specification {
     }
 
     private static RecordedConsult consult(String author, RecordedConsult.Outcome outcome) {
-        new RecordedConsult(author, DecisionScope.TASK, AT, outcome)
+        new RecordedConsult(author, DecisionScope.TASK, AT, outcome, [])
     }
 
     private static StatusReport report(EscalationReport escalation) {
         def context = new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [])
-        StatusReport.build(context, TaskState.atStageStart('plan'), escalation, null)
+        StatusReport.build(context, TaskState.atStageStart('plan'), escalation, null, [])
     }
 
     private static String render(EscalationReport escalation, ReportPlane plane = ReportPlane.CONSOLE) {

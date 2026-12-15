@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.sandbox.environment
 import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
 import com.github.oinsio.gnomish.testfixtures.TestChildEnvironment
 import java.nio.file.Path
@@ -29,7 +28,7 @@ class ContainerEnvironmentsSeamSpec extends Specification implements ContainerEn
         new ContainerEnvironmentFactory(sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'),
                 DiskThresholds.DEFAULTS).forTask(
                 KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), allowlist, StampFixture.of(mode),
-                { -> DenialRestoration.none() }, [], LeftoverReclaim.NONE)
+                { -> [] as Set }, [], LeftoverReclaim.NONE)
     }
 
     // FR19 of make-checkpoint-gate-durable: the app-layer assemblies construct through the
@@ -81,7 +80,7 @@ class ContainerEnvironmentsSeamSpec extends Specification implements ContainerEn
         new ContainerEnvironments(
                 new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, Path.of('/factory/guard-config'), ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
                 KEY, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.manual(),
-                { -> DenialRestoration.none() }, [])
+                { -> [] as Set }, [])
                 .ownershipMode() == OwnershipMode.MANUAL
     }
 

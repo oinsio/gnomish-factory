@@ -4,12 +4,10 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
-import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.gitobjects.TreeEdit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Objects;
@@ -36,11 +34,11 @@ import java.util.Objects;
  * class for both media (design D19 of harden-verification-integrity): the sandboxed persistence opens
  * it over the factory clone itself, whose common directory is its own {@code .git}, for a check's
  * pending commit — a check's run lives in its own box then, and no write goes into any box. The
- * {@code state.json} carries the registered commit's denial cursor forward unchanged (none on the
- * host), so the commit never leads the denials its state records.
+ * {@code state.json} is rendered from the state alone, with no denial read position (FR10 of
+ * fix-egress-denial-channel).
  *
  * <p>Implements FR2, FR20, NFR-R1 of migrate-verify-to-executor-contract; FR8 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR10 of fix-egress-denial-channel.
  */
 @UntrustedParser
 final class HostPendingCommit {
@@ -80,12 +78,7 @@ final class HostPendingCommit {
         String taskId = write.taskId();
         try {
             GitObjects objects = objects(write);
-            // Read only: the writer builds nothing here, it carries the registered commit's denial
-            // cursor forward — the round's denials are not on the state yet (none on the host).
-            var cursor = new TaskLifecycleCommitWriter(
-                            objects, TaskLifecycleCommitWriter.FACTORY_IDENTITY, Instant.EPOCH, epochs)
-                    .tipStateCursor(taskId, ObjectId.of(registered));
-            byte[] json = EnvironmentRoundDocuments.state(taskId, write.key(), state, cursor);
+            byte[] json = EnvironmentRoundDocuments.state(taskId, write.key(), state);
             return new RegisteredCommitWrite(objects, epochs, clock)
                     .land(taskId, write.subject(), registered, List.of(new TreeEdit.PutFile(STATE, json)));
         } catch (GitPersistFailedException e) {

@@ -1,10 +1,11 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
+import com.github.oinsio.gnomish.domain.engine.DenialIdentity;
 import com.github.oinsio.gnomish.domain.engine.RoundToken;
 import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe;
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist;
-import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -39,7 +40,6 @@ public final class ContainerEnvironments {
     private final RunOwnership ownership;
     private final String baseKey;
     private final ContainerEnvironmentBuilder builder;
-    private final Supplier<DenialRestoration> restoration;
     private final KeptBoxSettlement settlement;
 
     /**
@@ -53,9 +53,9 @@ public final class ContainerEnvironments {
      * @param allowlist the run's layered child-env allowlist (D6, FR9 of add-sandbox-core); never
      *     null
      * @param ownership whose the run's objects are, asked for every object's stamp; never null
-     * @param restoration what the task branch tip records about denials already reported, read
-     *     afresh each time a round environment is built (design D11 of
-     *     make-checkpoint-gate-durable); never null
+     * @param recorded the identities of the denials the task branch tip records, read afresh at
+     *     each settlement of the boxes an earlier tenure kept, whose guard reads merge against them
+     *     (design D10, D13 of fix-egress-denial-channel); never null
      * @param executorEgress the hosts the law's {@code program} executors are granted (design D10 of
      *     define-executor-contract), admitted by every box guard of this task beside the operator's
      *     egress allowlist; never null, may be empty
@@ -66,14 +66,13 @@ public final class ContainerEnvironments {
             BoxGitLink link,
             ChildEnvAllowlist allowlist,
             RunOwnership ownership,
-            Supplier<DenialRestoration> restoration,
+            Supplier<Set<DenialIdentity>> recorded,
             List<String> executorEgress) {
         this.equipment = equipment;
         this.ownership = ownership;
         this.baseKey = baseKey;
         this.builder = new ContainerEnvironmentBuilder(equipment, link, allowlist, ownership, executorEgress);
-        this.restoration = restoration;
-        this.settlement = new KeptBoxSettlement(equipment, ownership, baseKey, link, restoration);
+        this.settlement = new KeptBoxSettlement(equipment, ownership, baseKey, link, recorded);
     }
 
     /**
@@ -97,25 +96,15 @@ public final class ContainerEnvironments {
     /**
      * The round-box environment for this task's key; self-checked on every materialize (FR8).
      *
-     * <p>Every round environment is born carrying what the branch tip records about denials
-     * already reported (FR17, design D11 of make-checkpoint-gate-durable): its guard merges every
-     * read against the recorded identities (FR7 of fix-denial-attribution-durability), and a
-     * committed position applies only to the guard it names (FR5 of fix-denial-report-attachment)
-     * — since a box is never entered again (design D12 of harden-verification-integrity), that is
-     * the guard of a kept box, which a resume reads through {@link #salvageKept} or {@link
-     * #releaseKept}; a position naming a guard read there is dropped from the offer, since that
-     * source is read, not lost (design D20). The offer is read as the box is built, so there is no
-     * later step a caller could run out of order.
-     *
-     * <p>Offered to the round environment alone: the committed position and identities name a round
-     * box's guard, so a verification box consuming it would only report a foreign source.
-     * The box is created for the round {@code served} names (design D11 of harden-verification-integrity), whose
-     * token its objects carry as the served label (D14 as amended).
+     * <p>It is offered nothing the branch records about denials (design D10 of
+     * fix-egress-denial-channel): its guard is new with the box, which is never entered again (D12 of
+     * harden-verification-integrity), so its first read starts from the guard's first record (FR11);
+     * only a kept box's guard read ({@link #salvageKept}, {@link #releaseKept}) merges against the tip.
+     * The box is created for the round {@code served} names (D11), whose token its objects carry as
+     * the served label (D14 as amended).
      */
     public SelfCheckedEnvironment roundEnvironment(RoundToken served) {
-        SelfCheckedEnvironment round = builder.buildServing(baseKey, ObjectRole.MAIN_BOX, served.commit());
-        round.restoreDenials(settlement.offer(restoration.get()));
-        return round;
+        return builder.buildServing(baseKey, ObjectRole.MAIN_BOX, served.commit());
     }
 
     /**
@@ -175,26 +164,37 @@ public final class ContainerEnvironments {
     /**
      * The resume's settlement of the round boxes an earlier tenure of this task left (design D20 of
      * harden-verification-integrity): each — a container still running stopped first — has its guard
-     * read once from the recorded cursor, its un-harvested work salvaged by {@code work} in a salvage
-     * helper over its volume, and is then disposed with the helper. Never a box this tenure created.
+     * read once from its beginning, its un-harvested work salvaged by {@code work} in a salvage helper
+     * over its volume, and is then disposed with the helper, unless its guard holds a denial no record
+     * at the tip reports: such a box is kept, guard included, until the caller runs the returned
+     * handle (design D16 of fix-egress-denial-channel). Never a box this tenure created. {@code
+     * branch} is the task branch the kept boxes hold, {@code work} the salvage the helper runs; an
+     * unreachable runtime throws {@code ContainerRuntimeUnavailableException}.
      *
-     * {@code branch} is the task branch the kept boxes hold, {@code work} the salvage the helper
-     * runs; an unreachable runtime throws {@code ContainerRuntimeUnavailableException}.
+     * @return the unreported denials of the kept guards and the handle that disposes their boxes
      */
-    public void salvageKept(String branch, KeptWorkSalvage work) {
-        settlement.salvage(branch, work);
+    public KeptGuardDenials salvageKept(String branch, KeptWorkSalvage work) {
+        return settlement.salvage(branch, work);
     }
 
-    /** {@link #salvageKept} without the salvage (design D22 of migrate-verify-to-executor-contract). */
-    public void releaseKept() {
-        settlement.release();
+    /**
+     * {@link #salvageKept} without the salvage (design D22 of migrate-verify-to-executor-contract).
+     *
+     * @return the unreported denials of the kept guards and the handle that disposes their boxes
+     */
+    public KeptGuardDenials releaseKept() {
+        return settlement.release();
     }
 
     /**
      * Disposes every box of this task's round key in the project, a kept one a dead instance left
-     * included ({@code --discard-work}, FR6), each found by its stamp as a {@link KeptBox}.
+     * included ({@code --discard-work}, FR6), each found by its stamp as a {@link KeptBox}, stopped
+     * and its guard read first; a box whose guard holds a denial no record at the tip reports is kept
+     * until the caller runs the returned handle (design D16 of fix-egress-denial-channel).
+     *
+     * @return the unreported denials of the kept guards and the handle that disposes their boxes
      */
-    public void disposeExisting() {
-        settlement.disposeAll();
+    public KeptGuardDenials disposeExisting() {
+        return settlement.disposeAll();
     }
 }

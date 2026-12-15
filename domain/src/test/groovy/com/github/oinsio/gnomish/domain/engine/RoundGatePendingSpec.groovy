@@ -70,7 +70,7 @@ class RoundGatePendingSpec extends PendingTransformRoundSpecBase {
         given: 'the round an earlier pickup started, recorded under the token the cell was restored with'
         executor.scripted << completed()
         checks.scripted << new Verdict.Pass(null, [])
-        def recorded = new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), clock.instant())
+        def recorded = new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), clock.instant(), [])
 
         when:
         gatedRun(STAGE, TaskState.atStageStart('build').withPendingPolls([recorded]), identity(TOKEN))

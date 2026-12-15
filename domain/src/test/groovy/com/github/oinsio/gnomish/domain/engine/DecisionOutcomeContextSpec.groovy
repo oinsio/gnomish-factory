@@ -61,7 +61,7 @@ class DecisionOutcomeContextSpec extends DecisionTransitionSpecBase {
         if (verdict != null) {
             builtinRunner.scripted << verdict
         }
-        arbiter.outcomes << decided() << new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE)
+        arbiter.outcomes << decided() << new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), CONSULT_USAGE, [])
 
         when:
         def outcome = run(pipeline(stageOf('plan', AdvancementMode.AUTO, 1))) as TaskOutcome.Escalated

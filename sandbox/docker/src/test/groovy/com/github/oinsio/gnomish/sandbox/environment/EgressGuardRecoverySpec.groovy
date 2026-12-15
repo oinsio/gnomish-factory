@@ -1,27 +1,21 @@
 package com.github.oinsio.gnomish.sandbox.environment
 
-import com.github.oinsio.gnomish.sandbox.DenialCursor
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import java.nio.file.Path
-import java.time.Instant
 import spock.lang.Specification
 import spock.lang.TempDir
 
 /**
  * What a crash does to the guard's denial report and to the guard itself, daemon-free against the
- * recording docker fake. The read position is durable only as the record it rides, so a crash
- * between a read and its record costs a duplicate, never a lost denial, and a denial nobody read
- * before a crash belongs to the round whose read collects it; a guard container that died is
+ * recording docker fake. A denial nobody read before a round died belongs to the read that next
+ * collects it, which repeats nothing an earlier read returned; a guard container that died is
  * started again by the next {@code ensureRunning}, which every box's self-check runs before use.
  *
- * <p>FR1, FR5, FR6 of fix-denial-attribution-durability; NFR-R1 of add-sandbox-core.
+ * <p>FR1, FR5 of fix-denial-attribution-durability; NFR-R1 of add-sandbox-core.
  */
 class EgressGuardRecoverySpec extends Specification {
 
     @TempDir
     Path tempDir
-
-    static final String SOURCE = 'sha256:container-1'
 
     def docker = new RecordingDockerCli()
     def log = []
@@ -35,13 +29,10 @@ class EgressGuardRecoverySpec extends Specification {
             if (args == GuardCommands.inspectGuardRunning(BoxNames.name('k1'))) {
                 return ok("${running}\n")
             }
-            if (args == GuardCommands.inspectGuardId(BoxNames.name('k1'))) {
-                return ok(SOURCE + '\n')
-            }
             if (args == GuardCommands.startGuard(BoxNames.name('k1'))) {
                 running = true
             }
-            ok(args[0] == 'logs' ? logsSince(args) : '')
+            args[0] == 'logs' ? DockerResult.of(0, '', GuardRecordLines.lines(log)) : ok('')
         }
     }
 
@@ -54,65 +45,33 @@ class EgressGuardRecoverySpec extends Specification {
         DockerResult.of(0, stdout, '')
     }
 
-    private void deny(String stamp, String host) {
-        log << (stamp + ' GNOMISH-EGRESS-DENY {"kind":"connect","host":"' + host + '","port":443}\n')
-    }
-
-    /** The daemon's own --since filtering: lines at or after the cursor. */
-    private String logsSince(List<String> args) {
-        int at = args.indexOf('--since')
-        log.findAll {
-            at < 0 || !Instant.parse(it.substring(0, it.indexOf(' '))).isBefore(Instant.parse(args[at + 1]))
-        }.join('')
+    /** The guard writes its next denial record, numbered after the ones before it. */
+    private void deny(String host) {
+        log << GuardRecordLines.line('deny', [seq: log.size() + 1, kind: 'connect', host: host, port: 443, method: null, path: null])
     }
 
     private static List<String> messages(EgressGuard g) {
-        g.readDenials().denials()*.finding()*.message()
+        g.readDenials()*.finding()*.message()
     }
 
-    // FR5 of fix-denial-attribution-durability: the report follows the read, not the event time
+    // FR5 of fix-denial-attribution-durability: the report follows the read, not the event time.
+    //     Since a box serves one attempt (ADR 0021) and no guard outlives its process as a live one
+    //     (design D10 of fix-egress-denial-channel), the next read of a denial left unread is the
+    //     same guard's next read; a kept guard is read by the resume instead (KeptBoxSettlementSpec)
     // Scenario: sandbox/sandbox-egress / A denial is attributed to the round whose read collected it
     def "FR5: a denial left unread by a crash is reported by the read of the round after it"() {
-        given: 'round 1 read its denial and committed the position; round 2 was denied, then the factory died before its read'
-        deny('2026-08-19T10:00:00.000000000Z', 'first.example.com')
-        def before = guard()
-        messages(before)
-        def committed = before.denialCursor().orElseThrow()
-        deny('2026-08-19T10:05:00.000000000Z', 'unread.example.com')
+        given: 'round 1 read its denial; round 2 was denied, then died before its read'
+        def g = guard()
+        deny('first.example.com')
+        g.readDenials()
+        deny('unread.example.com')
 
-        when: 'the resumed instance restores the committed position and its next round reads'
-        def resumed = guard()
-        resumed.restoreDenials(DenialRestoration.at(committed))
-        def nextRound = messages(resumed)
+        when: 'the next read of the guard runs'
+        def nextRound = messages(g)
 
         then: 'the unread denial is that round\'s, and the one already recorded is not repeated'
         nextRound == [
             'egress denied: unread.example.com:443'
-        ]
-    }
-
-    // FR6: the position is committed only with the record of the denials it delimits
-    // Scenario: sandbox/sandbox-egress / The position never advances ahead of its record
-    def "FR6: when the record of a read is lost, the durable position still precedes its denials, so they are read again"() {
-        given: 'the last durable record holds a position before the denial'
-        deny('2026-08-19T10:00:00.000000000Z', 'first.example.com')
-        def first = guard()
-        messages(first)
-        DenialCursor durable = first.denialCursor().orElseThrow()
-
-        and: 'a read collects a new denial and advances in memory, then the write of its record is lost'
-        deny('2026-08-19T10:05:00.000000000Z', 'second.example.com')
-        def collected = messages(first)
-        assert first.denialCursor().orElseThrow() != durable
-
-        when: 'the next instance starts from what is durable'
-        def resumed = guard()
-        resumed.restoreDenials(DenialRestoration.at(durable))
-
-        then: 'the denial is read again — a duplicate, never a skip'
-        messages(resumed) == collected
-        collected == [
-            'egress denied: second.example.com:443'
         ]
     }
 

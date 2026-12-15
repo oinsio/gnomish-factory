@@ -47,7 +47,7 @@ final class RoundRecords {
         var ref = new CheckRef(0, UntrustedText.manifest(EXECUTOR_LABEL_PREFIX + stage.name()));
         var record = round.record(
                 AttemptRecord.Result.QUALITY_FAILURE,
-                List.of(new CheckResult(ref, verdict, Duration.ZERO, Severity.BLOCKING)),
+                List.of(new CheckResult(ref, verdict, Duration.ZERO, Severity.BLOCKING, List.of())),
                 List.of(),
                 result.denials(),
                 Stop.none());

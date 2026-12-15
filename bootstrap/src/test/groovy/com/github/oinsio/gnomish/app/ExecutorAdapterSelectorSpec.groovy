@@ -67,7 +67,7 @@ class ExecutorAdapterSelectorSpec extends Specification implements AppAssemblyFi
                     }, identity: {
                         RoundIdentity.inPlace()
                     }] as RoundEnvironmentSource,
-                null, null, null, null,
+                NoCommandCheckEnvironments.SOURCE, null, null, null,
                 cell, pending, null, { CurrentRound rounds ->
                     AttemptChangesSource.NONE
                 } as AttemptClone)

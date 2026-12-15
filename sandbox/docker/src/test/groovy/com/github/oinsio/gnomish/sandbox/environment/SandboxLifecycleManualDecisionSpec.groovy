@@ -22,7 +22,7 @@ class SandboxLifecycleManualDecisionSpec extends SandboxLifecycleDecisionSpecBas
                 running(OLD, NOW - Duration.ofHours(1)),
                 NO_VERDICT,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.CHECKED_ALIVE
@@ -40,7 +40,7 @@ class SandboxLifecycleManualDecisionSpec extends SandboxLifecycleDecisionSpecBas
                 running(OLD, NOW - Duration.ofHours(25)),
                 NO_VERDICT,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.STOPPED_ORPHAN
@@ -58,7 +58,7 @@ class SandboxLifecycleManualDecisionSpec extends SandboxLifecycleDecisionSpecBas
                 running(OLD, NOW - Duration.ofHours(1)),
                 NO_VERDICT,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.CHECKED_ALIVE
@@ -82,7 +82,7 @@ class SandboxLifecycleManualDecisionSpec extends SandboxLifecycleDecisionSpecBas
                 stopped(OLD, NOW - Duration.ofDays(8)),
                 NO_VERDICT,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].category() == SweepVerdictCategory.DISPOSED_AGED
@@ -91,7 +91,7 @@ class SandboxLifecycleManualDecisionSpec extends SandboxLifecycleDecisionSpecBas
     def "the running-stop and stopped-reap reasons distinguish tracked-unowned from manual"() {
         when: 'tracked unowned running'
         decision.decideContainer(
-                obj('a'), cls('x', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED), running(), UNOWNED, NOW, THRESHOLDS)
+                obj('a'), cls('x', ObjectRole.MAIN_BOX, OwnershipMode.TRACKED), running(), UNOWNED, NOW, THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[0].reason() == 'unowned running main-box'
@@ -99,7 +99,7 @@ class SandboxLifecycleManualDecisionSpec extends SandboxLifecycleDecisionSpecBas
         when: 'manual running past threshold'
         decision.decideContainer(
                 obj('b'), cls('x', ObjectRole.MAIN_BOX, OwnershipMode.MANUAL), running(OLD, OLD), NO_VERDICT, NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[1].reason() == 'manual running past threshold'
@@ -111,7 +111,7 @@ class SandboxLifecycleManualDecisionSpec extends SandboxLifecycleDecisionSpecBas
                 stopped(OLD, NOW - Duration.ofHours(1)),
                 UNOWNED,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[2].reason() == 'unowned stopped'
@@ -123,7 +123,7 @@ class SandboxLifecycleManualDecisionSpec extends SandboxLifecycleDecisionSpecBas
                 stopped(OLD, NOW - Duration.ofHours(1)),
                 NO_VERDICT,
                 NOW,
-                THRESHOLDS)
+                THRESHOLDS, NO_BOXES)
 
         then:
         verdicts[3].reason() == 'manual stopped'

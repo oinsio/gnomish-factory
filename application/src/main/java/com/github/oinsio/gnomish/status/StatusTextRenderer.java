@@ -3,14 +3,11 @@ package com.github.oinsio.gnomish.status;
 import com.github.oinsio.gnomish.app.DecisionNeededRender;
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.Decision;
-import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
-import com.github.oinsio.gnomish.domain.engine.Finding;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.TokenUsage;
 import com.github.oinsio.gnomish.domain.engine.UsageFold;
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
@@ -22,10 +19,11 @@ import org.jspecify.annotations.Nullable;
  * summaries; {@link #renderAttemptSummary(AttemptRecord)} produces a single line
  * per finished attempt. Kept as a separate class from {@link StatusReport}
  * (design D7 "one pure model behind every render"): the model stays plain data,
- * renders live beside it. Line formatting is delegated to {@link StatusLineFormatter}.
+ * renders live beside it. Line formatting is delegated to {@link StatusLineFormatter}, a denial's to {@link DenialLines}.
  *
  * <p>Implements FR10, UX2, D7 of add-manual-run; UX1 of make-checkpoint-gate-durable; UX4 of
- * define-executor-contract; NFR-O1, UX2 of add-decision-arbiter.
+ * define-executor-contract; NFR-O1, UX2 of add-decision-arbiter; FR19, UX6, FR22, UX7 of
+ * fix-egress-denial-channel.
  */
 public final class StatusTextRenderer {
 
@@ -66,7 +64,7 @@ public final class StatusTextRenderer {
                 + lastDecision(report, true);
     }
 
-    /** The lines before the decisions: the task, its stage, the state's attempts. */
+    /** The lines before the decisions: the task, its stage, the state's attempts, the interrupted round. */
     String opening(StatusReport report) {
         StringBuilder out = new StringBuilder();
         out.append("Task: ")
@@ -76,6 +74,8 @@ public final class StatusTextRenderer {
                 .append('\n');
         appendStage(out, report);
         appendAttempts(out, report);
+        // What a round that was not finished was refused, apart from every finished round's (FR19, UX6).
+        out.append(DenialLines.interruptedRound(report.interruptedRoundDenials(), plane));
         return out.toString();
     }
 
@@ -142,20 +142,12 @@ public final class StatusTextRenderer {
             for (String detail : StatusLineFormatter.roundDetailLines(attempt, plane)) {
                 out.append("    ").append(detail).append('\n');
             }
-        }
-    }
-
-    /**
-     * A {@code CannotExecute} escalation's egress denials, in the one denial-line shape a round's
-     * own denials take ({@link StatusLineFormatter#denialLine}; FR2, UX2 of
-     * fix-denial-attribution-durability) — flush under the escalation line. An empty list renders
-     * nothing at all — no heading, no "0 denials" noise.
-     */
-    private void appendDenials(StringBuilder out, List<Finding> denials) {
-        for (Finding denial : denials) {
-            out.append("  ")
-                    .append(StatusLineFormatter.denialLine(denial, plane))
-                    .append('\n');
+            // The consult's denials hang under the decision-needed round it answered, never under
+            // the last escalation that copies the same consult, so they are printed once (FR22, UX7
+            // of fix-egress-denial-channel).
+            for (String consult : DenialLines.ofConsult(attempt, plane)) {
+                out.append("    ").append(consult).append('\n');
+            }
         }
     }
 
@@ -183,7 +175,7 @@ public final class StatusTextRenderer {
             // The round that could not execute left no attempt line to hang its denials
             // under, so they hang under the escalation instead — the only place in the
             // render they can appear (FR2, UX1 of fix-denial-attribution-durability).
-            appendDenials(out, Denial.findings(cannotExecute.denials()));
+            out.append(DenialLines.indented(cannotExecute.denials(), plane));
         }
         if (escalation instanceof EscalationReport.DecisionNeeded asked) {
             // Which case parked the request, from the escalation render's one owner, without the

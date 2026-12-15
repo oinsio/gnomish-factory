@@ -1,9 +1,7 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.DenialCursor
-import com.github.oinsio.gnomish.sandbox.DenialRead
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
 import com.github.oinsio.gnomish.sandbox.LawDir
@@ -119,7 +117,7 @@ class ObservedBox implements TaskExecutionEnvironment {
     }
 
     @Override
-    DenialRead readDenials() {
+    List<Denial> readDenials() {
         if (denialSourceUnreadable) {
             throw new UncheckedIOException(new IOException('denial log unreadable'))
         }
@@ -162,16 +160,6 @@ class ObservedBox implements TaskExecutionEnvironment {
             throw new GuardUnavailableException('egress guard for task-1 (container gnomish-guard-task-1) is not running')
         }
         box.probeGuard()
-    }
-
-    @Override
-    Optional<DenialCursor> denialCursor() {
-        box.denialCursor()
-    }
-
-    @Override
-    void restoreDenials(DenialRestoration restoration) {
-        box.restoreDenials(restoration)
     }
 }
 

@@ -7,6 +7,8 @@ import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonDto
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
+import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto
+import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
@@ -32,6 +34,7 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
+import com.github.oinsio.gnomish.sandbox.environment.EnvironmentSelfCheck
 import com.github.oinsio.gnomish.sandbox.environment.GuardImageAvailability
 import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.testfixtures.TestLaws
@@ -292,19 +295,21 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
     }
 
     // FR17 of make-checkpoint-gate-durable (design D11, task 8.3); design D20 of
-    //     harden-verification-integrity: a box is never entered again, so the resumed round runs
-    //     against a NEW guard. The kept guard — the source the recorded cursor names — is read once
-    //     by the resume, from that cursor, as its box is salvaged and disposed; the next round reads
-    //     its own guard from the beginning. Every materialize runs the self-check, whose denied-host
-    //     probe is a real guard denial: round 0 records its own; the resumed round reports only its
-    //     own box's, never round 0's again, and no "source gone" loss marker (a marker carries no
-    //     identity), since the source the cursor names was read, not lost.
-    // Scenario: sandbox/execution-environment / A reattached box carries the recorded position
-    // Scenario: git/git-task-persistence / A new box's source is read from its beginning
-    def "a resume reads the kept guard from its cursor, and the next round reports only its own box's denials"() {
-        given: 'a gnome whose first round produces nothing (files_exist fails) and whose second completes'
+    //     harden-verification-integrity; D4, D6, D10, D16 of fix-egress-denial-channel: a box is
+    //     never entered again, so the resumed round runs against a NEW guard. Round 0's gnome is
+    //     refused one destination, and round 0's state commit records that denial, identified by
+    //     the start of round 0's guard (D4). The resume reads the kept guard from its beginning, as
+    //     its box is settled and disposed, and merges what it holds by identity against the tip
+    //     (D16): every denial it holds is already recorded, so the merge keeps nothing and no
+    //     denials commit lands. The next round reads its own guard from its beginning and reports
+    //     only the refusal its own gnome made, never round 0's again. The self-check's probe,
+    //     which every box's guard refuses once, is no finding in either round (D6).
+    // Scenario: sandbox/sandbox-egress / A new box's source is read from its beginning
+    // Scenario: sandbox/sandbox-egress / A kept guard is read without a position
+    def "a resume reads the kept guard from its beginning, and the next round reports only its own box's denials"() {
+        given: 'a gnome refused one destination in each round, whose first round produces nothing (files_exist fails) and whose second completes'
         taskId = "CTN-DEN-${System.nanoTime() % 100000}"
-        def sandboxProps = sandbox('law-tamper-then-plain')
+        def sandboxProps = sandbox('denied-then-denied-plain')
         def factoryProps = testProperties(agentCliBinary: FakeAgentSandboxImage.BINARY)
         def context = new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of())
         def branch = "gnomish/${taskId}"
@@ -317,18 +322,19 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
                 LiveConsoleIO.onStdout())
                 .run(new RunOrder(cloneDir, null, pipeline(), false), context, TaskState.atStageStart('work'))
 
-        then:
+        then: 'the kill ended the run, and round 0\'s box and guard are kept'
         thrown(RunKills.SimulatedKill)
         def guardName = ContainerE2eDocker.named('guard', taskId)
-        def guardBefore = ContainerE2eDocker.containerId(guardName)
+        ContainerE2eDocker.containerExists(guardName)
 
-        and: 'round 0\'s state commit recorded the guard\'s denial and the cursor standing after it'
+        and: 'round 0\'s state commit recorded its gnome\'s one refusal, and not the probe, identified by its guard\'s start'
         def roundZero = roundState(branch, '--reverse')
-        def cursor = roundZero.egressCursor()
-        cursor?.source() == guardBefore
         def reported = roundZero.attempts().last().denials()
-        !reported.isEmpty()
-        reported.every { it.identity() != null }
+        reported.size() == 1
+        reported[0].message().contains('round-zero.denied.example.invalid')
+        !reported[0].message().contains(EnvironmentSelfCheck.DENIED_PROBE_HOST)
+        def startZero = reported[0].identity().source()
+        startZero ==~ /[0-9a-f]{32}/
 
         when: 'a second instance resumes the interrupted visit, settling the kept box first'
         def resumeGit = TaskGitFixture.real()
@@ -339,16 +345,34 @@ class ContainerModeResumeE2ESpec extends Specification implements BareGitRepoFix
         then: 'the next round ran against a guard of its own box; the kept box and its guard are gone'
         def roundOne = roundState(branch)
         roundOne.attempts().size() == 2
-        roundOne.egressCursor().source() != guardBefore
         !ContainerE2eDocker.containerExists(guardName)
 
-        and: 'its findings are its own guard\'s — none round 0 already reported, and no loss marker'
+        and: 'its denials are its own gnome\'s refusal, read from its own guard\'s beginning, never round 0\'s'
         def next = roundOne.attempts().last().denials()
-        !next.isEmpty()
-        next.every {
-            it.identity() != null && it.identity().source() == roundOne.egressCursor().source()
-        }
+        next.size() == 1
+        next[0].message().contains('round-one.denied.example.invalid')
+        def startOne = next[0].identity().source()
+        startOne ==~ /[0-9a-f]{32}/
+        startOne != startZero
         next*.identity().disjoint(reported*.identity())
+
+        and: 'D16: the kept guard\'s denial is recorded once, in round 0\'s attempt, so the settlement wrote no denials commit'
+        roundOne.attempts().first().denials()*.identity() == reported*.identity()
+        gitOutput(cloneDir, 'log', branch, '--format=%H', '--grep', '^gnomish: task interrupted-denials$').isBlank()
+        def everyRecorded = roundOne.attempts().collectMany {
+            it.denials()*.identity()
+        } + taskJson(branch).interruptedRoundDenials()*.identity()
+        everyRecorded.count {
+            it == reported[0].identity()
+        } == 1
+    }
+
+    /** The newest {@code task.json} on {@code branch}: the last one the branch carried before a completed task's cleanup removed it. */
+    private TaskJsonDto taskJson(String branch) {
+        def sha = gitOutput(cloneDir, 'log', branch, '--format=%H').readLines().find {
+            gitOutput(cloneDir, 'ls-tree', '--name-only', it, '.gnomish-task/task.json').trim() == '.gnomish-task/task.json'
+        }
+        TaskJsonMapper.readDto(UntrustedText.branchDocument(gitOutput(cloneDir, 'show', "${sha}:.gnomish-task/task.json")))
     }
 
     /** The {@code state.json} of the newest round commit on {@code branch} — or the oldest, given {@code --reverse}. */

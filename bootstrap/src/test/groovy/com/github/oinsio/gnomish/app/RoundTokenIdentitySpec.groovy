@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.agent.ResumeVerificationStageExecutor
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
-import com.github.oinsio.gnomish.adapter.git.DenialCursorSource
 import com.github.oinsio.gnomish.adapter.git.EnvironmentAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.GitObjectsTaskRepository
 import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
@@ -186,7 +185,7 @@ class RoundTokenIdentitySpec extends Specification implements BareGitRepoFixture
     }
 
     private GitObjectsTaskRepository repositoryOver(Path factoryClone) {
-        new GitObjectsTaskRepository(objectsOf(factoryClone), new GitProcessRunner(), factoryClone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE, DenialCursorSource.NONE)
+        new GitObjectsTaskRepository(objectsOf(factoryClone), new GitProcessRunner(), factoryClone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE)
     }
 
     private GitObjects objectsOf(Path factoryClone) {

@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.github.oinsio.gnomish.adapter.git.state.EgressCursorDto;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonDto;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto;
@@ -14,7 +13,6 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity;
 import com.github.oinsio.gnomish.gitobjects.CommitMetadata;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
-import com.github.oinsio.gnomish.gitobjects.GitObjectsInterruptedException;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.gitobjects.StaleTipException;
 import com.github.oinsio.gnomish.gitobjects.TreeEdit;
@@ -23,7 +21,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -83,8 +80,7 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
     /**
      * The {@code state.json} at {@code at} — the registered commit, as {@link #readCommitted} — as its raw wire DTO, for a write whose refusal rule rests on the
      * recorded position (the approval, FR3 of make-checkpoint-gate-durable). Required, as {@link
-     * #readCommitted} is: a failed read refuses the write instead of deciding on nothing — unlike
-     * {@link #tipStateCursor}, whose degraded answer only costs a re-read.
+     * #readCommitted} is: a failed read refuses the write instead of deciding on nothing.
      */
     StateJsonDto readCommittedState(String taskId, ObjectId at, TaskLifecycleEvent event) {
         byte[] bytes;
@@ -136,76 +132,20 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
      * initial state at STARTED, the attempt-counter reset at RESUMED. Mutually-implied fields land
      * in one commit, so no kill window freezes a branch carrying one without the other.
      *
-     * <p>{@code egressCursor} is the position the tip already carries, handed back in (FR5 of
-     * fix-denial-attribution-durability). A lifecycle rewrite performs no denial read, so it has no
-     * position of its own — and regenerating {@code state.json} without one erases what the last
-     * attempt committed, sending the resumed run back to a full log re-read on a branch that knew
-     * exactly where it stopped. The caller reads it from the tip through {@link #tipStateCursor};
-     * a branch being created has none and passes {@code null}.
+     * <p>{@code state.json} is rendered from {@code state} alone: nothing is carried from the
+     * tip's document, so a read position an earlier contract wrote there disappears at this
+     * rewrite (FR10 of fix-egress-denial-channel, design D10).
      */
-    List<TreeEdit> putTaskAndState(
-            String taskId,
-            TaskJsonDto dto,
-            TaskState state,
-            @Nullable EgressCursorDto egressCursor,
-            TaskLifecycleEvent event) {
+    List<TreeEdit> putTaskAndState(String taskId, TaskJsonDto dto, TaskState state, TaskLifecycleEvent event) {
         try {
             byte[] stateJson = TaskStateJson.mapper()
-                    .writeValueAsString(StateJsonMapper.toDto(state, egressCursor))
+                    .writeValueAsString(StateJsonMapper.toDto(state))
                     .getBytes(StandardCharsets.UTF_8);
             List<TreeEdit> edits = new ArrayList<>(putTaskJson(taskId, dto, event));
             edits.add(new TreeEdit.PutFile(EnvelopePaths.STATE_JSON_PATH, stateJson));
             return List.copyOf(edits);
         } catch (JsonProcessingException e) {
             throw new GitTaskRepositoryException(taskId, event, "serializing state.json", e);
-        }
-    }
-
-    /**
-     * The denial cursor the tip's {@code state.json} carries, for a lifecycle rewrite to carry
-     * forward (FR5 of fix-denial-attribution-durability).
-     *
-     * <p>Best-effort for the answers a finished read can give: a tip with no state file, no cursor
-     * in it, or a state file this factory cannot parse yields none, and the rewrite proceeds
-     * cursorless — losing the position costs the next run a full re-read of the guard's log tail,
-     * never a denial, so it must not fail a transition that is otherwise sound.
-     *
-     * <p>An interrupted read gives no answer at all, so {@link GitObjectsInterruptedException}
-     * passes through instead (NFR-R2 of fix-envelope-medium): degrading there would rewrite the
-     * file without the position the last attempt committed, and the lifecycle commit that follows
-     * would make that erasure durable — while the refusal aborts a transition that is restartable,
-     * since no commit has been built.
-     *
-     * <p>Kept in sync with {@link StateFileWrite} (its {@code currentCursor}): both read the
-     * cursor from the tip's {@code state.json} and carry it into the regenerated file, and both
-     * degrade to no cursor — never to a failure — when the committed document answers that there
-     * is none to carry, and both refuse — never degrade — when the read never ran to its own exit.
-     * The two name that outcome by different types, because the media classify it at different
-     * seams: a {@link GitObjectsInterruptedException} from the bare-object reader here, a {@code
-     * BranchTipUnavailableException} from the subprocess gate there. This medium has no deadline,
-     * so an interrupt is the only way it arises. The two reach the same commit by different
-     * mechanisms (this one a blob through the bare-object reader, that one a {@code git show}
-     * subprocess), so no shared implementation is available to enforce it.
-     *
-     * @param taskId the task being rewritten; for the trace of a degraded read
-     * @param tip the commit the rewrite builds on
-     * @return the tip's committed cursor, or {@code null} when there is none to carry
-     */
-    @Nullable
-    EgressCursorDto tipStateCursor(String taskId, ObjectId tip) {
-        try {
-            byte[] bytes = gitObjects.readBlob(tip, EnvelopePaths.STATE_JSON_PATH, TASK_JSON_SIZE_CAP);
-            return StateJsonMapper.readDto(UntrustedText.branchDocument(new String(bytes, StandardCharsets.UTF_8)))
-                    .egressCursor();
-        } catch (GitObjectsInterruptedException e) {
-            throw e;
-        } catch (RuntimeException e) {
-            log.debug(
-                    "no committed denial cursor to carry forward for task {}: the tip's state.json is absent or"
-                            + " unreadable; the next run reads its denial source from the start",
-                    taskId,
-                    e);
-            return null;
         }
     }
 

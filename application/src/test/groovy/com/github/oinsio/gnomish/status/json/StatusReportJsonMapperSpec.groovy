@@ -190,11 +190,11 @@ class StatusReportJsonMapperSpec extends Specification {
 
     def "verdict pass renders empty findings and no reason/details"() {
         given:
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("builtin:files_exist")), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("builtin:files_exist")), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING, [])
 
         expect:
         AttemptMapper.toCheck(check) ==
-                new CheckDto("builtin:files_exist", "pass", [], 3L, null, null, null, "blocking")
+                new CheckDto("builtin:files_exist", "pass", [], 3L, null, null, null, "blocking", [])
     }
 
     // FR7 of migrate-verify-to-executor-contract (D5 as amended): a pass's below-threshold findings render as a failure's do
@@ -204,14 +204,14 @@ class StatusReportJsonMapperSpec extends Specification {
                 new Verdict.Pass("https://ci.example/runs/8", [
                     new Finding("unused import", "A.java:3", null),
                     new Finding("long line", null, "121 > 120")
-                ]), Duration.ofMillis(5), Severity.BLOCKING)
+                ]), Duration.ofMillis(5), Severity.BLOCKING, [])
 
         expect:
         AttemptMapper.toCheck(check) ==
                 new CheckDto("builtin:lint", "pass", [
                     new FindingDto("unused import", "A.java:3", null),
                     new FindingDto("long line", null, "121 > 120")
-                ], 5L, null, null, "https://ci.example/runs/8", "blocking")
+                ], 5L, null, null, "https://ci.example/runs/8", "blocking", [])
     }
 
     // Scenario: observability/status-report / Findings are carried in full
@@ -219,25 +219,25 @@ class StatusReportJsonMapperSpec extends Specification {
         given:
         def finding = new Finding("command exited with 1", null, "…output tail…")
         def check = new CheckResult(
-                new CheckRef(1, UntrustedText.manifest("command:./gradlew test")), new Verdict.Fail([finding]), Duration.ofMillis(41250), Severity.BLOCKING)
+                new CheckRef(1, UntrustedText.manifest("command:./gradlew test")), new Verdict.Fail([finding]), Duration.ofMillis(41250), Severity.BLOCKING, [])
 
         expect:
         AttemptMapper.toCheck(check) ==
                 new CheckDto("command:./gradlew test", "fail",
                 [
                     new FindingDto("command exited with 1", null, "…output tail…")
-                ], 41250L, null, null, null, "blocking")
+                ], 41250L, null, null, null, "blocking", [])
     }
 
     def "verdict cannotVerify surfaces reason and details, empty findings"() {
         given:
         def check = new CheckResult(
                 new CheckRef(0, UntrustedText.manifest("external:ci")), new Verdict.CannotVerify(UntrustedText.subprocess("timeout"), UntrustedText.subprocess("poll exceeded 5m")),
-                Duration.ofMillis(300000), Severity.BLOCKING)
+                Duration.ofMillis(300000), Severity.BLOCKING, [])
 
         expect:
         AttemptMapper.toCheck(check) ==
-                new CheckDto("external:ci", "cannotVerify", [], 300000L, "timeout", "poll exceeded 5m", null, "blocking")
+                new CheckDto("external:ci", "cannotVerify", [], 300000L, "timeout", "poll exceeded 5m", null, "blocking", [])
     }
 
     def "escalation attemptsExhausted renders limit, stage and at are null"() {
@@ -345,14 +345,14 @@ class StatusReportJsonMapperSpec extends Specification {
         def state = new TaskState(new Position.AtStage("implement"), 0, [], snapshot, ExecutorVersions.none())
 
         expect:
-        mapper.toDto(StatusReport.build(context, state, null, null)).totals() == UsageSnapshotWire.toDto(snapshot)
-        UsageSnapshotWire.fromDto(mapper.toDto(StatusReport.build(context, state, null, null)).totals()) == snapshot
+        mapper.toDto(StatusReport.build(context, state, null, null, [])).totals() == UsageSnapshotWire.toDto(snapshot)
+        UsageSnapshotWire.fromDto(mapper.toDto(StatusReport.build(context, state, null, null, [])).totals()) == snapshot
     }
 
     private static StatusReport idleReport(Position position) {
         def context = new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), [])
         def state = new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
-        return StatusReport.build(context, state, null, null)
+        return StatusReport.build(context, state, null, null, [])
     }
 
     // FR4, NFR-O1, NFR-S1, M1 of fix-denial-report-attachment: the whole point of the change —
@@ -364,7 +364,7 @@ class StatusReportJsonMapperSpec extends Specification {
         given: 'a round that passed every check and denied one egress attempt'
         def denial = new Finding(
                 "egress denied: paste.example.com:443", "paste.example.com:443/upload", "kind=http method=POST")
-        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("builtin:files_exist")), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING)
+        def check = new CheckResult(new CheckRef(0, UntrustedText.manifest("builtin:files_exist")), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING, [])
         def attempt = AttemptRecords.of(
                 0, AttemptRecord.Result.PASSED, Instant.parse("2026-07-16T14:35:10Z"),
                 [check], ExecutorUsage.none(), [Denial.unidentified(denial)], Stop.none())
@@ -397,13 +397,13 @@ class StatusReportJsonMapperSpec extends Specification {
     private static StatusReport reportOf(AttemptRecord attempt) {
         def context = new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), [])
         def state = new TaskState(new Position.AtStage("implement"), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
-        return StatusReport.build(context, state, null, null)
+        return StatusReport.build(context, state, null, null, [])
     }
 
     private static StatusReport outcomeReport(Outcome outcome) {
         def context = new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), [])
         def state = new TaskState(new Position.AtStage("implement"), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
-        return StatusReport.build(context, state, null, outcome)
+        return StatusReport.build(context, state, null, outcome, [])
     }
 
     private static String[] corpusLines() {

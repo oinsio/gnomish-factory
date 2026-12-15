@@ -44,14 +44,12 @@ class EnvironmentPreparationOwnerSpec extends Specification {
         'scratchRoot',
         'passport',
         'readDenials',
-        'denialCursor',
-        'restoreDenials',
         'probeGuard'
     ] as Set
 
     /** The production files allowed to call {@code .materialize(}, each with why. */
     static final Map<String, String> MATERIALIZE_CALLERS = [
-        ('adapters/src/main/java/com/github/oinsio/gnomish/adapter/check/SandboxCheckEnvironmentSource.java'): 'fresh-box verification, pinned at the attempt commit',
+        ('adapters/src/main/java/com/github/oinsio/gnomish/adapter/check/CheckBoxMaterializer.java'): 'fresh-box verification, pinned at the attempt commit: every box SandboxCheckEnvironmentSource creates',
         ('adapters/src/main/java/com/github/oinsio/gnomish/adapter/check/HostCheckEnvironmentSource.java') : 'the host check environment over the adopted workspace',
         ('adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/RoundBox.java') : 'the round box, created for each round at its tip or its last registered commit (design D11 of harden-verification-integrity)',
         (ENV + 'SelfCheckedEnvironment.java') : 'decorator: delegates, then self-checks',
@@ -85,7 +83,7 @@ class EnvironmentPreparationOwnerSpec extends Specification {
         }
         declared*.name as Set == PORT_SURFACE
 
-        and: 'none of them hands back anything but a handle, bytes, a path, a sealed law directory, a passport or a denial value'
+        and: 'none of them hands back anything but a handle, bytes, a path, a sealed law directory, a passport or a list of denials'
         declared*.returnType*.simpleName.every {
             it in [
                 'void',
@@ -94,7 +92,7 @@ class EnvironmentPreparationOwnerSpec extends Specification {
                 'String',
                 'LawDir',
                 'CapabilityPassport',
-                'DenialRead'
+                'List'
             ]
         }
 

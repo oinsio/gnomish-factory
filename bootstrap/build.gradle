@@ -95,9 +95,9 @@ dependencies {
     // Production scope since type-untrusted-text: the composition root's own sources name the carrier,
     // and the gates naming `TextSafety`, `UntrustedExit`, `UntrustedParser` inherit the edge.
     implementation project(':untrustedtext')
-    // Test scope (design D3/D8 of split-logtext-leaves): the log-contract and expectation gates
-    // name the catalog; no production source here does.
-    testImplementation project(':operatorevent')
+    // The log-contract gates name the catalog (D3/D8 of split-logtext-leaves), and so does `BoundTry`,
+    // whose lines for a try that threw carry codes (D21 of fix-egress-denial-channel).
+    implementation project(':operatorevent')
     // `ConfigLevels` derives the key → level table from the annotation (D4 of add-project-registry).
     implementation project(':operatorconfig')
     // Production scope since add-doctor-command: the doctor's checks read the launch owner's
@@ -163,7 +163,7 @@ dependencies {
 
 // The one module allowed to reach the adapters (FR2, design D3): the composition root. The set is
 // stated so `:test-fixtures` never lands on a production classpath (FR7). Transitive, named by no
-// source here: `:baseref`, `:logtext`, `:operatorevent` (`:domain`), `:untrustedtext` (`:logtext`),
+// source here: `:baseref`, `:logtext` (`:domain`), `:untrustedtext` (`:logtext`),
 // `:httpegress` (`:adapters`), `:githubapi` (`:adapters:github`): D16, D15 of migrate-verify-to-executor-contract.
 layering {
     allowedProjects = [

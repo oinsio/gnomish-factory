@@ -84,7 +84,7 @@ class ProviderHoldMappingSpec extends Specification {
 
     def "FR4: a #reason hold leaves the consult mapping as the refusal, never as cannot-consult"() {
         when:
-        ConsultResultMapping.toConsult('arbiter', REQUEST, held(reason, new ProviderHold(1L, ['opus'])), [])
+        ConsultResultMapping.toConsult('arbiter', REQUEST, held(reason, new ProviderHold(1L, ['opus'])), [], [])
 
         then:
         def refused = thrown(ProviderHoldRefusal)

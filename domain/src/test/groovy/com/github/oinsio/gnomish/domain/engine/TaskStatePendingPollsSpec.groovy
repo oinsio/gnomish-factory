@@ -29,7 +29,7 @@ class TaskStatePendingPollsSpec extends Specification {
 
     static PendingPollRecord poll(int check, String key) {
         new PendingPollRecord(new PendingSubject.Check(new CheckRef(check,
-                UntrustedText.manifest('executor:scm-status:' + key))), 1, TOKEN, new PendingKey(key), SINCE)
+                UntrustedText.manifest('executor:scm-status:' + key))), 1, TOKEN, new PendingKey(key), SINCE, [])
     }
 
     static AttemptRecord round(AttemptRecord.Result result) {

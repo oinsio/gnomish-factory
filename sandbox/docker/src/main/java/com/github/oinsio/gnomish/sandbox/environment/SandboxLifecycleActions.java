@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.sandbox.environment;
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal;
 import java.util.List;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,6 +22,12 @@ import org.slf4j.LoggerFactory;
  * success the verdict and the ledger would then report as {@code disposed}. The key-triple path
  * runs through the best-effort port, which reports nothing, so its outcome is read back from the
  * object itself — still present means the dispose did not take.
+ *
+ * <p>Before either removal path, the guard the removal takes is read through {@link SweptGuardRead}
+ * (design D17 of fix-egress-denial-channel): the guard itself, removed by its own name, or the
+ * guard of every box of the key whose triple is disposed. It is the last moment its log exists.
+ *
+ * <p>Implements FR18, NFR-O3, NFR-R5 of fix-egress-denial-channel.
  */
 final class SandboxLifecycleActions {
 
@@ -28,24 +35,37 @@ final class SandboxLifecycleActions {
 
     private final DockerCli docker;
     private final TaskEnvironmentDisposal disposal;
+    private final SweptGuardRead guards;
 
     SandboxLifecycleActions(DockerCli docker, TaskEnvironmentDisposal disposal) {
         this.docker = docker;
         this.disposal = disposal;
+        this.guards = new SweptGuardRead(docker);
     }
 
     /**
-     * Disposes {@code object}, by its own name for the roles that share a key and by the whole
-     * key triple otherwise.
+     * What one dispose did.
      *
-     * @return whether the object is gone afterwards
+     * @param gone whether the object is gone afterwards
+     * @param guardDenials the number of denial records read from the guard the removal took, for its
+     *     ledger line; null when no guard was read
      */
-    boolean dispose(SandboxLifecycleClassification c, ListedDockerObject object) {
+    record Removal(boolean gone, @Nullable Integer guardDenials) {}
+
+    /**
+     * Reads the guard the removal takes, then disposes {@code object}: by its own name for the
+     * roles that share a key and by the whole key triple otherwise. An unreadable guard is removed
+     * all the same (NFR-R5 of fix-egress-denial-channel).
+     *
+     * @return whether the object is gone afterwards, and the count of the guard's denials
+     */
+    Removal dispose(SandboxLifecycleClassification c, ListedDockerObject object) {
+        Integer guardDenials = guards.beforeRemoval(c, object);
         if (c.role().removedByOwnName()) {
-            return succeeded(() -> docker.run(remove(object)), "removal", object);
+            return new Removal(succeeded(() -> docker.run(remove(object)), "removal", object), guardDenials);
         }
         bestEffort(() -> disposal.dispose(c.environmentKey()), "dispose of " + c.environmentKey());
-        return gone(object);
+        return new Removal(gone(object), guardDenials);
     }
 
     /**

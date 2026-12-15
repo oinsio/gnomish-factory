@@ -1,8 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import ch.qos.logback.classic.Level
-import com.github.oinsio.gnomish.adapter.git.state.EgressCursorDto
-import com.github.oinsio.gnomish.adapter.git.state.StateJsonDto
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
@@ -36,8 +34,6 @@ import com.github.oinsio.gnomish.gitobjects.FixtureCommits
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.gitobjects.ObjectId
 import com.github.oinsio.gnomish.gitobjects.TreeEdit
-import com.github.oinsio.gnomish.operatorevent.OperatorEvent
-import com.github.oinsio.gnomish.sandbox.DenialCursor
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -83,7 +79,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         def gitObjects = GitObjects.open(bareDir, indexDir)
         def identity = new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost')
         def clock = Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC)
-        repository = new GitObjectsTaskRepository(gitObjects, new GitProcessRunner(), bareDir, identity, clock, ClaimEpochSource.NONE, DenialCursorSource.NONE)
+        repository = new GitObjectsTaskRepository(gitObjects, new GitProcessRunner(), bareDir, identity, clock, ClaimEpochSource.NONE)
     }
 
     /** The base's own commit — the caller's single peel, which the port now takes in place of a name. */
@@ -243,214 +239,72 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         (state.position() as Position.AtStage).name() == 'implement'
     }
 
-    // FR3 of fix-denial-attribution-durability: the round died before its close, so no attempt
-    //     record exists to carry its denials — the escalation carries them, and the position that
-    //     drain left behind rides the very same lifecycle commit
-    // Scenario: git/git-task-persistence / The drained position is committed with the escalation
-    def "FR3: a cannotExecute park commits the drained position beside the escalation it delimits"() {
-        given: 'a task branch and an environment that read its denial source up to a known position'
+    // FR10, NFR-R2 of fix-egress-denial-channel: the read position is no longer durable state, so a
+    //     bare-object lifecycle rewrite over a tip whose documents still carry one writes neither
+    //     document with it — and a cannotExecute park still records the denials it drained
+    // Scenario: git/git-task-persistence / No written document carries a read position
+    def "FR10: a bare-object #transition over a tip whose documents carry a read position writes none"() {
+        given: 'a parked task whose task.json and state.json both carry the old read position'
         repository.createTask(sampleContext(), baseCommit(), PIN, TaskState.atStageStart('implement'))
-        def parking = parkingRepository({
-            Optional.of(new DenialCursor('sha256:guard', '2026-09-05T10:00:00.000000001Z'))
-        })
-        def report = new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'),
-                [
-                    Denial.unidentified(
-                            new Finding('egress denied: paste.example.com:443', 'paste.example.com:443/upload', null))
-                ])
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
+                new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+                    UntrustedText.agent('yes'),
+                    UntrustedText.agent('no')
+                ])), TrackerWrite.OWED)
+        plantReadPositions('PROJ-1')
+        assert readTaskJson('PROJ-1').contains('egressCursor') && readStateJson('PROJ-1').contains('egressCursor')
 
         when:
-        parking.recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        write(repository)
 
-        then: 'one commit carries the escalation, its denials, and the position they were read up to'
-        def dto = TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1')))
-        dto.lastEscalation().denials()*.message() == [
-            'egress denied: paste.example.com:443'
-        ]
-        dto.egressCursor() == new EgressCursorDto('sha256:guard', '2026-09-05T10:00:00.000000001Z')
-    }
+        then: 'no document the transition wrote carries the field; a state.json it did not write is left as the tip had it'
+        !readTaskJson('PROJ-1').contains('egressCursor')
+        readStateJson('PROJ-1').contains('egressCursor') == !writesState
 
-    // NFR-R1: denial bookkeeping never takes a park down — losing the position costs a re-read
-    // Scenario: git/git-task-persistence / An unanswerable cursor never fails the park
-    def "NFR-R1: an unanswerable position leaves the escalation cursorless and the park succeeds"() {
-        given:
-        repository.createTask(sampleContext(), baseCommit(), PIN, TaskState.atStageStart('implement'))
-        def parking = parkingRepository({
-            throw new IllegalStateException('no environment leased yet')
-        })
-        def report = new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'),
-                [
-                    Denial.unidentified(
-                            new Finding('egress denied: paste.example.com:443', 'paste.example.com:443/upload', null))
-                ])
-        def logs = LogCaptureSupport.attach(LifecycleEgressCursor)
-
-        when:
-        parking.recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
-        def events = List.copyOf(logs.list)
-
-        then: 'the escalation and its denials are recorded; only the position is missing'
-        noExceptionThrown()
-        def dto = TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1')))
-        dto.lastEscalation().denials().size() == 1
-        dto.egressCursor() == null
-
-        and: 'the degraded position is on the operator plane, not buried at DEBUG'
-        events.size() == 1
-        events[0].level == Level.WARN
-        events[0].formattedMessage.startsWith(OperatorEvent.ESCALATION_DENIAL_POSITION_UNREADABLE.head())
-        events[0].throwableProxy.message == 'no environment leased yet'
-
-        cleanup:
-        logs.detach()
-    }
-
-    // FR3: a position may lag the record carrying its denials, never lead it — so a park with no
-    //     denials of its own records no position, whatever the environment would answer
-    def "FR3: a park that carries no drained denials records no position of its own"() {
-        given:
-        repository.createTask(sampleContext(), baseCommit(), PIN, TaskState.atStageStart('implement'))
-        def parking = parkingRepository({
-            Optional.of(new DenialCursor('sha256:guard', '2026-09-05T10:00:00.000000001Z'))
-        })
-
-        when: 'a park whose escalation carries nothing the environment drained'
-        parking.recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, escalation), TrackerWrite.OWED)
-
-        then:
-        TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))).egressCursor() == null
+        and: 'a park of a round that could not execute still records its denials'
+        transition != 'cannotExecute park' ||
+                TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))).lastEscalation().denials().size() == 1
 
         where:
-        escalation << [
-            new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
-                UntrustedText.agent('yes'),
-                UntrustedText.agent('no')
-            ]),
-            new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [])
-        ]
+        transition | writesState | write
+        'decision append' | true | { GitObjectsTaskRepository r ->
+            r.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK),
+            TaskState.atStageStart('implement'))
+        }
+        'resumed commit' | true | { GitObjectsTaskRepository r ->
+            r.resumeFrom('PROJ-1', TaskState.atStageStart('implement'))
+        }
+        'cannotExecute park' | false | { GitObjectsTaskRepository r ->
+            r.recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
+            new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [
+                Denial.unidentified(
+                        new Finding('egress denied: paste.example.com:443', 'paste.example.com:443/upload', null))
+            ])), TrackerWrite.OWED)
+        }
+        'pending-marker clear' | false | { GitObjectsTaskRepository r ->
+            r.confirmTerminalWrite('PROJ-1')
+        }
     }
 
-    // FR5, D8 of fix-denial-attribution-durability: a lifecycle rewrite reads no denial source, so
-    //     it has no position of its own — and must not erase the one the tip carries
-    // Scenario: git/git-task-persistence / A decision append preserves the cursor
-    // Scenario: git/git-task-persistence / A lifecycle rewrite preserves the cursor
-    def "FR5: a RESUMED commit carries both envelopes' committed cursors forward"() {
-        given: 'a tip whose task.json carries an escalation cursor and whose state.json carries an attempt cursor'
-        repository.createTask(sampleContext(), baseCommit(), PIN, TaskState.atStageStart('implement'))
-        def parking = parkingRepository({
-            Optional.of(new DenialCursor('sha256:guard', '2026-09-05T10:05:00Z'))
-        })
-        parking.recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
-                new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'),
-                [
-                    Denial.unidentified(
-                            new Finding('egress denied: paste.example.com:443', 'paste.example.com:443/upload', null))
-                ])), TrackerWrite.OWED)
-        writeStateCursor('PROJ-1', new EgressCursorDto('sha256:guard', '2026-09-05T10:00:00Z'))
-
-        when: 'the human answer is appended, rewriting both envelopes'
-        repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK),
-                TaskState.atStageStart('implement'))
-
-        then: 'both positions survive the rewrite, so the restore still has them to compare'
-        TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))).egressCursor() ==
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:05:00Z')
-        StateJsonMapper.readDto(UntrustedText.branchDocument(gitOutput(bareDir, 'show', "${refFor('PROJ-1')}:.gnomish-task/state.json")))
-                .egressCursor() == new EgressCursorDto('sha256:guard', '2026-09-05T10:00:00Z')
-    }
-
-    // FR10 of add-claim-heartbeat + FR5: clearing the pending marker is a rewrite like any other
-    def "FR5: confirmTerminalWrite keeps the escalation cursor it finds at the tip"() {
-        given:
-        repository.createTask(sampleContext(), baseCommit(), PIN, TaskState.atStageStart('implement'))
-        def parking = parkingRepository({
-            Optional.of(new DenialCursor('sha256:guard', '2026-09-05T10:05:00Z'))
-        })
-        parking.recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
-                new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'),
-                [
-                    Denial.unidentified(
-                            new Finding('egress denied: paste.example.com:443', 'paste.example.com:443/upload', null))
-                ])), TrackerWrite.OWED)
-
-        when:
-        repository.confirmTerminalWrite('PROJ-1')
-
-        then:
-        def dto = TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1')))
-        dto.trackerWritePending() == null
-        dto.egressCursor() == new EgressCursorDto('sha256:guard', '2026-09-05T10:05:00Z')
-    }
-
-    // FR5, D8: a later park has no position of its own — it must carry the tip's forward rather
-    //     than blank it, or the resume re-reads denials the branch already records
-    def "FR5: a park with nothing to record keeps the escalation cursor already at the tip"() {
-        given: 'a tip whose task.json carries a committed escalation cursor'
-        repository.createTask(sampleContext(), baseCommit(), PIN, TaskState.atStageStart('implement'))
-        parkingRepository({
-            Optional.of(new DenialCursor('sha256:guard', '2026-09-05T10:05:00Z'))
-        }).recordOutcome('PROJ-1', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
-        new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'),
-        [
-            Denial.unidentified(
-                    new Finding('egress denied: paste.example.com:443', 'paste.example.com:443/upload', null))
-        ])), TrackerWrite.OWED)
-
-        when: 'a later park records an escalation that drained nothing'
-        parkingRepository(source).recordOutcome('PROJ-1',
-                new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, escalation), TrackerWrite.OWED)
-
-        then: 'the committed position stands: this park had none to replace it with'
-        TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))).egressCursor() ==
-                new EgressCursorDto('sha256:guard', '2026-09-05T10:05:00Z')
-
-        where: 'neither a denial-less escalation nor an unanswerable environment erases it'
-        scenario | escalation | source
-        'a decision request' | new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
-            UntrustedText.agent('yes'),
-            UntrustedText.agent('no')
-        ]) |
-        ({
-            Optional.of(new DenialCursor('sha256:guard', '2026-09-05T11:00:00Z'))
-        } as DenialCursorSource)
-        'an escalation with no denials' | new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), []) |
-        ({
-            Optional.of(new DenialCursor('sha256:guard', '2026-09-05T11:00:00Z'))
-        } as DenialCursorSource)
-        'an environment that cannot answer' | new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [
-            Denial.unidentified(new Finding('egress denied: paste.example.com:443', null, null))
-        ]) | ({
-            throw new IllegalStateException('no environment leased yet')
-        } as DenialCursorSource)
-        'an environment holding no position yet' | new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [
-            Denial.unidentified(new Finding('egress denied: paste.example.com:443', null, null))
-        ]) | ({
-            Optional.empty()
-        } as DenialCursorSource)
-    }
-
-    /** A repository whose parks read their denial position from {@code source} (FR3). */
-    private GitObjectsTaskRepository parkingRepository(DenialCursorSource source) {
-        new GitObjectsTaskRepository(
-                GitObjects.open(bareDir, Files.createDirectories(tempDir.resolve('index-park-' + System.identityHashCode(source)))), new GitProcessRunner(), bareDir,
-                new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
-                Clock.fixed(Instant.ofEpochSecond(1_700_000_100L), ZoneOffset.UTC),
-                ClaimEpochSource.NONE,
-                source)
+    private String readStateJson(String taskId) {
+        gitOutput(bareDir, 'show', "${refFor(taskId)}:.gnomish-task/state.json")
     }
 
     /**
-     * Stamps an attempt-side cursor into the tip's {@code state.json} the way a sandboxed round's
-     * state commit would, without needing a live environment to produce one.
+     * Writes the read position an earlier contract committed into both envelopes at the tip, the way a
+     * sandboxed round's state commit and a cannotExecute park once did, landed with the register.
      */
-    private void writeStateCursor(String taskId, EgressCursorDto cursor) {
+    private void plantReadPositions(String taskId) {
         Path work = tempDir.resolve('cursor-work-' + taskId.toLowerCase())
         seedClone(tempDir, bareDir.toString(), work)
         gitOutput(work, 'checkout', '-B', 'gnomish/' + taskId, 'origin/gnomish/' + taskId)
-        Path stateJson = work.resolve('.gnomish-task').resolve('state.json')
-        def dto = StateJsonMapper.readDto(UntrustedText.branchDocument(Files.readString(stateJson)))
-        Files.writeString(stateJson, TaskStateJson.mapper().writeValueAsString(
-                        new StateJsonDto(dto.version(), dto.position(), dto.attemptsUsed(), dto.attempts(), dto.totals(), cursor, null, null, 0)))
+        def mapper = TaskStateJson.mapper()
+        ['task.json', 'state.json'].each { name ->
+            Path file = work.resolve('.gnomish-task').resolve(name)
+            def tree = mapper.readTree(Files.readString(file))
+            tree.putObject('egressCursor').put('source', 'sha256:guard').put('position', '2026-09-05T10:00:00Z')
+            Files.writeString(file, mapper.writeValueAsString(tree))
+        }
         commitAll(work, 'round state')
         // A round's state commit is a closing commit: it lands with its register (design D13).
         gitOutput(work, 'push', 'origin', "HEAD:refs/heads/gnomish/${taskId}", "HEAD:refs/gnomish-factory/${taskId}")
@@ -472,8 +326,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
                 GitObjects.open(bare2, index2), new GitProcessRunner(), bare2,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
-                ClaimEpochSource.NONE,
-                DenialCursorSource.NONE)
+                ClaimEpochSource.NONE)
 
         when:
         repository.createTask(sampleContext(), baseCommit(), PIN, TaskState.atStageStart('implement'))

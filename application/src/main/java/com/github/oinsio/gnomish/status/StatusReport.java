@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.status;
 import com.github.oinsio.gnomish.DoNotMutate;
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.Decision;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
@@ -35,6 +36,10 @@ import org.jspecify.annotations.Nullable;
  *   <li><b>Recorded, nullable</b>: {@code outcome}, {@code lastEscalation} — not on {@code
  *       TaskState}; read from the task's record ({@code task.json}) by {@code gnomish status},
  *       absent when nothing is recorded.
+ *   <li><b>Recorded, possibly empty</b>: {@code interruptedRoundDenials} — the denials of rounds
+ *       no record reports, read from the same {@code task.json} (FR19, UX6 of
+ *       fix-egress-denial-channel; design D16); empty when the task holds none, or when the caller
+ *       reports from state alone.
  * </ul>
  *
  * <p>{@code attempts} passes {@link AttemptRecord} through unchanged rather than a
@@ -51,7 +56,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Inert value data compared by content.
  *
  * <p>Implements FR10, FR11, D7 of add-manual-run; FR6 of make-run-headless; FR12 of
- * make-checkpoint-gate-durable.
+ * make-checkpoint-gate-durable; FR19, UX6 of fix-egress-denial-channel.
  *
  * @param taskId the task's opaque identifier; never blank (state-derived)
  * @param title the task's human title; never null, may be empty (state-derived)
@@ -70,6 +75,8 @@ import org.jspecify.annotations.Nullable;
  *     is recorded (recorded)
  * @param lastEscalation the task's recorded most recent escalation report, or
  *     {@code null} when none is recorded (recorded)
+ * @param interruptedRoundDenials the denials of rounds no record reports, as the task's record
+ *     holds them; defensively copied, unmodifiable, possibly empty (recorded)
  */
 public record StatusReport(
         String taskId,
@@ -82,16 +89,19 @@ public record StatusReport(
         @Nullable Decision lastDecision,
         UsageSnapshot totals,
         @Nullable Outcome outcome,
-        @Nullable EscalationReport lastEscalation) {
+        @Nullable EscalationReport lastEscalation,
+        List<Denial> interruptedRoundDenials) {
 
     public StatusReport {
         attempts = List.copyOf(attempts);
         decisions = List.copyOf(decisions);
+        interruptedRoundDenials = List.copyOf(interruptedRoundDenials);
     }
 
     /**
      * Builds a {@code StatusReport} from a task's identity, its engine state, and the outcome and
-     * last escalation its record holds — a pure function with no side effects (design D7). {@code
+     * last escalation and interrupted-round denials its record holds — a pure function with no side
+     * effects (design D7). {@code
      * lastDecision} resolves to the last element of {@code context.decisions()}, or {@code null}
      * when empty. Everything else, {@code state.position()} included, passes through unchanged.
      *
@@ -101,13 +111,16 @@ public record StatusReport(
      *     null} when none is recorded (or the caller reports from state alone)
      * @param outcome the terminal outcome the task's record holds, or {@code null} while the task
      *     is in progress (or the caller reports from state alone)
+     * @param interruptedRoundDenials the interrupted-round denials the task's record holds, empty
+     *     when it holds none (or the caller reports from state alone); never null
      * @return the assembled report
      */
     public static StatusReport build(
             TaskContext context,
             TaskState state,
             @Nullable EscalationReport lastEscalation,
-            @Nullable Outcome outcome) {
+            @Nullable Outcome outcome,
+            List<Denial> interruptedRoundDenials) {
         return new StatusReport(
                 context.taskId(),
                 context.title(),
@@ -119,7 +132,8 @@ public record StatusReport(
                 lastDecisionOf(context.decisions()),
                 state.totals(),
                 outcome,
-                lastEscalation);
+                lastEscalation,
+                interruptedRoundDenials);
     }
 
     /**
@@ -127,7 +141,8 @@ public record StatusReport(
      * and totals, and no rounds — a tracker report lists the rounds its branch records apart from
      * this head, never the state's own round list (FR24, design D5 as amended 2026-12-05 of
      * harden-verification-integrity). No outcome or escalation either: the finish and checkpoint
-     * reports never rendered one.
+     * reports never rendered one, and no interrupted-round denials (FR19 of
+     * fix-egress-denial-channel names the status report only).
      *
      * @param context the task's identity and human decisions; never null
      * @param position the task's position at the report; never null
@@ -149,7 +164,8 @@ public record StatusReport(
                 lastDecisionOf(context.decisions()),
                 totals,
                 null,
-                null);
+                null,
+                List.of());
     }
 
     // JVMTI redefinition limit (testing.md, "Per-method exemptions"): the derived accessor and

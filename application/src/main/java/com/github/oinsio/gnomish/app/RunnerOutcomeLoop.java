@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.status.ReportPlane;
 import com.github.oinsio.gnomish.status.StatusReport;
 import com.github.oinsio.gnomish.status.StatusTextRenderer;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -112,7 +113,7 @@ public final class RunnerOutcomeLoop {
      * <p>Implements FR9, D10 of add-manual-run.
      */
     private void handleCompleted(TaskOutcome.Completed completed) {
-        var report = StatusReport.build(completed.finalContext(), completed.finalState(), null, null);
+        var report = StatusReport.build(completed.finalContext(), completed.finalState(), null, null, List.of());
         console.print(statusRenderer.renderFull(report));
     }
 

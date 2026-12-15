@@ -69,7 +69,7 @@ class PendingPollResumeSpec extends PendingPollSpecBase {
     def "FR10 of extract-agent-round-runner: a round entry of the round is not continued by a check and not written again"() {
         given:
         def ci = check()
-        def roundEntry = new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('k-round'), clock.instant())
+        def roundEntry = new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('k-round'), clock.instant(), [])
         def executor = new ScriptedExecutor([pending('k-new'), passed()])
 
         when:

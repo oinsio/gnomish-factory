@@ -77,7 +77,7 @@
  * mitmdump container (SNI/CONNECT mode, no TLS opening) on the internal task
  * network plus the bridge, converged to running with restart-on-outage
  * (NFR-R1), its allowlist rendered by {@code EgressGuardConfig} and its
- * structured denials parsed by {@code GuardDenialLog} into findings (NFR-O1);
+ * denial records read by {@code GuardRecords} into findings (NFR-O1);
  * {@link com.github.oinsio.gnomish.sandbox.environment.EnvironmentSelfCheck} —
  * the mandatory fail-closed probes before the first gnome-product process, with
  * {@link com.github.oinsio.gnomish.sandbox.environment.SelfCheckFailedException}

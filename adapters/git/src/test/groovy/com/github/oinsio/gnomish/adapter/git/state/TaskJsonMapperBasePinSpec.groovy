@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git.state
 
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
+import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
@@ -38,7 +39,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
         def pin = new BasePin("origin/release", BaseRefKind.BRANCH, BaseRule.DESIGNATOR)
 
         when:
-        def dto = TaskJsonMapper.toDto(someContext, baseCommit, createdAt, null, null, false, pin)
+        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, pin, []), null, null, false)
 
         then: "the wire document carries the ref and the rule's wire token"
         dto.baseRef() == "origin/release"
@@ -86,7 +87,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
         def pin = new BasePin("release/1.18", null, BaseRule.EXPLICIT_ARGUMENT)
 
         when:
-        def dto = TaskJsonMapper.toDto(someContext, baseCommit, createdAt, null, null, false, pin)
+        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, pin, []), null, null, false)
 
         then:
         dto.baseKind() == null
@@ -99,7 +100,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
     // as unpinned — never a guessed rule.
     def "toDto/fromDto round-trip BasePin.UNPINNED as null/null"() {
         when:
-        def dto = TaskJsonMapper.toDto(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED)
+        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, null, false)
 
         then:
         dto.baseRef() == null
@@ -114,7 +115,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
     }
 
     // FR7: a task.json written before the pin existed carries baseCommit alone; it reads as
-    // unpinned rather than inventing a rule, mirroring the egressCursor legacy-read test above it.
+    // unpinned rather than inventing a rule.
     // Scenario: git/git-task-persistence / A pin without a kind reads with the kind absent
     // Scenario: git/git-task-persistence / Legacy task file reads as unpinned
     def "readDto parses a task.json written before the base pin existed"() {
@@ -207,13 +208,11 @@ class TaskJsonMapperBasePinSpec extends Specification {
     // pin forward preserves it unchanged — the "flows through identically" half of the contract.
     def "a rewrite built from the read-back pin preserves it unchanged"() {
         given: 'a pinned document, read back into a TaskRecord'
-        def original = TaskJsonMapper.toDto(
-                someContext, baseCommit, createdAt, null, null, false,
-                new BasePin("origin/release", BaseRefKind.TAG, BaseRule.DESIGNATOR))
+        def original = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, new BasePin("origin/release", BaseRefKind.TAG, BaseRule.DESIGNATOR), []), null, null, false)
         def record = TaskJsonMapper.fromDto(original)
 
         when: 'a rewrite carries the read-back pin forward, as GitTaskRepository does'
-        def rewritten = TaskJsonMapper.toDto(someContext, baseCommit, createdAt, null, null, false, record.pin())
+        def rewritten = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, record.pin(), []), null, null, false)
 
         then:
         rewritten.baseRef() == original.baseRef()

@@ -71,21 +71,25 @@ public final class NoSalvageOverVerification {
      * register names no interrupted verification; otherwise the boxes are disposed with them, and the
      * box the resume creates next starts at the registered commit — for a pending round too, whose
      * resumed poll then runs there as the host's discarded worktree does (design D11 of
-     * extract-agent-round-runner, "Resume").
+     * extract-agent-round-runner, "Resume"). The denials the release hands over, those of kept
+     * guards no record reports, ride the verification returned (design D16 of
+     * fix-egress-denial-channel), so the resumed round's attempt record carries them.
      *
      * @param support the sandboxed run support of the task; never null
      * @param registered what the support's recogniser read at the register; never null
      * @param taskId the task being resumed; never blank
-     * @return the interrupted verification the register names, or {@code null} when it names none
+     * @return the interrupted verification the register names, with the denials the release handed
+     *     over, or {@code null} when it names none
      */
     public static @Nullable PendingVerification overKeptBoxes(
             SandboxRunSupport support, Optional<PendingVerification> registered, String taskId) {
         if (registered.isEmpty()) {
             support.salvageLeftovers(taskId);
-        } else {
-            support.releaseLeftovers();
+            return null;
         }
-        return registered.orElse(null);
+        // What the kept guards held is the resumed round's own (design D16 of
+        // fix-egress-denial-channel): it rides the verification into the round's attempt record.
+        return registered.get().withDenials(support.releaseLeftovers());
     }
 
     /**

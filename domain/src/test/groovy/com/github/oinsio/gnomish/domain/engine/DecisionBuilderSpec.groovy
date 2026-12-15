@@ -74,7 +74,7 @@ class DecisionBuilderSpec extends Specification {
         given:
         def consulted = new EscalationReport.DecisionNeeded(ASKED.question(), ASKED.options(),
                 [
-                    new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')))
+                    new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), [])
                 ])
 
         when:
@@ -86,7 +86,7 @@ class DecisionBuilderSpec extends Specification {
     }
 
     private static Stop.DecisionNeeded asked(RecordedConsult.Outcome outcome, DecisionScope scope = DecisionScope.TASK) {
-        new Stop.DecisionNeeded(ASKED.question(), ASKED.options()).consulted(new RecordedConsult('claude', scope, AT, outcome))
+        new Stop.DecisionNeeded(ASKED.question(), ASKED.options()).consulted(new RecordedConsult('claude', scope, AT, outcome, []))
     }
 
     // FR9, D8 as amended 2026-12-07 of add-decision-arbiter: a human's decision is always task-wide,
@@ -95,7 +95,7 @@ class DecisionBuilderSpec extends Specification {
         given:
         def consulted = new EscalationReport.DecisionNeeded(ASKED.question(), ASKED.options(),
                 [
-                    new RecordedConsult('claude', scope, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')))
+                    new RecordedConsult('claude', scope, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), [])
                 ])
 
         expect:

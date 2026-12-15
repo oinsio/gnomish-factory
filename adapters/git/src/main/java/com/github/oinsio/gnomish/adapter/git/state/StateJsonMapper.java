@@ -13,7 +13,6 @@ import com.github.oinsio.gnomish.usage.wire.ParticipantUsageWire;
 import com.github.oinsio.gnomish.usage.wire.UsageSnapshotWire;
 import java.time.Instant;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Maps between the domain's {@link TaskState} tree and the {@code state.json} v1 DTO tree ({@link
@@ -62,39 +61,20 @@ public final class StateJsonMapper {
     }
 
     /**
-     * Builds the {@code state.json} DTO tree from a domain {@link TaskState}, with
-     * no egress cursor — the shape a writer with no denial source produces (host
-     * mode).
+     * Builds the {@code state.json} DTO tree from a domain {@link TaskState}. Nothing outside
+     * the state is written beside it: the document carries no denial read position (FR10 of
+     * fix-egress-denial-channel).
      *
      * @param state the task state to render; never null
      * @return the equivalent {@code state.json} DTO tree
      */
     public static StateJsonDto toDto(TaskState state) {
-        return toDto(state, null);
-    }
-
-    /**
-     * Builds the {@code state.json} DTO tree from a domain {@link TaskState},
-     * carrying the environment's denial read position at commit time (FR5 of
-     * fix-denial-report-attachment) so a resuming instance can continue the delta
-     * rather than replay its source's whole log.
-     *
-     * <p>The cursor is deliberately not part of {@link TaskState}: it describes the
-     * environment that produced the attempt, not the task's position in its
-     * pipeline, and only the environment interprets it.
-     *
-     * @param state the task state to render; never null
-     * @param egressCursor the environment's denial cursor, or null when it has none
-     * @return the equivalent {@code state.json} DTO tree
-     */
-    public static StateJsonDto toDto(TaskState state, @Nullable EgressCursorDto egressCursor) {
         return new StateJsonDto(
                 1,
                 toPosition(state.position()),
                 state.attemptsUsed(),
                 state.attempts().stream().map(StateJsonMapper::toAttempt).toList(),
                 UsageSnapshotWire.toDto(state.totals()),
-                egressCursor,
                 StateExecutorVersionsMapper.toDto(state.executorVersions()),
                 StatePendingPollMapper.toDtos(state.pendingPolls()),
                 state.consultsUsed());

@@ -28,12 +28,16 @@ class NoCallerSidePushGuardSpec extends Specification {
      * cloneDir-rooted push with no worktree and no lifecycle write behind it, so no repository
      * decorator can own it — revocation's (FR15 of add-tracker-port), and resume's, since a
      * harvested salvage commit is a closing commit whose register travels with the branch (FR13 of
-     * tighten-spec-contract, design D13). Keyed by the file and the enclosing method, so moving one
-     * or adding another push to the same file still reds this spec.
+     * tighten-spec-contract, design D13). A third, the kept-box settlement's step: the denials
+     * commit is written through the undecorated bare-object writer's role and pushed before the
+     * kept boxes are disposed, as the salvage commit is (design D16 of fix-egress-denial-channel).
+     * Keyed by the file and the enclosing method, so moving one or adding another push to the same
+     * file still reds this spec.
      */
     private static final List<String> ALLOWED = [
-        'ContainerRunSupport.java#revocationSalvageAndPush',
-        'ContainerRunSupport.java#salvageLeftovers',
+        'ContainerLeftovers.java#salvageKept',
+        'ContainerLeftovers.java#settleRevocation',
+        'KeptGuardDenialsStep.java#settle',
     ]
 
     /** Every push invocation in the composition root's production sources, as {@code file#method}. */

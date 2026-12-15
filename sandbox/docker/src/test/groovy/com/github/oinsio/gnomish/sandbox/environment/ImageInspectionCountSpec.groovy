@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.LeftoverReclaim
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.SandboxEgress
 import java.nio.file.Path
 import spock.lang.Specification
@@ -56,7 +55,7 @@ class ImageInspectionCountSpec extends Specification implements ContainerEnviron
         new ContainerEnvironments(
                 new BoxEquipment(docker, sandbox, SandboxEgress.none(), timing, guardRoot, ImageContractCheck.current(), new SequentialBoxSuffixes(), new BoxHeadroom(DiskThresholds.DEFAULTS, LeftoverReclaim.NONE)),
                 key, new BoxGitLink(Path.of('/factory/clone'), harvester), ChildEnvAllowlist.none(), StampFixture.tracked(),
-                { -> DenialRestoration.none() }, [])
+                { -> [] as Set }, [])
     }
 
     private int inspections(String image) {

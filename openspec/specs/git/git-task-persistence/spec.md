@@ -7,8 +7,8 @@ Persist a manual-run task's full history — gnome changes, engine state, and au
 ## Requirements
 
 ### Requirement: Host envelope reads resolve at the branch tip
-In host mode, every read of a factory-owned `.gnomish-task/` file that a decision rests on — the resume bootstrap's `task.json`, the recorded `state.json` a resume or a completion reads back, and the current content a lifecycle rewrite carries forward (the pending-write marker clear, the decision append, the denial-cursor carry-forward) — SHALL resolve at the branch tip the task worktree has checked out, never at the working-tree file.
-**Implements**: FR1, FR2, FR5, FR9, NFR-R2 of fix-envelope-medium
+In host mode, every read of a factory-owned `.gnomish-task/` file that a decision rests on — the resume bootstrap's `task.json`, the recorded `state.json` a resume or a completion reads back, and the current content a lifecycle rewrite carries forward (the pending-write marker clear, the decision append) — SHALL resolve at the branch tip the task worktree has checked out, never at the working-tree file.
+**Implements**: FR1, FR2, FR5, FR9, NFR-R2 of fix-envelope-medium; FR10 of fix-egress-denial-channel
 **Notes**: The working tree is where the next envelope version is staged for its commit; it is not a medium any reader consults for the current one.
 **Notes**: The one spelling of the envelope's path names (the state directory, its two files, the decisions subdirectory) is `EnvelopePaths` in `:domain`, the lowest module every reader depends on.
 
@@ -21,8 +21,8 @@ In host mode, every read of a factory-owned `.gnomish-task/` file that a decisio
 
 #### Scenario: A half-written worktree file is never carried forward
 - **WHEN** a lifecycle rewrite runs over a worktree whose `state.json` differs from the tip's
-- **THEN** the field it carries forward (the denial cursor) is the tip's value, and the
-  commit that lands is what the tip plus the rewrite imply
+- **THEN** the rewrite takes no field from the working-tree file, and the commit that lands is
+  what the tip plus the rewrite imply
 
 #### Scenario: Absence and unavailability are distinct answers
 - **WHEN** the tip carries no `task.json`
@@ -213,7 +213,7 @@ records carry identity and participant usage"), and both must survive the later 
 
 ### Requirement: Attempt denials in the state file
 Each attempt record in `state.json` SHALL carry a denials list — structured findings recorded by the environment's egress guard during that attempt's round — separate from check results. The list SHALL NOT participate in the attempt's result, the stage's overall verdict, or the prior-failure feedback of a retry.
-**Implements**: FR2, FR4 of fix-denial-report-attachment; FR7 of fix-denial-attribution-durability
+**Implements**: FR2, FR4 of fix-denial-report-attachment; FR7 of fix-denial-attribution-durability; FR3 of fix-egress-denial-channel
 
 #### Scenario: Denials persist with the attempt
 - **WHEN** a round with a guard denial is committed to the task branch
@@ -229,43 +229,7 @@ Each attempt record in `state.json` SHALL carry a denials list — structured fi
 
 #### Scenario: A denial's identity is kept when known and when unknown
 - **WHEN** a denial entry is recorded in an attempt's denials list
-- **THEN** it carries the denial source's event timestamp paired with the source identity when the source assigned one, and an entry without an identity is kept, its identity read as unknown
-
-### Requirement: Denial cursor in the state file
-`state.json` SHALL carry the environment's denial read position at commit time — the opaque position paired with the identity of the denial source it was read from — so an instance resuming the task continues the denial delta from the newest source-matching committed position at the branch tip (`state.json`'s attempt-side cursor or `task.json`'s escalation-side cursor, whichever is newer), instead of re-reading everything the source still holds.
-**Implements**: FR5 of fix-denial-report-attachment; FR3, FR5 of fix-denial-attribution-durability; FR8 of harden-verification-integrity
-
-#### Scenario: The cursor is committed with the attempt it delimits
-- **WHEN** a sandboxed round is committed to the task branch
-- **THEN** `state.json` records the environment's denial read position and the identity of the source it was read from
-
-#### Scenario: Resume continues the delta instead of replaying it
-- **WHEN** a round reads a denial source that the task's recorded cursor names
-- **THEN** that round reports only its own denials, and earlier rounds' denials — already recorded in their own attempts — are not attached to it again
-
-#### Scenario: A state file written before the cursor existed stays readable
-- **WHEN** a state file with no cursor field is read
-- **THEN** it parses under contract v1 and the run reads its denial source from the beginning
-
-#### Scenario: A lifecycle rewrite preserves the cursor
-- **WHEN** a RESUMED commit rewrites `state.json` on a tip whose file carries a committed cursor
-- **THEN** the rewritten file carries the same cursor, and a restore from the new tip offers it
-
-#### Scenario: The cursor changes no reconstructed field
-- **WHEN** two state files differ only in their denial cursor
-- **THEN** the position, attempts and usage a reader reconstructs from them are equal
-
-#### Scenario: A writer with no denial source records no cursor
-- **WHEN** a round is committed by a writer that has no denial source (host mode)
-- **THEN** `state.json` carries no cursor field
-
-#### Scenario: A decision append preserves the cursor
-- **WHEN** a decision commit rewrites `state.json` on a tip whose file carries a committed cursor
-- **THEN** the rewritten file carries the same cursor
-
-#### Scenario: A new box's source is read from its beginning
-- **WHEN** the first round of an attempt reads the denial source of its own box, which no recorded cursor names
-- **THEN** the source is read from its beginning, and no denial of an earlier box is attached to the round
+- **THEN** it carries the id of the guard start that recorded it paired with the record's sequence number when the source assigned one, and an entry without an identity is kept, its identity read as unknown
 
 ### Requirement: Escalation denials in task.json
 A `cannotExecute` escalation recorded in `task.json` SHALL carry the denials read from the environment of the round that could not execute, using the same finding shape as check findings and attempt denials. The denials SHALL NOT appear in the attempt history — the round they belong to was never recorded as an attempt — and SHALL influence no derived field.
@@ -290,34 +254,6 @@ A `cannotExecute` escalation recorded in `task.json` SHALL carry the denials rea
 #### Scenario: A round with no denial records an empty list
 - **WHEN** a `cannotExecute` escalation is recorded for a round that produced no denial
 - **THEN** `task.json` carries the escalation's denials as an empty array
-
-### Requirement: Denial cursor rides the escalation write
-`task.json` SHALL carry the environment's denial read position as it stood after an escalation's denials were drained — the same opaque-position-plus-source-identity shape `state.json` records with an attempt — written in the same lifecycle commit as the escalation it belongs to, through the shared atomic writer, so the durable position can lag the record carrying its denials but never lead it.
-**Implements**: FR9 of make-checkpoint-gate-durable; FR3, FR5, NFR-R1 of fix-denial-attribution-durability
-
-#### Scenario: The drained position is committed with the escalation
-- **WHEN** a round dies before its close, its denials are drained onto a `cannotExecute` escalation, and the task is parked
-- **THEN** `task.json` carries the position advanced by that drain, written together with the escalation and its denials
-
-#### Scenario: A carried-over escalation does not move the cursor
-- **WHEN** a tip carries a `cannotExecute` escalation from an earlier visit and a later visit records `Paused`, `Completed` or `Aborted`
-- **THEN** the write reads no environment cursor, preserves the tip's committed cursor unchanged, and logs no cursor warning
-
-#### Scenario: Resume prefers the newest committed position
-- **WHEN** a resumed task's branch tip carries an attempt cursor in `state.json` and a newer escalation cursor in `task.json`, both naming the surviving guard container
-- **THEN** the restore offers the escalation's position, and the first read after the resume starts past the drained denials
-
-#### Scenario: An unanswerable cursor never fails the park
-- **WHEN** the environment cannot answer its denial cursor while a `cannotExecute` escalation is being recorded
-- **THEN** `task.json` records the escalation and its denials without a cursor and the park succeeds
-
-#### Scenario: The escalation cursor stays out of the reconstructed state
-- **WHEN** a `task.json` carrying an escalation cursor is read to reconstruct the task's state and to render `status.json`
-- **THEN** no reconstructed field depends on the cursor and `status.json` does not contain it
-
-#### Scenario: A task.json without a cursor offers none
-- **WHEN** a `task.json` with no cursor field is read on resume
-- **THEN** it parses under contract v1 and offers no escalation-side cursor
 
 ### Requirement: State-file JSON contract v1
 `task.json` and `state.json` SHALL carry `"version": 1` and follow status-report v1 conventions (camelCase, ISO-8601 UTC, millisecond durations, sealed types via `"type"`). Readers SHALL ignore unknown fields; an unknown version SHALL refuse resume and the inspection commands (`status`/`usage`) alike, with a clear error naming the file and the unsupported version. Status-report DTOs SHALL NOT be reused.
@@ -1652,3 +1588,96 @@ interrupted-verification resume SHALL raise from that file the question the live
 #### Scenario: A held stage round closes unverifiable and records nothing
 - **WHEN** a sandboxed stage round's executor result is a `quota` hold on two consecutive pickups
 - **THEN** each pickup leaves the register on that round's unverified snapshot, and the state file at the register is unchanged: no attempt, no stop
+
+### Requirement: A recorded read position is ignored
+No document the factory writes SHALL carry a denial read position. A `state.json` or a `task.json` that carries one, written before this requirement, SHALL parse under contract v1 with the position ignored.
+**Implements**: FR10, NFR-R2 of fix-egress-denial-channel
+**Notes**: The field was `egressCursor`; a reader that meets it treats it as any unknown field.
+
+#### Scenario: A state file carrying a read position stays readable
+- **WHEN** a `state.json` with an `egressCursor` field is read
+- **THEN** it parses under contract v1 and the position, attempts and usage a reader reconstructs equal those of the same file without the field
+
+#### Scenario: A task file carrying a read position stays readable
+- **WHEN** a `task.json` with an `egressCursor` field is read on resume
+- **THEN** it parses under contract v1 and no behavior depends on the field
+
+#### Scenario: No written document carries a read position
+- **WHEN** a round commit, a lifecycle commit, a decision append or a pending commit rewrites `state.json` or `task.json`, in host mode or in container mode
+- **THEN** the written document has no `egressCursor` field, whatever the tip's document carried
+
+#### Scenario: An identity of the earlier shape stays readable
+- **WHEN** a document records a denial whose identity pairs a container id with a daemon timestamp
+- **THEN** it parses under contract v1 and the denial keeps that identity
+
+### Requirement: Check denials in the state file
+Each check result in `state.json` SHALL carry a denials list of the shape attempt denials have, additive under contract v1, and a pending poll entry SHALL carry the denials of the requests of its check that answered `pending`. The lists SHALL influence no derived field.
+**Implements**: FR15 of fix-egress-denial-channel
+
+#### Scenario: A check's denials persist with its result
+- **WHEN** an attempt whose check was refused a destination is committed to the task branch
+- **THEN** that check's entry in `state.json` carries the denial, and the attempt's own denials list does not
+
+#### Scenario: A state file without check denials stays readable
+- **WHEN** a state file whose check results and pending polls carry no denials field is read
+- **THEN** it parses under contract v1 with those lists read as empty
+
+#### Scenario: A pending poll keeps its requests' denials
+- **WHEN** a check's request answers `pending` after a denial and the pending record is committed
+- **THEN** the pending poll entry carries the denial, and the check's result carries it once the check is answered
+
+### Requirement: Consult denials in the state file
+A recorded consult in `state.json` SHALL carry a denials list of the shape attempt denials have, additive under contract v1. The list SHALL influence no derived field.
+**Implements**: FR20 of fix-egress-denial-channel
+
+#### Scenario: A consult's denials persist with its record
+- **WHEN** an asking round whose consult was refused a destination is committed to the task branch
+- **THEN** the consult's entry on that round's stop carries the denial, and the attempt's own denials list does not
+
+#### Scenario: A state file without consult denials stays readable
+- **WHEN** a state file whose recorded consult carries no denials field is read
+- **THEN** it parses under contract v1 with that list read as empty
+
+### Requirement: Interrupted-round denials in task.json
+`task.json` SHALL carry the denials of rounds no record reports as a list of its own, each entry once by its identity. Every later rewrite of the document, in host and in container mode, SHALL keep the list. The list SHALL influence no derived field.
+**Implements**: FR16, NFR-R4 of fix-egress-denial-channel
+
+#### Scenario: An entry is held once
+- **WHEN** a denial whose identity the list already holds is offered to it
+- **THEN** the list is unchanged
+
+#### Scenario: A later rewrite keeps the list
+- **WHEN** a lifecycle commit of either mode rewrites a `task.json` that holds the list
+- **THEN** the rewritten document holds the same list
+
+#### Scenario: A task file without the list stays readable
+- **WHEN** a `task.json` with no such field is read
+- **THEN** it parses under contract v1 with the list read as empty
+
+#### Scenario: The list changes no reconstructed field
+- **WHEN** two `task.json` documents differ only in the list
+- **THEN** the task state a reader reconstructs from them is equal
+
+### Requirement: The denials commit
+The interrupted-round denials SHALL be appended by a denials commit: a lifecycle commit of the factory's own that rewrites `task.json` and no other path, stands on the branch tip and lands with its register in one ref transaction, the register moving over a range above it only when that range passed its judgement. It SHALL record no outcome and move no position, and SHALL never be written on a registered commit that is an interrupted verification or holds no envelope.
+**Implements**: FR16, FR17, NFR-R4 of fix-egress-denial-channel
+
+#### Scenario: The denials commit appends the list
+- **WHEN** a settlement read a kept guard holding a denial the registered commit does not report
+- **THEN** the denials commit writes that denial into the list, with its identity, and changes no other path
+
+#### Scenario: An entry is appended once
+- **WHEN** a settlement reads a denial whose identity the list already holds
+- **THEN** no commit is written
+
+#### Scenario: The denials commit changes no shape
+- **WHEN** a denials commit lands on a registered commit
+- **THEN** the branch classifier answers for it the shape it answered for the commit below, and the next pickup acts as it would have on that commit
+
+#### Scenario: A denials commit on a tip above its register
+- **WHEN** the branch tip is above the register by a mid-round harvest and a kept guard holds a denial no record reports
+- **THEN** the denials commit stands on the tip, keeps the harvested content, and the register names it
+
+#### Scenario: No denials commit lands on a snapshot
+- **WHEN** the registered commit is an interrupted verification and a kept guard holds a denial no record reports
+- **THEN** the registered commit is unchanged and the verification is still recognised

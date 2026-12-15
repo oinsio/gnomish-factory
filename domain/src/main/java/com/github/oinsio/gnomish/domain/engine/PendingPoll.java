@@ -32,8 +32,15 @@ import org.jspecify.annotations.Nullable;
  * subject (NFR-O1, UX1 of migrate-verify-to-executor-contract; NFR-O2 of extract-agent-round-runner).
  * Holds only immutable collaborators, so one instance serves concurrent runs.
  *
+ * <p>The denials of every request that answered {@code pending} land on the subject's entry: the
+ * {@code start}'s in the entry's first write, a poll's by rewriting the entry before the next poll,
+ * as a rotation is written. The result the wait ends on carries the entry's denials followed by its
+ * own, so the subject is answered with the denials of all its requests, also when another process
+ * wrote the entry (design D14 of fix-egress-denial-channel).
+ *
  * <p>Implements FR1, FR2, FR3, FR4, FR9, FR10, FR20, NFR-R1, NFR-R4, NFR-O1, UX1, UX3 of
- * migrate-verify-to-executor-contract; FR10, FR11, NFR-O2, UX3 of extract-agent-round-runner.
+ * migrate-verify-to-executor-contract; FR10, FR11, NFR-O2, UX3 of extract-agent-round-runner; FR15 of
+ * fix-egress-denial-channel.
  */
 final class PendingPoll {
 
@@ -67,7 +74,8 @@ final class PendingPoll {
     PendingRun continueStarted(PendingAsk ask, ExecutionResult started) {
         var pending = ExecutorOutcomeClassifier.pending(started).orElseThrow();
         var now = time.clock().instant();
-        var entry = new PendingPollRecord(ask.subject(), ask.key().attempt(), ask.token(), pending.key(), now);
+        var entry = new PendingPollRecord(
+                ask.subject(), ask.key().attempt(), ask.token(), pending.key(), now, started.denials());
         persistence.persistPending(ask.key().taskId(), ask.withEntry(entry));
         var run = waitFor(ask, entry, pending);
         var usages = new ArrayList<>(List.of(started.usage()));
@@ -119,7 +127,7 @@ final class PendingPoll {
                                     wait.elapsed(),
                                     failure));
                     var trace = new ToolTrace(ask.key(), List.of());
-                    var ended = new ExecutionResult(failure, null, ExecutorUsage.none(), trace, List.of());
+                    var ended = new ExecutionResult(failure, null, ExecutorUsage.none(), trace, recorded.denials());
                     return new PendingRun(ended, null, resumed, usages);
                 }
             }
@@ -137,25 +145,54 @@ final class PendingPoll {
             usages.add(result.usage());
             var pending = ExecutorOutcomeClassifier.pending(result);
             if (pending.isEmpty()) {
-                return new PendingRun(result, null, resumed, usages);
+                return new PendingRun(answered(recorded, result), null, resumed, usages);
             }
             last = pending.get();
-            recorded = persisted(ask, recorded, last.key());
+            recorded = persisted(ask, recorded, last.key(), result.denials());
             turn = new PendingTurn(recorded.key(), PendingTurn.Origin.ISSUED);
         }
     }
 
     /**
-     * The entry the next poll continues: {@code recorded} when the poll named its key again, else its
-     * rotation to {@code key}, written before it is returned (D12 as amended).
+     * The entry the next poll continues: {@code recorded} when the poll named its key again and was
+     * refused nothing, else the entry moved to {@code key} with the poll's {@code denials} joined,
+     * written before it is returned (D12 as amended; D14 of fix-egress-denial-channel).
      */
-    private PendingPollRecord persisted(PendingAsk ask, PendingPollRecord recorded, PendingKey key) {
-        if (key.equals(recorded.key())) {
+    private PendingPollRecord persisted(
+            PendingAsk ask, PendingPollRecord recorded, PendingKey key, List<Denial> denials) {
+        if (key.equals(recorded.key()) && denials.isEmpty()) {
             return recorded;
         }
-        var rotated =
-                new PendingPollRecord(recorded.subject(), recorded.attempt(), recorded.token(), key, recorded.since());
+        var rotated = new PendingPollRecord(
+                recorded.subject(),
+                recorded.attempt(),
+                recorded.token(),
+                key,
+                recorded.since(),
+                joined(recorded.denials(), denials));
         persistence.persistPending(ask.key().taskId(), ask.withRotated(rotated));
         return rotated;
+    }
+
+    /**
+     * The terminal {@code result} carrying the denials {@code recorded} holds, then its own (D14):
+     * the executor's own result, unchanged, when the entry holds none.
+     */
+    private static ExecutionResult answered(PendingPollRecord recorded, ExecutionResult result) {
+        if (recorded.denials().isEmpty()) {
+            return result;
+        }
+        return new ExecutionResult(
+                result.status(),
+                result.answer(),
+                result.usage(),
+                result.trace(),
+                joined(recorded.denials(), result.denials()));
+    }
+
+    private static List<Denial> joined(List<Denial> earlier, List<Denial> later) {
+        var all = new ArrayList<>(earlier);
+        all.addAll(later);
+        return all;
     }
 }

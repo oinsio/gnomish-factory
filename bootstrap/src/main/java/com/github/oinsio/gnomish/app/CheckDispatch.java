@@ -73,10 +73,10 @@ final class CheckDispatch {
     StageExecutor bind(VerifyCheck.Executor check, CheckRef ref, Workspace workspace, StageDefinition stage) {
         var refusal = input.refusal(check);
         if (refusal.isPresent()) {
-            return CheckRound.refused(check, refusal.get());
+            return new RefusedCheckRound(check, refusal.get());
         }
         return switch (input.protectedChanges(check)) {
-            case VerdictInput.ProtectedRead.Refused refused -> CheckRound.refused(check, refused.refusal());
+            case VerdictInput.ProtectedRead.Refused refused -> new RefusedCheckRound(check, refused.refusal());
             case VerdictInput.ProtectedRead.Known known -> {
                 var entry = registry.resolve(new ExecutorName(check.executorName()));
                 var describe = entry.describe();
@@ -86,7 +86,8 @@ final class CheckDispatch {
                     return new BoundCheck(
                             pins.guarding(bound.executor(), check, describe, workspace),
                             bound.adoption(),
-                            bound.release());
+                            bound.release(),
+                            bound.denials());
                 };
                 yield new CheckRound(binder, check, retry, input, known.changes());
             }

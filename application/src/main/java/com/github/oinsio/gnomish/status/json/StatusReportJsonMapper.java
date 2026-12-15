@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.Decision;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.status.Outcome;
 import com.github.oinsio.gnomish.status.StatusReport;
@@ -26,7 +27,7 @@ import org.jspecify.annotations.Nullable;
  * would corrupt the document {@code ConsoleIO.printMachine} exists to keep verbatim.
  *
  * <p>Implements FR11, M3 of add-manual-run; FR3 of type-untrusted-text; FR12 of
- * make-checkpoint-gate-durable.
+ * make-checkpoint-gate-durable; FR19, UX6 of fix-egress-denial-channel.
  */
 @UntrustedExit
 public final class StatusReportJsonMapper {
@@ -70,7 +71,9 @@ public final class StatusReportJsonMapper {
                 toCurrentStage(report),
                 UsageSnapshotWire.toDto(report.totals()),
                 report.lastEscalation() == null ? null : EscalationMapper.toDto(report.lastEscalation()),
-                toDecision(report.lastDecision()));
+                toDecision(report.lastDecision()),
+                // The task's own section, through the one finding shape: the identity stays out.
+                AttemptMapper.toFindings(Denial.findings(report.interruptedRoundDenials())));
     }
 
     private static PositionDto toPosition(StatusReport report) {

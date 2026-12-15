@@ -85,7 +85,7 @@ class ContainerModeIsolationE2ESpec extends Specification implements BareGitRepo
                 new BoxGitLink(cloneDir, new ContainerHarvestFetch(gitRunner, cloneDir)),
                 ChildEnvAllowlist.none(),
                 StampFixture.manual('test-project'),
-                { -> DenialRestoration.none() },
+                { -> [] as Set },
                 [])
     }
 

@@ -29,7 +29,7 @@ class StatusCheckSeverityWireSpec extends Specification {
         expect:
         verdicts.collect {
             Severity.fromWire(AttemptMapper.toCheck(new CheckResult(
-                    new CheckRef(0, UntrustedText.manifest('command:lint')), it, Duration.ZERO, severity)).severity()).get()
+                    new CheckRef(0, UntrustedText.manifest('command:lint')), it, Duration.ZERO, severity, [])).severity()).get()
         } == [severity] * verdicts.size()
 
         where:

@@ -150,7 +150,9 @@ class CurrentRoundWriterSpec extends Specification {
         then:
         constructors == [
             'application/src/main/java/com/github/oinsio/gnomish/app/port/git/RunRound.java',
-            'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerRunSupport.java'
+            // the container run's rounds, built once per run by its support (the cell moved with
+            // the round side when ContainerRunSupport was split; still one cell per run)
+            'bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerRounds.java'
         ]
     }
 

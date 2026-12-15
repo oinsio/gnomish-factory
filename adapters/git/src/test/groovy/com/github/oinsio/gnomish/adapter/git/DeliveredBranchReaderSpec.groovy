@@ -190,7 +190,7 @@ class DeliveredBranchReaderSpec extends Specification implements BareGitRepoFixt
         repository.recordOutcome('PROJ-4', new TaskOutcome.Completed(deliveredState, FinalContextFixture.ANY), TrackerWrite.OWED)
         // A registered Completed tip whose state its parent lacks: written and registered by hand,
         // since every factory writer restores the state file from the register before it stages.
-        StateFileWrite.write(runner, registeredClone.worktrees().resolve('PROJ-4'), 'PROJ-4', deliveredState, TaskLifecycleEvent.COMPLETED)
+        StateFileWrite.write(registeredClone.worktrees().resolve('PROJ-4'), 'PROJ-4', deliveredState, TaskLifecycleEvent.COMPLETED)
         commitAll(registeredClone.worktrees().resolve('PROJ-4'), 'completed state')
         assert runner.run(cloneDir, 'show', 'gnomish/PROJ-4:.gnomish-task/task.json').exitCode() == 0
 

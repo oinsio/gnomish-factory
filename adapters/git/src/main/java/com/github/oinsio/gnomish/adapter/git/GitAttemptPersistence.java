@@ -56,15 +56,15 @@ import java.time.InstantSource;
  * check's entry above the round's {@code gnomish: snapshot}, the round's own (a pending round commit) above its {@code
  * gnomish: pending-snapshot} (here closed by {@link SnapshottingStageExecutor}, there by the box's round close); and
  * settle the working copy's {@code state.json} lag right after a pending round commit lands, never after a check's,
- * through the one {@link PendingStateLag#afterLanding} (here the worktree, there the box's working copy).
- *
- * <p>Kill windows: the durability point of each write is its ref transaction. Before it, the branch and the register
- * name the previous closing commit; between it and the push, "closed locally, not pushed", which the next push of the
- * branch converges (origin's two refs move together or not at all).
+ * through the one {@link PendingStateLag#afterLanding} (here the worktree, there the box's working copy). No medium
+ * writes a denial read position into {@code state.json} (FR10 of fix-egress-denial-channel); the denial identity is
+ * environment-side only, as the host has no denial source. Kill windows: each write's durability point is its ref
+ * transaction. Before it, the branch and the register name the previous closing commit; between it and the push,
+ * "closed locally, not pushed", which the branch's next push converges (origin's refs move together or not at all).
  *
  * <p>Implements FR2, FR11, FR12, NFR-R1, NFR-S1 of add-git-workflow; FR5, FR13 of harden-task-branch-contract; FR13 of
  * harden-logging-observability; FR13, NFR-S2 of tighten-spec-contract; FR2, FR20 of
- * migrate-verify-to-executor-contract; FR10 of extract-agent-round-runner.
+ * migrate-verify-to-executor-contract; FR10 of extract-agent-round-runner; FR10 of fix-egress-denial-channel.
  */
 public final class GitAttemptPersistence implements AttemptPersistence {
 

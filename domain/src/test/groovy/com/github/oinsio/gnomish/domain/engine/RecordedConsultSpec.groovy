@@ -16,7 +16,9 @@ import spock.lang.Specification
 class RecordedConsultSpec extends Specification {
 
     static final Instant AT = Instant.parse('2026-12-07T10:00:00Z')
-    static final ExecutorUsage USAGE = new ExecutorUsage(null, [], ['opus': new ModelUsage(new TokenUsage(1, 2, 0, 0), null)])
+    static final Denial FIRST = new Denial(new Finding('egress denied: pypi.org', 'pypi.org', null), new DenialIdentity('start-1', '1'))
+    static final Denial SECOND = new Denial(new Finding('egress denied: npmjs.org', 'npmjs.org', null), new DenialIdentity('start-2', '1'))
+    static final ExecutorUsage USAGE =new ExecutorUsage(null, [], ['opus': new ModelUsage(new TokenUsage(1, 2, 0, 0), null)])
     static final Stop.DecisionNeeded REQUEST = new Stop.DecisionNeeded(UntrustedText.agent('Keep it?'),
     [
         UntrustedText.agent('keep it'),
@@ -26,24 +28,60 @@ class RecordedConsultSpec extends Specification {
     // FR5, D12: every live outcome kind maps onto its recorded kind with its texts, the usage dropped
     def "the #live.class.simpleName outcome is recorded as #recorded.class.simpleName with its texts"() {
         expect:
-        RecordedConsult.of('claude', DecisionScope.TASK, AT, live) == new RecordedConsult('claude', DecisionScope.TASK, AT, recorded)
+        RecordedConsult.of('claude', DecisionScope.TASK, AT, live) == new RecordedConsult('claude', DecisionScope.TASK, AT, recorded, [])
 
         where:
         live || recorded
-        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), USAGE) ||
-                new RecordedConsult.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'))
-        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), null, USAGE) ||
-                new RecordedConsult.Decided(UntrustedText.agent('keep it'), null)
-        new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), USAGE) ||
-                new RecordedConsult.CannotDecide(UntrustedText.agent('no rule'))
-        new ConsultOutcome.CannotConsult(UntrustedText.factory('down'), USAGE) ||
-                new RecordedConsult.CannotConsult(UntrustedText.factory('down'))
+        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'), USAGE, []) ||
+        new RecordedConsult.Decided(UntrustedText.agent('keep it'), UntrustedText.agent('rule 1'))
+        new ConsultOutcome.Decided(UntrustedText.agent('keep it'), null, USAGE, []) ||
+        new RecordedConsult.Decided(UntrustedText.agent('keep it'), null)
+        new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), USAGE, []) ||
+        new RecordedConsult.CannotDecide(UntrustedText.agent('no rule'))
+        new ConsultOutcome.CannotConsult(UntrustedText.factory('down'), USAGE, []) ||
+        new RecordedConsult.CannotConsult(UntrustedText.factory('down'))
+    }
+
+    // FR20 of fix-egress-denial-channel, D20: the record keeps the consult's denials, unlike the usage
+    def "the #live.class.simpleName outcome's denials ride the record, oldest try first, and cannot be changed there"() {
+        given:
+        def recorded = RecordedConsult.of('claude', DecisionScope.TASK, AT, live)
+
+        when:
+        recorded.denials().add(FIRST)
+
+        then:
+        thrown(UnsupportedOperationException)
+        recorded.denials() == [FIRST, SECOND]
+        live.denials() == [FIRST, SECOND]
+
+        where:
+        live << [
+            new ConsultOutcome.Decided(UntrustedText.agent('keep it'), null, USAGE, [FIRST, SECOND]),
+            new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), USAGE, [FIRST, SECOND]),
+            new ConsultOutcome.CannotConsult(UntrustedText.factory('down'), USAGE, [FIRST, SECOND])
+        ]
+    }
+
+    // FR20 of fix-egress-denial-channel: a live outcome's and a record's list are copies of the caller's
+    def "a consult's denials are copied from the list they were built from"() {
+        given:
+        def source = [FIRST]
+        def live = new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), USAGE, source)
+        def recorded = new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('x')), source)
+
+        when:
+        source << SECOND
+
+        then:
+        live.denials() == [FIRST]
+        recorded.denials() == [FIRST]
     }
 
     // FR9, D8 as amended 2026-12-07: the scope the consult was issued with rides the record beside the author
     def "the outcome is recorded with the scope #scope it was issued with"() {
         expect:
-        RecordedConsult.of('claude', scope, AT, new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), USAGE)).scope() == scope
+        RecordedConsult.of('claude', scope, AT, new ConsultOutcome.CannotDecide(UntrustedText.agent('no rule'), USAGE, [])).scope() == scope
 
         where:
         scope << DecisionScope.values()
@@ -68,7 +106,7 @@ class RecordedConsultSpec extends Specification {
         where:
         component | build
         'RecordedConsult.author' | {
-            new RecordedConsult(' ', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('x')))
+            new RecordedConsult(' ', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('x')), [])
         }
         'RecordedConsult.Decided.chosen' | {
             new RecordedConsult.Decided(UntrustedText.agent(' '), null)
@@ -84,7 +122,7 @@ class RecordedConsultSpec extends Specification {
     // NFR-R1, D12: the request a round raised carries no consult; consulted() adds one, the request unchanged
     def "a request carries no consult until its consult is recorded on it"() {
         given:
-        def consult = new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')))
+        def consult = new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), [])
 
         when:
         def recorded = REQUEST.consulted(consult)
@@ -126,6 +164,6 @@ class RecordedConsultSpec extends Specification {
     }
 
     private static RecordedConsult cannot() {
-        new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')))
+        new RecordedConsult('claude', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(UntrustedText.agent('no rule')), [])
     }
 }

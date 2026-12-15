@@ -34,7 +34,7 @@ class ContainerEquipmentSplitSpec extends Specification {
         OwnershipMode
     ] as Set
 
-    /** The parameter types that carry a task's inputs (the restoration read by its generic type). */
+    /** The parameter types that carry a task's inputs (the recorded denial identities read by their generic type). */
     static final Set<Class<?>> TASK = [BoxGitLink, ChildEnvAllowlist] as Set
 
     /**
@@ -60,7 +60,7 @@ class ContainerEquipmentSplitSpec extends Specification {
         e.parameterTypes.any {
             it in TASK
         } || e.genericParameterTypes.any {
-            it.typeName.contains('DenialRestoration')
+            it.typeName.contains('DenialIdentity')
         }
     }
 

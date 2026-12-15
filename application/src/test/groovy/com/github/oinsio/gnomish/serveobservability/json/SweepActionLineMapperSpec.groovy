@@ -12,7 +12,9 @@ import spock.lang.Specification
  * {@link SweepActionLineMapper}: the {@code sweepAction} ledger line names the stamp the sweep
  * judged (UX4 of harden-verification-integrity) — the instance label's value verbatim, which is
  * why the mapper is an {@code @UntrustedExit} — and stays one JSONL line whatever the label holds.
- * The line's other fields and the reference anchor are pinned by {@link LedgerJsonMapperSpec}.
+ * The line's other fields and the reference anchor are pinned by {@link LedgerJsonMapperSpec}. Its
+ * {@code guardDenials} count (NFR-O3, NFR-S4 of fix-egress-denial-channel) is written when the
+ * removal read a guard and is absent otherwise.
  */
 class SweepActionLineMapperSpec extends Specification {
 
@@ -44,7 +46,7 @@ class SweepActionLineMapperSpec extends Specification {
                 new InstanceInfo('gnomish-factory-x7k2q1', 'worker-1.internal', '0.1.0-SNAPSHOT'),
                 Instant.parse('2026-08-02T21:00:00Z'), 'box', 'main-box', 'tracked', 'task-99',
                 SweepVerdictCategory.STOPPED_ORPHAN, 'reason', null,
-                new SweepStamp(UntrustedText.subprocess(label), null))
+                new SweepStamp(UntrustedText.subprocess(label), null), null)
 
         when:
         def json = mapper.serialize(forged)
@@ -52,5 +54,35 @@ class SweepActionLineMapperSpec extends Specification {
         then:
         !json.contains('\n')
         LedgerJson.mapper().readTree(json).path('stampInstance').asText() == label
+    }
+
+    // Scenario: observability/serve-observability / A removal that found denials carries their count
+    // NFR-O3, NFR-S4 of fix-egress-denial-channel: the count, a number, and no field that could carry a host
+    def "a removal that read a guard writes its denial count"() {
+        when:
+        def json = mapper.serialize(withGuardDenials(2))
+
+        then:
+        json.endsWith('"stampEpoch":3,"guardDenials":2}')
+        LedgerJson.mapper().readTree(json).path('guardDenials').isInt()
+    }
+
+    // Scenario: observability/serve-observability / A removal that read no guard carries no count
+    // NFR-O3 of fix-egress-denial-channel: the field is absent, not null, so the line reads like one
+    //     written before the field existed
+    def "a removal that read no guard writes no count at all"() {
+        when:
+        def json = mapper.serialize(withGuardDenials(null))
+
+        then:
+        !json.contains('guardDenials')
+        json == mapper.serialize(LedgerJsonMapperSpec.sweepActionWith(SweepVerdictCategory.DISPOSED_RECONSTRUCTIBLE))
+    }
+
+    /** The reference sweep action line, a disposal, with the count of denials its guard held. */
+    static SweepActionLine withGuardDenials(Integer guardDenials) {
+        def line = LedgerJsonMapperSpec.sweepActionWith(SweepVerdictCategory.DISPOSED_RECONSTRUCTIBLE)
+        new SweepActionLine(line.instance(), line.at(), line.objectName(), line.role(), line.mode(), line.taskKey(),
+                line.category(), line.reason(), line.age(), line.stamp(), guardDenials)
     }
 }

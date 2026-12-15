@@ -29,7 +29,7 @@ class LawSealingBoundarySpec extends Specification {
     static final Set<String> SEALERS = [
         'adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/RoundBox.java',
         AGENT + 'HostRoundEnvironmentSource.java',
-        CHECK + 'SandboxCheckEnvironmentSource.java',
+        CHECK + 'CheckBoxMaterializer.java',
         CHECK + 'HostCheckEnvironmentSource.java',
         AGENT + 'runner/AgentCheckBinding.java',
     ] as Set

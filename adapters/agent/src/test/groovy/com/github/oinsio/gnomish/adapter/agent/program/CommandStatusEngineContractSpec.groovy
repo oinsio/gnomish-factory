@@ -140,7 +140,7 @@ class CommandStatusEngineContractSpec extends Specification {
             new CheckResult(new CheckRef(0, UntrustedText.manifest('executor:build')),
             new Verdict.Fail([
                 new Finding(QUALITY_REASON, null, null)
-            ]), Duration.ZERO, Severity.BLOCKING)
+            ]), Duration.ZERO, Severity.BLOCKING, [])
         ]
 
         and: 'the verify chain ran after the second round only'

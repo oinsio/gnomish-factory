@@ -6,8 +6,11 @@ import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.Denial
+import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
+import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
@@ -58,6 +61,10 @@ class ResumeVerificationStageExecutorSpec extends Specification {
         new PendingVerification('psnap', 'work', 2, RECORDED, RoundClose.PENDING, new AnswerFileReading.Absent(), 'pend',
                 ['pend', 'psnap'])
     }
+
+    /** What a kept guard of the interrupted round held, as the release of its boxes hands it over. */
+    static final Denial HANDED_OVER = new Denial(
+    new Finding('egress denied: paste.example.com:443', null, null), new DenialIdentity('f' * 32, '2'))
 
     private static StageExecutor.Request request(String stageName, int attempt) {
         new StageExecutor.Request(
@@ -235,5 +242,58 @@ class ResumeVerificationStageExecutorSpec extends Specification {
             'not json',
             '{"question":"which db?","options":["pg","sqlite"]}'
         ]
+    }
+
+    // FR16 (design D16 of fix-egress-denial-channel): the denials the release of the kept boxes
+    //     handed over are the interrupted round's own, so the matching round's result carries them,
+    //     identity kept, whatever the snapshot's answer; red with the List.of() it passed before.
+    def "FR16: the matching round's result carries the denials the verification was handed, identity kept"() {
+        given:
+        def delegate = Mock(StageExecutor)
+        def executor = new ResumeVerificationStageExecutor(delegate, pending(answer).withDenials([HANDED_OVER]))
+
+        when:
+        def result = executor.execute(request('work', 2))
+
+        then:
+        0 * delegate.execute(_)
+        result.denials() == [HANDED_OVER]
+
+        where:
+        answer << [
+            null,
+            '{"kind":"decision-request","question":"which db?","options":["pg","sqlite"],"continuationKey":"k-1"}'
+        ]
+    }
+
+    // FR16 (design D16 of fix-egress-denial-channel): a request the verification does not match, and
+    //     a pending round, which no execute answers, take none of its denials: the chain's result is
+    //     returned as it is, and the matching round still carries them afterwards.
+    def "FR16: a non-matching request and a pending round carry none of the verification's denials"() {
+        given:
+        def delegate = Mock(StageExecutor)
+        def executor = new ResumeVerificationStageExecutor(delegate, verification.withDenials([HANDED_OVER]))
+        def delegated = completed()
+
+        when:
+        def result = executor.execute(request(stageName, attempt))
+
+        then:
+        1 * delegate.execute(_) >> delegated
+        result.is(delegated)
+        result.denials().isEmpty()
+
+        when: 'the matching start comes after it'
+        def matching = executor.execute(request('work', 2))
+
+        then: 'only an interrupted verification answers it, with its denials'
+        delegateCalls * delegate.execute(_) >> delegated
+        matching.denials() == expected
+
+        where:
+        verification | stageName | attempt | delegateCalls | expected
+        pending() | 'other' | 2 | 0 | [HANDED_OVER]
+        pending() | 'work' | 3 | 0 | [HANDED_OVER]
+        pendingRound() | 'work' | 2 | 1 | []
     }
 }

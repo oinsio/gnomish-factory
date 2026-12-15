@@ -38,7 +38,7 @@ class PendingRoundResumeSpec extends PendingTransformRoundSpecBase {
     }
 
     private PendingPollRecord entry(RoundToken token, Duration age = Duration.ZERO, int attempt = 0) {
-        new PendingPollRecord(PendingSubject.ROUND, attempt, token, new PendingKey('job-42'), clock.instant().minus(age))
+        new PendingPollRecord(PendingSubject.ROUND, attempt, token, new PendingKey('job-42'), clock.instant().minus(age), [])
     }
 
     private TaskOutcome resume(PendingPollRecord recorded, RoundToken restored) {

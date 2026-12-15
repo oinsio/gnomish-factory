@@ -170,6 +170,6 @@ class StatusReportVariantWireSpec extends Specification {
 
     private static StatusReport build(TaskState state) {
         def context = new TaskContext('task-1', UntrustedText.tracker('Title'), UntrustedText.tracker('Body'), [])
-        StatusReport.build(context, state, null, null)
+        StatusReport.build(context, state, null, null, [])
     }
 }

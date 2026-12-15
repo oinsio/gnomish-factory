@@ -1,10 +1,8 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
 import com.github.oinsio.gnomish.domain.engine.Denial;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,9 +19,8 @@ import org.slf4j.LoggerFactory;
  * their creation minted; and {@link #rejected}, the box an environment created a moment ago and keeps
  * because its self-check rejected it. {@code BoxReentryBoundarySpec} pins both.
  *
- * <p>Implements FR9, NFR-R4 of harden-verification-integrity.
+ * <p>Implements FR9, NFR-R4 of harden-verification-integrity; FR7, FR12, FR16 of fix-egress-denial-channel.
  */
-@UntrustedParser
 public final class KeptBox {
 
     private static final Logger log = LoggerFactory.getLogger(KeptBox.class);
@@ -67,53 +64,51 @@ public final class KeptBox {
         return (objects & CONTAINER) != 0 && new ContainerEnvironmentKeeper(docker).stopKeeping(name);
     }
 
-    /** The runtime id of this box's guard as a denial source, or null when it cannot be read. */
-    @Nullable
-    String guardSource() {
-        return GuardSourceIdentity.probe(docker, name);
-    }
-
     /**
-     * The denials the box's guard logged after {@code since} (or in its whole bounded tail), read
-     * from the host with {@code docker logs}, so the box need not run (design D20).
+     * Everything the box's guard put on the findings channel — its denials with their {@code (start,
+     * seq)} identities, then its loss markers and its overflow finding — read from its beginning
+     * through {@link GuardRecords}, the one reader of a guard (design D5, D10, D13 of
+     * fix-egress-denial-channel), from the host, so the box need not run (design D20 of
+     * harden-verification-integrity). No position is taken: the caller merges by the identities the
+     * branch records.
      *
-     * @param since the RFC-3339 position to read after, or null for the whole tail
-     * @param source the guard's identity ({@link #guardSource}) stamping each denial, or null
-     * @return the denials, or empty when the log could not be read (a guard gone among the causes)
+     * @return the findings, or empty when the log could not be read (a guard gone among the causes)
      */
-    Optional<List<Denial>> guardDenials(@Nullable String since, @Nullable String source) {
-        DockerResult logs;
-        try {
-            logs = docker.run(GuardCommands.guardLogs(name, GuardDenialReads.LOG_TAIL_LINES, since));
-        } catch (DockerUnavailableException e) {
-            log.debug("kept guard log of {} is unreadable; no denials read", name.environmentKey(), e);
-            return Optional.empty();
-        }
-        if (!logs.ok()) {
+    Optional<List<Denial>> guardDenials() {
+        GuardRecordRead read = new GuardRecords(docker).read(name, GuardLastRead.NONE);
+        GuardLogFailure failure = read.failure();
+        if (failure instanceof GuardLogFailure.Unreachable unreachable) {
             log.debug(
-                    "kept guard log of {} was refused; no denials read: {}",
-                    name.environmentKey(),
-                    logs.stderr().forLog());
+                    "the kept guard of {} is unreadable; no denials read",
+                    FactoryDockerLabels.containerName(name),
+                    unreachable.cause());
             return Optional.empty();
         }
-        // @UntrustedParser warrant (design D11): the guard's log becomes denial findings, whose lines
-        //     reach a reader only as a Finding's capped fields, never as raw text.
-        return Optional.of(GuardDenialLog.denials(
-                name.environmentKey(), source, logs.stdout().forParsing()));
+        if (failure instanceof GuardLogFailure.Refused refused) {
+            log.debug(
+                    "the kept guard of {} is unreadable, its log refused; no denials read: {}",
+                    FactoryDockerLabels.containerName(name),
+                    refused.stderr().forLog());
+            return Optional.empty();
+        }
+        return Optional.of(read.findings());
     }
 
     /**
      * Salvages the box's un-harvested work through a salvage helper over its volume, then disposes
-     * the helper, and the box only when its content is on the branch — constructive before
-     * destructive (design D20, D21); a box with no volume is only disposed. A box whose salvage did not
-     * settle (superseded by the branch, or not read) is kept, stopped, for the next resume or until
-     * its retention age. The caller stopped a container still running first. A salvage that throws —
-     * the helper refused included — leaves the box as it is, with its work, for the next resume.
+     * the helper — never the box: its disposal is the settlement's, after its guard's denials are
+     * recorded (design D16 of fix-egress-denial-channel), and only when its content is on the branch —
+     * constructive before destructive (design D20, D21). A box with no volume has nothing to salvage
+     * and settles. A box whose salvage did not settle (superseded by the branch, or not read) is kept,
+     * stopped, for the next resume or until its retention age. The caller stopped a container still
+     * running first. A salvage that throws — the helper refused included — leaves the box as it is,
+     * with its work, for the next resume.
      *
      * @param helpers the creation of the helper, stamped by the present tenure; never null
      * @param work what runs in the helper: the salvage script and the harvest's fetch; never null
+     * @return whether the salvage settled, so the box may go
      */
-    void salvage(SalvageHelpers helpers, KeptWorkSalvage work) {
+    boolean salvage(SalvageHelpers helpers, KeptWorkSalvage work) {
         boolean settled = true;
         if ((objects & VOLUME) != 0) {
             SalvageHelper helper = helpers.over(name);
@@ -123,16 +118,19 @@ public final class KeptBox {
                 helper.dispose();
             }
         }
-        if (settled) {
-            dispose();
-        } else {
+        if (!settled) {
             log.info(
                     "kept box {} is kept: its salvage did not reach the branch",
                     FactoryDockerLabels.containerName(name));
         }
+        return settled;
     }
 
-    /** Removes the box's container, guard, volume and network by their names (best-effort, idempotent). */
+    /**
+     * Removes the box's container, guard, volume and network by their names (best-effort,
+     * idempotent). Called only by {@link KeptBoxSettlement} and {@link KeptGuardDenials}, once the
+     * guard was read ({@code GuardLogReadOwnerSpec}).
+     */
     void dispose() {
         new ContainerEnvironmentDisposal(docker).dispose(name);
     }

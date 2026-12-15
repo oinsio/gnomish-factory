@@ -23,7 +23,7 @@ class EngineEventSpec extends Specification {
     }
 
     private static CheckResult sampleCheckResult() {
-        new CheckResult(sampleCheckRef(), new Verdict.Pass(null, []), Duration.ofMillis(5), Severity.BLOCKING)
+        new CheckResult(sampleCheckRef(), new Verdict.Pass(null, []), Duration.ofMillis(5), Severity.BLOCKING, [])
     }
 
     private static TaskState sampleState() {

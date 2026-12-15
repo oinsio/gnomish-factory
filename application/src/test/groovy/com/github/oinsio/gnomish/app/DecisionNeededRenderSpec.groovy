@@ -27,7 +27,7 @@ class DecisionNeededRenderSpec extends Specification {
     static final String ASKED = 'The gnome asked:\nKeep the old endpoint?\nOptions:\nkeep it\nremove it\n\n'
 
     static RecordedConsult consult(RecordedConsult.Outcome outcome) {
-        new RecordedConsult('claude@built-in', DecisionScope.TASK, AT, outcome)
+        new RecordedConsult('claude@built-in', DecisionScope.TASK, AT, outcome, [])
     }
 
     static String console(EscalationReport.DecisionNeeded report) {
@@ -122,7 +122,7 @@ class DecisionNeededRenderSpec extends Specification {
         given:
         def reason = UntrustedText.agent('@team look\n#12')
         def report = new EscalationReport.DecisionNeeded(QUESTION, OPTIONS, [
-            new RecordedConsult('arb\nforged line', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(reason))
+            new RecordedConsult('arb\nforged line', DecisionScope.TASK, AT, new RecordedConsult.CannotDecide(reason), [])
         ])
 
         when:

@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
  * it matches names only and resolves nothing, so {@code factory.egress.sandbox} and a law's {@code
  * executors.<name>.egress} refuse a CIDR block or a class word at load.
  *
- * <p>Kept in sync with {@code EgressGuardConfig} (module {@code :sandbox:docker}): the guard's
+ * <p>Kept in sync with {@code GuardAddon} (module {@code :sandbox:docker}): the guard's
  * mitmproxy addon matches the {@code sandbox} subset by hand, in Python inside the box, where no
  * Java class can run — an exact host by string equality and {@code *.suffix} as a suffix that
  * never matches the apex; {@link #namesHost} must answer exactly as the addon does for every name

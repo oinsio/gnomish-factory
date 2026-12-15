@@ -118,7 +118,7 @@ class ClaudeAnswerRoundSpec extends Specification {
         when:
         def result = fixture.start(RunnerFixture.request(Role.DECISION), RunnerFixture.exited(0, stream(
                         '{"outcome":"cannot_decide","chosen":"a","ranking":["a","b"],"rationale":"no rule settles it"}')))
-        def consult = ConsultResultMapping.toConsult(RunnerFixture.NAME, request, result, [])
+        def consult = ConsultResultMapping.toConsult(RunnerFixture.NAME, request, result, [], [])
 
         then:
         result.status() == Status.FAILED
@@ -138,7 +138,7 @@ class ClaudeAnswerRoundSpec extends Specification {
         when:
         def result = fixture.start(RunnerFixture.request(Role.DECISION), RunnerFixture.exited(0, stream(
                         '{"outcome":"cannot_decide","chosen":"a","ranking":[],"rationale":""}')))
-        def consult = ConsultResultMapping.toConsult(RunnerFixture.NAME, request, result, [])
+        def consult = ConsultResultMapping.toConsult(RunnerFixture.NAME, request, result, [], [])
 
         then:
         (consult as ConsultOutcome.CannotDecide).reason().raw() ==

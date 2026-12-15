@@ -32,7 +32,7 @@ class RoundListingSpec extends Specification {
         new CheckResult(new CheckRef(0, UntrustedText.manifest('command:./lint')),
                 new Verdict.Fail([
                     new Finding('unused import', 'A.java:1', null)
-                ]), Duration.ofMillis(5), Severity.ADVISORY)
+                ]), Duration.ofMillis(5), Severity.ADVISORY, [])
     }
 
     private static Denial denial() {
@@ -95,7 +95,7 @@ class RoundListingSpec extends Specification {
         }
         round(stage, number, [
             new CheckResult(new CheckRef(0, UntrustedText.manifest('command:./lint')), new Verdict.Fail(findings),
-            Duration.ofMillis(5), Severity.ADVISORY)
+            Duration.ofMillis(5), Severity.ADVISORY, [])
         ])
     }
 

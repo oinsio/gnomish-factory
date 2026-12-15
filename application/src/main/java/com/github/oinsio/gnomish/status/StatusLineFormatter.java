@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.status;
 
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.CheckResult;
-import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Finding;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
@@ -14,12 +13,14 @@ import java.util.List;
 /**
  * Package-private line-formatting helpers for {@link StatusTextRenderer}: one
  * English line per domain concept (an escalation, a finding, an attempt's
- * result; a decision's head line and body are {@link DecisionLines}'). Split out from {@link
+ * result; a decision's head line and body are {@link DecisionLines}', an egress denial's
+ * {@link DenialLines}'). Split out from {@link
  * StatusTextRenderer} to keep both files under the project's file-size
  * guidance — the renderer assembles the
  * full-report block, this class formats the individual lines it assembles from.
  *
- * <p>Implements FR10, UX2, D7 of add-manual-run; FR6, UX2 of harden-verification-integrity.
+ * <p>Implements FR10, UX2, D7 of add-manual-run; FR6, UX2 of harden-verification-integrity; FR19,
+ * UX5, FR22, UX7 of fix-egress-denial-channel.
  */
 final class StatusLineFormatter {
 
@@ -97,7 +98,8 @@ final class StatusLineFormatter {
      * renders nothing. The URL and a finding are the check's answer, untrusted and not yet carried,
      * so they take the plane's {@link ReportPlane#line} exit; the label and the reason are carriers
      * and take {@link ReportPlane#render}. Both planes show the lines; only the neutralization
-     * differs by plane.
+     * differs by plane. Last under each check come its own egress denials ({@link DenialLines#ofCheck};
+     * FR19, UX5 of fix-egress-denial-channel).
      */
     static List<String> checkLines(AttemptRecord record, ReportPlane plane) {
         List<String> lines = new ArrayList<>();
@@ -108,6 +110,7 @@ final class StatusLineFormatter {
             } else if (check.advisoryNote()) {
                 advisoryLines(lines, label, check.verdict(), plane);
             }
+            lines.addAll(DenialLines.ofCheck(label, check, plane));
         }
         return lines;
     }
@@ -128,23 +131,15 @@ final class StatusLineFormatter {
 
     /**
      * Every line that hangs under a round's summary line: its {@link #checkLines}, then its egress
-     * denials in the shape a finding is read in (UX1 of fix-denial-report-attachment) — the reviewer
-     * needs to know nothing about guard logs to see that the gnome tried to reach somewhere it may
-     * not. A quiet round has none: no empty heading, no "0 denials" noise (UX2). The one owner of a
-     * round's detail, for the current stage's attempts and for a tracker report's round listing alike.
+     * denials ({@link DenialLines#ofRound}; UX1 of fix-denial-report-attachment) — the reviewer needs
+     * to know nothing about guard logs to see that the gnome tried to reach somewhere it may not. The
+     * one owner of a round's detail, for the current stage's attempts and for a tracker report's round
+     * listing alike.
      */
     static List<String> roundDetailLines(AttemptRecord record, ReportPlane plane) {
         List<String> lines = checkLines(record, plane);
-        Denial.findings(record.denials()).forEach(denial -> lines.add(denialLine(denial, plane)));
+        lines.addAll(DenialLines.ofRound(record, plane));
         return lines;
-    }
-
-    /**
-     * One egress denial as a line, through {@link #findingLine} and therefore the findings funnel,
-     * so a gnome-chosen host or path cannot rewrite the plane it is read on (NFR-S1).
-     */
-    static String denialLine(Finding denial, ReportPlane plane) {
-        return "egress denial: " + findingLine(denial, plane);
     }
 
     static String resultLabel(AttemptRecord.Result result) {

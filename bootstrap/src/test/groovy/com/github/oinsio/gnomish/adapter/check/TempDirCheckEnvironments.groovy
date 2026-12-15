@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.check
 
 import com.github.oinsio.gnomish.app.port.check.CheckEnvironmentSource
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
@@ -56,5 +57,11 @@ class TempDirCheckEnvironments implements CheckEnvironmentSource {
     @Override
     void chainEnded(AttemptKey key) {
         // Nothing is held across a chain: each check's environment was disposed at its close.
+    }
+
+    /** A host stand-in for the box holds no guard: no denial to read. */
+    @Override
+    List<Denial> heldBoxDenials() {
+        []
     }
 }

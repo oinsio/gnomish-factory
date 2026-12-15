@@ -29,7 +29,7 @@ class ObservedSandboxLifecyclePassSpec extends Specification {
 
     private static SweepVerdict verdict(SweepVerdictCategory category) {
         new SweepVerdict(category, 'obj', 'main-box', 'tracked', 'task-1', 'reason', null,
-                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE)
+                category == SweepVerdictCategory.SKIPPED_NO_VERDICT ? SkippedVerdictSource.RUNTIME : null, SweepStamp.NONE, null)
     }
 
     /**

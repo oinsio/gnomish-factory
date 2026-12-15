@@ -40,6 +40,7 @@ class InBoxPendingCommitSpec extends Specification implements InBoxPendingRound 
 
     // Scenario: git/git-task-persistence / A pending commit sits on the round's last registered commit
     // Scenario: git/git-task-persistence / A check's pending commit is built outside the box
+    // Scenario: git/git-task-persistence / No written document carries a read position
     def "FR20: the round's first pending commit sits on the snapshot, carries only state.json, and is admitted with its register"() {
         given: 'a round box that fails any write into it (design D19 of harden-verification-integrity)'
         def boxHead = gitOutput(box.workingCopy, 'rev-parse', 'HEAD')
@@ -71,11 +72,15 @@ class InBoxPendingCommitSpec extends Specification implements InBoxPendingRound 
         gitOutput(cloneDir, 'log', '-1', '--format=%s', pending) == "gnomish: pending implement#1 ${rounds.opened().commit()}"
         gitOutput(cloneDir, 'show', pending + ':' + STATE).contains('run-1')
         rounds.closed().registered() == pending
+
+        and: 'the registered commit\'s state.json carried a read position; the pending commit\'s carries none (FR10)'
+        gitOutput(cloneDir, 'show', snapshot + ':' + STATE).contains('egressCursor')
+        !gitOutput(cloneDir, 'show', pending + ':' + STATE).contains('egressCursor')
         rounds.closed().attemptCommit() == snapshot
 
         and: 'built from objects in the factory clone: the round box was not written, its HEAD is where it was'
         gitOutput(box.workingCopy, 'rev-parse', 'HEAD') == boxHead
-        Files.readString(box.workingCopy.resolve(STATE)) == '{"stateVersion":1}'
+        Files.readString(box.workingCopy.resolve(STATE)) == SEED_STATE
     }
 
     // Scenario: git/git-task-persistence / A second pending check stacks on the first pending commit

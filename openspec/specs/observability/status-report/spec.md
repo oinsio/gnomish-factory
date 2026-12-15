@@ -15,9 +15,10 @@ Define `StatusReport`, a single pure model of a task's progress built from `(Tas
 - **THEN** both outputs derive from the same `StatusReport` built from that tip
 
 ### Requirement: JSON contract v1, state-derived
-The JSON document SHALL carry `"version": 1` and use camelCase names, ISO-8601 UTC timestamps, millisecond durations, and a lowerCamel `"type"` discriminator for sealed variants, with the sections `task`, `position`, `outcome`, `currentStage`, `totals`, `lastEscalation` and `lastDecision`.
-**Implements**: FR11 of add-manual-run; FR6 of make-run-headless; FR10, FR12, UX1 of make-checkpoint-gate-durable; FR15, FR16, FR17, UX4 of define-executor-contract; FR4 of extract-agent-round-runner
+The JSON document SHALL carry `"version": 1` and use camelCase names, ISO-8601 UTC timestamps, millisecond durations, and a lowerCamel `"type"` discriminator for sealed variants, with the sections `task`, `position`, `outcome`, `currentStage`, `totals`, `lastEscalation` and `lastDecision`, and the section `interruptedRoundDenials`, omitted when empty.
+**Implements**: FR11 of add-manual-run; FR6 of make-run-headless; FR10, FR12, UX1 of make-checkpoint-gate-durable; FR15, FR16, FR17, UX4 of define-executor-contract; FR4 of extract-agent-round-runner; FR19 of fix-egress-denial-channel
 **Notes**: The withdrawn live-only fields — the `activity` section (`executing`, `verifying`, `awaitingInput`) and `currentStage.attemptLimit` — were never filled by any producer outside a test fixture, and `attemptLimit` was emitted as `0` by every production render.
+**Notes**: `interruptedRoundDenials` is additive under contract v1: a list of findings in the denial shape, the last top-level entry, absent from a document whose task holds none. The example below shows the shape of the sections; the reference file is the byte-exact pin and carries more fields per entry.
 **Notes**: The withdrawal, the `awaitingApproval` position, the attempt `stop`, the attempt identity, the participant list and the snapshot are pre-release amendments: no release has shipped contract v1, so the version stays 1.
 
 #### Scenario: Canonical document
@@ -69,7 +70,10 @@ The JSON document SHALL carry `"version": 1` and use camelCase names, ISO-8601 U
                       "question": "Refactor the retry helper or patch in place?",
                       "options": ["refactor", "patch"] },
   "lastDecision":   { "text": "patch in place", "author": "operator", "stage": "plan",
-                      "at": "2026-07-16T14:21:30Z" }
+                      "at": "2026-07-16T14:21:30Z" },
+  "interruptedRoundDenials": [
+    { "message": "egress denied: registry.npmjs.org:443",
+      "location": "registry.npmjs.org:443/left-pad", "details": "kind=http method=GET" } ]
 }
 ```
 
@@ -326,3 +330,31 @@ authors, whether the run finished, stopped at a checkpoint or parked for a human
 #### Scenario: A decision made in a manual run is on its terminal text
 - **WHEN** an arbiter decides during a manual `run` and the run finishes
 - **THEN** the text the run ends with lists the arbiter's decision with its number and author
+
+### Requirement: Check and interrupted-round denials in the report
+`status.json` and the text render SHALL show a check's denials under that check, and the task's interrupted-round denials as a top-level section of the document, each denial without its identity.
+**Implements**: FR19, UX5, UX6 of fix-egress-denial-channel
+
+#### Scenario: A check's denial is shown under the check
+- **WHEN** the recorded state holds a check result with a denial
+- **THEN** both renders show the denied destination under that check, apart from the round's denials
+
+#### Scenario: Interrupted-round denials are shown for the task
+- **WHEN** `task.json` holds interrupted-round denials
+- **THEN** both renders show them as denials of a round that was not finished
+
+#### Scenario: A task with neither shows neither
+- **WHEN** no check result holds a denial and the task holds no interrupted-round denial
+- **THEN** neither render shows a section for them
+
+### Requirement: Consult denials in the report
+`status.json` and the text render SHALL show a consult's denials with the decision request the consult answered, each denial without its identity, apart from the round's denials.
+**Implements**: FR22, UX7 of fix-egress-denial-channel
+
+#### Scenario: A consult's denial is shown with its decision request
+- **WHEN** the recorded state holds a decision request whose consult carries a denial
+- **THEN** both renders show the denied destination with that request, apart from the round's denials
+
+#### Scenario: A consult refused nothing shows no section
+- **WHEN** a recorded consult carries no denial
+- **THEN** neither render shows a section for its denials

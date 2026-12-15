@@ -85,7 +85,7 @@ class ContainerGitModeRunnerSpec extends Specification implements BareGitRepoFix
             def gitRunner = new GitProcessRunner()
             // The production restoration supplier, as ContainerRunSupportFactory.create wires it (FR17).
             def environments = docker.environments(
-                    TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard'), StampFixture.manual('test-project'), ContainerTipReader.restorations(gitRunner, c, t))
+                    TaskIdSanitizer.sanitize(t), c, sandbox, tempDir.resolve('guard'), StampFixture.manual('test-project'), ContainerTipReader.recordedDenials(gitRunner, c, t))
             new ContainerRunSupport(gitRunner, c, t, environments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
         } as ContainerSupportFactory
         def runner = new ContainerGitModeRunner(

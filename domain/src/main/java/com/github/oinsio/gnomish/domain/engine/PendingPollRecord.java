@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.engine;
 import com.github.oinsio.gnomish.DoNotMutate;
 import com.github.oinsio.gnomish.pendingkey.PendingKey;
 import java.time.Instant;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -22,8 +23,13 @@ import org.jspecify.annotations.Nullable;
  * polls the key at once. A {@code Check} subject carries its zero-based position in full, since a
  * resume picks the check by it. Inert value data compared by content.
  *
+ * <p>The {@code denials} are the egress denials of the subject's requests that answered {@code
+ * pending}, in order: a pending try's denials are written to its entry before the next poll, so
+ * the request that answers the subject, in any process, joins them to its own (design D14 of
+ * fix-egress-denial-channel).
+ *
  * <p>Implements FR2, FR20, NFR-R1 of migrate-verify-to-executor-contract; FR10, NFR-R3 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR15 of fix-egress-denial-channel.
  *
  * @param subject what answered {@code pending}: a check of the round, or the round; never null
  * @param attempt the attempt key's number of the round the poll belongs to; never negative
@@ -31,12 +37,20 @@ import org.jspecify.annotations.Nullable;
  *     run, which has no branch
  * @param key the key the executor returned, the one the next poll names; never null
  * @param since the instant the first {@code pending} answer was taken; never null
+ * @param denials the egress denials of the requests that answered {@code pending}; defensively
+ *     copied, unmodifiable, possibly empty
  */
 public record PendingPollRecord(
-        PendingSubject subject, int attempt, @Nullable RoundToken token, PendingKey key, Instant since) {
+        PendingSubject subject,
+        int attempt,
+        @Nullable RoundToken token,
+        PendingKey key,
+        Instant since,
+        List<Denial> denials) {
 
     public PendingPollRecord {
         requireNonNegative(attempt);
+        denials = List.copyOf(denials);
     }
 
     /**

@@ -17,13 +17,14 @@ import spock.lang.TempDir
  * The identity spec of the declared pair {@code EgressEntries} ↔ the box guard's addon (FR17,
  * design D8, D16 of migrate-verify-to-executor-contract; {@code manual-sync-pairs.md}, the
  * no-shared-classpath table): the addon's own matcher — the {@code _allowed} of {@link
- * EgressGuardConfig#SCRIPT}, unmodified, over the allowlist {@link EgressGuardConfig#allowlistJson}
+ * GuardAddon#SCRIPT}, unmodified, over the allowlist {@link EgressGuardConfig#allowlistJson}
  * renders — answers for every name of one table exactly as {@link EgressEntries#namesHost} does
  * over the same entries. The addon runs in the guard container, in Python, so no shared code can
  * hold the two together; this spec does.
  *
  * <p>The addon is run by the committed harness {@code egress-guard/matcher-harness.py}, which
- * stands in for the mitmproxy import and the config mount and calls the addon's own function.
+ * stands in for the mitmproxy import and the config mount (the allowlist and the settings the
+ * addon reads at load) and calls the addon's own function.
  */
 class EgressGuardMatcherIdentitySpec extends Specification {
 
@@ -104,8 +105,9 @@ class EgressGuardMatcherIdentitySpec extends Specification {
         def builder = new ProcessBuilder([
             'python3',
             harness.toString(),
-            EgressGuardConfig.SCRIPT,
-            allowlistJson
+            GuardAddon.SCRIPT,
+            allowlistJson,
+            EgressGuardConfig.settingsJson()
         ] + names)
         .redirectInput(ProcessBuilder.Redirect.from(new File('/dev/null')))
         .redirectOutput(out.toFile())

@@ -55,7 +55,7 @@ class TaskJsonChannelSpec extends Specification implements BareGitRepoFixture {
         commit(cloneDir, 'seed.txt', 'seed')
         def gitObjects = GitObjects.open(cloneDir.resolve('.git'), Files.createDirectories(tempDir.resolve('tmp')))
         def repository = new GitObjectsTaskRepository(gitObjects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')),
-                ClaimEpochSource.NONE, DenialCursorSource.NONE)
+                ClaimEpochSource.NONE)
         repository.createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
         def box = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('box'))) {

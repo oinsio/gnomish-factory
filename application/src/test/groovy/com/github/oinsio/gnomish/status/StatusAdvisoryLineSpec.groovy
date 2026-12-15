@@ -25,7 +25,7 @@ import spock.lang.Specification
 class StatusAdvisoryLineSpec extends Specification {
 
     private static CheckResult check(String label, Verdict verdict, Severity severity, long millis = 5) {
-        new CheckResult(new CheckRef(0, UntrustedText.manifest(label)), verdict, Duration.ofMillis(millis), severity)
+        new CheckResult(new CheckRef(0, UntrustedText.manifest(label)), verdict, Duration.ofMillis(millis), severity, [])
     }
 
     private static AttemptRecord round(List<CheckResult> checks) {
@@ -95,7 +95,7 @@ class StatusAdvisoryLineSpec extends Specification {
                     round([
                         check('command:lint', new Verdict.Fail([new Finding('w1', null, null)]), Severity.ADVISORY)
                     ])
-                ], [], null, UsageSnapshot.EMPTY, null, null)
+                ], [], null, UsageSnapshot.EMPTY, null, null, [])
 
         expect:
         new StatusTextRenderer(ReportPlane.COMMENT).renderFull(report).contains(

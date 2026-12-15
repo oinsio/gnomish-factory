@@ -15,7 +15,6 @@ import com.github.oinsio.gnomish.executorcontract.FailureClass
 import com.github.oinsio.gnomish.executorcontract.Status
 import com.github.oinsio.gnomish.executorcontract.Usage
 import com.github.oinsio.gnomish.pendingkey.PendingKey
-import com.github.oinsio.gnomish.sandbox.DenialRead
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.charset.StandardCharsets
@@ -42,7 +41,7 @@ class ProgramStageExecutorAnswerSpec extends Specification {
     def executor = Mock(Executor)
 
     def environment = Mock(TaskExecutionEnvironment) {
-        readDenials() >> new DenialRead([], Optional.empty())
+        readDenials() >> []
     }
 
     def round = Mock(RoundEnvironmentSource.Round) {

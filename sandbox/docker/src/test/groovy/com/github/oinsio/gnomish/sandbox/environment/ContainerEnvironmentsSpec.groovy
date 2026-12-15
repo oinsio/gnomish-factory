@@ -4,8 +4,6 @@ import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.DenialCursor
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -13,9 +11,8 @@ import spock.lang.TempDir
 /**
  * FR3, FR8, D5, D9 of add-sandbox-core: the per-task construction seam for
  * guarded container environments, verified without a daemon — the per-role
- * environment wiring, the recorded denial cursor offered to every round box as it
- * is built and to no other role (FR5 of fix-denial-report-attachment; FR17 of
- * make-checkpoint-gate-durable), the round key exposed for bookkeeping,
+ * environment wiring, no box of any role offered what the tip records (design D10
+ * of fix-egress-denial-channel), the round key exposed for bookkeeping,
  * and disposeExisting's full teardown of the round key's objects. The docker
  * availability probe moved out with its class ({@code DockerRuntimeProbeSpec}).
  */
@@ -63,8 +60,8 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         request.passport() == CapabilityPassport.container()
 
         and: 'the denial read reaches this role\'s own guard container (FR1 of fix-denial-report-attachment)'
-        request.readDenials().denials() == []
-        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY, boxRole), 1000, null)
+        request.readDenials() == []
+        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY, boxRole), 1000)
 
         where:
         role | boxRole | build
@@ -86,8 +83,8 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         round.passport() == CapabilityPassport.container()
 
         and:
-        round.readDenials().denials() == []
-        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY), 1000, null)
+        round.readDenials() == []
+        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY), 1000)
     }
 
     // FR8 of harden-verification-integrity: the attempt's verification box is a real self-checked
@@ -101,104 +98,36 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
         verification.passport() == CapabilityPassport.container()
 
         and:
-        verification.readDenials().denials() == []
-        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY, ObjectRole.VERIFICATION), 1000, null)
+        verification.readDenials() == []
+        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY, ObjectRole.VERIFICATION), 1000)
     }
 
-    // FR17 of make-checkpoint-gate-durable (design D11); FR5 of fix-denial-report-attachment: the
-    // round environment is born carrying what the tip records, so a round box reattaching to the
-    // surviving guard container continues the delta instead of replaying it — with no step after
-    // the build that a caller could run out of order, every round box of the run gets the offer
-    // Scenario: sandbox/execution-environment / Every box build carries the offer
-    def "FR17: the recorded cursor reaches the guard of every round environment built, the second included"() {
-        given: 'the guard container named by the committed cursor is the live one'
-        answering { List<String> args ->
-            args in [1, 2].collect {
-                GuardCommands.inspectGuardId(BoxNames.name(KEY, ObjectRole.MAIN_BOX, it))
-            }
-            ? DockerResult.of(0, 'sha256:container-1\n', '') : null
-        }
-        def seam = environments(KEY, ChildEnvAllowlist.none(), {
-            ->
-            DenialRestoration.at(new DenialCursor('sha256:container-1', '2026-08-19T10:00:00.000000001Z'))
-        })
-
-        when: 'the first round box reads its denials'
-        materialized(seam.roundEnvironment(RoundToken.of('c0ffee'))).readDenials()
-
-        then: 'it reads its guard log from the committed position, not from the start'
-        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY), 1000, '2026-08-19T10:00:00.000000001Z')
-
-        when: 'a second round box is built — a retry in a new box, a resume'
-        materialized(seam.roundEnvironment(RoundToken.of('c0ffee'))).readDenials()
-
-        then: 'it was offered the position too: its own box, named anew, whose guard the fake gives the same id'
-        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY, ObjectRole.MAIN_BOX, 2), 1000, '2026-08-19T10:00:00.000000001Z')
-    }
-
-    // FR17, design D11 of make-checkpoint-gate-durable: the tip moves between boxes (a round
-    // commits a newer cursor), so the supplier is read at each build — a value read once would be
-    // the stale baseline the design rejects
-    // Scenario: sandbox/execution-environment / The offer is read when the box is built, not when the run was assembled
-    def "FR17: the restoration is read afresh for each round environment built"() {
-        given: 'a tip whose recorded position moves between two builds'
-        answering { List<String> args ->
-            args in [1, 2].collect {
-                GuardCommands.inspectGuardId(BoxNames.name(KEY, ObjectRole.MAIN_BOX, it))
-            }
-            ? DockerResult.of(0, 'sha256:container-1\n', '') : null
-        }
-        def positions = [
-            '2026-08-19T10:00:00Z',
-            '2026-08-19T11:00:00Z'
-        ].iterator()
-        def seam = environments(KEY, ChildEnvAllowlist.none(), {
-            ->
-            DenialRestoration.at(new DenialCursor('sha256:container-1', positions.next()))
-        })
-
-        when:
-        materialized(seam.roundEnvironment(RoundToken.of('c0ffee'))).readDenials()
-        def first = docker.runs.last()
-        materialized(seam.roundEnvironment(RoundToken.of('c0ffee'))).readDenials()
-
-        then: 'each box starts from the position the tip recorded when it was built'
-        first == GuardCommands.guardLogs(BoxNames.name(KEY), 1000, '2026-08-19T10:00:00Z')
-        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY, ObjectRole.MAIN_BOX, 2), 1000, '2026-08-19T11:00:00Z')
-    }
-
-    // FR5 of fix-denial-report-attachment: the offer names the ROUND box's guard container, so
-    // only the round box can ever match it. A request or verification box consuming it would reject
-    // it on every read — a foreign-source INFO line and a synthetic "denials may be lost" marker
-    // in that box's own findings, both false: its guard simply is a different container.
-    def "FR5: a restored cursor is offered to the round box alone, not to the #role box"() {
-        given: 'the guard container named by the committed cursor is the round box\'s, not this role\'s'
-        answering { List<String> args ->
-            args == GuardCommands.inspectGuardId(BoxNames.name(KEY, boxRole)) ? DockerResult.of(0, 'sha256:role-box\n', '') : null
-        }
+    // D10 of fix-egress-denial-channel: every box is new, and so is its guard, so no box of any role
+    //     is offered what the tip records; the tip is read only by the settlement of kept boxes
+    def "D10: a #role box is built without reading the tip, and its guard is read from its start"() {
+        given: 'a tip that records a denial of an earlier box'
         int reads = 0
         def seam = environments(KEY, ChildEnvAllowlist.none(), {
             ->
             reads++
-            new DenialRestoration(
-                            Optional.of(new DenialCursor('sha256:round-box', '2026-08-19T10:00:00Z')),
-                            [
-                                new DenialIdentity('sha256:round-box', '2026-08-19T09:00:00Z')
-                            ] as Set)
+            [
+                new DenialIdentity('0123456789abcdef0123456789abcdef', '2')
+            ] as Set
         })
 
         when:
         def read = materialized(freshBox(seam, role)).readDenials()
 
         then: 'no loss marker is minted, and the log is read from the start like any fresh box'
-        read.denials() == []
-        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY, boxRole), 1000, null)
+        read == []
+        docker.runs.last() == GuardCommands.guardLogs(BoxNames.name(KEY, boxRole), 1000)
 
-        and: 'building a role box never reads the tip at all'
+        and: 'building the box never reads the tip at all'
         reads == 0
 
         where:
         role | boxRole
+        'round' | ObjectRole.MAIN_BOX
         'judge' | ObjectRole.JUDGE
         'request' | ObjectRole.VERIFICATION
         'verification' | ObjectRole.VERIFICATION
@@ -207,6 +136,7 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
     private static SelfCheckedEnvironment freshBox(ContainerEnvironments seam, String role) {
         switch (role) {
             case 'judge': return seam.judgeEnvironment('c0ffee', [])
+            case 'round': return seam.roundEnvironment(RoundToken.of('c0ffee'))
             case 'request': return seam.verificationEnvironment('c0ffee', [])
             default: return seam.verificationEnvironment('c0ffee')
         }
@@ -236,15 +166,18 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
             DockerResult.of(0, listings.getOrDefault(args, ''), '')
         }
 
-        when:
-        environments(KEY).disposeExisting()
+        when: 'the guards hold nothing, so the handle has nothing left to dispose'
+        environments(KEY).disposeExisting().disposeBoxes()
 
-        then: 'nothing is salvaged or started: each box goes, the task container first, then its guard, the volume and the network'
+        then: 'nothing is salvaged or started: each box is stopped when it has a container, its guard read (design D16 of fix-egress-denial-channel), and it goes, the task container first, then its guard, the volume and the network'
         docker.runs.findAll {
             !(it in listings.keySet())
         } == ['k0', 'k1'].collectMany {
             def box = new BoxName(KEY, ObjectRole.MAIN_BOX, it)
-            [
+            (it == 'k0' ? [
+                DockerCommands.stop(FactoryDockerLabels.containerName(box))
+            ] : []) + [
+                GuardCommands.guardLogs(box, GuardRecords.TAIL_LINES),
                 DockerCommands.removeContainer(FactoryDockerLabels.containerName(box)),
                 GuardCommands.removeGuard(box),
                 DockerCommands.removeVolume(FactoryDockerLabels.volumeName(box)),
@@ -268,12 +201,13 @@ class ContainerEnvironmentsSpec extends Specification implements ContainerEnviro
 
         when:
         def seam = environments(KEY)
-        salvage ? seam.salvageKept('gnomish/' + KEY, {
+        def left = salvage ? seam.salvageKept('gnomish/' + KEY, {
             handed << it
             true
         } as KeptWorkSalvage) : seam.releaseKept()
 
         then: 'a helper ran the salvage only when asked, and the kept volume is gone either way'
+        left.denials().isEmpty()
         handed*.class == (salvage ? [SalvageHelper] : [])
         docker.runs.count { it.take(2) == ['run', '-d'] } == (salvage ? 1 : 0)
         docker.runs.contains(DockerCommands.removeVolume('gnomish-vol-' + KEY + '-k0'))

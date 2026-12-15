@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -18,7 +19,12 @@ import org.jspecify.annotations.Nullable;
  * (design D10), reported or absent, never fabricated. The variants only model the outcome; the one
  * mapping of a contract result onto them classifies (task 3.1).
  *
- * <p>Implements FR4, NFR-R2 of add-decision-arbiter.
+ * <p>Every variant also carries the consult's egress denials beside its usage: those of every try of
+ * the consult, oldest try first, read where each try ended (design D20 of fix-egress-denial-channel).
+ * They are the operator's evidence only: no transition, decision, gnome-facing text or tracker render
+ * reads them; {@link RecordedConsult#of} keeps them on the asking round's record.
+ *
+ * <p>Implements FR4, NFR-R2 of add-decision-arbiter; FR20 of fix-egress-denial-channel.
  */
 public sealed interface ConsultOutcome {
 
@@ -30,6 +36,13 @@ public sealed interface ConsultOutcome {
     ExecutorUsage usage();
 
     /**
+     * The egress denials of the consult's tries, oldest try first.
+     *
+     * @return the denials; unmodifiable, possibly empty, never null
+     */
+    List<Denial> denials();
+
+    /**
      * The consult chose one of the request's options. {@code chosen} is the request's own option
      * text — the carrier the gnome's request minted, never the arbiter's echo of it — so the decision
      * the engine records names exactly one of the options it was asked about (D4).
@@ -37,12 +50,14 @@ public sealed interface ConsultOutcome {
      * @param chosen the request's option the consult chose; never blank
      * @param rationale the consult's reasoning, or {@code null} when it gave none
      * @param usage the consult's usage; never null
+     * @param denials the egress denials of the consult's tries; defensively copied, possibly empty
      */
-    record Decided(UntrustedText chosen, @Nullable UntrustedText rationale, ExecutorUsage usage)
+    record Decided(UntrustedText chosen, @Nullable UntrustedText rationale, ExecutorUsage usage, List<Denial> denials)
             implements ConsultOutcome {
 
         public Decided {
             chosen = requireNonBlank(chosen, "ConsultOutcome.Decided.chosen");
+            denials = List.copyOf(denials);
         }
     }
 
@@ -52,11 +67,13 @@ public sealed interface ConsultOutcome {
      *
      * @param reason why no option was chosen; never blank
      * @param usage the consult's usage; never null
+     * @param denials the egress denials of the consult's tries; defensively copied, possibly empty
      */
-    record CannotDecide(UntrustedText reason, ExecutorUsage usage) implements ConsultOutcome {
+    record CannotDecide(UntrustedText reason, ExecutorUsage usage, List<Denial> denials) implements ConsultOutcome {
 
         public CannotDecide {
             reason = requireNonBlank(reason, "ConsultOutcome.CannotDecide.reason");
+            denials = List.copyOf(denials);
         }
     }
 
@@ -67,11 +84,13 @@ public sealed interface ConsultOutcome {
      *
      * @param reason what failed; never blank
      * @param usage the consult's usage; never null
+     * @param denials the egress denials of the consult's tries; defensively copied, possibly empty
      */
-    record CannotConsult(UntrustedText reason, ExecutorUsage usage) implements ConsultOutcome {
+    record CannotConsult(UntrustedText reason, ExecutorUsage usage, List<Denial> denials) implements ConsultOutcome {
 
         public CannotConsult {
             reason = requireNonBlank(reason, "ConsultOutcome.CannotConsult.reason");
+            denials = List.copyOf(denials);
         }
     }
 

@@ -42,9 +42,9 @@ import org.slf4j.LoggerFactory;
  * live round reads its file through. The matching round's result is made from that reading by the
  * mapping the live agent round uses ({@link AnswerOutcome#ofAgent}) and mapped onto the engine's
  * shape by the one {@link ProgramResultMapping} every round goes through, with the same empty
- * telemetry: a decision request is re-raised as {@link ExecutionResult#decisionNeeded}, a file the
- * live round would have refused is the failure the live round would have had, and no answer
- * resumes as {@code Completed} — the round is not replayed, no attempt is burned (FR15, NFR-R4 of
+ * telemetry and the denials the verification carries: a decision request is re-raised as {@link
+ * ExecutionResult#decisionNeeded}, a file the live round would have refused is the failure the live
+ * round would have had, and no answer resumes as {@code Completed} — the round is not replayed, no attempt is burned (FR15, NFR-R4 of
  * make-checkpoint-gate-durable, design D10; FR21, NFR-R5 of extract-agent-round-runner, design
  * D15).
  *
@@ -66,7 +66,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Implements FR21 of add-sandbox-core; FR13, FR15 of make-checkpoint-gate-durable;
  * FR3, FR19, FR20 of migrate-verify-to-executor-contract; FR21, NFR-R5 of extract-agent-round-runner; FR8, NFR-C1 of
- * add-subscription-limit-gate.
+ * add-subscription-limit-gate; FR16 of fix-egress-denial-channel.
  */
 public final class ResumeVerificationStageExecutor implements StageExecutor {
 
@@ -107,13 +107,14 @@ public final class ResumeVerificationStageExecutor implements StageExecutor {
             AttemptKey key =
                     new AttemptKey(request.context().taskId(), request.stage().name(), request.attempt());
             // The live round's two steps, from the reading the snapshot's answer file gave: no
-            // process is at hand, so no stderr tail; no denials either, for the same reason the
-            // telemetry is empty: this round's environment is long gone, and its guard log died with
-            // the unrecorded state commit.
+            // process is at hand, so no stderr tail. The round's denials are the ones its kept
+            // guards held, which the resume's release of the kept boxes read and handed over on the
+            // verification (design D16 of fix-egress-denial-channel): the round's box is gone, but
+            // its guard was read before it went, so they join this round's attempt record.
             String executor = request.stage().executor().registryName();
             var recovered =
                     AnswerOutcome.ofAgent(Role.TRANSFORM, executor, p.answer(), UntrustedText.factory(""), RECOVERED);
-            return ProgramResultMapping.toEngine(executor, Role.TRANSFORM, key, recovered, List.of(), List.of());
+            return ProgramResultMapping.toEngine(executor, Role.TRANSFORM, key, recovered, p.denials(), List.of());
         }
         return delegate.execute(request);
     }

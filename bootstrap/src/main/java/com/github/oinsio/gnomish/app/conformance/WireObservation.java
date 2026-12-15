@@ -4,13 +4,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.oinsio.gnomish.app.describe.ProgramChannel;
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson;
 import com.github.oinsio.gnomish.executorcontract.WireDocument;
 import com.github.oinsio.gnomish.executorcontract.WireSchemas;
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport;
-import com.github.oinsio.gnomish.sandbox.DenialCursor;
-import com.github.oinsio.gnomish.sandbox.DenialRead;
-import com.github.oinsio.gnomish.sandbox.DenialRestoration;
 import com.github.oinsio.gnomish.sandbox.ExecCommand;
 import com.github.oinsio.gnomish.sandbox.ExecHandle;
 import com.github.oinsio.gnomish.sandbox.LawDir;
@@ -183,17 +181,7 @@ final class WireObservation implements TaskExecutionEnvironment {
     }
 
     @Override
-    public DenialRead readDenials() {
+    public List<Denial> readDenials() {
         return delegate.readDenials();
-    }
-
-    @Override
-    public Optional<DenialCursor> denialCursor() {
-        return delegate.denialCursor();
-    }
-
-    @Override
-    public void restoreDenials(DenialRestoration restoration) {
-        delegate.restoreDenials(restoration);
     }
 }

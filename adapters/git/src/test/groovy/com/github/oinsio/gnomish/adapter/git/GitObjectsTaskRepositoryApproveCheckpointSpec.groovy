@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import ch.qos.logback.classic.Level
-import com.github.oinsio.gnomish.adapter.git.state.EgressCursorDto
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonDto
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
@@ -65,8 +64,7 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
                 GitObjects.open(bareDir, Files.createDirectories(tempDir.resolve('index'))), new GitProcessRunner(), bareDir,
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
-                ClaimEpochSource.NONE,
-                DenialCursorSource.NONE)
+                ClaimEpochSource.NONE)
     }
 
     /** The state a passing {@code manual} round leaves: at the gate, its passing round recorded. */
@@ -219,24 +217,26 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
         tipState() == approved()
     }
 
-    // FR5 of fix-denial-attribution-durability: the approval reads no denial source, so the
-    //     position the last sandboxed round committed rides into the regenerated state.json.
-    def "FR3: the approval carries the tip's committed denial cursor forward"() {
+    // FR10 of fix-egress-denial-channel: the approval takes no field from the tip's state.json, so
+    //     the read position an earlier contract committed there is not written again.
+    // Scenario: git/git-task-persistence / No written document carries a read position
+    def "FR10: the approval writes no read position over a tip whose state.json carries one"() {
         given:
         parkedAt(gated())
-        def cursor = new EgressCursorDto('sha256:guard', '2026-09-05T10:00:00Z')
         editTip('round state') { Path dir ->
             Path stateJson = dir.resolve('state.json')
-            def dto = StateJsonMapper.readDto(UntrustedText.branchDocument(Files.readString(stateJson)))
-            Files.writeString(stateJson, TaskStateJson.mapper().writeValueAsString(
-                            new StateJsonDto(dto.version(), dto.position(), dto.attemptsUsed(), dto.attempts(), dto.totals(), cursor, null, null, 0)))
+            def tree = TaskStateJson.mapper().readTree(Files.readString(stateJson))
+            tree.putObject('egressCursor').put('source', 'sha256:guard').put('position', '2026-09-05T10:00:00Z')
+            Files.writeString(stateJson, TaskStateJson.mapper().writeValueAsString(tree))
         }
+        assert gitOutput(bareDir, 'show', "${REF}:.gnomish-task/state.json").contains('egressCursor')
 
         when:
         repository.approveCheckpoint('PROJ-1', GATE, approved())
 
         then:
-        tipStateDto().egressCursor() == cursor
+        !gitOutput(bareDir, 'show', "${REF}:.gnomish-task/state.json").contains('egressCursor')
+        tipState() == approved()
     }
 
     def "FR3: a tip without state.json fails the approval rather than deciding on nothing"() {

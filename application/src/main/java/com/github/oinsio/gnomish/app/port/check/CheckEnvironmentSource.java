@@ -1,9 +1,11 @@
 package com.github.oinsio.gnomish.app.port.check;
 
+import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
+import java.util.List;
 
 /**
  * Where a {@code ShellCommandCheckRunner} check gets its execution environment
@@ -18,7 +20,11 @@ import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
  * VerifyChainEnd#chainEnded}): a source holding a box across the chain disposes it there, whatever
  * the chain ended on; a source whose environments live for one check does nothing.
  *
- * <p>Implements FR4, FR13 of add-sandbox-core; FR8 of harden-verification-integrity.
+ * <p>It is also the denial source of a built-in check's try ({@link #heldBoxDenials}, design D14 of
+ * fix-egress-denial-channel): a built-in runs in the box the source holds across the chain, if any.
+ *
+ * <p>Implements FR4, FR13 of add-sandbox-core; FR8 of harden-verification-integrity; FR14 of
+ * fix-egress-denial-channel.
  */
 public interface CheckEnvironmentSource extends VerifyChainEnd {
 
@@ -32,6 +38,17 @@ public interface CheckEnvironmentSource extends VerifyChainEnd {
      *     its unavailability — an infrastructure failure the runner maps to {@code CannotVerify}
      */
     Acquired acquire(VerifyCheck.Executor check, Workspace workspace);
+
+    /**
+     * The egress denials the box this source holds across the chain recorded since the previous
+     * read, read through {@link TryDenials#of} (design D14 of fix-egress-denial-channel): the read of
+     * a built-in check's try, which the check round makes before the try's release. A source that
+     * holds no box — none acquired yet, the chain ended, or environments that live for one check
+     * on the host — answers none.
+     *
+     * @return the held box's new denials, oldest first; never null, empty when the source holds none
+     */
+    List<Denial> heldBoxDenials();
 
     /** One check's environment and its release action ({@code close} runs in a finally). */
     interface Acquired extends AutoCloseable {

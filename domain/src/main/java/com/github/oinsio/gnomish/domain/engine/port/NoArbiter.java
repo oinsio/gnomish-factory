@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage;
 import com.github.oinsio.gnomish.domain.engine.Stop;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import java.util.List;
 
 /**
  * The {@link DecisionRound} of a run with no arbiter, {@link DecisionRound#none()}: it consults
@@ -21,7 +22,7 @@ final class NoArbiter implements DecisionRound {
 
     @Override
     public ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
-        return new ConsultOutcome.CannotConsult(UntrustedText.factory(NO_ARBITER), ExecutorUsage.none());
+        return new ConsultOutcome.CannotConsult(UntrustedText.factory(NO_ARBITER), ExecutorUsage.none(), List.of());
     }
 
     @Override

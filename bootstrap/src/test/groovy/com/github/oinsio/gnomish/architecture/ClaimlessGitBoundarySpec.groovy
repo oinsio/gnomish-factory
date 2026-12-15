@@ -125,7 +125,10 @@ class ClaimlessGitBoundarySpec extends Specification {
      *       {@code manual}-owned task environment the way {@code run} does, and so does
      *       {@code CredentialDeliverySpecBase} (of {@code ProgramCredentialDeliverySpec}), whose subject is a box's child environments,
      *       and {@code VerificationBoxWorld}, whose subject is the run's verification box (design D11
-     *       of harden-verification-integrity, task 4.2). {@code RoundTokenIdentitySpec} belongs here too: it
+     *       of harden-verification-integrity, task 4.2), and {@code GuardRecordStreamWorld} (of
+     *       {@code GuardRecordStreamContainerE2ESpec}), whose subject is the guard's record stream
+     *       of a {@code manual}-owned round on a real daemon (design D3, D5 of
+     *       fix-egress-denial-channel, task 9.1). {@code RoundTokenIdentitySpec} belongs here too: it
      *       drives the container-mode round adapters (round source, snapshot, persistence, resume
      *       re-verification) as a {@code run} wires them, and asserts the round's identity, not a
      *       claim's; so does {@code StateCommitStoppedBoxE2ESpec}, over the same persistence on a
@@ -136,7 +139,11 @@ class ClaimlessGitBoundarySpec extends Specification {
      *       of extract-agent-round-runner). {@code ContainerContinuationMedium} too: the container medium of the identity
      *       specs of make-checkpoint-gate-durable (task 5.3) parks through the same round adapters
      *       and continues through {@code run --resume}, and asserts the continuation commit, not a
-     *       claim.
+     *       claim. {@code KeptGuardDenialsStepSpec} too: it drives the container support's
+     *       kept-box settlement as a {@code run} resume does, and asserts the denials commit and the
+     *       box's removal, not a claim (design D16 of fix-egress-denial-channel), and so does
+     *       {@code KeptGuardDenialsKillPointSpec}, the same settlement killed after each step of
+     *       that decision's table and resumed by a fresh support (NFR-R4, task 8.4).
      *   <li><b>The board-reader discriminator.</b> {@code BoardReaderSplitFactory} builds no git
      *       layer and hands out no tenure: it only compares the context it receives with the empty
      *       source, the one fact that tells the embedded dashboard's reader from the claiming
@@ -157,6 +164,8 @@ class ClaimlessGitBoundarySpec extends Specification {
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerRunSupportSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerRunTerminationSweepSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ContainerTerminalDriveSpec.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/KeptGuardDenialsStepSpec.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/KeptGuardDenialsKillPointSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/GitKillResumeSalvageCompletionSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/ManualRunRunnerSpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/PendingCommitResumeSpec.groovy',
@@ -166,6 +175,7 @@ class ClaimlessGitBoundarySpec extends Specification {
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/SandboxTransientFilesE2ESpec.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/CredentialDeliverySpecBase.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/VerificationBoxWorld.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/GuardRecordStreamWorld.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusCommandSpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusInterruptedHonestySpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusUsageReadOnlySpec.groovy',

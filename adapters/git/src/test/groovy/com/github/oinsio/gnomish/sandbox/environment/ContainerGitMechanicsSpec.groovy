@@ -11,7 +11,6 @@ import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.e2e.gitea.GiteaAvailability
 import com.github.oinsio.gnomish.sandbox.ChildEnvAllowlist
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ResourceLimits
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
@@ -218,7 +217,7 @@ class ContainerGitMechanicsSpec extends Specification implements BareGitRepoFixt
                 StampFixture.HELD)
         new ContainerEnvironments(BoxEquipmentFixture.forBox(new DockerCli(), GitSandboxImage.IMAGE, LIMITS, clock), key,
                 new BoxGitLink(source, new ContainerHarvestFetch(runner, source)), ChildEnvAllowlist.none(), resumed,
-                { -> DenialRestoration.none() }, [])
+                { -> [] as Set }, [])
                 .salvageKept(BRANCH, { TaskExecutionEnvironment helper ->
                     new EnvironmentSalvage(helper, ClaimEpochSource.NONE, SalvageImports.over(source)).salvageHarvested(TASK).settled()
                 } as KeptWorkSalvage)

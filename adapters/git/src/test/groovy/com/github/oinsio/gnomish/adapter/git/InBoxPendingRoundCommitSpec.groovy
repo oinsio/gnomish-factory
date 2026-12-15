@@ -31,6 +31,7 @@ class InBoxPendingRoundCommitSpec extends Specification implements InBoxPendingR
 
     // Scenario: pipeline/stage-engine / Pending round commit lands before the first poll
     // Scenario: git/git-task-persistence / A pending round's own commit is made in its running box
+    // Scenario: git/git-task-persistence / No written document carries a read position
     def "FR10: a pending box round's working copy and its round entry land in a pending round commit on its pending-round snapshot"() {
         given:
         def token = rounds.opened()
@@ -57,6 +58,10 @@ class InBoxPendingRoundCommitSpec extends Specification implements InBoxPendingR
         entries.first().subject() == PendingSubject.ROUND
         entries.first().token() == token
         entries.first().key() == new PendingKey('job-7')
+
+        and: 'the snapshot\'s state.json carried a read position; the in-box pending commit\'s carries none (FR10)'
+        gitOutput(cloneDir, 'show', snapshot + ':' + STATE).contains('egressCursor')
+        !gitOutput(cloneDir, 'show', pending + ':' + STATE).contains('egressCursor')
 
         and: 'the box\'s working copy no longer lags it: its index and working tree carry its state.json (D11, F1)'
         gitOutput(box.workingCopy, 'rev-parse', 'HEAD') == pending

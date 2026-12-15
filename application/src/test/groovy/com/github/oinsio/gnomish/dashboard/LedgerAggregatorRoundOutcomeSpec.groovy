@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
 import com.github.oinsio.gnomish.serveobservability.OutcomeCounts
 import com.github.oinsio.gnomish.serveobservability.json.LedgerJsonMapper
 import com.github.oinsio.gnomish.serveobservability.json.RoundOutcomeLineMapperSpec
+import com.github.oinsio.gnomish.serveobservability.json.SweepActionLineMapperSpec
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -19,7 +20,9 @@ import spock.lang.TempDir
  * {@code LedgerJsonMapper} ↔ {@code LedgerAggregator}); so do an executor check's lines, role {@code
  * verdict}, with their {@code check} index and {@code resumedKey} (NFR-O1, UX3 of
  * migrate-verify-to-executor-contract), and with their {@code severity} — an advisory check's
- * failure is no task outcome (FR6 of harden-verification-integrity).
+ * failure is no task outcome (FR6 of harden-verification-integrity). A {@code sweepAction} line with
+ * its {@code guardDenials} count (NFR-O3 of fix-egress-denial-channel) leaves the day view unchanged
+ * too.
  */
 class LedgerAggregatorRoundOutcomeSpec extends Specification {
 
@@ -72,6 +75,20 @@ class LedgerAggregatorRoundOutcomeSpec extends Specification {
 
         expect:
         advisory.contains('"severity":"advisory"')
+        aggregator.aggregate(withRounds, TODAY, 1) == aggregator.aggregate(withoutRounds, TODAY, 1)
+    }
+
+    // NFR-O3 of fix-egress-denial-channel: the reader end of the ledger pair — a removal's line
+    //     carrying a guard's denial count, written by the real mapper, is no task outcome
+    def "a sweepAction line carrying a guard denial count changes neither the day's counts nor its tokens"() {
+        given:
+        def sweep = new LedgerJsonMapper().serialize(SweepActionLineMapperSpec.withGuardDenials(2))
+        write(withRounds, [sweep, TASK_LINE])
+        write(withoutRounds, [TASK_LINE])
+        def aggregator = new LedgerAggregator()
+
+        expect:
+        sweep.contains('"guardDenials":2')
         aggregator.aggregate(withRounds, TODAY, 1) == aggregator.aggregate(withoutRounds, TODAY, 1)
     }
 

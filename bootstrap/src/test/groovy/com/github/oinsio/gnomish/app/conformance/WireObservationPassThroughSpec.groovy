@@ -1,13 +1,13 @@
 package com.github.oinsio.gnomish.app.conformance
 
 import com.github.oinsio.gnomish.app.describe.ProgramChannel
+import com.github.oinsio.gnomish.domain.engine.Denial
+import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.executorcontract.ExecutorContractJson
 import com.github.oinsio.gnomish.executorcontract.Role
 import com.github.oinsio.gnomish.executorcontract.WireDocument
 import com.github.oinsio.gnomish.executorcontract.Workspace
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.DenialRead
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.ExecHandle
 import com.github.oinsio.gnomish.sandbox.LawDir
@@ -86,25 +86,24 @@ class WireObservationPassThroughSpec extends Specification {
         given:
         def observation = new WireObservation(delegate, false)
         def passport = CapabilityPassport.hostNoIsolation()
-        def restoration = new DenialRestoration(Optional.empty(), [] as Set)
         delegate.scratchRoot() >> '/scratch'
         delegate.passport() >> passport
-        delegate.readDenials() >> DenialRead.none()
-        delegate.denialCursor() >> Optional.of(new com.github.oinsio.gnomish.sandbox.DenialCursor('guard-1', '42'))
+        def denials = [
+            Denial.unidentified(new Finding('egress denied: example.com:443', null, null))
+        ]
+        delegate.readDenials() >> denials
 
         when:
         observation.materialize('conformance', 'abc')
         observation.putFile('/s/x', [1] as byte[])
         observation.harvest()
         observation.probeGuard()
-        observation.restoreDenials(restoration)
         observation.stop()
         observation.dispose()
         def answers = [
             observation.scratchRoot(),
             observation.passport(),
-            observation.readDenials(),
-            observation.denialCursor()
+            observation.readDenials()
         ]
 
         then:
@@ -112,14 +111,12 @@ class WireObservationPassThroughSpec extends Specification {
         1 * delegate.putFile('/s/x', [1] as byte[])
         1 * delegate.harvest()
         1 * delegate.probeGuard()
-        1 * delegate.restoreDenials(restoration)
         1 * delegate.stop()
         1 * delegate.dispose()
         answers == [
             '/scratch',
             passport,
-            DenialRead.none(),
-            Optional.of(new com.github.oinsio.gnomish.sandbox.DenialCursor('guard-1', '42'))
+            denials
         ]
     }
 

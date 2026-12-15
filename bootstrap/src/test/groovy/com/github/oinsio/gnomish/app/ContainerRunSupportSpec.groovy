@@ -10,7 +10,6 @@ import com.github.oinsio.gnomish.adapter.git.PushBestEffortAttemptPersistence
 import com.github.oinsio.gnomish.adapter.git.RegisteredBranchFixture
 import com.github.oinsio.gnomish.adapter.git.ServiceCommitMessages
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.adapter.git.state.EgressCursorDto
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
@@ -20,6 +19,7 @@ import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.agent.AnswerFileReading
 import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
+import com.github.oinsio.gnomish.app.port.git.RevocationLeftovers
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
@@ -27,7 +27,6 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.Decision
-import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -50,7 +49,6 @@ import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
-import com.github.oinsio.gnomish.sandbox.DenialRestoration
 import com.github.oinsio.gnomish.sandbox.ExecCommand
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.StderrPolicy
@@ -111,7 +109,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         def runner = new GitProcessRunner()
         def environments = docker.environments(
                 key, cloneDir, sandbox, tempDir.resolve('guard'), StampFixture.manual('test-project'),
-                ContainerTipReader.restorations(runner, cloneDir, taskId))
+                ContainerTipReader.recordedDenials(runner, cloneDir, taskId))
         new ContainerRunSupport(
                 runner, cloneDir, taskId,
                 environments, SandboxLifecyclePass.NONE, ClaimEpochSource.NONE)
@@ -410,104 +408,66 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         (state.position() as Position.AtStage).name() == 'build'
     }
 
-    // FR5 of fix-denial-report-attachment; FR17 of make-checkpoint-gate-durable: the guard
-    // container outlives the process that made it, so the box the lease hands out is born with the
-    // cursor the tip records — without it the first read replays the container's whole surviving log
-    def "FR5: the box the lease builds on this tip carries the branch tip's committed cursor"() {
-        given: 'a task branch whose state.json records a cursor naming the live guard container'
-        def support = support()
-        createTask(support)
-        commitState(StateJsonMapper.toDto(
-                        TaskState.atStageStart('build'),
-                        new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')))
-
-        when:
-        support.roundBox().first(TestLaws.empty()).readDenials()
-
-        then: 'the round box reads its guard log from the committed position, not from the start'
-        lastGuardLogRead() == guardLogsArgv('2026-08-19T10:00:00.000000001Z')
-    }
-
-    // FR17, design D11 of make-checkpoint-gate-durable; design D20 of harden-verification-integrity:
-    //     the tip's cursor names the guard of the box an earlier run left. The resume reads THAT
-    //     guard once, from the recorded position, as it salvages the box; the next round box is a
-    //     new denial source, read from its beginning, and — its predecessor's log having been read,
-    //     not lost — it reports no "source gone" loss although the tip records denials. The kept
-    //     guard has an id of its own here (the scripted daemon used to answer every guard alike,
-    //     which made a fresh box look like the kept one). Red with the position offered unchanged
-    //     to the new box (a loss marker appears), or with the kept guard read from its whole tail.
-    // Scenario: sandbox/execution-environment / A reattached box carries the recorded position
-    def "FR17, D20: a resume reads the kept guard from the recorded position, and the next box reads its own from the start"() {
-        given: 'a box an earlier run left, with a guard of its own'
+    // FR7, FR11, FR12 of fix-egress-denial-channel; design D20 of harden-verification-integrity:
+    //     the resume reads the guard of the box an earlier run left once, from its beginning and
+    //     with no position, as it salvages the box, and merges that read by the identities the tip
+    //     records (design D10, D13 of fix-egress-denial-channel: the production supplier of
+    //     ContainerTipReader reaches KeptBoxSettlement), so the denial it still holds is not
+    //     reported again; the next round box is a new denial source, read from its beginning. Red
+    //     with a position taken by either read, or with the recorded identities not reaching the
+    //     settlement's merge.
+    def "FR17, D20: a resume reads the kept guard without a position, and the next box reads its own from the start"() {
+        given: 'a box an earlier run left, with a guard of its own still holding a denial'
         docker.objects.plant(KEY, 'gnomish-box-t-1-old1', 'gnomish-guard-t-1-old1', 'gnomish-vol-t-1-old1', 'gnomish-net-t-1-old1')
-        docker.guardIds['gnomish-guard-t-1-old1'] = 'sha256:kept-guard'
+        docker.guardRecords = ScriptedSandboxDocker.PROBE_RECORD + DENY_RECORD
         def support = support()
         createTask(support)
 
-        and: 'a tip recording a denial of that guard and the position its last attempt read it up to'
+        and: 'a tip recording that denial under its (start, seq) identity'
         commitState(StateJsonMapper.toDto(TaskState.atStageStart('build').recordUnburnedRound(
                         AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.parse('2026-08-19T09:00:00Z'), [],
                         ExecutorUsage.none(), [
                             new Denial(
                                     new Finding('egress denied: paste.example.com:443', null, null),
-                                    new DenialIdentity('sha256:kept-guard', DENIAL_STAMP))
-                        ], Stop.none()), ExecutorVersions.none()),
-                new EgressCursorDto('sha256:kept-guard', '2026-08-19T10:00:00.000000001Z')))
+                                    DENY_IDENTITY)
+                        ], Stop.none()), ExecutorVersions.none())))
 
-        when: 'the resume settles the kept box, then makes its first box live and reads that box\'s guard'
+        when: 'the resume settles the kept box, then makes its first box live and reads that box\'s guard, which refused nothing'
+        def settled = LogCaptureSupport.attach(SETTLEMENT_LOGGER, Level.DEBUG)
+        def step = LogCaptureSupport.attach(KeptGuardDenialsStep, Level.WARN)
+        def tip = branchTip()
         support.salvageLeftovers('T-1')
+        def settledTip = branchTip()
+        docker.guardRecords = ScriptedSandboxDocker.PROBE_RECORD
         support.firstBox(TestLaws.empty())
-        def denials = support.roundBox().requireCurrent().readDenials().denials()
+        def denials = support.roundBox().requireCurrent().readDenials()
 
-        then: 'the kept guard was read once, from the recorded position'
+        then: 'the kept guard was read once, from its beginning'
         def reads = docker.runs.findAll { it.first() == 'logs' }
         reads.findAll { it.last() == 'gnomish-guard-t-1-old1' } == [
-            guardLogsArgv('2026-08-19T10:00:00.000000001Z').dropRight(1) + ['gnomish-guard-t-1-old1']
+            guardLogsArgv('gnomish-guard-t-1-old1')
         ]
 
-        and: 'the new box reads its own guard from the beginning and reports no loss of the source the resume read'
-        reads.last() == guardLogsArgv(null).dropRight(1) + ['gnomish-guard-t-1-s2']
+        and: 'the kept guard\'s recorded denial was merged away by its identity, so nothing is left to carry'
+        nothingCarried(settled, step, tip, settledTip)
+
+        and: 'the new box reads its own guard from the beginning, and finds no loss and no denial'
+        reads.last() == guardLogsArgv('gnomish-guard-t-1-s2')
         denials == []
 
         and: 'the kept box and its helper are gone'
         docker.objects.of(KEY).every {
             !it.contains('old1') && !it.startsWith('gnomish-salvage-')
         }
-    }
 
-    // FR3, M4 of fix-denial-attribution-durability: the write half of the same wiring — the park
-    //     that records a cannotExecute escalation asks the run's leased environment for the
-    //     position its drain left behind, and commits it beside the escalation carrying those
-    //     denials. Driven through the production bundle, which is what the predecessor's dead
-    //     feature proved specs over doubles cannot show.
-    // Scenario: git/git-task-persistence / The drained position is committed with the escalation
-    def "FR3: a cannotExecute park commits the leased environment's position beside the escalation"() {
-        given: 'a run whose leased round environment has read its guard log up to a known position'
-        def support = support()
-        createTask(support)
-        commitState(StateJsonMapper.toDto(
-                        TaskState.atStageStart('build'),
-                        new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')))
-        support.roundBox().first(TestLaws.empty()).readDenials()
-
-        when: 'the round dies before its close and the park records the escalation it earned'
-        support.recordPark(new TaskOutcome.Escalated(
-                        TaskState.atStageStart('build'), FinalContextFixture.ANY,
-                        new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [
-                            Denial.unidentified(new Finding('egress denied: paste.example.com:443', null, null))
-                        ])), TrackerWrite.OWED)
-
-        then: 'task.json carries the escalation, its denials, and the position they were read up to'
-        def dto = TaskJsonMapper.readDto(UntrustedText.branchDocument(taskJsonAtTip()))
-        dto.lastEscalation().denials()*.message() == [
-            'egress denied: paste.example.com:443'
-        ]
-        dto.egressCursor() == new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')
+        cleanup:
+        settled?.detach()
+        step?.detach()
     }
 
     // NFR-R1: a park before any stage leased an environment has no source to ask — it records the
     //     escalation cursorless rather than failing, and the resumed run re-reads the guard tail.
-    // Scenario: git/git-task-persistence / An unanswerable cursor never fails the park
+    // Scenario: git/git-task-persistence / No written document carries a read position
     def "NFR-R1: a park with no environment leased records the escalation without a position"() {
         given:
         def support = support()
@@ -524,7 +484,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         noExceptionThrown()
         def dto = TaskJsonMapper.readDto(UntrustedText.branchDocument(taskJsonAtTip()))
         dto.lastEscalation().denials().size() == 1
-        dto.egressCursor() == null
+        !taskJsonAtTip().contains('egressCursor')
     }
 
     /** The task branch tip's {@code task.json}, read out of the bare objects the park committed. */
@@ -532,37 +492,39 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         gitOutput(cloneDir, 'show', 'gnomish/T-1:.gnomish-task/task.json')
     }
 
-    // Scenario: git/git-task-persistence / A state file written before the cursor existed stays readable
-    def "FR5: a branch with no committed cursor leaves the leased box reading from the start"() {
-        given: 'a task branch whose state.json predates the cursor field'
+    // FR10, FR12 of fix-egress-denial-channel: a tip written before the position was deleted
+    //     still carries one in its state.json; it is ignored, and the leased box reads its guard
+    //     from the beginning. The field is spelled as raw JSON so the feature outlives its DTO.
+    def "FR10: a tip whose state.json still carries a read position leaves the leased box reading from the start"() {
+        given: 'a task branch whose state.json carries an egress cursor of the earlier shape'
         def support = support()
         createTask(support)
-        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
+        def mapper = TaskStateJson.mapper()
+        def state = mapper.readTree(mapper.writeValueAsString(StateJsonMapper.toDto(TaskState.atStageStart('build'))))
+        state.putObject('egressCursor')
+                .put('source', 'sha256:guard-container')
+                .put('position', '2026-08-19T10:00:00.000000001Z')
+        commitStateJson(mapper.writeValueAsString(state))
 
         when:
         support.roundBox().first(TestLaws.empty()).readDenials()
 
         then:
-        lastGuardLogRead() == guardLogsArgv(null)
+        noExceptionThrown()
+        lastGuardLogRead() == guardLogsArgv()
     }
 
     /** The guard log read argv, spelled out here: {@code GuardCommands} is package-private to its adapter. */
-    private static List<String> guardLogsArgv(String since) {
-        def argv = [
+    private static List<String> guardLogsArgv(String guard = 'gnomish-guard-' + KEY + '-s1') {
+        [
             'logs',
             '--tail',
             '1000',
-            '--timestamps'
-        ]
-        if (since != null) {
-            argv += ['--since', since]
-        }
-        argv + [
-            'gnomish-guard-' + KEY + '-s1'
+            guard
         ]
     }
 
-    def "FR5: a branch with no state.json at all offers nothing, never a failure"() {
+    def "FR11: a branch with no state.json at all leaves the leased box reading from the start, never a failure"() {
         given: 'a task branch that never persisted a round'
         def support = support()
         createTask(support)
@@ -572,223 +534,144 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         then:
         noExceptionThrown()
-        lastGuardLogRead() == guardLogsArgv(null)
+        lastGuardLogRead() == guardLogsArgv()
     }
 
-    // FR17 of make-checkpoint-gate-durable: the read is best-effort — a tip whose recorded state
-    //     cannot be read offers nothing rather than failing the box build it is an input of
-    def "FR17: an unreadable tip yields an empty restoration, never a failure"() {
+    // FR17 of make-checkpoint-gate-durable; FR12 of fix-egress-denial-channel: the read is
+    //     best-effort — a tip whose recorded state cannot be read answers no identities
+    def "FR17: an unreadable tip yields no recorded identities, never a failure"() {
         given: 'a task branch whose committed state.json is truncated'
         def support = support()
         createTask(support)
         commitStateJson('{ "position": ')
 
         expect: 'the read degrades to nothing recorded'
-        ContainerTipReader.restorable(new GitProcessRunner(), cloneDir, 'T-1') == DenialRestoration.none()
+        ContainerTipReader.recordedIdentities(new GitProcessRunner(), cloneDir, 'T-1').isEmpty()
 
         when: 'the lease builds a box on that tip'
         support.roundBox().first(TestLaws.empty()).readDenials()
 
         then: 'the box is built and reads its guard log from the start'
-        lastGuardLogRead() == guardLogsArgv(null)
+        lastGuardLogRead() == guardLogsArgv()
     }
 
     // FR17 of make-checkpoint-gate-durable: a tip read that cannot be answered at all — the git
     //     process cannot even start — is the same best-effort nothing, and leaves a DEBUG trace
     //     (logging.md, "Best effort must still leave a trace")
-    def "FR17: a tip read that fails outright yields an empty restoration and leaves a trace"() {
-        given: 'a recorded cursor behind a git binary that does not exist'
+    def "FR17: a tip read that fails outright yields no recorded identities and leaves a trace"() {
+        given: 'a recorded state behind a git binary that does not exist'
         def support = support()
         createTask(support)
-        commitState(StateJsonMapper.toDto(
-                        TaskState.atStageStart('build'),
-                        new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')))
-        DenialRestoration restoration = null
+        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
+        Set restoration = null
 
         when:
         def logged = LogCaptureSupport.capture(ContainerTipReader, Level.DEBUG) {
-            restoration = ContainerTipReader.restorable(new GitProcessRunner(tempDir.resolve('no-such-git').toString()), cloneDir, 'T-1')
+            restoration = ContainerTipReader.recordedIdentities(new GitProcessRunner(tempDir.resolve('no-such-git').toString()), cloneDir, 'T-1')
         }
 
         then:
-        restoration == DenialRestoration.none()
+        restoration.isEmpty()
         logged.any {
-            it.level == Level.DEBUG && it.formattedMessage.contains('no recorded denial cursor')
+            it.level == Level.DEBUG && it.formattedMessage.contains('no recorded denial identities')
         }
     }
 
-    // FR4 of fix-denial-attribution-durability: the escalation park's position stands past denials
-    //     the last attempt's cursor does not cover, so the newer of the two is what a resume
-    //     continues from — same source, so the two are that daemon's own totally ordered timestamps
-    // Scenario: git/git-task-persistence / Resume prefers the newest committed position
-    def "FR4: the newer escalation position wins over the attempt position at the same tip"() {
-        given: 'a tip carrying an attempt cursor and a newer escalation cursor of the same guard'
-        def support = support()
-        createTask(support)
-        commitState(StateJsonMapper.toDto(
-                        TaskState.atStageStart('build'),
-                        new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')))
-        commitTaskCursor(new EgressCursorDto('sha256:guard-container', '2026-08-19T10:05:00.000000001Z'))
-
-        when:
-        support.roundBox().first(TestLaws.empty()).readDenials()
-
-        then:
-        lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
-    }
-
-    def "FR4: an older escalation position loses to the newer attempt position"() {
-        given:
-        def support = support()
-        createTask(support)
-        commitState(StateJsonMapper.toDto(
-                        TaskState.atStageStart('build'),
-                        new EgressCursorDto('sha256:guard-container', '2026-08-19T10:05:00.000000001Z')))
-        commitTaskCursor(new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z'))
-
-        when:
-        support.roundBox().first(TestLaws.empty()).readDenials()
-
-        then:
-        lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
-    }
-
-    // FR3: a task killed in its very first round has an escalation position and no attempt one
-    def "FR3: an escalation position alone is restored when no attempt ever committed one"() {
-        given:
-        def support = support()
-        createTask(support)
-        commitTaskCursor(new EgressCursorDto('sha256:guard-container', '2026-08-19T10:05:00.000000001Z'))
-
-        when:
-        support.roundBox().first(TestLaws.empty()).readDenials()
-
-        then:
-        lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
-    }
-
-    // FR4, NFR-O2, NFR-R2: a position of a guard this run is not attached to is dropped by the
-    //     environment's own stamp check — the read falls back to the whole tail and says so, since
-    //     a foreign position would filter real denials out of the report
-    def "FR4: a position naming another guard container falls back to a full read and logs it"() {
-        given:
-        def support = support()
-        createTask(support)
-        commitState(StateJsonMapper.toDto(
-                        TaskState.atStageStart('build'),
-                        new EgressCursorDto('sha256:guard-elsewhere', '2026-08-19T10:00:00.000000001Z')))
-
-        when:
-        def logged = LogCaptureSupport.capture(
-                Class.forName('com.github.oinsio.gnomish.sandbox.environment.RestoredDenials'), Level.INFO) {
-                    support.roundBox().first(TestLaws.empty()).readDenials()
-                }
-
-        then: 'the guard reads its own log from the start'
-        lastGuardLogRead() == guardLogsArgv(null)
-
-        and: 'and the fallback is explainable to whoever sees a duplicated denial'
-        logged.any {
-            it.level == Level.INFO && it.formattedMessage.contains('sha256:guard-elsewhere')
-        }
-    }
-
-    // FR7, NFR-O2, M2 of fix-denial-attribution-durability: the identities half of the same
-    //     wiring the cursor scenarios above pin, and the half a mutation to Set.of() used to
-    //     survive. A tip that records an identified denial but no usable position sends the read
-    //     over the guard's whole surviving tail; the recorded identity is what turns that
-    //     fallback into a merge instead of a second copy in the resumed run's report.
-    def "FR7: a tip's recorded identities keep a full re-read from duplicating the report"() {
-        given: 'a guard whose surviving log still holds the denial the previous process recorded'
-        docker.guardLog = DENIAL_LINE
+    // FR7, NFR-O2, M2 of fix-denial-attribution-durability; FR7, FR12 of fix-egress-denial-channel:
+    //     the read of a kept guard takes no position, so it covers the guard's whole surviving
+    //     tail; the identities the tip records are what turn that read into a merge instead of a
+    //     second report — the half a mutation of the supplier to an empty set would survive.
+    def "FR7: a tip's recorded identities keep a full re-read of a kept guard from reporting it again"() {
+        given: 'a kept box whose guard still holds the denial the previous process recorded'
+        docker.objects.plant(KEY, 'gnomish-box-t-1-old1', 'gnomish-guard-t-1-old1', 'gnomish-vol-t-1-old1', 'gnomish-net-t-1-old1')
+        docker.guardRecords = ScriptedSandboxDocker.PROBE_RECORD + DENY_RECORD
         def support = support()
         createTask(support)
 
-        and: 'a tip recording that denial under an attempt, with no position to continue from'
+        and: 'a tip recording that denial under an attempt, by its (start, seq) identity'
         commitState(StateJsonMapper.toDto(TaskState.atStageStart('build').recordUnburnedRound(
                         AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.parse('2026-08-19T09:00:00Z'), [],
                         ExecutorUsage.none(), [
                             new Denial(
                                     new Finding('egress denied: paste.example.com:443', null, null),
-                                    new DenialIdentity('sha256:guard-container', DENIAL_STAMP))
+                                    DENY_IDENTITY)
                         ], Stop.none()), ExecutorVersions.none())))
 
         when:
-        def denials = support.roundBox().first(TestLaws.empty()).readDenials().denials()
+        def settled = LogCaptureSupport.attach(SETTLEMENT_LOGGER, Level.DEBUG)
+        def step = LogCaptureSupport.attach(KeptGuardDenialsStep, Level.WARN)
+        def tip = branchTip()
+        def handed = support.releaseLeftovers()
 
-        then: 'the guard log is re-read whole, since no position was committed'
-        lastGuardLogRead() == guardLogsArgv(null)
+        then: 'the guard log is read whole, with no position'
+        lastGuardLogRead() == guardLogsArgv('gnomish-guard-t-1-old1')
 
-        and: 'and the denial the branch already records is merged away rather than attached twice'
-        denials == []
+        and: 'and the denial the branch already records is merged away rather than reported twice'
+        handed == []
+        nothingCarried(settled, step, tip, branchTip())
+
+        cleanup:
+        settled?.detach()
+        step?.detach()
     }
 
-    // FR7: the control of the scenario above — an unrecorded denial in the same re-read is
-    //     recovered, so the merge is a merge and not a blanket silencing of the fallback.
-    def "FR7: a denial the tip does not record survives the same merge"() {
+    // FR7: a live box's read is reported whole, each denial with its (start, seq) identity: a
+    //     round box is new, so nothing the tip records is merged against it (design D10 of
+    //     fix-egress-denial-channel).
+    def "FR7: a live box's denial is reported with its identity"() {
         given:
-        docker.guardLog = DENIAL_LINE
+        docker.guardRecords = ScriptedSandboxDocker.PROBE_RECORD + DENY_RECORD
         def support = support()
         createTask(support)
         commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
 
         when:
-        def denials = support.roundBox().first(TestLaws.empty()).readDenials().denials()
+        def denials = support.roundBox().first(TestLaws.empty()).readDenials()
 
         then:
         denials*.finding()*.message() == [
             'egress denied: paste.example.com:443'
         ]
+        denials*.identity() == [DENY_IDENTITY]
     }
 
-    /** The daemon stamp of {@link #DENIAL_LINE}, in the {@code Instant.toString()} form an identity carries. */
-    private static final String DENIAL_STAMP = '2026-08-19T10:00:00.123456789Z'
+    /** The logger of the kept-box settlement, whose DEBUG line names a kept guard's unreported findings. */
+    private static final String SETTLEMENT_LOGGER = 'com.github.oinsio.gnomish.sandbox.environment.KeptBoxSettlement'
 
-    /** One {@code docker logs --timestamps} line of the guard's own denial output. */
-    private static final String DENIAL_LINE =
-    DENIAL_STAMP + ' GNOMISH-EGRESS-DENY {"kind":"connect","host":"paste.example.com","port":443}\n'
-
-    // FR5: a RESUMED commit between the attempt that committed the position and the resume that
-    //     reads it back rewrites both envelopes — and must carry the positions through
-    // Scenario: git/git-task-persistence / A lifecycle rewrite preserves the cursor
-    def "FR5: a RESUMED commit between the attempt and the restore does not lose the position"() {
-        given: 'a tip carrying both positions, then the human answer that rewrites both envelopes'
-        def support = support()
-        createTask(support)
-        commitState(StateJsonMapper.toDto(
-                        TaskState.atStageStart('build'),
-                        new EgressCursorDto('sha256:guard-container', '2026-08-19T10:00:00.000000001Z')))
-        commitTaskCursor(new EgressCursorDto('sha256:guard-container', '2026-08-19T10:05:00.000000001Z'))
-        support.taskRepository().appendDecision(
-                'T-1', new Decision('proceed', 'build', 'operator', null, DecisionScope.TASK), TaskState.atStageStart('build'))
-
-        when:
-        support.roundBox().first(TestLaws.empty()).readDenials()
-
-        then: 'the resumed run still continues from the newest committed position'
-        lastGuardLogRead() == guardLogsArgv('2026-08-19T10:05:00.000000001Z')
+    /** The task branch's tip in the clone, which a denials commit of the settlement would move. */
+    private String branchTip() {
+        gitOutput(cloneDir, 'rev-parse', 'gnomish/T-1').trim()
     }
 
     /**
-     * The last {@code docker logs} argv the run issued. A denial read ends by pairing its findings
-     * with the position it advanced to (design D7), which probes the container identity, so the
-     * run's last docker call is that probe rather than the log read these scenarios are about.
+     * A settlement left no denial to carry (design D16 of fix-egress-denial-channel): no denials
+     * commit moved the tip, no coded line of {@link KeptGuardDenialsStep} reports one, and the
+     * settlement's own detail line names none.
      */
-    private List<String> lastGuardLogRead() {
-        docker.runs.findAll { it.first() == 'logs' }.last()
+    private static boolean nothingCarried(LogCaptureSupport settled, LogCaptureSupport step, String before, String after) {
+        assert after == before
+        assert !step.list*.formattedMessage.any {
+            it.contains(OperatorEvent.KEPT_GUARD_DENIALS_UNRECORDED.code())
+        }
+        assert !settled.list*.formattedMessage.any {
+            it.contains('the tip does not record')
+        }
+        true
     }
 
-    /** Commits {@code task.json} carrying {@code cursor}, as a cannotExecute park would have. */
-    private void commitTaskCursor(EgressCursorDto cursor) {
-        def originalBranch = gitOutput(cloneDir, 'rev-parse', '--abbrev-ref', 'HEAD').trim()
-        gitOutput(cloneDir, 'checkout', 'gnomish/T-1')
-        Path taskJson = cloneDir.resolve('.gnomish-task/task.json')
-        Files.writeString(taskJson, TaskStateJson.mapper().writeValueAsString(
-                        TaskJsonMapper.readDto(UntrustedText.branchDocument(Files.readString(taskJson))).withEgressCursor(cursor)))
-        gitOutput(cloneDir, 'add', '.gnomish-task/task.json')
-        gitOutput(cloneDir, '-c', 'user.email=g@b.c', '-c', 'user.name=g', 'commit', '-m', 'park')
-        gitOutput(cloneDir, 'checkout', originalBranch)
-        registerTip(cloneDir, 'T-1')
+    /** The guard start of the scripted probe record, which {@link #DENY_RECORD} continues. */
+    private static final String GUARD_START = 'f' * 32
+
+    /** The addon's {@code deny} record that follows the probe's: same guard start, sequence number 2. */
+    private static final String DENY_RECORD = '{"gnomish":"egress","v":1,"start":"' + GUARD_START +
+    '","seq":2,"type":"deny","kind":"connect","host":"paste.example.com","port":443}\n'
+
+    /** The identity {@link #DENY_RECORD} is read under: its guard start and its sequence number. */
+    private static final DenialIdentity DENY_IDENTITY = new DenialIdentity(GUARD_START, '2')
+
+    /** The last {@code docker logs} argv the run issued, among its other docker calls. */
+    private List<String> lastGuardLogRead() {
+        docker.runs.findAll { it.first() == 'logs' }.last()
     }
 
     /** Commits {@code state.json} on the task branch, as a finished round would have. */
@@ -822,13 +705,6 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         def e = thrown(IllegalStateException)
         e.message.contains('gnomish/T-GHOST')
         e.message.contains('no factory register')
-    }
-
-    // FR3: the task branch is the sanitized taskId under gnomish/, the actual computed value —
-    // not merely a non-blank string.
-    def "branch returns the sanitized gnomish/<taskId> branch name"() {
-        expect:
-        support('T-1').branch() == 'gnomish/T-1'
     }
 
     // D19: completeAndDispose is proven — via its real, observable effects, since its collaborators
@@ -988,6 +864,29 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
             'gnomish-box-' + KEY + '-s1'
         ])
         support.liveSalvage().isEmpty()
+    }
+
+    // FR15 of add-tracker-port, design D13 as amended 2026-12-02 of harden-verification-integrity:
+    //     a claim lost with no running round box salvages nothing, and the stop still delivers what
+    //     the clone holds above origin — the branch and its register in one push. Red with the
+    //     support's hand-off or the leftovers' push removed.
+    def "the revocation stop with no running box salvages nothing and pushes the clone's branch to origin"() {
+        given: 'a factory commit on the task branch, registered in the clone only'
+        def support = support()
+        createTask(support)
+        def tip = gitOutput(cloneDir, 'rev-parse', 'gnomish/T-1').trim()
+        def commit = gitOutput(cloneDir, 'commit-tree', tip + '^{tree}', '-p', tip, '-m', 'gnomish: local only').trim()
+        gitOutput(cloneDir, 'update-ref', 'refs/heads/gnomish/T-1', commit)
+        registerTip(cloneDir, 'T-1')
+
+        when:
+        def leftovers = support.revocationSalvageAndPush('T-1')
+
+        then: 'nothing salvaged: no box runs'
+        leftovers instanceof RevocationLeftovers.StoppedAfterHarvest
+
+        and: 'origin holds the clone\'s tip'
+        gitOutput(origin, 'rev-parse', 'refs/heads/gnomish/T-1').trim() == commit
     }
 
     // D20 of harden-verification-integrity: a resume asks for no live box to salvage — the salvage

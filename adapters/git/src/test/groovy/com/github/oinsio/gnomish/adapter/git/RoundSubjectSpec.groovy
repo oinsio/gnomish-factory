@@ -67,7 +67,7 @@ class RoundSubjectSpec extends Specification {
     // token from the list's last entry
     def "FR20: a pending commit's subject names the stage, the last entry's round and its token"() {
         given:
-        def last = new PendingPollRecord(subject, 3, RoundToken.of('0a1b2c'), new PendingKey('run-1'), Instant.EPOCH)
+        def last = new PendingPollRecord(subject, 3, RoundToken.of('0a1b2c'), new PendingKey('run-1'), Instant.EPOCH, [])
 
         expect:
         RoundSubject.pending('work', last) == 'gnomish: pending work#3 0a1b2c'
@@ -82,7 +82,7 @@ class RoundSubjectSpec extends Specification {
     def "FR20: an entry of #named with no round token has no pending subject"() {
         when:
         RoundSubject.pending('work', new PendingPollRecord(subject, 3, null, new PendingKey('run-1'),
-                Instant.EPOCH))
+                Instant.EPOCH, []))
 
         then:
         def refused = thrown(IllegalArgumentException)

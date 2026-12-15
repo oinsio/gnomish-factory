@@ -109,7 +109,7 @@ trait HostSnapshotRound implements RegisteredRoundFixture {
         def recorded = store.readRecordedState(worktree(), TASK).orElseThrow()
         def entries = keys.toList().withIndex().collect { String key, int index ->
             new PendingPollRecord(new PendingSubject.Check(new CheckRef(index, UntrustedText.factory('executor:ci'))), ROUND, cell.opened(),
-            new PendingKey(key), Instant.parse('2026-11-12T09:00:00Z'))
+            new PendingKey(key), Instant.parse('2026-11-12T09:00:00Z'), [])
         }
         persistence().persistPending(TASK, recorded.withPendingPolls(entries))
     }
@@ -118,7 +118,7 @@ trait HostSnapshotRound implements RegisteredRoundFixture {
     void persistPendingRound(String key) {
         def recorded = store.readRecordedState(worktree(), TASK).orElseThrow()
         persistence().persistPending(TASK, recorded.withPendingPolls([
-            new PendingPollRecord(PendingSubject.ROUND, ROUND, cell.opened(), new PendingKey(key), Instant.parse('2026-11-24T09:00:00Z'))
+            new PendingPollRecord(PendingSubject.ROUND, ROUND, cell.opened(), new PendingKey(key), Instant.parse('2026-11-24T09:00:00Z'), [])
         ]))
     }
 

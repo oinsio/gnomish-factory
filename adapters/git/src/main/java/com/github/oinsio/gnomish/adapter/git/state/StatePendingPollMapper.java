@@ -35,8 +35,11 @@ import org.jspecify.annotations.Nullable;
  * label verbatim into the branch document, and re-mints it as branch text on the way back (design
  * D3 of type-untrusted-text).
  *
+ * <p>The entry's denials go both ways through {@link StateDenialMapper}, the one denial shape of the
+ * state file; an element without them reads as none (FR15, NFR-R2 of fix-egress-denial-channel).
+ *
  * <p>Implements FR2, FR20, NFR-R1 of migrate-verify-to-executor-contract; FR10, NFR-R3 of
- * extract-agent-round-runner.
+ * extract-agent-round-runner; FR15, NFR-R2 of fix-egress-denial-channel.
  */
 @UntrustedExit
 final class StatePendingPollMapper {
@@ -71,7 +74,8 @@ final class StatePendingPollMapper {
                 record.attempt(),
                 token == null ? null : token.commit(),
                 record.key().value(),
-                record.since().toString());
+                record.since().toString(),
+                StateDenialMapper.toDtos(record.denials()));
     }
 
     private static PendingPollRecord fromDto(StatePendingPollDto dto) {
@@ -80,7 +84,8 @@ final class StatePendingPollMapper {
                 attempt(present(dto.attempt(), "attempt")),
                 token(dto.token()),
                 key(present(dto.key(), "key")),
-                since(present(dto.since(), "since")));
+                since(present(dto.since(), "since")),
+                StateDenialMapper.fromDtos(dto.denials()));
     }
 
     /** The {@code check} object of a check's element; {@code null}, so it is omitted, for the round. */

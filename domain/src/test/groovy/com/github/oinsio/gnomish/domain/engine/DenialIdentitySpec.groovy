@@ -12,29 +12,41 @@ import spock.lang.Specification
  */
 class DenialIdentitySpec extends Specification {
 
-    def "FR7: an identity pairs the source with its own event timestamp"() {
+    // FR3 of fix-egress-denial-channel (D4): the guard start id paired with the record's sequence number
+    def "FR3: an identity pairs the guard start with the record's own sequence number"() {
+        given:
+        def identity = new DenialIdentity('0123456789abcdef0123456789abcdef', '7')
+
+        expect:
+        identity.source() == '0123456789abcdef0123456789abcdef'
+        identity.event() == '7'
+    }
+
+    // NFR-R2 of fix-egress-denial-channel (D4): both components are opaque, so an identity of the
+    //     earlier shape — a container id with a daemon timestamp — is still an identity
+    def "NFR-R2: an identity of the earlier shape is still a valid identity"() {
         given:
         def identity = new DenialIdentity('sha256:container-1', '2026-08-19T10:00:00.000000001Z')
 
         expect:
         identity.source() == 'sha256:container-1'
-        identity.eventAt() == '2026-08-19T10:00:00.000000001Z'
+        identity.event() == '2026-08-19T10:00:00.000000001Z'
     }
 
     def "FR7: a blank component is refused rather than silently matching nothing"() {
         when:
-        new DenialIdentity(source, eventAt)
+        new DenialIdentity(source, event)
 
         then:
         def e = thrown(IllegalArgumentException)
         e.message == "DenialIdentity.${component} must not be blank"
 
         where:
-        source | eventAt || component
+        source | event || component
         '' | 'at' || 'source'
         '   ' | 'at' || 'source'
-        'src' | '' || 'eventAt'
-        'src' | '  ' || 'eventAt'
+        'src' | '' || 'event'
+        'src' | '  ' || 'event'
     }
 
     // FR7: "unknown, keep" — a denial no source stamped matches nothing on a merge, so it is
@@ -56,7 +68,7 @@ class DenialIdentitySpec extends Specification {
         def first = new Finding('egress denied: a.example.com:443', null, null)
         def second = new Finding('egress denied: b.example.com:443', null, null)
         def denials = [
-            new Denial(first, new DenialIdentity('src', '2026-08-19T10:00:00Z')),
+            new Denial(first, new DenialIdentity('src', '1')),
             Denial.unidentified(second)
         ]
 
@@ -68,8 +80,8 @@ class DenialIdentitySpec extends Specification {
     def "FR7: two denials to one destination stay two events with distinct identities"() {
         given:
         def finding = new Finding('egress denied: evil.example.com:443', null, null)
-        def first = new Denial(finding, new DenialIdentity('src', '2026-08-19T10:00:00.000000001Z'))
-        def second = new Denial(finding, new DenialIdentity('src', '2026-08-19T10:00:02.000000001Z'))
+        def first = new Denial(finding, new DenialIdentity('src', '1'))
+        def second = new Denial(finding, new DenialIdentity('src', '2'))
 
         expect:
         first.finding() == second.finding()

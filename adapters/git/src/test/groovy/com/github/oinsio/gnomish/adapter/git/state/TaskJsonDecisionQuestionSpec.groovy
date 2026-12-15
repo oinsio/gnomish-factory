@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git.state
 
 import com.github.oinsio.gnomish.app.port.git.BasePin
+import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
@@ -36,7 +37,7 @@ class TaskJsonDecisionQuestionSpec extends Specification {
     }
 
     private static TaskJsonDto write(TaskContext context) {
-        TaskJsonMapper.toDto(context, 'abc123', AT, null, null, false, BasePin.UNPINNED)
+        TaskJsonMapper.toDto(new TaskRecord(context, 'abc123', AT, null, null, false, BasePin.UNPINNED, []), null, null, false)
     }
 
     private static TaskJsonDto wire(TaskJsonDto dto) {
@@ -86,7 +87,7 @@ class TaskJsonDecisionQuestionSpec extends Specification {
         when:
         def record = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(json)))
         def decision = record.context().decisions().first()
-        def rewritten = TaskJsonMapper.toDto(record.context(), 'abc123', AT, null, null, false, BasePin.UNPINNED)
+        def rewritten = TaskJsonMapper.toDto(new TaskRecord(record.context(), 'abc123', AT, null, null, false, BasePin.UNPINNED, []), null, null, false)
 
         then: 'the decision reads as before, answering nothing'
         decision == new Decision('patch in place', 'plan', 'operator', Instant.parse('2026-07-16T14:21:30Z'), DecisionScope.TASK)

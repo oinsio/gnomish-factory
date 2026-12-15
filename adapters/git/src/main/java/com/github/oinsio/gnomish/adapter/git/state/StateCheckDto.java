@@ -30,8 +30,15 @@ import org.jspecify.annotations.Nullable;
  * stage; it is absent from a document written before it existed, which reads as {@code blocking}
  * (FR6 of harden-verification-integrity).
  *
+ * <p>{@code denials} are the egress denials the check's own requests were refused, those of its
+ * requests that answered {@code pending} included, in the one denial shape attempts use ({@link
+ * StateDenialMapper}); written on every check, possibly empty, as an attempt's list is, and absent
+ * from a document written before it existed, which reads as an empty list (FR15, NFR-R2 of
+ * fix-egress-denial-channel). No derived field reads it.
+ *
  * <p>Implements FR3, FR4 of add-git-workflow; NFR-O2 of add-sandbox-core; FR7 of
- * migrate-verify-to-executor-contract; FR6 of harden-verification-integrity.
+ * migrate-verify-to-executor-contract; FR6 of harden-verification-integrity; FR15, NFR-R2 of
+ * fix-egress-denial-channel.
  *
  * @param ref the label of the check that ran
  * @param verdict the lowerCamel verdict discriminator
@@ -45,6 +52,8 @@ import org.jspecify.annotations.Nullable;
  *     when the verdict carries none
  * @param severity the check's severity token; {@code null} only in a document written before the
  *     field existed
+ * @param denials the egress denials of the check's requests; empty when there were none or the
+ *     document predates the field
  */
 public record StateCheckDto(
         String ref,
@@ -54,4 +63,10 @@ public record StateCheckDto(
         @Nullable String reason,
         @Nullable String details,
         @Nullable String runUrl,
-        @Nullable String severity) {}
+        @Nullable String severity,
+        List<StateDenialDto> denials) {
+
+    public StateCheckDto {
+        denials = StateDenialMapper.absentAsEmpty(denials);
+    }
+}

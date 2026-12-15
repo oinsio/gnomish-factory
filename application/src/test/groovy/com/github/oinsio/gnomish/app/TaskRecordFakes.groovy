@@ -41,7 +41,7 @@ trait TaskRecordFakes {
         new TaskRecord(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), [
             new Decision(body, 'build', 'tracker', NOW, DecisionScope.TASK)
         ]),
-        'base-sha', NOW, null, null, false, BasePin.UNPINNED)
+        'base-sha', NOW, null, null, false, BasePin.UNPINNED, [])
     }
 
     /**
@@ -53,7 +53,7 @@ trait TaskRecordFakes {
     TaskRecord recordPinnedTo(String baseRef, String baseCommit = 'base-sha', String taskId = 'PROJ-1') {
         new TaskRecord(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
                 baseCommit, NOW, null, null, false,
-                new BasePin(baseRef, BaseRefKind.BRANCH, BaseRule.CONFIGURED_DEFAULT))
+                new BasePin(baseRef, BaseRefKind.BRANCH, BaseRule.CONFIGURED_DEFAULT), [])
     }
 
     /**
@@ -64,7 +64,7 @@ trait TaskRecordFakes {
     TaskRecord recordManuallyPinnedTo(String baseRef, String baseCommit = 'base-sha', String taskId = 'PROJ-1') {
         new TaskRecord(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
                 baseCommit, NOW, null, null, false,
-                new BasePin(baseRef, null, BaseRule.EXPLICIT_ARGUMENT))
+                new BasePin(baseRef, null, BaseRule.EXPLICIT_ARGUMENT), [])
     }
 
     /**
@@ -74,6 +74,6 @@ trait TaskRecordFakes {
     TaskRecord recordWith(RecordedOutcome outcome, EscalationReport escalation = null,
             boolean pendingTerminalWrite = false, String taskId = 'PROJ-1') {
         new TaskRecord(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                'base-sha', NOW, outcome, escalation, pendingTerminalWrite, BasePin.UNPINNED)
+                'base-sha', NOW, outcome, escalation, pendingTerminalWrite, BasePin.UNPINNED, [])
     }
 }

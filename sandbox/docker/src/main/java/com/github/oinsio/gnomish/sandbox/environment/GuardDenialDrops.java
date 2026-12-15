@@ -1,61 +1,48 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The two ways one marked line fails to become a finding, counted across a single read, and the
- * one aggregate line that reports them. Owns the drop accounting of a parse so {@link
- * GuardDenialLog} owns only the parse: the count is what tells an operator whether they are
- * looking at one odd event or a guard whose whole output the factory no longer parses. One
- * line per read, whatever the volume: the count is what tells an operator whether they are
- * looking at one odd event or a guard whose whole output the factory no longer parses. The
- * first malformed line's reason rides along so the aggregate is still diagnosable.
+ * The lines of the guard's record stream one read could not turn into records, counted across that
+ * read, and the one aggregate line that reports them (NFR-O1 of fix-egress-denial-channel). Owns
+ * the drop accounting of a read so {@link GuardRecords} owns only the read: one line per read,
+ * whatever the volume, because the count is what tells an operator whether they are looking at
+ * one odd line or a guard whose whole stream the factory no longer parses.
  *
- * <p>That reason is Jackson's echo of the offending bytes, so it is held as {@link UntrustedText}
- * from the catch that produced it until the aggregate line renders it through the log exit — the
- * text is stored here and logged later, which is exactly the shape an accessor-name gate at the
- * log call could never see (design D5 of type-untrusted-text).
+ * <p>No reason travels with the count on purpose (design D3): {@link GuardRecordParse} answers
+ * none, since a dropped line's own bytes are box-influenced.
  */
 final class GuardDenialDrops {
 
     private static final Logger log = LoggerFactory.getLogger(GuardDenialDrops.class);
 
-    private int malformed;
-    private int withoutHost;
-    private @Nullable UntrustedText firstReason;
+    private int notRecords;
 
     /**
-     * Counts one line the parser refused, keeping the first reason as the carrier it arrived in.
-     *
-     * @param reason why the line did not parse, as the malformed bytes' own carrier
+     * Counts one line of the guard's record stream that is not a whole record of a known type
+     * (design D3 of fix-egress-denial-channel).
      */
-    void malformed(UntrustedText reason) {
-        malformed++;
-        if (firstReason == null) {
-            firstReason = reason;
-        }
+    void notRecord() {
+        notRecords++;
     }
 
-    void withoutHost() {
-        withoutHost++;
-    }
-
+    /**
+     * The one aggregate line of a read (NFR-O1 of fix-egress-denial-channel), naming the box and
+     * the number dropped; nothing when the read dropped nothing.
+     *
+     * @param key the environment key of the box whose guard was read
+     */
     void report(String key) {
-        if (malformed + withoutHost == 0) {
+        if (notRecords == 0) {
             return;
         }
         log.warn(
                 OperatorEvent.GUARD_DENIAL_EVENTS_DROPPED.head()
-                        + "dropped {} unparseable guard denial event(s) for {} ({} malformed, {} without a host);"
-                        + " these denials are missing from the findings. First malformed reason: {}",
-                malformed + withoutHost,
-                key,
-                malformed,
-                withoutHost,
-                firstReason == null ? "none" : firstReason.forLog());
+                        + "dropped {} line(s) of the guard's record stream for {} that are not a guard record;"
+                        + " any denials among them are missing from the findings",
+                notRecords,
+                key);
     }
 }
