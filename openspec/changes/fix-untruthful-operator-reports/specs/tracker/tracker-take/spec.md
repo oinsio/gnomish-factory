@@ -18,6 +18,11 @@ already lists.
 - **WHEN** `gnomish usage --markdown` reads the delivered task's branch
 - **THEN** its per-stage, per-role and per-model figures equal those of the finish report
 
+#### Scenario: A large figure is shown with a unit
+- **WHEN** a task spent 141,200,000 tokens and ran 1 hour, 2 minutes and 5 seconds
+- **THEN** the report shows `141.2M` and the duration in hours, minutes and seconds
+- **AND** `gnomish usage --json` on the same branch carries the exact figures
+
 #### Scenario: The posting round is not missing
 - **WHEN** the last stage of the pipeline has passed
 - **THEN** the usage includes that stage's rounds

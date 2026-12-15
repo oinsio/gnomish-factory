@@ -93,18 +93,26 @@ defect this change removes; the factory has no other ledger reader (decision of 
 and the release notes name the fields. *Alternative rejected:* keep `tokensByModel` with the
 new meaning — a reader of both formats could not tell them apart.
 
-**D6 — Two lifecycle events, and the event is the only name a commit is given (FR1, FR2).**
-`TaskLifecycleEvent` gains `CLEANUP` and `WRITE_CONFIRMED`. `ServiceCommitMessages` renders the
-subject of every event, the two fixed-message methods folded into it with their text
-unchanged, and exposes the event's word. The writers take the event and derive the message:
+**D6 — Three lifecycle events, and the event is the only name a commit is given (FR1, FR2).**
+`TaskLifecycleEvent` gains `CLEANUP`, `WRITE_CONFIRMED` and `INTERRUPTED_DENIALS`.
+`ServiceCommitMessages` renders the subject of every event, the three fixed-message methods
+folded into it with their text unchanged (`gnomish: cleanup`, `gnomish: task write-confirmed`,
+`gnomish: task interrupted-denials`, byte for byte), and exposes the event's word. The denials
+commit (`GitObjectsTerminalCommits.appendInterruptedDenials`, added by
+`fix-egress-denial-channel`) exists on the container medium only; it borrowed `RESUMED` for its
+anchor line, its failure and its reads, as the confirmation did. The salvage commit is not a
+task-repository lifecycle write and goes through no anchor, so it gets no event. The writers take the event and derive the message:
 `TaskLifecycleCommitWriter.metadata(String, String)` stops being reachable from outside the
 class, `GitTaskRepository.commitWith` loses its message parameter, and the two push decorators
 label a push by the event. The anchor line and `GitTaskRepositoryException` print the event's
 word, lower case, as the subject has it. *Rationale:* the javadoc of
 `GitObjectsTerminalCommits.clearPending` records why the confirmation had no constant — the
 enum was "the closed set of writes `taskEvent` produces a message for" — and that reason goes
-once every lifecycle subject is produced there. No reader parses a subject, and none of the two
-events changes `LifecycleRange`'s abort arm or the admission arm.
+once every lifecycle subject is produced there. One reader compares a subject,
+`GitShowTip.isCleanupCommit`, which decides the delivery fact from the registered commit's
+subject; it compares with the subject `ServiceCommitMessages` renders for `CLEANUP`, so the fact
+follows the one owner. None of the three events changes `LifecycleRange`'s abort arm or the
+admission arm.
 *Alternative zero:* delete the event from the anchor and print the subject. Rejected: the
 event also labels the failure and the push, where no commit exists to read a subject from.
 *Alternative rejected:* a second enum for "service commit kinds" beside the lifecycle events —
@@ -121,8 +129,11 @@ and have none.
 
 **D8 — The finish report takes its usage from the usage report's renderer (FR10–FR12,
 NFR-R1).** The renderer of `gnomish usage --markdown` moves to where the tracker report can
-reach it and gains two things: the end of the elapsed time as an argument, and a form that
-names its parts (totals lines, stage table, role and model tables in a collapsed block). The
+reach it and gains three things: the end of the elapsed time as an argument, a form that
+names its parts (totals lines, stage table, role and model tables in a collapsed block), and
+the compact figures UX4 states — a figure of 1000 and above rounded with a unit (`141.2M`), a
+duration in hours, minutes and seconds — rendered by `UsageMarkdownCells`, so the comment and
+`gnomish usage --markdown` show the same text and `--json` keeps the exact figures. The
 finish passes the end of the last recorded round — its start plus its recorded durations — so
 the text depends on the record only; the command passes the clock, as today. The parts enter
 `TrackerCommentFit` as shortening parts: the collapsed tables go first, the stage table next,
@@ -150,6 +161,10 @@ accidental concatenation would then pass unnoticed, and the form would be owned 
   markers lose that sentence.
 - `TerminalWriteMarker` ↔ `GitObjectsTerminalCommits.clearPending` (declared): the invariant
   "both label the write `RESUMED`" becomes "both name `WRITE_CONFIRMED`"; both javadocs change.
+- `GitTaskRepository` ↔ `GitObjectsTaskRepository` (declared): both ends change in task 2.2
+  (the confirmation names `WRITE_CONFIRMED`, the cleanup `CLEANUP`, on each medium; the denials
+  commit, `INTERRUPTED_DENIALS`, exists on the container medium only); the invariant, one write
+  sequence on both media, is unchanged and the markers keep their text.
 - No new parallel implementation is added. `add-epic-decomposition` adds a `decomposed` outcome
   to the same ledger line; whichever change lands second writes its line with the fields of D5.
 
@@ -157,7 +172,7 @@ accidental concatenation would then pass unnoticed, and the form would be owned 
 
 | Owner | Value (type) | Requires | Consumers | Old way removed | Enforced by |
 |-------|--------------|----------|-----------|-----------------|-------------|
-| `TaskLifecycleEvent` with `ServiceCommitMessages` | the name of a lifecycle commit (`TaskLifecycleEvent`) | nothing | `GitTaskRepository`, `TerminalWriteMarker`, `GitObjectsTerminalCommits`, `GitObjectsTaskRepository`, `TaskLifecycleCommitWriter`, `StateFileWrite`, `RequiredTaskJson`, `LifecycleRange`, `DeliveredBranchReader`, `GitOperatorAdmission`, `PushBestEffortTaskRepository`, `PushBestEffortTaskLifecycleStore`, `GitTaskRepositoryException`, the anchor emitter | `ServiceCommitMessages.cleanup()` and `trackerWriteConfirmed()`; the message parameter of `commitWith`; outside access to `metadata(String, String)`; the two string labels of `PushBestEffortTaskLifecycleStore`; `pushFor(String, String)` | the parameter type; `LifecycleEventOwnerSpec` in `:bootstrap`: the anchor's sentence and the subject prefix each in one production file. Identity spec: `LifecycleAnchorIdentitySpec`, every event on a real repository, anchor word = subject word |
+| `TaskLifecycleEvent` with `ServiceCommitMessages` | the name of a lifecycle commit (`TaskLifecycleEvent`) | nothing | `GitTaskRepository`, `TerminalWriteMarker`, `GitObjectsTerminalCommits`, `GitObjectsTaskRepository`, `TaskLifecycleCommitWriter`, `StateFileWrite`, `RequiredTaskJson`, `LifecycleRange`, `DeliveredBranchReader`, `GitOperatorAdmission`, `GitShowTip`, `PushBestEffortTaskRepository`, `PushBestEffortTaskLifecycleStore`, `GitTaskRepositoryException`, the anchor emitter | `ServiceCommitMessages.cleanup()`, `trackerWriteConfirmed()` and `interruptedDenials()`; the message parameter of `commitWith`; outside access to `metadata(String, String)`; the two string labels of `PushBestEffortTaskLifecycleStore`; `pushFor(String, String)` | the parameter type; `LifecycleEventOwnerSpec` in `:bootstrap`: the anchor's sentence and the subject prefix each in one production file. Identity spec: `LifecycleAnchorIdentitySpec`, every event on a real repository, anchor word = subject word |
 | `UsageFold.since` with the baseline holder | a pickup's usage (`UsageSnapshot`, baseline as `PickupBaseline`) | the engine's events of the pickup, in the same process | `TaskSummary`'s factory, reached from `TaskSummaryAssembler` (`TakeDispatcher`, `SlotOutcomeLog`, `TaskOutcomeLineAssembler`) and `SummaryAccumulatorListener` | `UsageFold.byModel(finalState.totals())` and `finalState.attemptsUsed()` as the line's figures in both assemblers; the constructor call at `SlotOutcomeLog.java:174` goes through the factory | the factory's parameter types; `UsageFoldOwnerBoundarySpec` (existing). Identity spec: `PickupUsageIdentitySpec`, a task parked, returned and delivered on a real repository: the pickups add up to the tip's totals |
 | the escalation kind words | the kind's word (`String` from one function over the sealed `EscalationReport`) | nothing | `EscalationMapper`, `TaskSummary`, `LoggingEventListener` | the six literals in `EscalationMapper` | the function is an exhaustive switch; `EscalationKindOwnerSpec`: each word in one production file |
 | the usage renderers | the text of a task's usage (one-line form; Markdown parts) | recorded rounds and a snapshot | `AnchorLog`, `StatusTextRenderer`, `UsageTextRenderer`, `UsageCommand`, `TrackerReport` | `AnchorLog.renderTokens`; the map appended at `StatusTextRenderer.java:165`; the `TOTAL:` format of `UsageTextRenderer` | `UsageTextOwnerSpec`: the totals label and the per-model form each in one production file; a spec that no human render holds `TokenUsage[` |

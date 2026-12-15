@@ -38,7 +38,7 @@ state counter instead of the attempt that finished.
   and `tokensByModel` are no longer written.
 - **MODIFIED**: the dashboard history sums pickup tokens, and says how many lines of the older
   format it could not add.
-- **ADDED**: two lifecycle events, cleanup and write-confirmed; a lifecycle commit's subject,
+- **ADDED**: three lifecycle events, cleanup, write-confirmed and interrupted-denials; a lifecycle commit's subject,
   its anchor line, its failure label and its push label come from the one event.
 - **MODIFIED**: the attempt line names the stage, the attempt, its result and the position after.
 - **ADDED**: the escalation kind in the summary and the run's closing line, and the question of
@@ -213,7 +213,7 @@ in tickets, since built by `add-tracker-port`), NG6 of `harden-task-branch-contr
   recorded total (today: up to three times it).
 - **M2**: zero occurrences of `TokenUsage[` and of `tokensByModel=` in the output of the summary
   line, the status text and the tracker reports, asserted by spec.
-- **M3**: for each of the ten lifecycle events, the anchor's word equals the subject's word.
+- **M3**: for each of the eleven lifecycle events, the anchor's word equals the subject's word.
 - **M4**: the usage figures of a finish report equal those of `gnomish usage --markdown` on the
   same tip, for a task of at least three stages with a failed round.
 - **M5**: the truth spec of NFR-O1 fails when any one of FR1 to FR5 is reverted.

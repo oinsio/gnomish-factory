@@ -20,18 +20,24 @@ once, in group 9.
 
 ## 2. Lifecycle events (FR1, FR2, D6, D11 row 1)
 
-- [ ] 2.1 Add `CLEANUP` and `WRITE_CONFIRMED` to `TaskLifecycleEvent`; make
-  `ServiceCommitMessages` render the subject of every event (`gnomish: cleanup` and
-  `gnomish: task write-confirmed` byte for byte as today) and expose the event's word; delete
-  `cleanup()` and `trackerWriteConfirmed()`. Spec: a data-driven feature over `values()`
-  asserting one subject per event and no shared subject. Verify:
-  `:adapters:git:test --tests '*ServiceCommitMessagesSpec'`; PIT on `ServiceCommitMessages`.
+- [ ] 2.1 Add `CLEANUP`, `WRITE_CONFIRMED` and `INTERRUPTED_DENIALS` to `TaskLifecycleEvent`;
+  make `ServiceCommitMessages` render the subject of every event (`gnomish: cleanup`,
+  `gnomish: task write-confirmed` and `gnomish: task interrupted-denials` byte for byte as
+  today) and expose the event's word; delete `cleanup()`, `trackerWriteConfirmed()` and
+  `interruptedDenials()`. Route `GitShowTip.isCleanupCommit` through the subject rendered for
+  `CLEANUP`. Spec: a data-driven feature over `values()` asserting one subject per event and no
+  shared subject. Verify: `:adapters:git:test --tests '*ServiceCommitMessagesSpec'`; the specs
+  that drive the delivery read, `GitTaskRepositoryCleanupSpec`, `GitObjectsTaskRepositorySpec`
+  and `GitShowTipTerminationSpec`, by name; PIT on `ServiceCommitMessages` and `GitShowTip`.
 - [ ] 2.2 Route the writers through the event. Consumers to visit, each shown to pass an event
   and no message: `GitTaskRepository` (`commitWith` loses its message parameter;
   `confirmTerminalWrite` and its `restoredWorktree` read name `WRITE_CONFIRMED`; the cleanup's
   `LifecycleRange.read` names `CLEANUP`), `TerminalWriteMarker`, `GitObjectsTerminalCommits`
-  (`clearPending`, `cleanUp`), `GitObjectsTaskRepository` (the two `range.judged` calls at the
-  confirmation and the cleanup), `TaskLifecycleCommitWriter` (`metadata(String, String)` no
+  (`clearPending`, `cleanUp`, and `appendInterruptedDenials`, whose `readCommitted`,
+  `putTaskJson` and `build` calls name `INTERRUPTED_DENIALS`), `GitObjectsTaskRepository` (the
+  two `range.judged` calls at the confirmation and the cleanup, and the one in `append`, which
+  names `INTERRUPTED_DENIALS`; the denials write exists on the container medium only),
+  `TaskLifecycleCommitWriter` (`metadata(String, String)` no
   longer reachable from outside the class). Leave `StateFileWrite`, `RequiredTaskJson`,
   `LifecycleRange`, `DeliveredBranchReader` and `GitOperatorAdmission` as they are and record
   for each that it names its own write. Update the `Kept in sync with` javadoc of
@@ -116,12 +122,17 @@ once, in group 9.
   of that form, with its word for unreported usage; use it in `StatusTextRenderer.appendTotals`
   and in `UsageTextRenderer`'s totals; reword "rounds folded" to the summary's word. Verify:
   `StatusTextRendererSpec`, `UsageTextRendererSpec` by name with the scenarios of the
-  status-report delta; PIT on the owner and both renderers.
+  status-report delta, and the main-spec scenario "Text render names the snapshot's position",
+  whose feature in `StatusTextRendererSpec` is updated to the new word with its marker kept;
+  PIT on the owner and both renderers.
 - [ ] 5.2 Move the Markdown usage renderer and its cells where `status` can reach them; give it
   the end of the elapsed time as an argument and a result that names its parts (totals lines,
-  stage table, collapsed role and model tables). `UsageCommand` passes the clock and prints the
-  parts joined, its output unchanged apart from the collapsed block. Verify:
-  `UsageMarkdownRendererSpec` and the usage command's spec by name; PIT on the renderer.
+  stage table, collapsed role and model tables); make `UsageMarkdownCells` render the compact
+  figures of UX4 (a figure of 1000 and above rounded with a unit, a duration in hours, minutes
+  and seconds). `UsageCommand` passes the clock and prints the parts joined, its output changing
+  by the collapsed block and the compact figures; `--json` keeps the exact figures. Verify:
+  `UsageMarkdownRendererSpec` and the usage command's spec by name, with the scenario "A large
+  figure is shown with a unit"; PIT on the renderer and `UsageMarkdownCells`.
 - [ ] 5.3 Add `UsageTextOwnerSpec` to `:bootstrap`: the totals label and the per-model form
   each in one production file; and a feature rendering the summary line, the status text, the
   finish report and the checkpoint report and asserting none holds `TokenUsage[` or
@@ -168,7 +179,9 @@ once, in group 9.
   NG8) and `docs/reference-pipelines.md` (the usage stage is optional). Verify: `grep -rn
   "attemptsUsed\|tokensByModel=\|rounds folded" docs/guides` returns only the status document's
   `currentStage.attemptsUsed`.
-- [ ] 8.2 Add to the next release's notes under `docs/releases/`: the two removed and five
+- [ ] 8.2 Add to the next release's notes in `docs/releases/<next tag>.md` (the file the
+  release workflow reads at the tagged commit), created if absent with the next version the
+  release process will tag (today `v0.2.0`), under a heading of their own: the two removed and five
   added `taskOutcome` fields with what to read instead; the anchor's words (`cleanup`,
   `write-confirmed`, lower case); the usage in the finish comment; a project's `usage-report`
   stage is optional, and a script that reads `executorUsage` or `judgeUsage` from `state.json`
