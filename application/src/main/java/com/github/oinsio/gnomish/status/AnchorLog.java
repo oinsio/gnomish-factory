@@ -1,10 +1,9 @@
 package com.github.oinsio.gnomish.status;
 
-import com.github.oinsio.gnomish.domain.engine.TokenUsage;
+import com.github.oinsio.gnomish.logtext.LogText;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Map;
 import java.util.StringJoiner;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -32,7 +31,7 @@ import org.slf4j.LoggerFactory;
  * modules, following the same policy; pulling them through this class would add a cross-module
  * dependency for the sake of a log line (design D2).
  *
- * <p>Implements FR2, FR3 of harden-logging-observability.
+ * <p>Implements FR2, FR3 of harden-logging-observability; FR4, FR8 of fix-untruthful-operator-reports.
  */
 public final class AnchorLog {
 
@@ -107,30 +106,51 @@ public final class AnchorLog {
 
     /**
      * The one rendering of {@link TaskSummary}, shared by both levels above so the form cannot
-     * differ between an aborted task and a delivered one.
+     * differ between an aborted task and a delivered one. Every number is named by its scope
+     * (design D1 of fix-untruthful-operator-reports, UX1): the stage's attempts, then the pickup's
+     * rounds, wall time and tokens, then the task's rounds and tokens — the tokens and the task's
+     * part in {@link UsageText}'s words, the form the status text shares (design D9), the wall time
+     * in the one duration cell of the usage report, {@code 1 h 2 min} (design D8, UX1).
      */
     private static String render(TaskSummary summary) {
-        return "task summary: outcome=" + summary.outcome().word()
-                + (summary.parkReason() == null ? "" : " (" + summary.parkReason() + ")")
-                + ", stage=" + (summary.stage() == null ? "pipelineEnd" : summary.stage())
-                + ", attempts=" + summary.attemptsUsed()
-                + ", wall=" + summary.wall()
-                + ", tokens=" + renderTokens(summary.tokensByModel());
+        return "task summary: outcome=" + summary.outcome().word() + parenthetical(summary)
+                + ", stage=" + stage(summary)
+                + ", stageAttempts=" + summary.stageAttempts()
+                + ", pickup: rounds=" + summary.pickupUsage().rounds()
+                + ", wall=" + UsageMarkdownCells.duration(summary.wall())
+                + ", tokens=" + UsageText.tokens(summary.pickupUsage())
+                + "; task: " + UsageText.roundsAndTokens(summary.taskUsage());
     }
 
     /**
-     * Renders the per-model token counts compactly — {@code model=in/out/cacheWrite/cacheRead} —
-     * rather than through the record's own {@code toString}, which would spend most of the line on
-     * repeated field names. An empty map renders as {@code unreported}, never as zeros: "not
-     * measured" and "measured as none" are different facts ({@link TokenUsage}'s own rule).
+     * The stage, through the log exit since the pipeline's manifest names it (NFR-S1); {@code
+     * pipelineEnd} past the last stage; {@code none} for a summary that had no state to read it from
+     * (D14), which names no stage.
      */
-    private static String renderTokens(Map<String, TokenUsage> tokensByModel) {
-        if (tokensByModel.isEmpty()) {
-            return "unreported";
+    private static String stage(TaskSummary summary) {
+        String stage = summary.stage();
+        if (stage != null) {
+            return LogText.forLog(stage);
         }
-        StringJoiner joiner = new StringJoiner(", ", "{", "}");
-        tokensByModel.forEach((model, usage) -> joiner.add(model + "=" + usage.input() + "/" + usage.output() + "/"
-                + usage.cacheCreation() + "/" + usage.cacheRead()));
+        return summary.fromState() ? "pipelineEnd" : "none";
+    }
+
+    /**
+     * The park reason and the escalation kind, in that order, inside one parenthetical —
+     * {@code (ESCALATION: attemptsExhausted)} (FR8, UX1) — or nothing when the summary carries
+     * neither. The kind is the word {@link TaskSummary} took from {@code EscalationKind}.
+     */
+    private static String parenthetical(TaskSummary summary) {
+        StringJoiner joiner = new StringJoiner(": ", " (", ")");
+        joiner.setEmptyValue("");
+        String parkReason = summary.parkReason();
+        if (parkReason != null) {
+            joiner.add(parkReason);
+        }
+        String kind = summary.escalationKind();
+        if (kind != null) {
+            joiner.add(kind);
+        }
         return joiner.toString();
     }
 

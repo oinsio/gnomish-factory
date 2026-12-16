@@ -107,6 +107,23 @@ in 3.7K · out 28.8K`). A model with no cache traffic says the cache is not in
 use rather than showing a 0%, which would read as a cache that exists and is
 failing. Spend never uses the alarm palette — a large number is not an alert.
 
+<!-- implements FR7, FR14 of fix-untruthful-operator-reports -->
+
+The tokens are the sum of the `pickupTokensByModel` of every `taskOutcome` line
+in the window: what each **pickup** spent, so a task parked for a human and
+taken again is counted once, each day booking the rounds run that day (see
+[`operator-guide-observability.md` → the ledger](operator-guide-observability.md#ledger-yyyy-mm-ddjsonl--the-history)).
+Two consequences follow:
+
+- A line of an older format, written before the ledger named its scopes, carries
+  the task's whole usage as `tokensByModel` and no `pickupTokensByModel`. It
+  counts in the outcomes bars and adds no tokens, and the tokens block says how
+  many such lines the window held, in one note: `3 lines of an older format added
+  no tokens`. Such lines leave the window with the ledger's retention.
+- A pickup killed before its terminal result writes no ledger line, so the
+  rounds it ran are in no day's tokens. They are still in the task's recorded
+  totals, which `gnomish status <id>` and `gnomish usage <id>` show.
+
 Nothing here adds a server, a socket, or an inbound endpoint (add-factory-serve
 NG3): the command renders a file, once or on a loop, and a browser opens it
 from `file://`.

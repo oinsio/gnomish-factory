@@ -149,6 +149,27 @@ class EngineSpec extends Specification {
         finished.outcome().is(outcome)
     }
 
+    // FR5 of fix-untruthful-operator-reports (D2): RunStarted carries the totals the run starts
+    //     from — empty for a fresh task, the recorded totals for a resumed one
+    def "RunStarted carries the usage totals of the state the run resumes from"() {
+        given: 'a state at the limit holding the given totals'
+        def state = new TaskState(new Position.AtStage('build'), 2, [], totals, ExecutorVersions.none())
+
+        when: 'the run is driven'
+        new Engine().run(pipeline(stage('build', 2)), CONTEXT, state, WORKSPACE, ports())
+
+        then: 'the run start carries exactly those totals'
+        (listener.events[0] as EngineEvent.RunStarted).totals() == totals
+
+        where:
+        totals << [
+            UsageSnapshot.EMPTY,
+            new UsageSnapshot(
+            [(ExecutorRole.TRANSFORM): ['m': new TokenUsage(10, 20, 0, 0)]],
+            new UsageCost(new BigDecimal('0.5'), [:], true), 3, null)
+        ]
+    }
+
     // FR1 of make-checkpoint-gate-durable: the MANUAL arm returns exactly the state the passing
     //      round persisted — held at the gate, the passing round still recorded — no advance
     // Scenario: pipeline/stage-engine / The gate position rides the passing round's commit

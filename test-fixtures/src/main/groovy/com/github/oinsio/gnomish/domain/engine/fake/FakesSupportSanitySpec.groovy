@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import java.time.Duration
 import java.time.Instant
 import spock.lang.Specification
@@ -29,7 +30,7 @@ class FakesSupportSanitySpec extends Specification {
 
         when: 'two events are delivered'
         listener.onEvent(new EngineEvent.TaskFinished('TASK-1', null))
-        listener.onEvent(new EngineEvent.RunStarted('TASK-1', new Position.AtStage('build'), 0))
+        listener.onEvent(new EngineEvent.RunStarted('TASK-1', new Position.AtStage('build'), 0, UsageSnapshot.EMPTY))
 
         then: 'both are recorded in order'
         listener.events.size() == 2

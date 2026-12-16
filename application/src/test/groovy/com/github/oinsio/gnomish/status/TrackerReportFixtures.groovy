@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
+import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
@@ -44,5 +45,11 @@ final class TrackerReportFixtures {
     static String render(RecordedRounds rounds, String trailer = '\nBranch: gnomish/T-1',
             TaskContext context = CONTEXT) {
         TrackerReport.of(context, new Position.PipelineEnd(), UsageSnapshot.EMPTY, rounds).render(trailer)
+    }
+
+    /** The finish report of {@link #CONTEXT} over {@code rounds} and their fold, at the pipeline's end. */
+    static String finish(RecordedRounds rounds, String trailer = '\nBranch: gnomish/T-1') {
+        TrackerReport.of(CONTEXT, new Position.PipelineEnd(), UsageFold.foldAll(rounds.rounds()), rounds)
+                .renderFinish(trailer)
     }
 }

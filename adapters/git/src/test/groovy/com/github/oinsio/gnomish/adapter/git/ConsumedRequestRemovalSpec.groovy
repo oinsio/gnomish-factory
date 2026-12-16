@@ -55,7 +55,7 @@ class ConsumedRequestRemovalSpec extends Specification implements BareGitRepoFix
         then:
         def failure = thrown(GitTaskRepositoryException)
         failure.message.contains('PROJ-1')
-        failure.message.contains(TaskLifecycleEvent.APPROVED.toString())
+        failure.message.contains('failed to record task approved ')
         failure.message.contains('git rm -r')
         Files.exists(request)
     }

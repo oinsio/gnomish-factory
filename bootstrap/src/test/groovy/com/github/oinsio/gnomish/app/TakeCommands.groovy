@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
+import com.github.oinsio.gnomish.status.PickupHolder
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -85,7 +86,7 @@ final class TakeCommands {
             SandboxLifecyclePass sandboxLifecyclePass, ContainerTakeSupport containerTakeSupport) {
         def resolvedClone = RegisteredCloneFixture.provider(scope.registeredClone())
         def slotWiringFactory = new SlotWiringFactory(
-                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource(), new ProviderHoldLine(ZoneOffset.UTC))
+                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource(), new ProviderHoldLine(ZoneOffset.UTC), new PickupHolder())
         new TakeCommand(slotWiringFactory, git, factoryProperties, scope, trackerWiring,
                 TakeCommandSeams.defaults(beatTime(assembly), LiveConsoleIO.onStdout()), sandboxLifecyclePass)
     }
@@ -99,7 +100,7 @@ final class TakeCommands {
             SandboxLifecyclePass sandboxLifecyclePass, ContainerTakeSupport containerTakeSupport) {
         def resolvedClone = RegisteredCloneFixture.provider(clone)
         def slotWiringFactory = new SlotWiringFactory(
-                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource(), new ProviderHoldLine(ZoneOffset.UTC))
+                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource(), new ProviderHoldLine(ZoneOffset.UTC), new PickupHolder())
         new TakeCommand(slotWiringFactory, git, factoryProperties, RegisteredCloneFixture.projectScope(resolvedClone, factoryProperties),
                 trackerWiring, seams.call(beatTime(assembly)), sandboxLifecyclePass)
     }

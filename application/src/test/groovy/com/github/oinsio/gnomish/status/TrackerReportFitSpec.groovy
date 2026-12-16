@@ -1,7 +1,9 @@
 package com.github.oinsio.gnomish.status
 
+import static com.github.oinsio.gnomish.status.TrackerReportFixtures.finish
 import static com.github.oinsio.gnomish.status.TrackerReportFixtures.render
 import static com.github.oinsio.gnomish.status.TrackerReportFixtures.round
+import static com.github.oinsio.gnomish.status.UsageMarkdownRounds.agreed
 
 import com.github.oinsio.gnomish.app.port.git.RecordedRounds
 import com.github.oinsio.gnomish.domain.engine.Decision
@@ -15,7 +17,9 @@ import spock.lang.Specification
 /**
  * FR8, NFR-R3, design D16 of add-decision-arbiter: the finish and checkpoint report as named parts
  * of the one comment fit — the round list collapses first, then the repeat of the newest decision,
- * and a park's delivery note is a part of its own that never shortens.
+ * and a park's delivery note is a part of its own that never shortens. FR12 of
+ * fix-untruthful-operator-reports (design D8): a finish report's role and model tables leave its
+ * usage first, then its stage table, before any round of the listing is shortened.
  */
 class TrackerReportFitSpec extends Specification {
 
@@ -101,5 +105,71 @@ class TrackerReportFitSpec extends Specification {
 
         and: 'an empty note adds nothing'
         report.render('\nBranch: gnomish/T-1', '') == report.render('\nBranch: gnomish/T-1')
+    }
+
+    private static final String TABLES = '(the role and model tables are left out to fit the comment; ' +
+    '`gnomish usage` prints the full usage)'
+    private static final String ALL_TABLES = '(the stage, role and model tables are left out to fit the comment; ' +
+    '`gnomish usage` prints the full usage)'
+
+    // FR12 of fix-untruthful-operator-reports (D8): the trailer grows a character past each step's
+    //     edge, so the fit is walked one step at a time over the same rounds.
+    // Scenario: tracker/tracker-take / A long report keeps the totals
+    def "FR12: a finish report over the budget drops the role and model tables, then the stage table, before any round, and keeps its totals"() {
+        given:
+        def rounds = TrackerReportUsageSpec.threeStages()
+        def usage = new UsageMarkdownRenderer().renderRecorded(agreed(rounds))
+        def budget = TrackerCommentLimit.BUDGET_CHARS
+        def at = { int pad ->
+            finish(RecordedRounds.found(rounds), '\nBranch: gnomish/T-1' + 'x' * pad)
+        }
+        def exact = budget - at(0).length()
+
+        when:
+        def whole = at(exact)
+        def noBreakdown = at(exact + 1)
+        def noTables = at(exact + 1 + budget - noBreakdown.length() + 1)
+        def shortRounds = at(exact + 1 + budget - noBreakdown.length() + 1 + budget - noTables.length() + 1)
+
+        then: 'every text within the budget, its totals and its trailer kept'
+        [
+            whole,
+            noBreakdown,
+            noTables,
+            shortRounds
+        ].every {
+            it.length() <= budget && it.contains(usage.totals()) && it.contains(usage.source()) && it.endsWith('x')
+        }
+
+        and: 'exactly at the budget: every table, no note'
+        whole.length() == budget
+        whole.contains(usage.stages()) && whole.contains(usage.breakdown())
+        !whole.contains('left out to fit the comment')
+
+        and: 'a character over: the role and model tables give way to a note, the stage table and every round kept'
+        !noBreakdown.contains(usage.breakdown())
+        noBreakdown.contains(usage.stages() + '\n\n' + TABLES + '\n\n' + usage.source())
+        !noBreakdown.contains('earlier rounds listed by their summary line only')
+
+        and: 'a character past that: the stage table goes too, every round still listed'
+        !noTables.contains(usage.stages())
+        noTables.contains(usage.totals() + '\n\n' + ALL_TABLES + '\n\n' + usage.source())
+        !noTables.contains('earlier rounds listed by their summary line only')
+        noTables.contains('    Round 0: quality failure (1 checks passed, 30000ms)')
+
+        and: 'only then are the rounds shortened'
+        shortRounds.contains(usage.totals() + '\n\n' + ALL_TABLES + '\n\n' + usage.source())
+        shortRounds.contains('earlier rounds listed by their summary line only')
+        !shortRounds.contains('Round 0: quality failure')
+    }
+
+    // FR12 (D8): a usage with no tables has nothing to drop and so no note, however long the report.
+    def "FR12: a finish report of no round over the budget names no table left out"() {
+        when:
+        def text = finish(RecordedRounds.found([]), '\nBranch: gnomish/T-1' + 'x' * TrackerCommentLimit.BUDGET_CHARS)
+
+        then:
+        text.contains('No rounds are recorded on the task branch.')
+        !text.contains('left out to fit the comment')
     }
 }

@@ -59,7 +59,7 @@ class TakeBareAutoFeedReadSpec extends Specification implements RunChainFakes {
     }
 
     private TakeResult run() {
-        bareAuto().run(runOrder(), tracker, INSTANCE)
+        bareAuto().run(runOrder(), tracker, INSTANCE).result()
     }
 
     // FR10: the feed is read, the open front is counted, and the walk decides — an empty feed ends
@@ -108,12 +108,14 @@ class TakeBareAutoFeedReadSpec extends Specification implements RunChainFakes {
         def capture = LogCaptureSupport.attach(BareTakeClaimWalk, Level.INFO)
 
         when:
-        def result = run()
+        def bare = bareAuto().run(runOrder(), tracker, INSTANCE)
+        def result = bare.result()
 
         then:
         0 * tracker.listReady(_)
         0 * tracker.claim(_, _)
         result instanceof TakeResult.EmptyQueue
+        bare.claimed().isEmpty()
         TakeExitCodeMapper.exitCodeFor(result) == 0
         capture.list*.formattedMessage == [
             'bare take: nothing eligible: a provider condition covering every model is in force:'

@@ -34,10 +34,16 @@ import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.engine.EngineEvent
+import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.UsageCost
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
+import com.github.oinsio.gnomish.status.PickupBaseline
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -60,6 +66,9 @@ import spock.lang.TempDir
  * <p>Added by task 8.7 of split-into-modules.
  */
 class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
+
+    /** The totals an earlier pickup of the task in this process started from. */
+    private static final UsageSnapshot STALE = new UsageSnapshot([:], UsageCost.NONE, 7, null)
 
     @TempDir
     Path tempDir
@@ -187,6 +196,47 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
         then: 'the fresh-claim path ran and its own usage error propagates unchanged (D16: exit 2 is kept)'
         def ex = thrown(UsageException)
         ex.message.startsWith('could not start git-mode task')
+    }
+
+    // FR5, D3 of fix-untruthful-operator-reports: the pickup starts at the claim, before the router
+    //     can start any engine run, so what an earlier pickup of the task left in this process is
+    //     gone; a lost claim race starts no pickup and leaves the entry alone.
+    def "starts the pickup of a held claim before routing it, and none on a lost race"() {
+        given: 'an earlier pickup of the task in this process left its baseline'
+        def pickups = new PickupHolder()
+        pickups.onEvent(new EngineEvent.RunStarted(REF.id(), new Position.AtStage('build'), 7, STALE))
+        def store = Stub(TaskStoreGit) {
+            taskRepository(_) >> Stub(TaskLifecycleStore) {
+                createTask(_, _, _, _) >> {
+                    throw new GitTaskRepositoryException('PROJ-1', TaskLifecycleEvent.STARTED, 'branch exists', UntrustedText.factory('x'))
+                }
+            }
+        }
+        def git = new TaskGit(
+                store, freshBranches(), Stub(TaskWorktreeGit), HostGitRounds.NONE, refreshingBaseRefGit(), new ClaimEpochBook())
+        def assembly = Stub(RunAssembly) {
+            timeEquipment() >> VirtualTimeEquipment.create()
+            bindTaskTier(_) >> boundTaskTier()
+        }
+        def subject = claimAndWork(git, Stub(Tracker), assembly, ClaimBeat.NONE, new ClaimLossFlag(), CLONE,
+                DEFAULT_TRUSTED_BASE, pickups)
+
+        when: 'a claim is lost to another instance'
+        claim(subject, Stub(Tracker) {
+            claim(_, _) >> new ClaimResult.Held('gnomish-other-99xxyy')
+        })
+
+        then: 'no pickup started: the entry stands'
+        pickups.baseline(REF.id(), UsageSnapshot.EMPTY) == new PickupBaseline(STALE)
+
+        when: 'the claim is held, and the route stops before any engine run'
+        claim(subject, Stub(Tracker) {
+            claim(_, _) >> new ClaimResult.Acquired(new ClaimEpoch(1))
+        })
+
+        then: 'the pickup started: the task reads as one with no engine run in it'
+        thrown(UsageException)
+        pickups.baseline(REF.id(), UsageSnapshot.EMPTY) == PickupBaseline.noEngineRun(UsageSnapshot.EMPTY)
     }
 
     // FR9, D3: a held claim with an EXISTING branch is a resume — the disposition-resume chain

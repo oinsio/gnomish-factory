@@ -5,11 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Position;
-import com.github.oinsio.gnomish.domain.engine.TokenUsage;
-import com.github.oinsio.gnomish.domain.engine.UsageFold;
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot;
-import java.util.Map;
-import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -23,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Implements FR10, UX2, D7 of add-manual-run; UX1 of make-checkpoint-gate-durable; UX4 of
  * define-executor-contract; NFR-O1, UX2 of add-decision-arbiter; FR19, UX6, FR22, UX7 of
- * fix-egress-denial-channel.
+ * fix-egress-denial-channel; FR13 of fix-untruthful-operator-reports.
  */
 public final class StatusTextRenderer {
 
@@ -80,7 +76,7 @@ public final class StatusTextRenderer {
     }
 
     /** The lines between the decisions and the last decision: the totals, the last escalation. */
-    String closing(StatusReport report) {
+    private String closing(StatusReport report) {
         StringBuilder out = new StringBuilder();
         appendTotals(out, report.totals());
         appendEscalation(out, report.lastEscalation());
@@ -151,17 +147,9 @@ public final class StatusTextRenderer {
         }
     }
 
-    /** The snapshot's tokens per model by the one fold, then its rounds and cost in {@link UsageCostWords}' words (UX4). */
-    private void appendTotals(StringBuilder out, UsageSnapshot totals) {
-        Map<String, TokenUsage> byModel = new TreeMap<>(UsageFold.byModel(totals));
-        out.append("Totals: tokensByModel=")
-                .append(byModel.isEmpty() ? "unknown" : byModel)
-                .append('\n');
-        out.append("  rounds folded: ")
-                .append(totals.rounds())
-                .append("; cost ")
-                .append(UsageCostWords.cost(totals.cost()))
-                .append('\n');
+    /** The totals line in the summary line's words, from the one text form of usage (FR13, design D9). */
+    private static void appendTotals(StringBuilder out, UsageSnapshot totals) {
+        out.append(UsageText.totals(totals)).append('\n');
     }
 
     private void appendEscalation(StringBuilder out, @Nullable EscalationReport escalation) {

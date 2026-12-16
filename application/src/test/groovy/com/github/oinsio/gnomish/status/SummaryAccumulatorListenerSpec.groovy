@@ -20,6 +20,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
@@ -56,7 +57,7 @@ class SummaryAccumulatorListenerSpec extends Specification {
     }
 
     private static void run(SummaryAccumulatorListener listener, TaskOutcome outcome) {
-        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0))
+        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0, UsageSnapshot.EMPTY))
         listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, outcome))
     }
 
@@ -67,7 +68,7 @@ class SummaryAccumulatorListenerSpec extends Specification {
     // Scenario: observability/factory-logging / Manual run gets the same summary
     def "a manual run ends with one summary line for a #outcome terminal"() {
         given:
-        def listener = new SummaryAccumulatorListener()
+        def listener = new SummaryAccumulatorListener(new PickupHolder())
 
         when:
         run(listener, outcome)
@@ -80,7 +81,7 @@ class SummaryAccumulatorListenerSpec extends Specification {
         String message = capture.list[0].formattedMessage
         message.contains("task summary: outcome=${word}")
         message.contains('stage=implement')
-        message.contains('attempts=2')
+        message.contains('stageAttempts=2')
         message.contains('tokens={sonnet=11/22/33/44}')
 
         where:
@@ -96,7 +97,7 @@ class SummaryAccumulatorListenerSpec extends Specification {
     // a duration that looks like a fact and is off by however long the machine has been up.
     def "the wall time is the run's own elapsed time, not a raw monotonic reading"() {
         given:
-        def listener = new SummaryAccumulatorListener()
+        def listener = new SummaryAccumulatorListener(new PickupHolder())
 
         when:
         run(listener, new TaskOutcome.Completed(state(), FinalContextFixture.ANY))
@@ -104,16 +105,15 @@ class SummaryAccumulatorListenerSpec extends Specification {
         then:
         def matcher = capture.list[0].formattedMessage =~ /wall=([^,]+)/
         matcher.find()
-        def wall = Duration.parse(matcher.group(1))
-        !wall.negative
-        wall <Duration.ofMinutes(1)
+        // a non-negative time under a minute reads as whole seconds alone (UX1)
+        matcher.group(1) ==~ /\d+ s/
     }
 
     // FR3, design D8: the two parks are distinguished by the same reason names the serve/take end
     // reads off the tracker port, so an identical situation reads identically in either mode.
     def "the two park families name their reason the way the tracker port does"() {
         given:
-        def listener = new SummaryAccumulatorListener()
+        def listener = new SummaryAccumulatorListener(new PickupHolder())
 
         when:
         run(listener, new TaskOutcome.Paused(state(), FinalContextFixture.ANY, 'implement'))
@@ -121,13 +121,13 @@ class SummaryAccumulatorListenerSpec extends Specification {
 
         then:
         capture.list[0].formattedMessage.contains('(CHECKPOINT)')
-        capture.list[1].formattedMessage.contains('(ESCALATION)')
+        capture.list[1].formattedMessage.contains('(ESCALATION: attemptsExhausted)')
     }
 
     // FR3: a run that finished the pipeline names the position rather than rendering a bare null.
     def "a completed pipeline renders its position as pipelineEnd"() {
         given:
-        def listener = new SummaryAccumulatorListener()
+        def listener = new SummaryAccumulatorListener(new PickupHolder())
 
         when:
         run(listener, new TaskOutcome.Completed(state(1, new Position.PipelineEnd()), FinalContextFixture.ANY))
@@ -140,7 +140,7 @@ class SummaryAccumulatorListenerSpec extends Specification {
     //     names the stage that passed — not the next stage, not a bare end of pipeline.
     def "a checkpoint at a gate renders the stage that passed"() {
         given:
-        def listener = new SummaryAccumulatorListener()
+        def listener = new SummaryAccumulatorListener(new PickupHolder())
 
         when:
         run(listener, new TaskOutcome.Paused(state(0, new Position.AwaitingApproval('release')), FinalContextFixture.ANY, 'release'))
@@ -153,11 +153,11 @@ class SummaryAccumulatorListenerSpec extends Specification {
     // checks along the way still ends with exactly one line, not one per event.
     def "no event other than the run bookends produces a line"() {
         given:
-        def listener = new SummaryAccumulatorListener()
+        def listener = new SummaryAccumulatorListener(new PickupHolder())
         def key = new AttemptKey(TASK_ID, 'implement', 1)
 
         when:
-        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0))
+        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0, UsageSnapshot.EMPTY))
         listener.onEvent(new EngineEvent.AttemptStarted(key))
         listener.onEvent(new EngineEvent.CheckStarted(key, new CheckRef(0, UntrustedText.manifest('files_exist'))))
         listener.onEvent(new EngineEvent.PendingPolled(key, new PendingSubject.Check(new CheckRef(0, UntrustedText.manifest('files_exist'))),

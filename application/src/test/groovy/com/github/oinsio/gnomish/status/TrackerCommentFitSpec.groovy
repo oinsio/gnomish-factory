@@ -157,4 +157,40 @@ class TrackerCommentFitSpec extends Specification {
         and: 'one character less, and it stays collapsed'
         TrackerCommentFit.fittedTo(parts, 12) == 'QLddd'
     }
+
+    // FR12, D8 of fix-untruthful-operator-reports: a part of several steps takes its next form at each.
+    def "FR12: a part collapsing over two steps takes its second form at the first, its third at the second, before the rounds"() {
+        given:
+        def asked = []
+        def parts = [
+            Part.fixed('Q'),
+            Part.collapsing([
+                Shortening.USAGE_BREAKDOWN,
+                Shortening.USAGE_STAGES
+            ], ['TABLES', 'TB', 't']),
+            part([Shortening.ROUNDS] as Set, 'rounds', 'r', asked),
+        ]
+
+        expect:
+        TrackerCommentFit.fittedTo(parts, 13) == 'QTABLESrounds'
+        TrackerCommentFit.fittedTo(parts, 12) == 'QTBrounds'
+        TrackerCommentFit.fittedTo(parts, 8) == 'Qtrounds'
+        asked.isEmpty()
+    }
+
+    // FR12, D8 of fix-untruthful-operator-reports: the first step of the drop order regrows too.
+    def "FR12: a part of the first step grows back whole into exactly the room a later step freed"() {
+        given:
+        def parts = [
+            Part.fixed('Q'),
+            Part.collapsing(Shortening.USAGE_BREAKDOWN, 'BBBB', 'b'),
+            part([Shortening.ROUNDS] as Set, 'roundsXX', 'r', []),
+        ]
+
+        expect: 'the rounds shortened to three leave four characters: the part whole'
+        TrackerCommentFit.fittedTo(parts, 8) == 'QBBBBrrr'
+
+        and: 'one character less, and it stays collapsed'
+        TrackerCommentFit.fittedTo(parts, 7) == 'Qbrrr'
+    }
 }

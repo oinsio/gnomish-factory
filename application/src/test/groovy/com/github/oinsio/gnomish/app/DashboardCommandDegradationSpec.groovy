@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.ReadyTask
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
+import com.github.oinsio.gnomish.serveobservability.LedgerTokenUsage
 import com.github.oinsio.gnomish.serveobservability.LifecycleState
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
 import com.github.oinsio.gnomish.serveobservability.Snapshot
@@ -14,6 +15,7 @@ import com.github.oinsio.gnomish.serveobservability.SweepVital
 import com.github.oinsio.gnomish.serveobservability.VitalsSnapshot
 import com.github.oinsio.gnomish.serveobservability.json.SnapshotJsonMapper
 import com.github.oinsio.gnomish.testsupport.BaselineSnapshotFixture
+import com.github.oinsio.gnomish.testsupport.TaskOutcomeLedgerLines
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -37,8 +39,8 @@ class DashboardCommandDegradationSpec extends Specification implements Applicati
     private static final String INSTANCE_NAME = 'dashboard-instance'
     /** The fixture command's fixed clock (DashboardCommandFixture). */
     private static final Instant NOW = Instant.parse('2026-08-06T00:00:00Z')
-    private static final String DELIVERED_LINE = '{"version":1,"type":"taskOutcome","outcome":"delivered",' +
-    '"tokensByModel":{"claude":{"input":10,"output":5,"cacheCreation":0,"cacheRead":0}}}'
+    /** A current line through the real mapper (FR7 of fix-untruthful-operator-reports). */
+    private static final String DELIVERED_LINE = TaskOutcomeLedgerLines.line('delivered', [claude: new LedgerTokenUsage(10, 5, 0, 0)])
 
     @TempDir
     Path tempDir

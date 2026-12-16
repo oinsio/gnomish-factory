@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.InstantSource;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -93,7 +94,8 @@ public record AbortHandler(Tracker tracker, InstantSource clock) {
      * cap-abort-cause-length; FR6 of add-parameter-count-gate.
      *
      * @param ref the aborting task's identity; never null
-     * @param finalState the last known task state; never null
+     * @param finalState the last known task state, or null when a failure arm read none (design
+     *     D14 of fix-untruthful-operator-reports); passed through to the result
      * @param cause free-text description of what went wrong, of any length — capped to the
      *     abort-cause budget before either tracker write; never blank
      * @param facts the task's current abort facts, already fetched by the
@@ -107,7 +109,7 @@ public record AbortHandler(Tracker tracker, InstantSource clock) {
      */
     TakeResult handle(
             TaskRef ref,
-            TaskState finalState,
+            @Nullable TaskState finalState,
             UntrustedText cause,
             AbortFacts facts,
             int threshold,

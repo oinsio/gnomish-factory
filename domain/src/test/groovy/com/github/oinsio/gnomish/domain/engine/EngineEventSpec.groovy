@@ -38,25 +38,26 @@ class EngineEventSpec extends Specification {
         new TaskOutcome.Completed(sampleState(), FinalContextFixture.ANY)
     }
 
-    // FR12: RunStarted exposes position + attemptsUsed as constructed
+    // FR12: RunStarted exposes position + attemptsUsed (+ totals, FR5 of fix-untruthful-operator-reports) as constructed
     def "RunStarted exposes its components as constructed"() {
         given: 'a position'
         def position = new Position.AtStage('build')
 
         when: 'a RunStarted event is created'
-        def event = new EngineEvent.RunStarted('t1', position, 2)
+        def event = new EngineEvent.RunStarted('t1', position, 2, UsageSnapshot.EMPTY)
 
         then: 'the components are exposed exactly as constructed'
         event.taskId() == 't1'
         event.position() == position
         event.attemptsUsed() == 2
+        event.totals().is(UsageSnapshot.EMPTY)
     }
 
     // FR12: RunStarted's validated attemptsUsed round-trips a specific non-trivial literal
     // (pins requireNonNegative's return against a return-value mutation)
     def "RunStarted attemptsUsed round-trips the constructed literal"() {
         expect: 'the accessor returns the exact non-zero burn count it was built with'
-        new EngineEvent.RunStarted('t', new Position.AtStage('s'), 3).attemptsUsed() == 3
+        new EngineEvent.RunStarted('t', new Position.AtStage('s'), 3, UsageSnapshot.EMPTY).attemptsUsed() == 3
     }
 
     // FR12: AttemptStarted carries only the key
@@ -154,7 +155,7 @@ class EngineEventSpec extends Specification {
         where:
         description | create
         'RunStarted' | {
-            new EngineEvent.RunStarted('  ', new Position.AtStage('build'), 0)
+            new EngineEvent.RunStarted('  ', new Position.AtStage('build'), 0, UsageSnapshot.EMPTY)
         }
         'TaskFinished' | { new EngineEvent.TaskFinished('', sampleOutcome()) }
     }
@@ -162,7 +163,7 @@ class EngineEventSpec extends Specification {
     // FR12: RunStarted rejects a negative attemptsUsed
     def "RunStarted rejects a negative attemptsUsed"() {
         when: 'a RunStarted is created with a negative attemptsUsed'
-        new EngineEvent.RunStarted('t1', new Position.AtStage('build'), -1)
+        new EngineEvent.RunStarted('t1', new Position.AtStage('build'), -1, UsageSnapshot.EMPTY)
 
         then: 'the failure names the component'
         def e = thrown(IllegalArgumentException)
@@ -172,7 +173,7 @@ class EngineEventSpec extends Specification {
     // FR12/D7: RunStarted accepts a PipelineEnd bookend position (immediate completion)
     def "RunStarted accepts both an AtStage and a PipelineEnd position"() {
         expect: 'the pipeline-end bookend case is accepted'
-        new EngineEvent.RunStarted('t1', position, 0).position() == position
+        new EngineEvent.RunStarted('t1', position, 0, UsageSnapshot.EMPTY).position() == position
 
         where:
         position << [
@@ -184,8 +185,8 @@ class EngineEventSpec extends Specification {
     // FR12: value equality holds for representative variants
     def "RunStarted has value equality"() {
         given: 'two RunStarted events with equal components'
-        def a = new EngineEvent.RunStarted('t1', new Position.AtStage('build'), 2)
-        def b = new EngineEvent.RunStarted('t1', new Position.AtStage('build'), 2)
+        def a = new EngineEvent.RunStarted('t1', new Position.AtStage('build'), 2, UsageSnapshot.EMPTY)
+        def b = new EngineEvent.RunStarted('t1', new Position.AtStage('build'), 2, UsageSnapshot.EMPTY)
         expect: 'they are equal and share a hash code'
         a == b
         a.hashCode() == b.hashCode()

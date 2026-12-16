@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.pipeline.Severity
+import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -102,7 +103,7 @@ class StatusTextRendererSpec extends Specification {
         text.contains('Stage: implement\n')
         text.contains('Round 0')
         text.contains('Decisions:\n  - #1 (by operator) [stage: plan]\n    patch in place\n')
-        text.contains('Totals: tokensByModel=unknown\n')
+        text.contains('Totals: rounds=1, tokens=unreported; cost at least $0.0000; cost incomplete: usage not reported\n')
         text.contains('decision needed: Refactor or patch?')
         text.contains('Last decision: #1 (by operator) [stage: plan]\n  patch in place\n')
     }
@@ -177,7 +178,9 @@ class StatusTextRendererSpec extends Specification {
     }
 
     // NFR-C1: renderFull renders "unknown" for null totals rather than fabricating zeros
-    def "renderFull renders unknown totals when usage is unreported"() {
+    // FR13 of fix-untruthful-operator-reports: no tokens read "unreported", the summary line's word
+    // Scenario: observability/status-report / A task that reported nothing says so
+    def "FR13: a snapshot with no tokens renders its usage as unreported, in the summary line's word"() {
         given:
         def renderer = new StatusTextRenderer()
         def report = StatusReport.build(context(), TaskState.atStageStart('implement'), null, null, [])
@@ -186,12 +189,14 @@ class StatusTextRendererSpec extends Specification {
         def text = renderer.renderFull(report)
 
         then:
-        text.contains('Totals: tokensByModel=unknown\n')
+        text.contains('Totals: rounds=0, tokens=unreported; cost $0.0000\n')
+        !text.contains('unknown')
     }
 
-    // FR17 of define-executor-contract: the totals line takes the snapshot's per-model tokens from the
-    //     one usage fold, summed over the roles, in model-id order
-    def "renderFull renders the snapshot's tokens per model, summed over the roles"() {
+    // FR13 of fix-untruthful-operator-reports: one compact entry per model, summed over the roles by
+    //     the one usage fold, in model-id order; never a record's own notation
+    // Scenario: observability/status-report / Tokens by model read as one compact entry per model
+    def "FR13: the totals line shows each model once as in/out/cacheWrite/cacheRead, summed over the roles"() {
         given:
         def renderer = new StatusTextRenderer()
         def tokens = new TokenUsage(1, 2, 3, 4)
@@ -203,13 +208,16 @@ class StatusTextRendererSpec extends Specification {
         def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
 
         then:
-        text.contains('Totals: tokensByModel={a=TokenUsage[input=2, output=4, cacheCreation=6, cacheRead=8], z=TokenUsage[input=1, output=2, cacheCreation=3, cacheRead=4]}\n')
+        text.contains('Totals: rounds=2, tokens={a=2/4/6/8, z=1/2/3/4}; cost at least $0.0000; cost incomplete: usage not reported\n')
+        !text.contains('TokenUsage[')
+        !text.contains('tokensByModel=')
     }
 
     // Scenario: observability/status-report / Text render names the snapshot's position
-    // UX4 of define-executor-contract: beside the totals, the rounds folded and the cost as a stated
-    //     lower bound naming the unpriced tokens, in the words gnomish usage --markdown uses
-    def "UX4: an incomplete snapshot renders its rounds and 'cost incomplete: N tokens unpriced' beside the totals"() {
+    // UX4 of define-executor-contract: beside the totals, the rounds and the cost as a stated lower
+    //     bound naming the unpriced tokens, in the words gnomish usage --markdown uses; the rounds in
+    //     the summary line's word (FR13 of fix-untruthful-operator-reports)
+    def "UX4: an incomplete snapshot renders its rounds and 'cost incomplete: N tokens unpriced' in the totals"() {
         given:
         def renderer = new StatusTextRenderer()
         def tokens = new TokenUsage(1, 2, 3, 4)
@@ -221,13 +229,13 @@ class StatusTextRendererSpec extends Specification {
         def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
 
         then:
-        text.contains('Totals: tokensByModel={j=TokenUsage[input=1, output=2, cacheCreation=3, cacheRead=4], '
-                + 'm=TokenUsage[input=1, output=2, cacheCreation=3, cacheRead=4]}\n'
-                + '  rounds folded: 3; cost at least $0.2500; cost incomplete: 10 tokens unpriced\n')
+        text.contains('Totals: rounds=3, tokens={j=1/2/3/4, m=1/2/3/4};'
+                + ' cost at least $0.2500; cost incomplete: 10 tokens unpriced\n')
+        !text.contains('rounds folded')
     }
 
     // UX4 of define-executor-contract: a complete snapshot names its rounds and its priced sum, no qualifier
-    def "UX4: a complete snapshot renders its rounds and the priced sum beside the totals"() {
+    def "UX4: a complete snapshot renders its rounds and the priced sum in the totals"() {
         given:
         def renderer = new StatusTextRenderer()
         def snapshot = new UsageSnapshot([(ExecutorRole.TRANSFORM): ['m': new TokenUsage(1, 0, 0, 0)]],
@@ -238,8 +246,34 @@ class StatusTextRendererSpec extends Specification {
         def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
 
         then:
-        text.contains('  rounds folded: 1; cost $1.50\n')
+        text.contains('Totals: rounds=1, tokens={m=1/0/0/0}; cost $1.50\n')
         !text.contains('incomplete')
+    }
+
+    // FR13 of fix-untruthful-operator-reports: the summary line of a pickup and the status text of the
+    //     tip it left name the task's rounds and tokens in the same text
+    // Scenario: observability/status-report / The summary and the status agree
+    def "FR13: the task's rounds and tokens in the summary line equal those of the status text of the same tip"() {
+        given: 'a tip with two models over two roles, one round of it spent in this pickup'
+        def tokens = new TokenUsage(1, 2, 3, 4)
+        def snapshot = new UsageSnapshot([(ExecutorRole.TRANSFORM): ['z': tokens, 'a': tokens], (ExecutorRole.VERDICT): ['a': tokens]],
+        new UsageCost(BigDecimal.ZERO, [:], false), 2, null)
+        def state = new TaskState(new Position.PipelineEnd(), 1, [], snapshot, ExecutorVersions.none())
+        def capture = LogCaptureSupport.attach(AnchorLog)
+
+        when:
+        AnchorLog.taskSummary(TaskSummary.of(TaskSummary.Outcome.DELIVERED, null, null, state,
+                PickupBaseline.noEngineRun(snapshot), Duration.ZERO))
+        def summaryLine = capture.list[0].formattedMessage
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
+
+        then:
+        def task = summaryLine.substring(summaryLine.indexOf('; task: ') + '; task: '.length())
+        task == 'rounds=2, tokens={a=2/4/6/8, z=1/2/3/4}'
+        text.contains('Totals: ' + task + '; cost ')
+
+        cleanup:
+        capture?.detach()
     }
 
     // FR11, D7: renderFull renders every EscalationReport kind without throwing

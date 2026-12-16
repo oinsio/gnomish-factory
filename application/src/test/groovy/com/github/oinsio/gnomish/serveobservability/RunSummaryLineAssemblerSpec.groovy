@@ -1,13 +1,16 @@
 package com.github.oinsio.gnomish.serveobservability
 
-import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
+import com.github.oinsio.gnomish.status.PickupBaseline
+import com.github.oinsio.gnomish.status.TaskSummary
+import java.time.Duration
 import java.time.Instant
 import spock.lang.Specification
 
@@ -16,7 +19,7 @@ import spock.lang.Specification
  * RunSummaryAccumulator} totals to a {@link RunSummaryLine} (design D6, FR13) — reads the
  * accumulator once, never the ledger (design D5).
  *
- * <p>Implements FR13, D6 of add-serve-observability.
+ * <p>Implements FR13, D6 of add-serve-observability; FR15 of fix-untruthful-operator-reports.
  */
 class RunSummaryLineAssemblerSpec extends Specification {
 
@@ -29,7 +32,8 @@ class RunSummaryLineAssemblerSpec extends Specification {
         def accumulator = new RunSummaryAccumulator()
         def finalState = new TaskState(
                 new Position.AtStage('build'), 0, [], Snapshots.executed(['claude-x': new TokenUsage(100L, 50L, 10L, 5L)]), ExecutorVersions.none())
-        accumulator.record(new TakeResult.Delivered(finalState, 'shipped it'))
+        accumulator.record(TaskSummary.of(
+                        TaskSummary.Outcome.DELIVERED, null, null, finalState, new PickupBaseline(UsageSnapshot.EMPTY), Duration.ZERO))
 
         when:
         def line = RunSummaryLineAssembler.assemble(INSTANCE, STARTED_AT, FINISHED_AT, accumulator)
@@ -50,7 +54,7 @@ class RunSummaryLineAssemblerSpec extends Specification {
 
         then:
         line.counts() == new OutcomeCounts(0, 0, 0, 0)
-        line.tokensByModel().isEmpty()
+        line.pickupTokensByModel().isEmpty()
         line.wallMillis() == 330_000L
     }
 }

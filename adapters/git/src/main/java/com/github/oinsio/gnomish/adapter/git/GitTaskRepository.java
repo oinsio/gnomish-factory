@@ -253,7 +253,7 @@ public final class GitTaskRepository implements TaskLifecycleStore {
     public void finishCleanup(String taskId) {
         // Host mode judges no range at the register's move (NG3, NG10; design D26 of
         // harden-verification-integrity): the pair is read once and its range left undefended by name.
-        var reading = LifecycleRange.read(runner, cloneDir, taskId, TaskLifecycleEvent.COMPLETED);
+        var reading = LifecycleRange.read(runner, cloneDir, taskId, TaskLifecycleEvent.CLEANUP);
         GitObjectsTerminalCommits.cleanUp(
                 gitObjects,
                 new TaskLifecycleCommitWriter(
@@ -268,18 +268,17 @@ public final class GitTaskRepository implements TaskLifecycleStore {
      * reconcile-on-resume reads the park as settled rather than orphaned (FR10, D10 of
      * add-claim-heartbeat). {@link TerminalWriteMarker} owns the envelope edit — it names the kill
      * windows and the recovery owner; this class owns worktree resolution and the confirming
-     * commit, which it labels {@link TaskLifecycleEvent#RESUMED}. That label records nothing — the
-     * message is the fixed {@link ServiceCommitMessages#trackerWriteConfirmed()} and no reader
-     * parses it — and {@link TerminalWriteMarker} carries the full reasoning for why the confirm
-     * commit owns no event constant of its own, matching what its bare-object twin does.
+     * commit, which names {@link TaskLifecycleEvent#WRITE_CONFIRMED}, as its bare-object twin does:
+     * the event is the commit's subject, the failure's label and the anchor line's word (design D6
+     * of fix-untruthful-operator-reports).
      *
      * @param taskId the task whose pending marker is cleared; never blank
      */
     @Override
     public void confirmTerminalWrite(String taskId) {
-        Path worktree = restoredWorktree(taskId, TaskLifecycleEvent.RESUMED);
+        Path worktree = restoredWorktree(taskId, TaskLifecycleEvent.WRITE_CONFIRMED);
         TerminalWriteMarker.clearPending(runner, worktree, taskId);
-        commitWith(taskId, worktree, ServiceCommitMessages.trackerWriteConfirmed(), TaskLifecycleEvent.RESUMED);
+        commitWith(taskId, worktree, TaskLifecycleEvent.WRITE_CONFIRMED);
     }
 
     private Path ensureWorktree(String taskId) {
@@ -330,7 +329,7 @@ public final class GitTaskRepository implements TaskLifecycleStore {
 
     private void writeAndCommit(String taskId, Path worktree, String json, TaskLifecycleEvent event) {
         writeTaskJson(taskId, worktree, json, event);
-        commitWith(taskId, worktree, ServiceCommitMessages.taskEvent(event), event);
+        commitWith(taskId, worktree, event);
     }
 
     /**
@@ -344,7 +343,7 @@ public final class GitTaskRepository implements TaskLifecycleStore {
         writeTaskJson(taskId, worktree, serialize(taskId, dto, event), event);
         stageAll(taskId, worktree, event);
         ConsumedRequestRemoval.stage(runner, worktree, taskId, event);
-        commitStaged(taskId, worktree, ServiceCommitMessages.taskEvent(event), event);
+        commitStaged(taskId, worktree, event);
     }
 
     private static void writeTaskJson(String taskId, Path worktree, String json, TaskLifecycleEvent event) {
@@ -356,9 +355,9 @@ public final class GitTaskRepository implements TaskLifecycleStore {
     }
 
     /** Stages the worktree whole and commits it — every transition but the outcome-clearing three. */
-    private void commitWith(String taskId, Path worktree, String message, TaskLifecycleEvent event) {
+    private void commitWith(String taskId, Path worktree, TaskLifecycleEvent event) {
         stageAll(taskId, worktree, event);
-        commitStaged(taskId, worktree, message, event);
+        commitStaged(taskId, worktree, event);
     }
 
     private void stageAll(String taskId, Path worktree, TaskLifecycleEvent event) {
@@ -371,32 +370,33 @@ public final class GitTaskRepository implements TaskLifecycleStore {
     /**
      * The host medium's task-lifecycle commit choke point for the transitions this class commits
      * itself — start, the outcome-clearing writes, outcome, terminal-write receipt — which is why the
-     * FR2 anchor of harden-logging-observability sits here and not at each of those callers. The {@code
-     * Completed} cleanup is written over bare objects, so it emits the same anchor inside {@link
-     * TaskLifecycleCommitWriter#build} instead.
+     * FR2 anchor of harden-logging-observability ({@link LifecycleAnchor}, its one emitter) is called
+     * here and not at each of those callers. The cleanup is written over bare objects, so its anchor
+     * is called inside {@link TaskLifecycleCommitWriter#build} instead.
      *
      * <p>The commit lands with the factory register in one ref transaction ({@link
      * WorktreeClosingCommit}, design D13 of tighten-spec-contract), so every lifecycle commit is
      * registered the moment it is on the branch.
      *
-     * <p>The line goes out after the commit succeeds: an anchor states that the transition is on
-     * the branch, and a failed commit has not put it there (its own failure travels as the thrown
-     * {@link GitTaskRepositoryException}).
+     * <p>The anchor goes out after the commit succeeds: a failed commit has not put the transition
+     * on the branch, and its own failure travels as the thrown {@link GitTaskRepositoryException}.
      *
-     * <p>Kept in sync with {@link TaskLifecycleCommitWriter#build}: both media log one INFO line
-     * per lifecycle transition, after the commit succeeds, naming the task and the event.
+     * <p>The message is the event's subject ({@link ServiceCommitMessages#subject}), never one
+     * passed beside it: the event is the only name a lifecycle commit is given (design D6 of
+     * fix-untruthful-operator-reports).
      */
-    private void commitStaged(String taskId, Path worktree, String message, TaskLifecycleEvent event) {
+    private void commitStaged(String taskId, Path worktree, TaskLifecycleEvent event) {
         if (new WorktreeClosingCommit(runner)
                         .commit(
                                 worktree,
                                 taskId,
                                 ClaimEpochTrailer.stamp(
-                                        message, epochs.epochFor(taskId).orElse(null)),
+                                        ServiceCommitMessages.subject(event),
+                                        epochs.epochFor(taskId).orElse(null)),
                                 JudgedRange::hostUndefended)
                 instanceof WorktreeClosingCommit.Outcome.Failed failed) {
             throw new GitTaskRepositoryException(taskId, event, failed.step(), failed.evidence());
         }
-        log.info("task lifecycle commit written for task {}: event={}", taskId, event);
+        LifecycleAnchor.written(taskId, event);
     }
 }

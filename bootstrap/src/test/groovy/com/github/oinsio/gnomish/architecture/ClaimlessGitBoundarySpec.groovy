@@ -143,7 +143,10 @@ class ClaimlessGitBoundarySpec extends Specification {
      *       kept-box settlement as a {@code run} resume does, and asserts the denials commit and the
      *       box's removal, not a claim (design D16 of fix-egress-denial-channel), and so does
      *       {@code KeptGuardDenialsKillPointSpec}, the same settlement killed after each step of
-     *       that decision's table and resumed by a fresh support (NFR-R4, task 8.4).
+     *       that decision's table and resumed by a fresh support (NFR-R4, task 8.4). {@code
+     *       LifecycleEventWrites} too: it makes every lifecycle write through the real adapter of
+     *       each medium and reads the subject and the anchor word, not a claim (FR1, FR2, task 2.5
+     *       of fix-untruthful-operator-reports).
      *   <li><b>The board-reader discriminator.</b> {@code BoardReaderSplitFactory} builds no git
      *       layer and hands out no tenure: it only compares the context it receives with the empty
      *       source, the one fact that tells the embedded dashboard's reader from the claiming
@@ -176,6 +179,7 @@ class ClaimlessGitBoundarySpec extends Specification {
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/CredentialDeliverySpecBase.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/VerificationBoxWorld.groovy',
         'bootstrap/src/test/groovy/com/github/oinsio/gnomish/app/GuardRecordStreamWorld.groovy',
+        'bootstrap/src/test/groovy/com/github/oinsio/gnomish/adapter/git/LifecycleEventWrites.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusCommandSpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusInterruptedHonestySpec.groovy',
         'application/src/test/groovy/com/github/oinsio/gnomish/app/StatusUsageReadOnlySpec.groovy',

@@ -98,7 +98,7 @@ class EscalationRecordLifetimeSpec extends Specification implements BareGitRepoF
         recordAt('HEAD').lastEscalation() == new EscalationReport.AttemptsExhausted(3)
 
         and: 'the park commit in task.json\'s history still reads back the escalation with its denial'
-        def commits = gitOutput(worktree(), 'log', '--format=%H', "--grep=${ServiceCommitMessages.taskEvent(TaskLifecycleEvent.ESCALATED)}", '--fixed-strings', 'HEAD').readLines()
+        def commits = gitOutput(worktree(), 'log', '--format=%H', "--grep=${ServiceCommitMessages.subject(TaskLifecycleEvent.ESCALATED)}", '--fixed-strings', 'HEAD').readLines()
         commits.size() == 2
         recordAt(commits.last()).lastEscalation() == escalation
         (recordAt(commits.last()).lastEscalation() as EscalationReport.CannotExecute).denials() == [denial]

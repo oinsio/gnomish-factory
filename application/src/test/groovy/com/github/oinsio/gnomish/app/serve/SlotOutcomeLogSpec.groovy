@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
 import com.github.oinsio.gnomish.app.take.ProviderHeldSample
 import com.github.oinsio.gnomish.app.take.TakeResult
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
@@ -14,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.logtext.ShutdownPhase
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.status.AnchorLog
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -32,7 +34,7 @@ class SlotOutcomeLogSpec extends Specification {
 
     static final def LOGGER = LoggerFactory.getLogger(SlotOutcomeLogSpec)
 
-    def outcomeLog = new SlotOutcomeLog(LOGGER)
+    def outcomeLog = new SlotOutcomeLog(LOGGER, new TaskSummaryAssembler(new PickupHolder()))
     def ref = new TaskRef('task-7')
 
     def cleanup() {
@@ -151,7 +153,7 @@ class SlotOutcomeLogSpec extends Specification {
         def capture = LogCaptureSupport.attach(AnchorLog)
 
         when:
-        outcomeLog.summarize(new TakeResult.Delivered(state(), 'shipped it'), Duration.ofSeconds(90))
+        outcomeLog.summarize(ref, new TakeResult.Delivered(state(), 'shipped it'), Duration.ofSeconds(90))
 
         then:
         capture.list.size() == 1
@@ -167,7 +169,7 @@ class SlotOutcomeLogSpec extends Specification {
         def capture = LogCaptureSupport.attach(AnchorLog)
 
         when:
-        outcomeLog.summarize(result, Duration.ofSeconds(1))
+        outcomeLog.summarize(ref, result, Duration.ofSeconds(1))
 
         then:
         capture.list.isEmpty()
@@ -242,10 +244,10 @@ class SlotOutcomeLogSpec extends Specification {
         capture.list[0].level == Level.WARN
         def rendered = capture.list[0].formattedMessage
         rendered.contains('outcome=aborted')
-        rendered.contains('wall=PT42S')
+        rendered.contains('wall=42 s')
         and: 'nothing the crash destroyed is claimed: no stage, no attempts, no token totals'
-        rendered.contains('stage=pipelineEnd')
-        rendered.contains('attempts=0')
+        rendered.contains('stage=none')
+        rendered.contains('stageAttempts=0')
         rendered.contains('tokens=unreported')
 
         cleanup:

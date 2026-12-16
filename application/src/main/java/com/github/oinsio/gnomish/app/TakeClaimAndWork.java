@@ -6,9 +6,12 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimResult;
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
+import com.github.oinsio.gnomish.app.take.RecordedStateRead;
 import com.github.oinsio.gnomish.app.take.TakeCrashAbort;
+import com.github.oinsio.gnomish.app.take.TakeQuarantinePark;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch;
+import com.github.oinsio.gnomish.status.PickupHolder;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.Optional;
 
@@ -51,13 +54,19 @@ public final class TakeClaimAndWork {
     private final ClaimBeat heartbeat;
     private final ClaimedRunFailureDispatch failures;
     private final TakeWorkRouter router;
+    private final PickupHolder pickups;
 
     TakeClaimAndWork(
             SlotWiring wiring, TakeResumeRunner resumeRunner, TakeContainerResumeRunner containerResumeRunner) {
         this.git = wiring.git();
         this.heartbeat = wiring.tenure().beat();
-        this.failures = new ClaimedRunFailureDispatch(new TakeCrashAbort(wiring.abort()), wiring.providerHolds());
+        // One read of the recorded state for both failure arms (design D14 of
+        // fix-untruthful-operator-reports).
+        var states = new RecordedStateRead(wiring.git().store());
+        this.failures = new ClaimedRunFailureDispatch(
+                new TakeCrashAbort(wiring.abort(), states), new TakeQuarantinePark(states), wiring.providerHolds());
         this.router = new TakeWorkRouter(wiring, resumeRunner, containerResumeRunner);
+        this.pickups = wiring.pickups();
     }
 
     /**
@@ -128,12 +137,18 @@ public final class TakeClaimAndWork {
      * ends a tenure early on the two events that mean the claim is genuinely no longer ours: a
      * {@code release}, and a beat reporting the claim gone.
      *
+     * <p>The pickup starts here too (design D3 of fix-untruthful-operator-reports): the same choke
+     * point is the first place every claim-holding path of {@code take} and {@code serve} reaches,
+     * and no engine run of the claim can start before it, so the holder drops whatever an earlier
+     * pickup of the task left in this process before the router can start the engine.
+     *
      * <p>Implements FR9, FR10, FR14, D3, D16 of add-tracker-port; FR1 of add-claim-heartbeat; FR1
      * of add-factory-serve; FR15 of harden-task-branch-contract; FR9 of add-base-ref-resolution;
-     * FR13, D16 of harden-verification-integrity.
+     * FR13, D16 of harden-verification-integrity; FR5 of fix-untruthful-operator-reports.
      */
     TakeResult dispatchAfterClaim(TakeOrder order) {
         TaskRef ref = order.ref();
+        pickups.pickupStarted(ref.id());
         // D16 of harden-verification-integrity: the beat is registered under the epoch the book
         // recorded for this claim, read once here, so a lost claim is written under this tenure
         // whatever the book holds later. Every claiming command's tracker records the epoch before

@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.app.RunOrder
 import com.github.oinsio.gnomish.app.TakeOrder
 import com.github.oinsio.gnomish.app.TaskGitFixture
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.tracker.*
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
@@ -187,7 +188,7 @@ class KillPointWorld implements BareGitRepoFixture {
 
     private List<String> substantiveSubjects() {
         def service = [
-            ServiceCommitMessages.trackerWriteConfirmed(),
+            ServiceCommitMessages.subject(TaskLifecycleEvent.WRITE_CONFIRMED),
             ServiceCommitMessages.salvage()
         ]
         gitOutput(repoDir, 'log', '--format=%s', "gnomish/${taskId}").readLines()

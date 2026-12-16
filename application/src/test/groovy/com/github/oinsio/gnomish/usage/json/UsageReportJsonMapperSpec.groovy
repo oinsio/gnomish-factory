@@ -120,6 +120,23 @@ class UsageReportJsonMapperSpec extends Specification {
         check.get('findings')[1].get('details').asText() == 'detail'
     }
 
+    // FR3 of fix-untruthful-operator-reports, D15: a row's result is the owner's word, over the
+    //     whole constant set
+    def "a row writes #result as its owner's word"() {
+        given:
+        def attempt = AttemptRecords.of(0, result, Instant.parse('2026-07-18T09:00:00Z'), [],
+        ExecutorUsage.none(), [], Stop.none())
+
+        when:
+        def tree = reader.readTree(mapper.serialize('PROJ-1', [new UsageRow(attempt)], UsageFold.foldAll([attempt])))
+
+        then:
+        tree.get('rows')[0].get('result').asText() == result.wire()
+
+        where:
+        result << AttemptRecord.Result.values()
+    }
+
     def "FR14: an empty history serializes an empty rows array and the empty snapshot"() {
         when:
         def json = mapper.serialize('PROJ-2', [], UsageSnapshot.EMPTY)

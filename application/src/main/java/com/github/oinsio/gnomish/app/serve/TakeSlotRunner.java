@@ -9,9 +9,11 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask;
 import com.github.oinsio.gnomish.app.take.TakeResult;
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler;
 import com.github.oinsio.gnomish.serveobservability.RunSummaryAccumulator;
 import com.github.oinsio.gnomish.serveobservability.writer.TaskOutcomeLedgerWriter;
 import com.github.oinsio.gnomish.status.MdcEventListener;
+import com.github.oinsio.gnomish.status.TaskSummary;
 import com.github.oinsio.gnomish.status.WallTime;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -25,13 +27,12 @@ import org.slf4j.MDC;
  * abort, and revocation behave identically to a single {@code take} of that task (FR1, M2: "slot
  * body unchanged").
  *
- * <p>Built once and reused across every slot invocation over the daemon's lifetime (unlike {@code
- * TakeBareAuto}, which {@code TakeDispatcher} builds fresh per bare-take run): the constructor
- * wires a single {@link TakeClaimAndWork} via {@link TakeClaimAndWorkFactory#forSlot} up front.
+ * <p>Built once and reused by every slot of the daemon (unlike {@code TakeBareAuto}, built per
+ * bare-take run): the constructor wires one {@link TakeClaimAndWork} via {@link
+ * TakeClaimAndWorkFactory#forSlot}.
  *
- * <p>MDC: since {@link FeedAutomaton} starts one fresh virtual thread per slot and MDC is
- * thread-local, setting the {@code taskId} key inside {@link #run(TaskRef)} tags only that slot's
- * own logs, cleared in a {@code finally} even though these threads are never reused.
+ * <p>MDC: {@link FeedAutomaton} starts one virtual thread per slot, so the {@code taskId} key set in
+ * {@link #run(TaskRef)} tags only that slot's logs, cleared in a {@code finally}.
  *
  * <p><b>Exception boundary (deliberate).</b> {@link TakeClaimAndWork#workClaimed} already
  * funnels ordinary {@code RuntimeException}s through its own crash-abort protocol, rethrowing only
@@ -45,16 +46,12 @@ import org.slf4j.MDC;
  *
  * <p><b>Remote outage gate (task 7.3 of add-base-ref-resolution, FR14).</b> The slot signals the
  * shared {@link DaemonCondition} from its reads of origin themselves, not from its terminal
- * {@link TakeResult}: the {@link com.github.oinsio.gnomish.app.port.git.BaseRefGit} and the task
- * branch port inside the wiring's {@link com.github.oinsio.gnomish.app.port.git.TaskGit} are
- * already wrapped in {@link RemoteOutageSignalingBaseRefGit} and {@link
- * RemoteOutageSignalingTaskBranchGit} by the serve assembly point, through {@link
- * RemoteOutageGates#signaling} (D6 of introduce-slot-wiring) — the slot reads through it without
- * knowing it and never decorates its own equipment. An outage opens the gate and a refresh
- * confirms recovery at the instant either happens — a terminal result arrives hours after the
- * refresh it implies (see that class for the stale-signal defect this closes). Opening the gate
- * never touches an in-flight slot: it only changes what the NEXT feed cycle's {@link
- * FeedCycle#claimOrAbandon} does.
+ * {@link TakeResult}: the base-ref and task-branch ports of the wiring are already wrapped in
+ * {@link RemoteOutageSignalingBaseRefGit} and {@link RemoteOutageSignalingTaskBranchGit} through
+ * {@link RemoteOutageGates#signaling} (D6 of introduce-slot-wiring), so the slot never decorates
+ * its own equipment, and the gate moves at the instant an outage or a refresh happens, not hours
+ * later at a result. Opening the gate never touches an in-flight slot: it only changes what the
+ * NEXT feed cycle's {@link FeedCycle#claimOrAbandon} does.
  *
  * <p><b>Late sinks (D7 of fix-operator-blockers).</b> Three sinks arrive after construction, as
  * {@code process-invariants.md} ("Immutable after construction") permits only for a named cycle:
@@ -76,7 +73,8 @@ public final class TakeSlotRunner implements SlotRunner {
     private final InstanceId instanceId;
     private final String taskIdMdcKey;
     private final DaemonConditions conditions;
-    private final SlotOutcomeLog outcomeLog = new SlotOutcomeLog(log);
+    private final TaskSummaryAssembler summaries;
+    private final SlotOutcomeLog outcomeLog;
     private volatile @Nullable DrainReport drainReport;
     private volatile @Nullable TaskOutcomeLedgerWriter ledgerWriter;
     private volatile @Nullable RunSummaryAccumulator runSummaryAccumulator;
@@ -87,12 +85,11 @@ public final class TakeSlotRunner implements SlotRunner {
      *     remote outage gate (D6), and its MDC key is set to the claimed ref's id for the slot's
      *     duration; never null
      * @param run the run order every slot dispatches under: the project clone, the loaded pipeline
-     *     every slot advances through, and serve's fixed no-base, salvaging
-     *     settings; never null
+     *     and serve's fixed no-base, salvaging settings; never null
      * @param tracker the tracker port every slot fetches and dispatches through; never null
      * @param instanceId this factory instance's identity; never null
-     * @param conditions the daemon's conditions a typed precondition refusal is reported to (design
-     *     D19 of add-sandbox-base-image); never null
+     * @param conditions the daemon's conditions a precondition refusal is reported to (design D19 of
+     *     add-sandbox-base-image); never null
      */
     public TakeSlotRunner(
             SlotWiring wiring, RunOrder run, Tracker tracker, InstanceId instanceId, DaemonConditions conditions) {
@@ -102,15 +99,14 @@ public final class TakeSlotRunner implements SlotRunner {
         this.instanceId = instanceId;
         this.taskIdMdcKey = wiring.taskIdMdcKey();
         this.conditions = conditions;
+        this.summaries = wiring.summaries();
+        this.outcomeLog = new SlotOutcomeLog(log, summaries);
     }
 
     /**
-     * Attaches {@code report} so every future {@link #run(TaskRef)} call also records its terminal
-     * outcome into it, alongside the existing log line. Drain-only: {@code ServeShutdownWiring}
-     * attaches one only when {@code --drain} is set, so this is a no-op for the normal path.
-     *
-     * <p>Implements FR10, NFR-O2 of add-factory-serve.
-     *
+     * Attaches {@code report} so every future {@link #run(TaskRef)} also records its terminal outcome
+     * into it. Drain-only: {@code ServeShutdownWiring} attaches one only when {@code --drain} is set.
+     * Implements FR10, NFR-O2 of add-factory-serve.
      * @param report the drain run's closing-report sink; never null
      */
     public void attachDrainReport(DrainReport report) {
@@ -118,37 +114,27 @@ public final class TakeSlotRunner implements SlotRunner {
     }
 
     /**
-     * Attaches {@code writer} so a future {@link #run(TaskRef)} also appends a {@code
-     * taskOutcome} ledger line beside the existing log line; mirrors {@link #attachDrainReport}'s
-     * optional style. Implements FR11.
-     * @param writer the ledger write point; never null
+     * Attaches {@code writer} so a future {@link #run(TaskRef)} also appends a {@code taskOutcome}
+     * ledger line; mirrors {@link #attachDrainReport}. Implements FR11; {@code writer} is never null.
      */
     public void attachLedgerWriter(TaskOutcomeLedgerWriter writer) {
         this.ledgerWriter = writer;
     }
 
     /**
-     * Attaches {@code accumulator} so every future {@link #run(TaskRef)} call also records its
-     * terminal result into it, beside {@link #attachDrainReport}'s own call — the totals a {@code
-     * runSummary} line is built from once the drain run completes. Drain-only, mirroring {@link
-     * #attachDrainReport}. Implements FR13, D6 of add-serve-observability.
-     *
-     * @param accumulator the drain run's in-memory {@code runSummary} accumulator; never null
+     * Attaches {@code accumulator} so every future {@link #run(TaskRef)} also records into it the
+     * summary of its result, assembled as the ledger line's is (FR15, D11 row 2 of
+     * fix-untruthful-operator-reports); a result with no summary feeds nothing. Drain-only, mirroring
+     * {@link #attachDrainReport}. Implements FR13, D6 of add-serve-observability.
+     * @param accumulator the drain run's {@code runSummary} accumulator; never null
      */
     public void attachRunSummaryAccumulator(RunSummaryAccumulator accumulator) {
         this.runSummaryAccumulator = accumulator;
     }
 
     /**
-     * Runs {@code claimed} to a terminal {@link TakeResult}, logs the outcome, and never
-     * propagates a throwable (see class javadoc's exception-boundary note).
-     * The crash arm's ledger line (design D20, FR18 of add-sandbox-base-image), written only when
-     * the slot wrote none: a failure of this write is suppressed on the crash, whose own line still
-     * follows and carries it.
-     *
-     * <p>Implements FR1, M2, FR4 of add-factory-serve.
-     *
-     * @param claimed the just-claimed task's identity; never null
+     * The crash arm's ledger line (design D20, FR18 of add-sandbox-base-image), written only when the
+     * slot wrote none; a failure of this write is suppressed on the crash, whose own line carries it.
      */
     private void writeCrashedLine(TaskRef claimed, Throwable crash) {
         TaskOutcomeLedgerWriter writer = ledgerWriter;
@@ -162,6 +148,11 @@ public final class TakeSlotRunner implements SlotRunner {
         }
     }
 
+    /**
+     * Runs {@code claimed} to a terminal {@link TakeResult}, logs the outcome, and never propagates
+     * a throwable (see the class javadoc's exception-boundary note). Implements FR1, M2, FR4 of
+     * add-factory-serve.
+     */
     @Override
     public void run(TaskRef claimed) {
         MDC.put(taskIdMdcKey, claimed.id());
@@ -177,15 +168,17 @@ public final class TakeSlotRunner implements SlotRunner {
                 report.record(claimed, result);
             }
             RunSummaryAccumulator accumulator = runSummaryAccumulator;
-            if (accumulator != null) {
-                accumulator.record(result);
+            TaskSummary summary =
+                    accumulator == null ? null : summaries.assemble(claimed.id(), result, WallTime.since(startedNanos));
+            if (accumulator != null && summary != null) {
+                accumulator.record(summary);
             }
             TaskOutcomeLedgerWriter writer = ledgerWriter;
             if (writer != null) {
                 writer.write(claimed, result);
                 lineWritten = true;
             }
-            outcomeLog.summarize(result, WallTime.since(startedNanos));
+            outcomeLog.summarize(claimed, result, WallTime.since(startedNanos));
             // FR15, D19 of add-sandbox-base-image: after every sink, so the episode's one WARN is the
             // condition's and the result above is the task's record.
             if (result instanceof TakeResult.OperatorPreconditionUnmet refusal) {

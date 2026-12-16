@@ -87,6 +87,11 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
 
     private TakeResult resolve(
             BareTakeClaimWalk subject, List<ReadyTask> readyTasks, int openFrontCount = 0, ProviderConditionView conditions = noConditions) {
+        resolveBare(subject, readyTasks, openFrontCount, conditions).result()
+    }
+
+    private BareTakeResult resolveBare(
+            BareTakeClaimWalk subject, List<ReadyTask> readyTasks, int openFrontCount = 0, ProviderConditionView conditions = noConditions) {
         subject.resolve(runOrder(), tracker, INSTANCE, readyTasks, openFrontCount, conditions)
     }
 
@@ -97,8 +102,12 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
         given:
         def capture = LogCaptureSupport.attach(BareTakeClaimWalk, Level.INFO)
 
-        expect:
-        resolve(walk(), []) instanceof TakeResult.EmptyQueue
+        when:
+        def bare = resolveBare(walk(), [])
+
+        then: 'FR5 of fix-untruthful-operator-reports: nothing was claimed, so no task travels back'
+        bare.result() instanceof TakeResult.EmptyQueue
+        bare.claimed().isEmpty()
 
         and: 'one INFO line names the reason: the ready queue is empty'
         capture.list*.level == [Level.INFO]
@@ -269,15 +278,19 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
     // empty and not WIP-blocked, the work simply went to other instances this run.
     def "reports the claim race when every candidate was taken by someone else"() {
         when:
-        def result = resolve(walk(), [
+        def bare = resolveBare(walk(), [
             ready('github:o/r#1'),
             ready('github:o/r#2')
         ])
+        def result = bare.result()
 
         then:
         2 * tracker.claim(_, _) >> new ClaimResult.Held('someone-else')
         result instanceof TakeResult.Skipped
         result.reason().contains('already claimed by another instance')
+
+        and: 'FR5 of fix-untruthful-operator-reports: a run that claimed nothing carries no task'
+        bare.claimed().isEmpty()
     }
 
     // D5: the open-front count is re-checked per candidate, because it can grow between the feed
@@ -320,7 +333,7 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
         new FeedSelection(BACKOFF_BASE, BACKOFF_CAP, 10, new Random(1)), FIXED_CLOCK, TEXTS)
 
         when:
-        def result = resolve(subject, [ready('github:o/r#1')])
+        def bare = resolveBare(subject, [ready('github:o/r#1')])
 
         then:
         1 * tracker.claim(_, _) >> new ClaimResult.Acquired(new ClaimEpoch(1))
@@ -329,8 +342,9 @@ class BareTakeClaimWalkSpec extends Specification implements RunChainFakes {
         and: 'fetched twice: once to dispatch, once by the crash-abort reading the abort facts'
         2 * tracker.fetchTask(_) >> readyTask()
 
-        and:
-        result instanceof TakeResult.Aborted
+        and: 'FR5, D3 of fix-untruthful-operator-reports: the claimed task travels back as a value'
+        bare.result() instanceof TakeResult.Aborted
+        bare.claimed() == Optional.of(new TaskRef('github:o/r#1'))
     }
 
     /** A ready task whose held fact names the {@code opus} family limit of {@code claude} under {@code team-a}. */

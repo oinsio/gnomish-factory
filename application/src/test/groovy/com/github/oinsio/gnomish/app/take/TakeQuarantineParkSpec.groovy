@@ -29,6 +29,11 @@ class TakeQuarantineParkSpec extends Specification {
 
     private Tracker tracker = Mock()
 
+    /** The state the task branch records: two rounds, at a stage past the pipeline's first. */
+    private static final TaskState RECORDED = RecordedStateFixtures.twoRoundsAtReview('PROJ-1')
+    private List<Object> reads = []
+    private TakeQuarantinePark park = new TakeQuarantinePark(RecordedStateFixtures.answering(RECORDED, reads))
+
     private static PipelineDefinition pipeline() {
         def stage = new StageDefinition(
                 'build', 'purpose', [], [],
@@ -62,7 +67,7 @@ class TakeQuarantineParkSpec extends Specification {
         def logs = LogCaptureSupport.attach(TakeQuarantinePark)
 
         when:
-        def result = TakeQuarantinePark.onQuarantine(
+        def result = park.onQuarantine(
                 order(claimedTask(facts)),
                 quarantine(new BranchShape.UnsupportedVersion('state.json', 9, 1)))
 
@@ -74,12 +79,18 @@ class TakeQuarantineParkSpec extends Specification {
         and: 'no attempt is spent doing it'
         0 * tracker.recordAbort(*_)
 
-        and: 'the run stops for a human at the structurally-known position'
+        and: 'FR16 of fix-untruthful-operator-reports (D14): the run stops for a human with the state the branch records'
         result instanceof TakeResult.AwaitingHuman
         def parked = result as TakeResult.AwaitingHuman
         parked.reason() == ParkReason.INFRA
         parked.report().contains('state.json')
-        parked.finalState() == TaskState.atStageStart('build')
+        parked.finalState() == RECORDED
+        reads == [
+            [
+                Path.of('/tmp/clone'),
+                'PROJ-1'
+            ]
+        ]
 
         and: 'FR15 of harden-logging-observability: the quarantine is a coded ERROR naming the task'
         def event = logs.list.find {
@@ -103,7 +114,7 @@ class TakeQuarantineParkSpec extends Specification {
         def logs = LogCaptureSupport.attach(TakeQuarantinePark)
 
         when:
-        def result = TakeQuarantinePark.onViolation(
+        def result = park.onViolation(
                 order(claimedTask(facts)), SampleBoundaryViolation.mergeFromOrigin('PROJ-1', merge))
 
         then: 'the report quotes the violation, the accounting as it stands, and the way out'
@@ -118,7 +129,13 @@ class TakeQuarantineParkSpec extends Specification {
         def parked = result as TakeResult.AwaitingHuman
         parked.reason() == ParkReason.INFRA
         parked.report().contains(merge)
-        parked.finalState() == TaskState.atStageStart('build')
+        parked.finalState() == RECORDED
+        reads == [
+            [
+                Path.of('/tmp/clone'),
+                'PROJ-1'
+            ]
+        ]
 
         and:
         def event = logs.list.find {
@@ -141,7 +158,7 @@ class TakeQuarantineParkSpec extends Specification {
         def logs = LogCaptureSupport.attach(TakeQuarantinePark)
 
         when:
-        def result = TakeQuarantinePark.onQuarantine(
+        def result = park.onQuarantine(
                 order(claimedTask(AbortFacts.none())),
                 quarantine(new BranchShape.Corrupt('task.json: bad json')))
 
@@ -160,5 +177,28 @@ class TakeQuarantineParkSpec extends Specification {
 
         cleanup:
         logs.detach()
+    }
+
+    // FR16 of fix-untruthful-operator-reports (D14): the read runs before the park, so a tracker that
+    // dies at the park cannot cost the result its state; a branch with no state parks with none.
+    def "FR16: the recorded state is read before the park, and a branch with none parks with none"() {
+        given:
+        List<String> steps = []
+        def stateless = new TakeQuarantinePark(new RecordedStateRead(
+                        [readRecordedState: { Path clone, String taskId ->
+                                steps << 'read'
+                                Optional.empty()
+                            }] as com.github.oinsio.gnomish.app.port.git.TaskStoreGit))
+        tracker.park(*_) >> {
+            steps << 'park'
+        }
+
+        when:
+        def result = stateless.onQuarantine(order(claimedTask(AbortFacts.none())),
+                quarantine(new BranchShape.Corrupt('task.json: bad json')))
+
+        then:
+        steps == ['read', 'park']
+        (result as TakeResult.AwaitingHuman).finalState() == null
     }
 }

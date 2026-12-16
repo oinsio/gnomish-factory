@@ -34,7 +34,11 @@ class TakeCrashAbortSpec extends Specification {
 
     private Tracker tracker = Mock()
     private AbortHandler abortHandler = new AbortHandler(tracker, CLOCK)
-    private TakeCrashAbort crashAbort = new TakeCrashAbort(new AbortFuse(abortHandler, THRESHOLD))
+    /** The state the task branch records: two rounds, at a stage past the pipeline's first. */
+    private static final TaskState RECORDED = RecordedStateFixtures.twoRoundsAtReview('PROJ-1')
+    private List<Object> reads = []
+    private TakeCrashAbort crashAbort = new TakeCrashAbort(new AbortFuse(abortHandler, THRESHOLD),
+    RecordedStateFixtures.answering(RECORDED, reads))
 
     private static PipelineDefinition pipeline() {
         def stage = new StageDefinition(
@@ -58,7 +62,8 @@ class TakeCrashAbortSpec extends Specification {
 
     // FR14 "Runner crash is an abort", D16 "never a bare 1": below the fuse, a crash records the
     // abort (Working -> Ready) and returns Aborted carrying the crash's type/message as the cause;
-    // the reported final state is the pipeline's first stage (a crash has no live engine state).
+    // FR16 of fix-untruthful-operator-reports (D14): the reported final state is the one the task
+    // branch records, read in the factory clone before the abort, never an invented stage start.
     def "a crash below the fuse records the abort and returns Aborted carrying the crash cause"() {
         given: 'the tracker reports no prior aborts for the claimed task'
         tracker.fetchTask(REF) >> claimedTask(AbortFacts.none())
@@ -74,7 +79,66 @@ class TakeCrashAbortSpec extends Specification {
         def aborted = result as TakeResult.Aborted
         aborted.cause().contains('uncaught exception during the take run')
         aborted.cause().contains('git worktree add exploded')
-        aborted.finalState() == TaskState.atStageStart('build')
+        aborted.finalState() == RECORDED
+
+        and: 'the state was read once, in the factory clone, by the task id'
+        reads == [
+            [
+                Path.of('/tmp/clone'),
+                'PROJ-1'
+            ]
+        ]
+    }
+
+    // FR16 of fix-untruthful-operator-reports (D14): the read runs before the abort protocol, so the
+    // protocol itself is unchanged and a dying tracker cannot cost the result its state.
+    def "FR16: the recorded state is read before the abort is written"() {
+        given:
+        List<String> steps = []
+        def abort = new TakeCrashAbort(new AbortFuse(abortHandler, THRESHOLD), new RecordedStateRead(
+                        [readRecordedState: { Path clone, String taskId ->
+                                steps << 'read'
+                                Optional.of(RECORDED)
+                            }] as com.github.oinsio.gnomish.app.port.git.TaskStoreGit))
+        tracker.fetchTask(REF) >> claimedTask(AbortFacts.none())
+        tracker.recordAbort(REF, _) >> {
+            steps << 'abort'
+        }
+
+        when:
+        abort.onCrash(order(claimedTask(AbortFacts.none())), new IllegalStateException('boom'))
+
+        then:
+        steps == ['read', 'abort']
+    }
+
+    // FR16 of fix-untruthful-operator-reports (D14): a task with no recorded state — no register, or
+    // a registered commit with no state envelope — aborts with no state, never a made-up one.
+    def "FR16: a task the branch records no state for aborts with no state"() {
+        given:
+        def abort = new TakeCrashAbort(new AbortFuse(abortHandler, THRESHOLD), RecordedStateFixtures.answering(null))
+        tracker.fetchTask(REF) >> claimedTask(AbortFacts.none())
+
+        when:
+        def result = abort.onCrash(order(claimedTask(AbortFacts.none())), new IllegalStateException('boom'))
+
+        then:
+        1 * tracker.recordAbort(REF, _)
+        (result as TakeResult.Aborted).finalState() == null
+    }
+
+    // FR16 of fix-untruthful-operator-reports (D14): at the fuse the park carries the recorded state too.
+    def "FR16: a crash that trips the fuse parks with the recorded state"() {
+        given:
+        def facts = new AbortFacts(THRESHOLD - 1, Instant.parse('2026-07-24T09:00:00Z'))
+        tracker.fetchTask(REF) >> claimedTask(facts)
+
+        when:
+        def result = crashAbort.onCrash(order(claimedTask(facts)), new RuntimeException('salvage push failed'))
+
+        then:
+        1 * tracker.park(REF, ParkReason.INFRA, _ as String)
+        (result as TakeResult.AwaitingHuman).finalState() == RECORDED
     }
 
     // FR14, NFR-C1: a crash whose prior abort count reaches the threshold once incremented trips
@@ -184,5 +248,44 @@ class TakeCrashAbortSpec extends Specification {
         warn.formattedMessage.contains('PROJ-1')
         warn.formattedMessage.contains('first abort in the streak')
         warn.throwableProxy.message == 'tracker unreachable'
+    }
+
+    // FR16, D14 of fix-untruthful-operator-reports: a crash whose read of the recorded state fails
+    //     still aborts; its result carries no state, its summary claims the outcome and the wall
+    //     time only, and one coded WARN names the task and the failed read
+    // Scenario: observability/factory-logging / A result with no readable state claims none
+    def "FR16: a crash whose state read fails aborts with no state, a stateless summary and one warning"() {
+        given:
+        def abort = new TakeCrashAbort(new AbortFuse(abortHandler, THRESHOLD),
+                RecordedStateFixtures.failing(new IllegalStateException('register read cut off')))
+        tracker.fetchTask(REF) >> claimedTask(AbortFacts.none())
+
+        when:
+        def result = null
+        def events = LogCaptureSupport.capture(RecordedStateRead, Level.WARN) {
+            result = abort.onCrash(order(claimedTask(AbortFacts.none())), new IllegalStateException('boom'))
+        }
+        def summary = new TaskSummaryAssembler(new com.github.oinsio.gnomish.status.PickupHolder())
+                .assemble('PROJ-1', result as TakeResult, java.time.Duration.ofSeconds(8))
+
+        then: 'the abort protocol ran unchanged'
+        noExceptionThrown()
+        1 * tracker.recordAbort(REF, _)
+        (result as TakeResult.Aborted).finalState() == null
+
+        and: 'the summary names the outcome and the wall time, no stage, zero rounds and no tokens'
+        summary.outcome() == com.github.oinsio.gnomish.status.TaskSummary.Outcome.ABORTED
+        summary.wall() == java.time.Duration.ofSeconds(8)
+        summary.stage() == null
+        summary.pickupUsage().rounds() == 0
+        summary.taskUsage().rounds() == 0
+        summary.taskUsage().byRole().isEmpty()
+
+        and: 'one warning names the task and the failed read'
+        events.size() == 1
+        events[0].level == Level.WARN
+        events[0].formattedMessage.startsWith(OperatorEvent.SUMMARY_STATE_UNREADABLE.head())
+        events[0].formattedMessage.contains('PROJ-1')
+        events[0].throwableProxy.message == 'register read cut off'
     }
 }

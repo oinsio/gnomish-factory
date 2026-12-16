@@ -29,6 +29,7 @@ import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
 import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -161,7 +162,7 @@ class RunnerStartHardeningSpec extends Specification implements BareGitRepoFixtu
                         assembly, git, registered(clone), 'taskId',
                         new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [], ContainerTakeSupportFixture.hostOnly(),
                         new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
-                        new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(clone))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))).claim(
+                        new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(clone))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()), new PickupHolder())).claim(
                 new TakeOrder(order, trackerTask, tracker, InstanceId.generate('test-instance')))
     }
 

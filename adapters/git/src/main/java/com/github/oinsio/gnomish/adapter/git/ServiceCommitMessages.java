@@ -5,10 +5,9 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
 
 /**
  * Formats the service commit-message shapes the git adapter uses across its round
- * commits, task-lifecycle commits, salvage commit, cleanup commit, and
- * tracker-write-confirmed commit — the scheme fixed by design D14 and proposal Q1: {@code
- * gnomish: round <stage>#<n>}, {@code gnomish: task <event>}, {@code gnomish: salvage}, {@code
- * gnomish: cleanup}, {@code gnomish: task write-confirmed}. These are a human/audit-trail aid, not a parsing contract — {@code usage} reconstruction walks
+ * commits, task-lifecycle commits and salvage commit — the scheme fixed by design D14 and proposal
+ * Q1: {@code gnomish: round <stage>#<n>}, {@code gnomish: task <event>} (with {@code gnomish:
+ * cleanup} the subject of the cleanup event), {@code gnomish: salvage}. These are a human/audit-trail aid, not a parsing contract — {@code usage} reconstruction walks
  * {@code state.json} history instead (D14) — so this class only has to get the text
  * right and consistent, not parseable. The snapshot, pending-round snapshot, unverified snapshot
  * and pending subjects, which <em>are</em> a parsing contract, are {@link RoundSubject}'s: writer and
@@ -18,7 +17,8 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord;
  * the git {@code AttemptPersistence} and {@code TaskRepository} adapters pass these
  * strings as the {@code git commit -m} message.
  *
- * <p>Implements FR2 of add-git-workflow (design D14); FR14 of define-executor-contract.
+ * <p>Implements FR2 of add-git-workflow (design D14); FR14 of define-executor-contract; FR1, FR2 of
+ * fix-untruthful-operator-reports (design D6).
  */
 public final class ServiceCommitMessages {
 
@@ -43,67 +43,27 @@ public final class ServiceCommitMessages {
     }
 
     /**
-     * The task-lifecycle commit message: {@code gnomish: task <event>}.
+     * The subject of the lifecycle commit an event names (FR1, FR2 of
+     * fix-untruthful-operator-reports, design D6): {@code gnomish: cleanup} for {@link
+     * TaskLifecycleEvent#CLEANUP}, {@code gnomish: task <word>} for every other event. Every lifecycle
+     * commit is named here and nowhere else, so no two events can share a subject; the word it ends
+     * with is the event's own ({@link TaskLifecycleEvent#word}).
      *
      * @param event the lifecycle write this commit records
      * @return the formatted commit message
      */
-    public static String taskEvent(TaskLifecycleEvent event) {
-        return PREFIX + "task " + eventName(event);
+    public static String subject(TaskLifecycleEvent event) {
+        return event == TaskLifecycleEvent.CLEANUP ? PREFIX + event.word() : PREFIX + "task " + event.word();
     }
 
     /**
-     * The salvage commit message: fixed, no parameters (FR10).
+     * The salvage commit message: fixed, no parameters (FR10). The salvage commit is no task-repository
+     * lifecycle write and goes through no anchor, so it has no event (design D6 of
+     * fix-untruthful-operator-reports).
      *
      * @return {@code "gnomish: salvage"}
      */
     public static String salvage() {
         return PREFIX + "salvage";
-    }
-
-    /**
-     * The cleanup commit message: fixed, no parameters (FR15).
-     *
-     * @return {@code "gnomish: cleanup"}
-     */
-    public static String cleanup() {
-        return PREFIX + "cleanup";
-    }
-
-    /**
-     * The tracker-write-confirmed commit message: fixed, no parameters (FR10 of
-     * add-claim-heartbeat). Written when a terminal park's tracker write has landed and the
-     * durable "tracker-write pending" marker is cleared from {@code task.json}.
-     *
-     * @return {@code "gnomish: task write-confirmed"}
-     */
-    public static String trackerWriteConfirmed() {
-        return PREFIX + "task write-confirmed";
-    }
-
-    /**
-     * The denials commit's message: fixed, no parameters (FR16 of fix-egress-denial-channel,
-     * design D16). Written when a kept guard's denials no record reports are appended to {@code
-     * task.json}'s interrupted-round denials. Like the tracker-write-confirmed message it is an
-     * audit-trail line, not a parsing contract: no reader of a commit subject names it, and every
-     * one of them answers for it what it answers for any subject it does not name.
-     *
-     * @return {@code "gnomish: task interrupted-denials"}
-     */
-    public static String interruptedDenials() {
-        return PREFIX + "task interrupted-denials";
-    }
-
-    private static String eventName(TaskLifecycleEvent event) {
-        return switch (event) {
-            case STARTED -> "started";
-            case RESUMED -> "resumed";
-            case APPROVED -> "approved";
-            case COMPLETED -> "completed";
-            case PAUSED -> "paused";
-            case ESCALATED -> "escalated";
-            case ABORTED -> "aborted";
-            case ADMITTED -> "admitted";
-        };
     }
 }

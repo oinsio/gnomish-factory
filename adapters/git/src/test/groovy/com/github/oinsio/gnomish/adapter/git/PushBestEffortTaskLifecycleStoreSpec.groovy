@@ -20,9 +20,10 @@ import spock.lang.TempDir
 
 /**
  * FR1, FR2, NFR-O1 of fix-lifecycle-push (design D1's port-shape note): the wider host-side port
- * gets the same push after each of the three base lifecycle writes, plus one after the
- * tracker-write-confirmed commit that only this port records. Shares {@link LifecyclePushFixture}
- * with the {@code TaskRepository} decorator's own specs.
+ * gets the same push after each of the base lifecycle writes, plus one after each of the
+ * tracker-write-confirmed and cleanup commits that only this port records. FR1, FR2 of
+ * fix-untruthful-operator-reports: a failed push of either names the write by its event's word.
+ * Shares {@link LifecyclePushFixture} with the {@code TaskRepository} decorator's own specs.
  */
 class PushBestEffortTaskLifecycleStoreSpec extends Specification implements LifecyclePushFixture {
 
@@ -54,18 +55,19 @@ class PushBestEffortTaskLifecycleStoreSpec extends Specification implements Life
         remoteTip() == Optional.of(recorded)
     }
 
-    def "a failed confirm push names the confirm event in its single WARN"() {
+    // Scenario: git/git-task-persistence / A push names the write it carries
+    def "a failed #label push names the write by its event's word in its single WARN"() {
         given:
         FixtureGitConfig.setRemoteUrl(cloneDir, 'origin', tempDir.resolve('nowhere.git').toString())
         def delegate = Mock(TaskLifecycleStore)
         def store = decorated(delegate)
 
         when:
-        def events = capture { store.confirmTerminalWrite(TASK_ID) }
+        def events = capture { write.call(store) }
 
         then:
-        1 * delegate.confirmTerminalWrite(TASK_ID) >> {
-            commitOnTaskBranch('confirmed')
+        1 * delegate."$delegated"(TASK_ID) >> {
+            commitOnTaskBranch(label)
         }
         noExceptionThrown()
 
@@ -74,7 +76,16 @@ class PushBestEffortTaskLifecycleStoreSpec extends Specification implements Life
         events[0].level == Level.WARN
         events[0].formattedMessage.contains("taskId=${TASK_ID}")
         events[0].formattedMessage.contains("branch=${BRANCH}")
-        events[0].formattedMessage.contains('event=TRACKER_WRITE_CONFIRMED')
+        events[0].formattedMessage.contains("event=${word}")
+
+        where:
+        label | delegated | word | write
+        'confirmation' | 'confirmTerminalWrite' | 'write-confirmed' | { TaskLifecycleStore s ->
+            s.confirmTerminalWrite(TASK_ID)
+        }
+        'cleanup' | 'finishCleanup' | 'cleanup' | { TaskLifecycleStore s ->
+            s.finishCleanup(TASK_ID)
+        }
     }
 
     // Scenario: git/git-task-persistence / Each lifecycle operation pushes once

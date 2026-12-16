@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Denial
@@ -109,7 +110,7 @@ class InterruptedDenialsRaceSpec extends Specification implements BareGitRepoFix
         rev(REGISTER) == landed
 
         and: 'one denials commit holds the denial once, and a later pass adds nothing'
-        subjects().count(ServiceCommitMessages.interruptedDenials()) == 1
+        subjects().count(ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)) == 1
         listAt(landed) == [DENIAL]
         !writer(new GitProcessRunner()).append(TASK, [DENIAL])
         rev(HEAD) == landed
@@ -157,9 +158,9 @@ class InterruptedDenialsRaceSpec extends Specification implements BareGitRepoFix
         gitOutput(clone, 'ls-tree', '-r', '--name-only', HEAD).readLines().every {
             !it.startsWith('.gnomish-task/')
         }
-        gitOutput(clone, 'log', '-1', '--format=%s', HEAD) == ServiceCommitMessages.cleanup()
-        subjects().count(ServiceCommitMessages.cleanup()) == 1
-        subjects().count(ServiceCommitMessages.interruptedDenials()) == (held == 'cleanup' ? 1 : 0)
+        gitOutput(clone, 'log', '-1', '--format=%s', HEAD) == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
+        subjects().count(ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)) == 1
+        subjects().count(ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)) == (held == 'cleanup' ? 1 : 0)
         again == (held == 'cleanup')
 
         where:

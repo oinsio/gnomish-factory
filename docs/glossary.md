@@ -211,6 +211,19 @@ terms) live in `.claude/rules/process-invariants.md`.
   slot's lifetime.
 - **Resume** — any instance continuing a task from its branch and state file;
   requires no hand-off from the previous holder.
+- **Pickup** — one handling of a task by one factory process, from taking it
+  (a claim under `take` and `serve`, the start of `run`) to its terminal
+  result. It is the middle of the three scopes an operator-facing number
+  belongs to: a stage visit (the **attempt** counter), a pickup, or the task.
+  A task delivered after an escalation and a resume has had two pickups, and
+  each spends its own part of the task's usage: the task's totals at the
+  terminal result less the totals the pickup's first engine run started from
+  (a pickup in which no engine ran has spent nothing). A field or a log key
+  names its scope: `stageAttempts`, `pickup…`, `task…`. Introduced by
+  `fix-untruthful-operator-reports` (design D1). *Not:* a **claim tenure**,
+  which is defined by a claim that `run` lacks. *Never:* run (the `run`
+  command and the ledger's drain run own it), tenure, visit (the visit of a
+  stage).
 - **Order** — the resolved description of the work one invocation performs,
   handed to the runners as one value. Built by each entry point from its own
   parsed arguments plus the loaded pipeline definition; two kinds, **run
@@ -821,7 +834,10 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   counts within one visit of a stage and restarts at zero on every reset (an
   answer, an advancement, the resume of a killed round), so the same stage and
   attempt number repeat across visits — it identifies no round; the **round
-  token** does. *Never:* retry
+  token** does. A visit of a stage is not a **pickup**: one pickup may visit
+  several stages, and one visit may span two pickups, so an attempt count
+  names its scope as `stageAttempts`.
+  *Never:* retry
   for this counted unit (a **retry** is the uncounted repeat of one request;
   see **Retry**).
 - **Retry** — the uncounted repeat of a `verdict` or `decision` request whose
@@ -2160,11 +2176,15 @@ ADR 0013.
   removed length, with one `[GF204]` warning. The abort cause keeps its own fit
   (`AbortCauseBudget`). *Not:* the tracker's limit itself, which the budget sits
   under. *Never:* comment cap, size limit.
-- **Canonical task summary** — the single log line every task produces when it
-  leaves the factory, carrying outcome, stage, attempts used, wall time and
-  token usage by model. One renderer serves all modes; the facts are assembled
-  per mode (from the ledger's terminal line in serve/take, from engine events
-  in a manual run). *Not:* the ledger's `runSummary` line, which records a
+- **Canonical task summary** — the one log line a task produces when it
+  leaves the factory, at the end of every **pickup**, carrying the outcome, the
+  stage and its stage attempts (the **attempt** counter of the current visit
+  of that stage), the pickup's rounds, wall time and tokens by model, and the
+  task's rounds and tokens by model — each number under a name that states its
+  scope. One renderer serves all modes, and one construction of the facts
+  serves every assembler; `serve`, `take` and `run` each supply their pickup's
+  outcome and final state (restated by `fix-untruthful-operator-reports`,
+  design D1, D4). *Not:* the ledger's `runSummary` line, which records a
   whole drain run in the machine plane — the canonical task summary is one
   task, in the log plane. *Never:* run summary (that name is taken).
 - **Operator event** — one production WARN or ERROR call site, named by a

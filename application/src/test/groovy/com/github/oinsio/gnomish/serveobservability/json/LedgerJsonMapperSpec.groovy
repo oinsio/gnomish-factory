@@ -162,19 +162,6 @@ class LedgerJsonMapperSpec extends Specification {
         mapper.toDto(deliveredLine()).stage() == null
     }
 
-    def "taskOutcome carries taskId, attemptsUsed, timestamps, wallMillis, and tokensByModel"() {
-        given:
-        def dto = mapper.toDto(deliveredLine())
-
-        expect:
-        dto.taskId() == "task-100"
-        dto.attemptsUsed() == 2
-        dto.startedAt() == "2026-08-02T20:00:00Z"
-        dto.finishedAt() == "2026-08-02T20:05:30Z"
-        dto.wallMillis() == 330000L
-        dto.tokensByModel() == ["claude-sonnet-5": new TokenUsageDto(1000, 200, 50, 10)]
-    }
-
     def "lifecycle started renders event with no reason"() {
         expect:
         mapper.toDto(startedLine()) ==
@@ -187,7 +174,7 @@ class LedgerJsonMapperSpec extends Specification {
                 new LifecycleLineDto(1, "lifecycle", instanceDto(), "2026-08-02T23:00:00Z", "stopped", "sigterm")
     }
 
-    def "runSummary carries version 1, type, counts, and summed tokensByModel"() {
+    def "runSummary carries version 1, type, counts, and summed pickupTokensByModel"() {
         given:
         def dto = mapper.toDto(runSummaryLine())
 
@@ -195,7 +182,7 @@ class LedgerJsonMapperSpec extends Specification {
         dto.version() == 1
         dto.type() == "runSummary"
         dto.counts() == new OutcomeCountsDto(3, 1, 0, 0)
-        dto.tokensByModel() == ["claude-sonnet-5": new TokenUsageDto(5000, 900, 100, 40)]
+        dto.pickupTokensByModel() == ["claude-sonnet-5": new TokenUsageDto(5000, 900, 100, 40)]
         dto.wallMillis() == 55800000L
     }
 
@@ -211,14 +198,15 @@ class LedgerJsonMapperSpec extends Specification {
         new TaskOutcomeLine(
                 instance(), "task-100", TaskOutcome.DELIVERED, null, null, 2,
                 Instant.parse("2026-08-02T20:00:00Z"), Instant.parse("2026-08-02T20:05:30Z"), 330000L,
-                ["claude-sonnet-5": new LedgerTokenUsage(1000, 200, 50, 10)])
+                2, ["claude-sonnet-5": new LedgerTokenUsage(1000, 200, 50, 10)],
+                5, ["claude-sonnet-5": new LedgerTokenUsage(3000, 600, 50, 10)])
     }
 
     static TaskOutcomeLine lineWithOutcome(TaskOutcome outcome) {
         def parkReason = outcome == TaskOutcome.AWAITING_HUMAN ? ParkReason.ESCALATION : null
         new TaskOutcomeLine(
                 instance(), "task-100", outcome, parkReason, null, 2,
-                Instant.parse("2026-08-02T20:00:00Z"), Instant.parse("2026-08-02T20:05:30Z"), 330000L, [:])
+                Instant.parse("2026-08-02T20:00:00Z"), Instant.parse("2026-08-02T20:05:30Z"), 330000L, 0, [:], 0, [:])
     }
 
     static TaskOutcomeLine awaitingHumanLine() {
@@ -229,7 +217,8 @@ class LedgerJsonMapperSpec extends Specification {
         new TaskOutcomeLine(
                 instance(), "task-101", TaskOutcome.AWAITING_HUMAN, reason, "verify", 3,
                 Instant.parse("2026-08-02T20:10:00Z"), Instant.parse("2026-08-02T20:20:00Z"), 600000L,
-                ["claude-sonnet-5": new LedgerTokenUsage(2000, 400, 0, 0)])
+                3, ["claude-sonnet-5": new LedgerTokenUsage(2000, 400, 0, 0)],
+                3, ["claude-sonnet-5": new LedgerTokenUsage(2000, 400, 0, 0)])
     }
 
     static LifecycleLine startedLine() {

@@ -109,10 +109,10 @@ class StateDirectoryWritersSpec extends Specification implements BareGitRepoFixt
         then: 'exactly these commits touched state.json, in this order — no outcome commit among them'
         writes.collect { it.substring(41) } == [
             ServiceCommitMessages.round(RoundStates.roundOf(new AttemptKey('T-1', 'implement', 0))),
-            ServiceCommitMessages.taskEvent(TaskLifecycleEvent.RESUMED),
+            ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED),
             ServiceCommitMessages.round(RoundStates.roundOf(new AttemptKey('T-1', 'implement', 1))),
-            ServiceCommitMessages.taskEvent(TaskLifecycleEvent.APPROVED),
-            ServiceCommitMessages.taskEvent(TaskLifecycleEvent.RESUMED),
+            ServiceCommitMessages.subject(TaskLifecycleEvent.APPROVED),
+            ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED),
         ]
 
         and: 'each lifecycle commit carries exactly the state its transition handed it'

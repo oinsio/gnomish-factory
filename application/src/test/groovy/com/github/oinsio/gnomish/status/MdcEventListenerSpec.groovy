@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.domain.engine.RoundExecutor
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -112,7 +113,7 @@ class MdcEventListenerSpec extends Specification {
         def listener = new MdcEventListener()
 
         when:
-        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0))
+        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 0, UsageSnapshot.EMPTY))
 
         then:
         MDC.get('stage') == 'implement'
@@ -125,7 +126,7 @@ class MdcEventListenerSpec extends Specification {
         def listener = new MdcEventListener()
 
         when:
-        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AwaitingApproval('release'), 0))
+        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AwaitingApproval('release'), 0, UsageSnapshot.EMPTY))
 
         then:
         MDC.get('stage') == 'release'
@@ -138,7 +139,7 @@ class MdcEventListenerSpec extends Specification {
         def listener = new MdcEventListener()
 
         when:
-        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.PipelineEnd(), 0))
+        listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.PipelineEnd(), 0, UsageSnapshot.EMPTY))
 
         then:
         MDC.get('stage') == null

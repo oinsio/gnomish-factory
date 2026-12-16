@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.serve.SlotLedger;
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler;
 import com.github.oinsio.gnomish.serveobservability.InstanceInfo;
 import com.github.oinsio.gnomish.serveobservability.writer.LifecycleLedgerWriter;
 import com.github.oinsio.gnomish.serveobservability.writer.RemoteOutageLedgerWriter;
@@ -39,13 +40,20 @@ final class LedgerWriters {
      *     against; never null
      * @param instance this process's identity, carried on every ledger line; never null
      * @param clock the wall-clock time source for every write point; never null
+     * @param summaries the slot wiring's summary assembler the {@code taskOutcome} lines are
+     *     assembled through (design D3 of fix-untruthful-operator-reports); never null
      */
-    LedgerWriters(RotatingLedgerAppender appender, SlotLedger slotLedger, InstanceInfo instance, InstantSource clock) {
+    LedgerWriters(
+            RotatingLedgerAppender appender,
+            SlotLedger slotLedger,
+            InstanceInfo instance,
+            InstantSource clock,
+            TaskSummaryAssembler summaries) {
         this.appender = appender;
         this.instance = instance;
         this.clock = clock;
         this.lifecycle = new LifecycleLedgerWriter(appender, instance, clock);
-        this.taskOutcome = new TaskOutcomeLedgerWriter(slotLedger, appender, instance, clock);
+        this.taskOutcome = new TaskOutcomeLedgerWriter(slotLedger, appender, instance, clock, summaries);
         this.sweep = new SweepLedgerWriter(appender, instance, clock);
         this.remoteOutage = new RemoteOutageLedgerWriter(appender, instance);
         this.roundOutcome = new RoundOutcomeLedgerWriter(appender, instance, clock);

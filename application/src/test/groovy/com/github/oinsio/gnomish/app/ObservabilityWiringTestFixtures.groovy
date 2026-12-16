@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.serve.LifecycleStateTracker
 import com.github.oinsio.gnomish.app.serve.SlotLedger
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -23,6 +24,7 @@ import com.github.oinsio.gnomish.serveobservability.writer.LedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.RotatingLedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.SnapshotWriter
 import com.github.oinsio.gnomish.serveobservability.writer.TaskOutcomeLedgerWriter
+import com.github.oinsio.gnomish.status.PickupHolder
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
@@ -68,7 +70,7 @@ class ObservabilityWiringTestFixtures {
                 0)
         def appender = new RotatingLedgerAppender(
                 new LedgerAppender(serveDir.resolve('placeholder'), new LedgerJsonMapper()), serveDir, clock)
-        def ledgerWriters = new LedgerWriters(appender, new SlotLedger(1, new VirtualClock()), instance, clock)
+        def ledgerWriters = new LedgerWriters(appender, new SlotLedger(1, new VirtualClock()), instance, clock, new TaskSummaryAssembler(new PickupHolder()))
         if (startSnapshotWriter) {
             snapshotWriter.start()
         }

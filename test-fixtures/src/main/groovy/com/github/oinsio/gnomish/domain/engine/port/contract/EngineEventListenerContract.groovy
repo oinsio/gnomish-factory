@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.RoundExecutor
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.pipeline.Severity
@@ -72,7 +73,7 @@ abstract class EngineEventListenerContract extends Specification implements Port
         def state = TaskState.atStageStart('build')
         def trace = new ToolTrace(key, [])
         [
-            new EngineEvent.RunStarted('TASK-1', new Position.AtStage('build'), 0),
+            new EngineEvent.RunStarted('TASK-1', new Position.AtStage('build'), 0, UsageSnapshot.EMPTY),
             new EngineEvent.AttemptStarted(key),
             new EngineEvent.ExecutionFinished(key, Participants.transform('ghost', ExecutorUsage.none()), new RoundExecutor('ghost', null), new ExecutionResult.Completed()),
             new EngineEvent.CheckStarted(key, new CheckRef(0, UntrustedText.manifest('files_exist'))),

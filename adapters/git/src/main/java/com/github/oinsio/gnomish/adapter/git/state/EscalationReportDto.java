@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.git.state;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.github.oinsio.gnomish.domain.engine.EscalationKind;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -22,19 +23,19 @@ import org.jspecify.annotations.Nullable;
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
 @JsonSubTypes({
-    @JsonSubTypes.Type(value = EscalationReportDto.AttemptsExhausted.class, name = "attemptsExhausted"),
-    @JsonSubTypes.Type(value = EscalationReportDto.DecisionNeeded.class, name = "decisionNeeded"),
-    @JsonSubTypes.Type(value = EscalationReportDto.CannotVerify.class, name = "cannotVerify"),
-    @JsonSubTypes.Type(value = EscalationReportDto.PipelineMismatch.class, name = "pipelineMismatch"),
-    @JsonSubTypes.Type(value = EscalationReportDto.CannotExecute.class, name = "cannotExecute"),
-    @JsonSubTypes.Type(value = EscalationReportDto.BudgetExhausted.class, name = "budgetExhausted")
+    @JsonSubTypes.Type(value = EscalationReportDto.AttemptsExhausted.class, name = EscalationKind.ATTEMPTS_EXHAUSTED),
+    @JsonSubTypes.Type(value = EscalationReportDto.DecisionNeeded.class, name = EscalationKind.DECISION_NEEDED),
+    @JsonSubTypes.Type(value = EscalationReportDto.CannotVerify.class, name = EscalationKind.CANNOT_VERIFY),
+    @JsonSubTypes.Type(value = EscalationReportDto.PipelineMismatch.class, name = EscalationKind.PIPELINE_MISMATCH),
+    @JsonSubTypes.Type(value = EscalationReportDto.CannotExecute.class, name = EscalationKind.CANNOT_EXECUTE),
+    @JsonSubTypes.Type(value = EscalationReportDto.BudgetExhausted.class, name = EscalationKind.BUDGET_EXHAUSTED)
 })
 public sealed interface EscalationReportDto {
 
     /**
      * The resolved attempt limit was hit.
      *
-     * @param type the discriminator, always {@code "attemptsExhausted"}
+     * @param type the discriminator, always {@link EscalationKind#ATTEMPTS_EXHAUSTED}
      * @param limit the resolved attempt limit that was reached
      */
     record AttemptsExhausted(String type, int limit) implements EscalationReportDto {}
@@ -51,7 +52,7 @@ public sealed interface EscalationReportDto {
      * to null. A consult is written as {@code state.json} writes it on a round's stop ({@link
      * StateConsultDto}): the consult has one wire form.
      *
-     * @param type the discriminator, always {@code "decisionNeeded"}
+     * @param type the discriminator, always {@link EscalationKind#DECISION_NEEDED}
      * @param question what the human must decide
      * @param options the candidate answers, free text
      * @param consults the arbiter consults that preceded the escalation, oldest first; possibly empty,
@@ -94,7 +95,7 @@ public sealed interface EscalationReportDto {
     /**
      * An infrastructure failure prevented verifying a check.
      *
-     * @param type the discriminator, always {@code "cannotVerify"}
+     * @param type the discriminator, always {@link EscalationKind#CANNOT_VERIFY}
      * @param check the label of the verify-list check that could not be verified
      * @param reason why the verdict could not be obtained
      * @param details a preserved stack trace or extra detail
@@ -106,7 +107,7 @@ public sealed interface EscalationReportDto {
      * other absent from the document (each omitted when null, so a stale-stage report written before
      * the executor cause existed keeps its bytes).
      *
-     * @param type the discriminator, always {@code "pipelineMismatch"}
+     * @param type the discriminator, always {@link EscalationKind#PIPELINE_MISMATCH}
      * @param staleStage the recorded stage name absent from the pipeline, or null
      * @param executorVersion the executor whose describe version changed since the pin, or null (FR13
      *     of define-executor-contract)
@@ -144,7 +145,7 @@ public sealed interface EscalationReportDto {
      * task.json} stays readable. The denials influence no derived field and never
      * appear in the attempt history.
      *
-     * @param type the discriminator, always {@code "cannotExecute"}
+     * @param type the discriminator, always {@link EscalationKind#CANNOT_EXECUTE}
      * @param cause the failure detail, stack trace preserved
      * @param denials the egress denials of the round that could not execute; possibly
      *     empty, and absent in documents written before the field existed
@@ -160,7 +161,7 @@ public sealed interface EscalationReportDto {
      * A round ended {@code failed/limit}: a bound of the stage was reached (FR7 of
      * define-executor-contract).
      *
-     * @param type the discriminator, always {@code "budgetExhausted"}
+     * @param type the discriminator, always {@link EscalationKind#BUDGET_EXHAUSTED}
      * @param bound the text naming the bound that was reached
      */
     record BudgetExhausted(String type, String bound) implements EscalationReportDto {}

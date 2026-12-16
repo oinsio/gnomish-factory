@@ -11,15 +11,14 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The one pure fold that sums usage (glossary "Usage fold"; design D15 of define-executor-contract):
- * every token and cost addition of the factory's recorded usage lives here. {@link #fold} adds one
- * recorded round's participant entries to a {@link UsageSnapshot}; {@link #foldAll} folds a list of
- * rounds from {@link UsageSnapshot#EMPTY}. The readers that display a sum take it from a snapshot
- * through {@link #byModel}, {@link #total}, {@link #roleTotal}, {@link #unpricedTotal} or {@link
- * #count}, and the places that add beyond one task's rounds go through it as well: {@link
- * #addByModel} for the drain run's summary over several tasks, {@link #sameModel} for one report
- * that names one model twice, {@link #sameRequest} for the tries of one request issued again. No
- * other file adds tokens or cost; {@code UsageFoldOwnerBoundarySpec} in {@code :bootstrap} keeps it so.
+ * The one pure fold that sums usage (glossary "Usage fold"; design D15 of define-executor-contract): every
+ * token and cost addition of the factory's recorded usage lives here. {@link #fold} adds one recorded round's
+ * participant entries to a {@link UsageSnapshot}; {@link #foldAll} folds a list of rounds from {@link
+ * UsageSnapshot#EMPTY}; {@link #since} is its inverse. The readers that display a sum take it through {@link
+ * #byModel}, {@link #total}, {@link #roleTotal}, {@link #unpricedTotal} or {@link #count}, and the places that
+ * add beyond one task's rounds go through it as well: {@link #addByModel} for the drain run's summary over
+ * several tasks, {@link #sameModel} for one report naming one model twice, {@link #sameRequest} for the tries
+ * of one request issued again. No other file adds tokens or cost; {@code UsageFoldOwnerBoundarySpec} keeps it so.
  *
  * <p>{@code through} is the fold's idempotency key: a round whose token equals the snapshot's
  * {@code through} folds to the snapshot unchanged, so a round persisted again after a kill is never
@@ -70,6 +69,11 @@ public final class UsageFold {
         }
         @Nullable RoundToken through = token == null ? snapshot.through() : token;
         return new UsageSnapshot(byRole, new UsageCost(priced, unpriced, complete), snapshot.rounds() + 1, through);
+    }
+
+    /** What {@code after} holds beyond {@code before}, refused if it does not extend it (FR5, NFR-R2). */
+    public static UsageSnapshot since(UsageSnapshot before, UsageSnapshot after) {
+        return UsageDifference.since(before, after);
     }
 
     /** The snapshot of {@code rounds}, oldest first, folded in order from {@link UsageSnapshot#EMPTY}. */

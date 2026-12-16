@@ -8,13 +8,12 @@ import com.github.oinsio.gnomish.domain.engine.CheckResult
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
-import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.ModelUsage
 import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
-import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
-import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.TokenUsage
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -43,21 +42,27 @@ class LoggingEventListenerSpec extends Specification {
         LogCaptureSupport.capture(LoggingEventListener, Level.INFO, emit)
     }
 
-    // NFR-O2: RunStarted logs one INFO line naming position and attemptsUsed
-    def "RunStarted logs one INFO line"() {
+    // NFR-O2 of add-manual-run; D1, D13 clause 2 of fix-untruthful-operator-reports: the run-start
+    //     line names its counter by the stage's scope and renders the position as the attempt line does
+    def "RunStarted logs one INFO line naming the position and stageAttempts: #position"() {
         given:
         def listener = new LoggingEventListener()
 
         when:
         def events = capture {
-            listener.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('implement'), 1))
+            listener.onEvent(new EngineEvent.RunStarted(TASK_ID, position, 1, UsageSnapshot.EMPTY))
         }
 
         then:
         events.size() == 1
         events[0].level == Level.INFO
-        events[0].formattedMessage.contains('run started')
-        events[0].formattedMessage.contains('1')
+        events[0].formattedMessage == "run started: position=${rendered}, stageAttempts=1"
+
+        where:
+        position || rendered
+        new Position.AtStage('implement') || 'implement'
+        new Position.AwaitingApproval('implement') || 'awaitingApproval(implement)'
+        new Position.PipelineEnd() || 'pipelineEnd'
     }
 
     // NFR-O2: AttemptStarted logs one INFO line
@@ -90,6 +95,28 @@ class LoggingEventListenerSpec extends Specification {
         events.size() == 1
         events[0].level == Level.INFO
         events[0].formattedMessage.contains('execution finished')
+    }
+
+    // FR13, D9 as amended again of fix-untruthful-operator-reports: the execution's line names its
+    //     usage per model in UsageText's words, never a record's own toString
+    def "ExecutionFinished names its usage in the one text form: #name"() {
+        when:
+        def usage = Participants.transform('ghost', new ExecutorUsage(null, [], byModel))
+        def events = capture {
+            new LoggingEventListener().onEvent(new EngineEvent.ExecutionFinished(key(), usage, new RoundExecutor('ghost', null), new ExecutionResult.Completed()))
+        }
+
+        then:
+        events.size() == 1
+        events[0].formattedMessage.endsWith(", usage=${rendered}")
+        !events[0].formattedMessage.contains('ModelUsage[')
+        !events[0].formattedMessage.contains('TokenUsage[')
+
+        where:
+        name | byModel || rendered
+        'priced' | ['alpha-model': new ModelUsage(new TokenUsage(1, 2, 3, 4), new BigDecimal('0.0123'))] || '{alpha-model=1/2/3/4 $0.0123}'
+        'unpriced' | ['zeta-model': new ModelUsage(new TokenUsage(5, 6, 7, 8), null)] || '{zeta-model=5/6/7/8 unpriced}'
+        'empty' | [:] || 'unreported'
     }
 
     // NFR-O2: CheckStarted logs one INFO line naming the check's label
@@ -132,41 +159,7 @@ class LoggingEventListenerSpec extends Specification {
         events[0].formattedMessage.contains('(blocking)')
     }
 
-    // NFR-O2: AttemptFinished logs one INFO line naming attemptsUsed
-    def "AttemptFinished logs one INFO line"() {
-        given:
-        def listener = new LoggingEventListener()
-        def newState = TaskState.atStageStart('implement')
-
-        when:
-        def events = capture {
-            listener.onEvent(new EngineEvent.AttemptFinished(key(), newState, new ToolTrace(key(), [])))
-        }
-
-        then:
-        events.size() == 1
-        events[0].level == Level.INFO
-        events[0].formattedMessage.contains('attempt finished')
-        events[0].formattedMessage.contains('attemptsUsed=0')
-    }
-
-    // NFR-O2: TaskFinished logs one INFO line naming the outcome kind
-    def "TaskFinished logs one INFO line"() {
-        given:
-        def listener = new LoggingEventListener()
-        def outcome = new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY)
-
-        when:
-        def events = capture {
-            listener.onEvent(new EngineEvent.TaskFinished(TASK_ID, outcome))
-        }
-
-        then:
-        events.size() == 1
-        events[0].level == Level.INFO
-        events[0].formattedMessage.contains('task finished')
-        events[0].formattedMessage.contains('Completed')
-    }
+    // The attempt line and the run's closing line: LoggingEventListenerOutcomeSpec.
 
     // FR6 of harden-logging-observability: a check label is derived from the target repository's
     //     own .gnomish/ manifest (CheckRef.of -> "command:" + command), so a gnome or an untrusted

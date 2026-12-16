@@ -8,7 +8,6 @@ import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.status.AnchorLog;
 import com.github.oinsio.gnomish.status.TaskSummary;
 import java.time.Duration;
-import java.util.Map;
 import org.slf4j.Logger;
 
 /**
@@ -24,17 +23,21 @@ import org.slf4j.Logger;
  * attributed to the slot class an operator greps for.
  *
  * <p>Implements FR3, FR9 of harden-logging-observability; FR14 of add-sandbox-base-image; FR14 of
- * add-subscription-limit-gate.
+ * add-subscription-limit-gate; FR5, FR8 of fix-untruthful-operator-reports.
  */
 final class SlotOutcomeLog {
 
     private final Logger log;
+    private final TaskSummaryAssembler summaries;
 
     /**
      * @param log the slot runner's own logger, so lines are attributed to the slot; never null
+     * @param summaries the slot wiring's summary assembler, over the process's one pickup holder
+     *     (design D3 of fix-untruthful-operator-reports); never null
      */
-    SlotOutcomeLog(Logger log) {
+    SlotOutcomeLog(Logger log, TaskSummaryAssembler summaries) {
         this.log = log;
+        this.summaries = summaries;
     }
     // record-not-applicable: this class holds a Logger and exposes only side-effecting behavior
     //     (detail/summarize/crashed write log lines) — it has no value semantics for equals/
@@ -128,11 +131,15 @@ final class SlotOutcomeLog {
      * OperatorPreconditionUnmet}/{@code ProviderHeld} assemble to no summary —
      * no run happened, so there is nothing to summarize (the same boundary the ledger draws).
      *
+     * <p>The pickup's baseline and escalation report are read from the holder by the claimed task's
+     * id, without consuming them: the ledger line of the same result reads them too.
+     *
+     * @param claimed the task the slot ran; never null
      * @param result the terminal result to summarize; never null
      * @param wall the slot's wall time; never null
      */
-    void summarize(TakeResult result, Duration wall) {
-        TaskSummary summary = TaskSummaryAssembler.assemble(result, wall);
+    void summarize(TaskRef claimed, TakeResult result, Duration wall) {
+        TaskSummary summary = summaries.assemble(claimed.id(), result, wall);
         if (summary != null) {
             AnchorLog.taskSummary(summary);
         }
@@ -171,6 +178,6 @@ final class SlotOutcomeLog {
                     claimed.id(),
                     crash);
         }
-        AnchorLog.taskSummary(new TaskSummary(TaskSummary.Outcome.ABORTED, null, null, 0, wall, Map.of()));
+        AnchorLog.taskSummary(TaskSummary.withoutState(TaskSummary.Outcome.ABORTED, null, wall));
     }
 }

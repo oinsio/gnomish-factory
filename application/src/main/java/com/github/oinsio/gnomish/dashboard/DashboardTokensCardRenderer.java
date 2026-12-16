@@ -20,7 +20,12 @@ import org.jspecify.annotations.Nullable;
  * <p>Models are rendered in id order rather than in map order, so a refresh
  * cannot reshuffle the rows under a reader's eye (UX3).
  *
- * <p>Implements FR2, FR7, FR9, UX3 of redesign-dashboard.
+ * <p>A window holding {@code taskOutcome} lines of the older format, without {@code
+ * pickupTokensByModel}, says how many in one note below the bars: their outcomes are in the
+ * history's day bars, their tokens in no figure of this block (design D5 of
+ * fix-untruthful-operator-reports). A window of current lines carries no note.
+ *
+ * <p>Implements FR2, FR7, FR9, UX3 of redesign-dashboard; FR7 of fix-untruthful-operator-reports.
  */
 final class DashboardTokensCardRenderer {
 
@@ -36,7 +41,19 @@ final class DashboardTokensCardRenderer {
         } else {
             byModel.forEach((model, usage) -> appendModel(out, model, usage));
         }
+        appendOlderFormatNote(out, history.olderFormatLines());
         out.append("</section>\n");
+    }
+
+    /** One note for the older-format lines the window counted; nothing when there are none (D5). */
+    private static void appendOlderFormatNote(StringBuilder out, int olderFormatLines) {
+        if (olderFormatLines == 0) {
+            return;
+        }
+        out.append("<div class=\"bar-note\">")
+                .append(olderFormatLines)
+                .append(olderFormatLines == 1 ? " line" : " lines")
+                .append(" of an older format added no tokens</div>\n");
     }
 
     /** The heading shows the grand total {@link LedgerAggregator} summed; it adds nothing itself. */

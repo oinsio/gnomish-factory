@@ -21,7 +21,7 @@ class DashboardTokensBlockSpec extends Specification {
     // FR7: the token bar carries the same promise as the outcome bar.
     def "a marginal token class stays visible and the model bar fills exactly"() {
         given: 'one input token against 299 read from cache'
-        def history = new LedgerHistoryView([], ['sonnet': new LedgerTokenUsage(1L, 0L, 0L, 299L)], 300L)
+        def history = new LedgerHistoryView([], ['sonnet': new LedgerTokenUsage(1L, 0L, 0L, 299L)], 300L, 0)
 
         when:
         def html = render(history)
@@ -41,7 +41,7 @@ class DashboardTokensBlockSpec extends Specification {
                 [
                     new DayOutcomeCounts(LocalDate.parse('2026-08-05'), new OutcomeCounts(1, 0, 0, 0), 0, Duration.ZERO)
                 ],
-                [claude: new LedgerTokenUsage(3700, 28_800, 25_600, 4_764_400)], 4_822_500L)
+                [claude: new LedgerTokenUsage(3700, 28_800, 25_600, 4_764_400)], 4_822_500L, 0)
 
         when:
         def html = render(history)
@@ -61,7 +61,7 @@ class DashboardTokensBlockSpec extends Specification {
     // Scenario: observability/dashboard-page / Token bars lead with the cache share
     def "every bar segment comes from the spend palette"() {
         given: 'a mix where all four segments clear one percent and so all four are drawn'
-        def history = new LedgerHistoryView([], [claude: new LedgerTokenUsage(100_000, 200_000, 300_000, 400_000)], 1_000_000L)
+        def history = new LedgerHistoryView([], [claude: new LedgerTokenUsage(100_000, 200_000, 300_000, 400_000)], 1_000_000L, 0)
 
         when:
         def html = render(history)
@@ -81,7 +81,7 @@ class DashboardTokensBlockSpec extends Specification {
     // Scenario: observability/dashboard-page / Model without cache
     def "a model with no cache traffic says the cache is not in use"() {
         given:
-        def history = new LedgerHistoryView([], [claude: new LedgerTokenUsage(10, 5, 0, 0)], 15L)
+        def history = new LedgerHistoryView([], [claude: new LedgerTokenUsage(10, 5, 0, 0)], 15L, 0)
 
         when:
         def html = render(history)
@@ -97,7 +97,7 @@ class DashboardTokensBlockSpec extends Specification {
         def history = new LedgerHistoryView([], [
             zeta: new LedgerTokenUsage(1, 1, 0, 0),
             alpha: new LedgerTokenUsage(1, 1, 0, 0)
-        ], 4L)
+        ], 4L, 0)
 
         when:
         def html = render(history)
@@ -112,7 +112,7 @@ class DashboardTokensBlockSpec extends Specification {
     // window with no finished task renders the grand total alone, with no period.
     def "token usage with no finished tasks renders the grand total without a period"() {
         given:
-        def history = new LedgerHistoryView([], [claude: new LedgerTokenUsage(10, 5, 0, 0)], 15L)
+        def history = new LedgerHistoryView([], [claude: new LedgerTokenUsage(10, 5, 0, 0)], 15L, 0)
 
         when:
         def html = render(history)
@@ -127,13 +127,13 @@ class DashboardTokensBlockSpec extends Specification {
         def history = new LedgerHistoryView([], [
             a: new LedgerTokenUsage(1000, 0, 0, 0),
             b: new LedgerTokenUsage(500, 0, 0, 0)
-        ], 1500L)
+        ], 1500L, 0)
 
         expect:
         render(history).contains('<span class="num" title="1500">1.5K</span>')
 
         and: 'with no models there is no total to state, so the heading carries no meta slot at all'
-        def empty = render(new LedgerHistoryView([], [:], 0L))
+        def empty = render(new LedgerHistoryView([], [:], 0L, 0))
         empty.contains('No token usage recorded yet')
         empty.contains('<h2 class="card__title">Tokens</h2></div>')
     }
@@ -142,9 +142,37 @@ class DashboardTokensBlockSpec extends Specification {
     //     shows the value it is handed and adds nothing across models itself
     def "the heading shows the view's grand total as given, never a sum of its own"() {
         given: 'a total the per-model figures do not add up to, so only a displayed value matches'
-        def history = new LedgerHistoryView([], [a: new LedgerTokenUsage(1, 0, 0, 0)], 2500L)
+        def history = new LedgerHistoryView([], [a: new LedgerTokenUsage(1, 0, 0, 0)], 2500L, 0)
 
         expect:
         render(history).contains('<span class="num" title="2500">2.5K</span>')
+    }
+
+    // FR7 of fix-untruthful-operator-reports (design D5): older lines are said in one note, by count.
+    // Scenario: observability/dashboard-page / An older line is counted and said
+    def "the tokens block says how many lines of an older format added no tokens"() {
+        given: 'older lines that add no tokens, alone or beside current lines that spent some'
+        def history = new LedgerHistoryView([], byModel, total, older)
+
+        when:
+        def html = render(history)
+
+        then: 'the note sits inside the tokens block, after the bars'
+        def block = html.substring(html.indexOf('<section class="card" id="tokens">'))
+        block.substring(0, block.indexOf('</section>')).contains("<div class=\"bar-note\">${note}</div>")
+
+        where:
+        older | byModel | total || note
+        3 | [:] | 0L || '3 lines of an older format added no tokens'
+        3 | [claude: new LedgerTokenUsage(10, 5, 0, 0)] | 15L || '3 lines of an older format added no tokens'
+        1 | [claude: new LedgerTokenUsage(10, 5, 0, 0)] | 15L || '1 line of an older format added no tokens'
+    }
+
+    // FR7 of fix-untruthful-operator-reports (design D5): a window of current lines has no note.
+    // Scenario: observability/dashboard-page / A window of current lines says nothing
+    def "a window of current lines carries no note about an older format"() {
+        expect:
+        !render(new LedgerHistoryView([], [claude: new LedgerTokenUsage(10, 5, 0, 0)], 15L, 0)).contains('older format')
+        !render(new LedgerHistoryView([], [:], 0L, 0)).contains('older format')
     }
 }

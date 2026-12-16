@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.status.json;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.github.oinsio.gnomish.domain.engine.EscalationKind;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -19,19 +20,19 @@ import org.jspecify.annotations.Nullable;
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "type")
 @JsonSubTypes({
-    @JsonSubTypes.Type(value = EscalationDto.AttemptsExhausted.class, name = "attemptsExhausted"),
-    @JsonSubTypes.Type(value = EscalationDto.DecisionNeeded.class, name = "decisionNeeded"),
-    @JsonSubTypes.Type(value = EscalationDto.CannotVerify.class, name = "cannotVerify"),
-    @JsonSubTypes.Type(value = EscalationDto.PipelineMismatch.class, name = "pipelineMismatch"),
-    @JsonSubTypes.Type(value = EscalationDto.CannotExecute.class, name = "cannotExecute"),
-    @JsonSubTypes.Type(value = EscalationDto.BudgetExhausted.class, name = "budgetExhausted")
+    @JsonSubTypes.Type(value = EscalationDto.AttemptsExhausted.class, name = EscalationKind.ATTEMPTS_EXHAUSTED),
+    @JsonSubTypes.Type(value = EscalationDto.DecisionNeeded.class, name = EscalationKind.DECISION_NEEDED),
+    @JsonSubTypes.Type(value = EscalationDto.CannotVerify.class, name = EscalationKind.CANNOT_VERIFY),
+    @JsonSubTypes.Type(value = EscalationDto.PipelineMismatch.class, name = EscalationKind.PIPELINE_MISMATCH),
+    @JsonSubTypes.Type(value = EscalationDto.CannotExecute.class, name = EscalationKind.CANNOT_EXECUTE),
+    @JsonSubTypes.Type(value = EscalationDto.BudgetExhausted.class, name = EscalationKind.BUDGET_EXHAUSTED)
 })
 public sealed interface EscalationDto {
 
     /**
      * The resolved attempt limit was hit.
      *
-     * @param type the discriminator, always {@code "attemptsExhausted"}
+     * @param type the discriminator, always {@link EscalationKind#ATTEMPTS_EXHAUSTED}
      * @param stage the stage the escalation pertains to; {@code null} — not
      *     available from the reachable domain data (see type-level note)
      * @param at ISO-8601 UTC instant of the escalation; {@code null} — not
@@ -44,7 +45,7 @@ public sealed interface EscalationDto {
     /**
      * A human decision was requested.
      *
-     * @param type the discriminator, always {@code "decisionNeeded"}
+     * @param type the discriminator, always {@link EscalationKind#DECISION_NEEDED}
      * @param stage the stage the escalation pertains to; {@code null} — not
      *     available from the reachable domain data (see type-level note)
      * @param at ISO-8601 UTC instant of the escalation; {@code null} — not
@@ -59,7 +60,7 @@ public sealed interface EscalationDto {
     /**
      * An infrastructure failure prevented verifying a check.
      *
-     * @param type the discriminator, always {@code "cannotVerify"}
+     * @param type the discriminator, always {@link EscalationKind#CANNOT_VERIFY}
      * @param stage the stage the escalation pertains to; {@code null} — not
      *     available from the reachable domain data (see type-level note)
      * @param at ISO-8601 UTC instant of the escalation; {@code null} — not
@@ -76,7 +77,7 @@ public sealed interface EscalationDto {
      * The recorded task no longer matches the run: exactly one cause is present, the other omitted
      * (so a stale-stage line written before the executor cause existed keeps its bytes).
      *
-     * @param type the discriminator, always {@code "pipelineMismatch"}
+     * @param type the discriminator, always {@link EscalationKind#PIPELINE_MISMATCH}
      * @param stage the stage the escalation pertains to; {@code null} — not
      *     available from the reachable domain data (see type-level note)
      * @param at ISO-8601 UTC instant of the escalation; {@code null} — not
@@ -117,7 +118,7 @@ public sealed interface EscalationDto {
      * an empty array when the round recorded none, and read as empty in documents
      * written before the field existed. It influences no other field.
      *
-     * @param type the discriminator, always {@code "cannotExecute"}
+     * @param type the discriminator, always {@link EscalationKind#CANNOT_EXECUTE}
      * @param stage the stage the escalation pertains to; {@code null} — not
      *     available from the reachable domain data (see type-level note)
      * @param at ISO-8601 UTC instant of the escalation; {@code null} — not
@@ -134,7 +135,7 @@ public sealed interface EscalationDto {
      * A round ended {@code failed/limit}: a bound of the stage was reached (FR7 of
      * define-executor-contract). The round itself is in the attempt history with its usage.
      *
-     * @param type the discriminator, always {@code "budgetExhausted"}
+     * @param type the discriminator, always {@link EscalationKind#BUDGET_EXHAUSTED}
      * @param stage the stage the escalation pertains to; {@code null} — not
      *     available from the reachable domain data (see type-level note)
      * @param at ISO-8601 UTC instant of the escalation; {@code null} — not

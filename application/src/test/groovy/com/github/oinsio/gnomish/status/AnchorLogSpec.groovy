@@ -1,9 +1,6 @@
 package com.github.oinsio.gnomish.status
 
 import ch.qos.logback.classic.Level
-import ch.qos.logback.classic.spi.ILoggingEvent
-import com.github.oinsio.gnomish.domain.engine.TokenUsage
-import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Path
 import java.time.Duration
@@ -11,7 +8,8 @@ import spock.lang.Specification
 
 /**
  * The operator plane's anchor vocabulary (FR2) and the one canonical task-summary renderer (FR3)
- * of harden-logging-observability. The start-anchor feature is also the banner half of UX1 — the
+ * of harden-logging-observability; the summary line's own features are {@link AnchorLogSummarySpec}'s.
+ * The start-anchor feature is also the banner half of UX1 — the
  * startup line naming instance, WIP limit, grace and intervals; the quiet-console half is
  * {@code HealthyServeCycleLogSpec}'s.
  *
@@ -93,62 +91,5 @@ class AnchorLogSpec extends Specification {
         capture.list.size() == 1
         capture.list[0].level == Level.INFO
         capture.list[0].formattedMessage == 'serve stopping: reason=signal'
-    }
-
-    // FR3: one renderer, every outcome family — each park naming its reason inline
-    def "the summary renders #outcome at #level with its stage, attempts and wall time"() {
-        when:
-        AnchorLog.taskSummary(new TaskSummary(outcome, parkReason, 'implement', 2, Duration.ofSeconds(75), [:]))
-
-        then:
-        capture.list.size() == 1
-        capture.list[0].level == level
-
-        and:
-        String message = capture.list[0].formattedMessage
-        message.contains("task summary: outcome=${outcome.word()}")
-        message.contains('stage=implement')
-        message.contains('attempts=2')
-        message.contains('wall=PT1M15S')
-
-        and: 'FR14: the operator-plane rendering — and only it — carries the catalog code head'
-        message.startsWith(OperatorEvent.TASK_SUMMARY_WORTH_LOOKING_AT.head()) == (level == Level.WARN)
-
-        and: 'a park names its reason inline; every other outcome adds no parenthetical'
-        message.contains(' (') == (parkReason != null)
-        parkReason == null || message.contains("(${parkReason})")
-
-        where:
-        outcome | parkReason | level
-        TaskSummary.Outcome.DELIVERED | null | Level.INFO
-        TaskSummary.Outcome.AWAITING_HUMAN | 'ESCALATION' | Level.INFO
-        TaskSummary.Outcome.AWAITING_HUMAN | 'INFRA' | Level.INFO
-        TaskSummary.Outcome.ABORTED | null | Level.WARN
-        TaskSummary.Outcome.REVOKED | null | Level.WARN
-    }
-
-    // FR3: the pipeline-end position is named, never rendered as a bare null
-    def "a task that finished the pipeline renders its stage as pipelineEnd"() {
-        when:
-        AnchorLog.taskSummary(new TaskSummary(
-                        TaskSummary.Outcome.DELIVERED, null, null, 1, Duration.ofSeconds(3), [:]))
-
-        then:
-        capture.list[0].formattedMessage.contains('stage=pipelineEnd')
-    }
-
-    // FR3: unreported tokens are stated as unreported — never fabricated as zeros
-    def "token usage renders per model, and an empty map says unreported"() {
-        when:
-        AnchorLog.taskSummary(new TaskSummary(
-                        TaskSummary.Outcome.DELIVERED, null, 'review', 1, Duration.ofSeconds(3),
-                        ['sonnet': new TokenUsage(10, 20, 30, 40)]))
-        AnchorLog.taskSummary(new TaskSummary(
-                        TaskSummary.Outcome.DELIVERED, null, 'review', 1, Duration.ofSeconds(3), [:]))
-
-        then:
-        List<ILoggingEvent> events = capture.list
-        events[0].formattedMessage.contains('tokens={sonnet=10/20/30/40}')
-        events[1].formattedMessage.contains('tokens=unreported')
     }
 }

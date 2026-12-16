@@ -138,7 +138,8 @@ final class DashboardPages {
                 appender.append(new TaskOutcomeLine(instance, "PROJ-${100 + 10 * day + n}", outcome,
                         outcome == TaskOutcome.AWAITING_HUMAN ? ParkReason.ESCALATION : null,
                         'implement', 1, finished.minus(Duration.ofMinutes(20)), finished, 1_200_000L,
-                        ['claude-sonnet': new LedgerTokenUsage(42_000L, 9_000L, 15_000L, 180_000L)]))
+                        1, ['claude-sonnet': new LedgerTokenUsage(42_000L, 9_000L, 15_000L, 180_000L)],
+                        1, ['claude-sonnet': new LedgerTokenUsage(42_000L, 9_000L, 15_000L, 180_000L)]))
             }
             dayClock.advance(Duration.ofDays(1))
         }

@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
 import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
 import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
+import com.github.oinsio.gnomish.status.PickupHolder
 import java.time.ZoneOffset
 
 /**
@@ -41,11 +42,11 @@ final class ServeCommands {
             FactoryProperties factoryProperties, ServeProperties serveProperties, TrackerWiring trackerWiring,
             FeedAutomatonStarter starter, SandboxLifecyclePass sandboxLifecyclePass,
             ContainerTakeSupport containerTakeSupport, ConsoleIO errorConsole,
-            SandboxImageReadiness imageReadiness = PASSING_IMAGE) {
+            SandboxImageReadiness imageReadiness = PASSING_IMAGE, PickupHolder pickups = new PickupHolder()) {
         def resolvedClone = RegisteredCloneFixture.provider(clone)
         def scope = RegisteredCloneFixture.projectScope(resolvedClone, factoryProperties)
         def slotWiringFactory = new SlotWiringFactory(
-                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource(), new ProviderHoldLine(ZoneOffset.UTC))
+                assembly, resolvedClone, taskIdMdcKey, containerTakeSupport, trackerWiring.pipelineSource(), new ProviderHoldLine(ZoneOffset.UTC), pickups)
         def runtimeAssembly = new ServeRuntimeAssembly(
                 slotWiringFactory,
                 // One time equipment for the whole daemon, the assembly's, as the root hands its one

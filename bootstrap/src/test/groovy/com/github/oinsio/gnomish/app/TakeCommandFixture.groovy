@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.secrets.fake.MapSecretsProvider
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
+import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 
 /**
  * Shared {@link TakeCommand} construction for the reconcile specs: a real git-backed {@link
@@ -16,6 +17,8 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
  *
  * <p>The optional {@code sandboxLifecyclePass} defaults to {@link SandboxLifecyclePass#NONE}, which
  * every take spec but the startup-sweep one relies on so the sweep call site stays invisible to them.
+ * The optional {@code graphTime} defaults to {@link TakeCommands#slotTime()}; a spec that needs a
+ * pickup later than another (a recovery an hour after a kill) passes a graph time standing there.
  *
  * <p>Nothing here wires a tenure record: {@link TaskGitFixture#real} builds one book per bundle,
  * and the command resolves its tracker through {@code TrackerWiring.resolveTracker}, which
@@ -33,9 +36,10 @@ trait TakeCommandFixture implements AppAssemblyFixture {
             Closure<TakeCommandSeams> seams = { time ->
                 TakeCommandSeams.defaults(time, LiveConsoleIO.onStdout())
             },
-            SandboxLifecyclePass sandboxLifecyclePass = SandboxLifecyclePass.NONE) {
+            SandboxLifecyclePass sandboxLifecyclePass = SandboxLifecyclePass.NONE,
+            TimeEquipment graphTime = TakeCommands.slotTime()) {
         TakeCommands.of(
-                newAssembly(factoryProperties, TakeCommands.slotTime()),
+                newAssembly(factoryProperties, graphTime),
                 TaskGitFixture.real(),
                 clone,
                 'taskId',

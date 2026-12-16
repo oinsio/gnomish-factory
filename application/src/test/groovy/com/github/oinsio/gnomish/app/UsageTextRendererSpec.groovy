@@ -70,6 +70,21 @@ class UsageTextRendererSpec extends Specification {
         RESULTS.values() as Set == AttemptRecord.Result.values()*.name() as Set
     }
 
+    // FR3 of fix-untruthful-operator-reports, D15: the result column is the owner's word, over
+    //     the whole constant set
+    def "the result column writes #result as its owner's word"() {
+        given:
+        def rows = [
+            new UsageRow(attempt(0, result.wire(), 1000, [:]))
+        ]
+
+        expect:
+        renderer.render(rows, fold(rows)).readLines()[1].split(/\s+/)[2] == result.wire()
+
+        where:
+        result << AttemptRecord.Result.values()
+    }
+
     // Scenario: cli/task-inspection / Text usage is a stage and round table with totals
     def "FR14: renders one row per round with summed tokens and wall time, plus a totals line"() {
         given:
@@ -97,8 +112,10 @@ class UsageTextRendererSpec extends Specification {
         lines[2].contains('250') && lines[2].contains('25')
         lines[2].split(/\s+/).contains('18')
 
-        and: 'the totals line is the snapshot: tokens over all rows, cache (3+18)=21, two rounds, unpriced'
-        lines.last() == 'TOTAL: in=350 out=35 cache=21 rounds=2 priced=0 complete=false'
+        and: 'FR13 of fix-untruthful-operator-reports: the totals line is the snapshot in the summary line\'s words'
+        lines.last() == 'Totals: rounds=2, tokens={claude-x=300/30/4/6, claude-y=50/5/5/6};' +
+                ' cost at least $0.0000; cost incomplete: 406 tokens unpriced'
+        !output.contains('TokenUsage[')
     }
 
     def "FR14: an empty history renders 'no rounds recorded' rather than an empty table"() {
@@ -144,7 +161,7 @@ class UsageTextRendererSpec extends Specification {
             '77',
             '700'
         ]
-        lines[2] == 'TOTAL: in=11 out=22 cache=77 rounds=1 priced=0 complete=false'
+        lines[2] == 'Totals: rounds=1, tokens={j=10/20/30/40, m=1/2/3/4}; cost at least $0.0000; cost incomplete: 110 tokens unpriced'
     }
 
     def "FR17: a row whose only entry is a judge vote shows no wall time"() {
@@ -156,6 +173,6 @@ class UsageTextRendererSpec extends Specification {
 
         expect:
         renderer.render([row], fold([row])).readLines()[1].split(/\s+/).last() == '-'
-        renderer.render([row], fold([row])).readLines()[2].endsWith('priced=0.5 complete=true')
+        renderer.render([row], fold([row])).readLines()[2] == 'Totals: rounds=1, tokens={j=1/1/1/1}; cost $0.5000'
     }
 }

@@ -66,20 +66,9 @@ final class GitObjectsTerminalCommits {
      * <p>Kept in sync with {@link TerminalWriteMarker#clearPending}: both read the DTO they
      * rewrite from the tip, clear exactly the {@code trackerWritePending} field and preserve every
      * other envelope field verbatim, so a park reconciled in one mode reads as settled in the
-     * other — and both must label the write {@link TaskLifecycleEvent#RESUMED} for the reason
-     * below.
-     *
-     * <p>Why {@code RESUMED}: this commit records no lifecycle event at all. Its message is the
-     * fixed {@link ServiceCommitMessages#trackerWriteConfirmed()}, never {@code
-     * ServiceCommitMessages.taskEvent(…)}, and nothing reads the message back — the confirm commit
-     * is an audit-trail line, not a parsing contract. The event reaches only two labels: the {@code
-     * GitTaskRepositoryException} thrown on failure and the FR2 anchor line's {@code event=}. The
-     * confirm commit owns no constant of its own because {@link TaskLifecycleEvent} is deliberately
-     * the closed set of writes {@link ServiceCommitMessages#taskEvent} produces a message for
-     * (design D14 of add-git-workflow) — the same reason {@code PushBestEffortTaskLifecycleStore}
-     * labels its push {@code "TRACKER_WRITE_CONFIRMED"} as a plain string rather than an event. So
-     * the constant here is a label, not a claim about what was recorded; giving the confirm commit
-     * an event of its own is a vocabulary change to a port enum, not a local edit.
+     * other — and both name the write {@link TaskLifecycleEvent#WRITE_CONFIRMED}: its read, its
+     * failure, its commit's subject and the anchor line's word (design D6 of
+     * fix-untruthful-operator-reports).
      *
      * @param gitObjects the bare-object facade the registered commit is read through
      * @param writer the lifecycle commit builder bound to this write's timestamp and identity
@@ -94,16 +83,10 @@ final class GitObjectsTerminalCommits {
             log.debug("pending-marker clear for task {} is a no-op: the registered commit carries no envelope", taskId);
             return;
         }
-        TaskJsonDto cleared = writer.readCommitted(taskId, registered, TaskLifecycleEvent.RESUMED)
-                .dto()
-                .withTrackerWritePending(null);
-        writer.build(
-                taskId,
-                PairCommitWrite.Draft.of(
-                        writer.putTaskJson(taskId, cleared, TaskLifecycleEvent.RESUMED),
-                        writer.metadata(taskId, ServiceCommitMessages.trackerWriteConfirmed())),
-                TaskLifecycleEvent.RESUMED,
-                closing);
+        TaskLifecycleEvent event = TaskLifecycleEvent.WRITE_CONFIRMED;
+        TaskJsonDto cleared =
+                writer.readCommitted(taskId, registered, event).dto().withTrackerWritePending(null);
+        writer.commit(taskId, writer.putTaskJson(taskId, cleared, event), event, closing);
     }
 
     /**
@@ -113,10 +96,10 @@ final class GitObjectsTerminalCommits {
      * reading's tip, the register moving to it over the range {@code closing} judged. No other path
      * is edited, so the commit records no outcome and moves no position.
      *
-     * <p>It takes the receipt's label, {@link TaskLifecycleEvent#RESUMED}, for the receipt's reason
-     * (above): the label names this write in the {@code GitTaskRepositoryException} of a failure and
-     * in the anchor line, and decides nothing — {@link TaskLifecycleCommitWriter#build} compares it
-     * with {@code ABORTED} only.
+     * <p>It names {@link TaskLifecycleEvent#INTERRUPTED_DENIALS}: its read, its failure, its
+     * commit's subject and the anchor line's word (design D6 of fix-untruthful-operator-reports).
+     * The event decides nothing — {@link TaskLifecycleCommitWriter#build} compares it with {@code
+     * ABORTED} only.
      *
      * @param gitObjects the bare-object facade the registered commit is read through
      * @param writer the lifecycle commit builder bound to this write's timestamp and identity
@@ -137,21 +120,14 @@ final class GitObjectsTerminalCommits {
             log.debug("denials commit for task {} is not written: the registered commit carries no envelope", taskId);
             return false;
         }
+        TaskLifecycleEvent event = TaskLifecycleEvent.INTERRUPTED_DENIALS;
         Optional<TaskJsonDto> appended = InterruptedRoundDenials.appended(
-                writer.readCommitted(taskId, registered, TaskLifecycleEvent.RESUMED)
-                        .dto(),
-                denials);
+                writer.readCommitted(taskId, registered, event).dto(), denials);
         if (appended.isEmpty()) {
             log.debug("denials commit for task {} is not written: the list already holds every entry", taskId);
             return false;
         }
-        writer.build(
-                taskId,
-                PairCommitWrite.Draft.of(
-                        writer.putTaskJson(taskId, appended.get(), TaskLifecycleEvent.RESUMED),
-                        writer.metadata(taskId, ServiceCommitMessages.interruptedDenials())),
-                TaskLifecycleEvent.RESUMED,
-                closing);
+        writer.commit(taskId, writer.putTaskJson(taskId, appended.get(), event), event, closing);
         return true;
     }
 
@@ -159,8 +135,9 @@ final class GitObjectsTerminalCommits {
      * Removes {@code .gnomish-task/} from the tip in one commit, leaving every prior commit
      * reachable as the audit trail. The tip is tested for the directory, the thing this step
      * removes, rather than any single file inside it, so an already-cleaned branch is a no-op; the
-     * FR2 anchor line ({@code task lifecycle commit written for task {}: event={}}) is logged by
-     * {@link TaskLifecycleCommitWriter#build} after the commit lands (harden-logging-observability).
+     * FR2 anchor line of harden-logging-observability is logged by {@link LifecycleAnchor}, called from
+     * {@link TaskLifecycleCommitWriter#build} after the commit lands, naming {@link
+     * TaskLifecycleEvent#CLEANUP} by the word the commit's subject carries.
      *
      * @param gitObjects the bare-object facade the tip is read through
      * @param writer the lifecycle commit builder bound to this write's timestamp and identity
@@ -176,12 +153,7 @@ final class GitObjectsTerminalCommits {
             log.debug("cleanup commit for task {} is a no-op: the tip carries no envelope", taskId);
             return;
         }
-        writer.build(
-                taskId,
-                PairCommitWrite.Draft.of(
-                        List.of(new TreeEdit.DeletePath(EnvelopePaths.DIR_NAME)),
-                        writer.metadata(taskId, ServiceCommitMessages.cleanup())),
-                TaskLifecycleEvent.COMPLETED,
-                closing);
+        writer.commit(
+                taskId, List.of(new TreeEdit.DeletePath(EnvelopePaths.DIR_NAME)), TaskLifecycleEvent.CLEANUP, closing);
     }
 }

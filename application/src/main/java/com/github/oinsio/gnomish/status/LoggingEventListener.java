@@ -25,13 +25,11 @@ import org.slf4j.LoggerFactory;
  * "stdout belongs to the dialog" requires.
  *
  * <p>The {@code taskId}/{@code stage}/{@code attempt} MDC keys are already set by the time this
- * listener runs (task 8.2, {@link MdcEventListener}), so a line's own message deliberately does not
- * repeat them; each message instead carries the payload specific to its event kind, kept to a
- * short, genuinely useful summary rather than a dump of the full record (e.g. {@code
- * AttemptFinished} logs {@code newState.attemptsUsed()}, not the whole {@code TaskState}). The one
- * exception is an arbiter consult's line ({@link EngineEvent.ArbiterConsulted}), which spells the
- * task, the stage and the round in its message although the MDC carries them: NFR-O1 of
- * add-decision-arbiter names them as fields of the line itself (design D17 as amended at task 8.3).
+ * listener runs (task 8.2, {@link MdcEventListener}), so most lines carry only the payload of their
+ * event kind, a short summary rather than a dump of the record. Two spell the key in the message
+ * although the MDC carries it: an arbiter consult's line (NFR-O1 of add-decision-arbiter, design D17
+ * as amended at task 8.3) and the attempt line, which names the attempt that finished (FR3 of
+ * fix-untruthful-operator-reports) — the MDC's {@code attempt} already names the next one.
  *
  * <p>A check's {@code label} is not the factory's own text: {@link
  * com.github.oinsio.gnomish.domain.engine.CheckRef#of} derives it from the target repository's
@@ -47,7 +45,7 @@ import org.slf4j.LoggerFactory;
  * <p>Implements NFR-O2 of add-manual-run; NFR-O2, UX3 of define-executor-contract; NFR-O1, UX1 of
  * migrate-verify-to-executor-contract; NFR-C2, UX3 of extract-agent-round-runner; FR6 of
  * harden-verification-integrity (a finished check's line names its severity); NFR-O1 of
- * add-decision-arbiter (an arbiter consult's line).
+ * add-decision-arbiter (an arbiter consult's line); FR3, FR8, FR9 of fix-untruthful-operator-reports.
  */
 public final class LoggingEventListener implements EngineEventListener {
 
@@ -56,7 +54,7 @@ public final class LoggingEventListener implements EngineEventListener {
     /** How the round line spells a value the round has none of. */
     private static final String ABSENT = "-";
 
-    /** The characters of the gnome's question a consult's line quotes. */
+    /** The characters of the gnome's question a consult's line and a decision request's line quote. */
     static final int REQUEST_EXCERPT_CHARS = 512;
 
     /**
@@ -72,7 +70,10 @@ public final class LoggingEventListener implements EngineEventListener {
     public void onEvent(EngineEvent event) {
         switch (event) {
             case EngineEvent.RunStarted started ->
-                log.info("run started: position={}, attemptsUsed={}", started.position(), started.attemptsUsed());
+                log.info(
+                        "run started: position={}, stageAttempts={}",
+                        OutcomeLines.position(started.position()),
+                        started.attemptsUsed());
             case EngineEvent.AttemptStarted started -> log.info("attempt started: {}", started.key());
             case EngineEvent.ExecutionFinished finished -> logExecutionFinished(finished);
             case EngineEvent.CheckStarted started ->
@@ -92,14 +93,21 @@ public final class LoggingEventListener implements EngineEventListener {
                         finished.result().checkRef().label().forLog(),
                         finished.result().verdict().getClass().getSimpleName(),
                         finished.result().severity().wire());
-            case EngineEvent.AttemptFinished finished ->
-                log.info(
-                        "attempt finished: attemptsUsed={}", finished.newState().attemptsUsed());
+            case EngineEvent.AttemptFinished finished -> log.info("{}", OutcomeLines.attemptFinished(finished));
             case EngineEvent.ArbiterConsulted consulted -> logConsulted(consulted);
-            case EngineEvent.TaskFinished finished ->
-                log.info(
-                        "task finished: outcome={}",
-                        finished.outcome().getClass().getSimpleName());
+            case EngineEvent.TaskFinished finished -> logTaskFinished(finished);
+        }
+    }
+
+    /**
+     * The run's closing line and, for a decision request, the question's line (FR8, FR9 of
+     * fix-untruthful-operator-reports), both rendered by {@link OutcomeLines}.
+     */
+    private void logTaskFinished(EngineEvent.TaskFinished finished) {
+        log.info("{}", OutcomeLines.taskFinished(finished.outcome()));
+        String question = OutcomeLines.question(finished.taskId(), finished.outcome(), REQUEST_EXCERPT_CHARS);
+        if (question != null) {
+            log.info("{}", question);
         }
     }
 
@@ -111,14 +119,14 @@ public final class LoggingEventListener implements EngineEventListener {
      * the key a resume took from its pending record, as the ledger does (UX3, NFR-C2 of
      * extract-agent-round-runner): a {@code run} has no ledger, so this line is where its operator
      * reads a re-driven {@code start} or a resumed poll. The executor's version, a reported bound and
-     * a key are its own text and leave through their log exit.
+     * a key are its own text and leave through their log exit; the usage is {@link UsageText}'s (D9).
      */
     private void logExecutionFinished(EngineEvent.ExecutionFinished finished) {
         var status = finished.status();
         var bound = RoundOutcomeWords.bound(status);
         log.info(
                 "execution finished: executor={}, protocolVersion={}, role={}, status={}, class={}, bound={},"
-                        + " pendingKey={}, resumedKey={}, wallTime={}, byModel={}",
+                        + " pendingKey={}, resumedKey={}, wallTime={}, usage={}",
                 RoundOutcomeWords.executorForLog(finished.executor()),
                 orDash(RoundOutcomeWords.protocolVersion(finished.executor())),
                 RoundOutcomeWords.STAGE_ROLE,
@@ -127,8 +135,8 @@ public final class LoggingEventListener implements EngineEventListener {
                 bound == null ? ABSENT : bound.forLog(),
                 keyForLog(finished.pendingKey()),
                 keyForLog(finished.resumedKey()),
-                finished.usage().wallTime(),
-                finished.usage().byModel());
+                orDash(finished.usage().wallTime()),
+                UsageText.usage(finished.usage().byModel()));
     }
 
     /**

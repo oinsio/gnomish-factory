@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git;
 
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import java.nio.file.Path;
 import org.slf4j.Logger;
@@ -31,7 +32,8 @@ import org.slf4j.LoggerFactory;
  * one atomic push ({@link ClosingPush}).
  *
  * <p>Implements FR1, FR2, NFR-O1, NFR-R1 of fix-lifecycle-push; FR8, NFR-O2, UX3 of
- * bound-subprocess-commands; FR13 of tighten-spec-contract.
+ * bound-subprocess-commands; FR13 of tighten-spec-contract; FR1, FR2 of
+ * fix-untruthful-operator-reports.
  */
 final class LifecyclePush {
 
@@ -49,11 +51,12 @@ final class LifecyclePush {
      * Pushes {@code branch} best-effort right after {@code event}'s commit landed on it.
      *
      * @param taskId the task whose lifecycle commit was just recorded, for the WARN context
-     * @param event the lifecycle event that produced the commit, for the WARN context
+     * @param event the lifecycle event that produced the commit; the WARN names it by its word, as
+     *     the commit's subject and anchor line do (design D6 of fix-untruthful-operator-reports)
      * @param repo the clone the push runs from; never null
      * @param branch the task branch name; never blank
      */
-    void pushAfter(String taskId, String event, Path repo, String branch) {
+    void pushAfter(String taskId, TaskLifecycleEvent event, Path repo, String branch) {
         if (!origin.isConfigured(repo)) {
             return;
         }
@@ -65,7 +68,7 @@ final class LifecyclePush {
                     outcome,
                     taskId,
                     branch,
-                    event,
+                    event.word(),
                     result.stderr().forLog());
         }
     }

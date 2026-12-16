@@ -18,9 +18,14 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.serve.*
 import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
+import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
+import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
+import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -34,6 +39,8 @@ import com.github.oinsio.gnomish.serveobservability.writer.LedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.RotatingLedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.SnapshotWriter
 import com.github.oinsio.gnomish.status.AnchorLog
+import com.github.oinsio.gnomish.status.PickupBaseline
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.status.TaskSummary
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Files
@@ -108,7 +115,7 @@ class ServeShutdownWiringSpec extends Specification implements BareGitRepoFixtur
         def wiring = new SlotWiring(
                 assembly, TaskGitFixture.real(), registeredClone, 'taskId', new AbortFuse(abortHandler, 3), [],
                 ContainerTakeSupportFixture.hostOnly(), new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch('main')), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch('main')), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()), new PickupHolder())
         new TakeSlotRunner(
                 wiring, new RunOrder(cloneDir, null, pipeline(), false),
                 tracker, INSTANCE, DaemonConditionsFixture.closed())
@@ -193,7 +200,7 @@ class ServeShutdownWiringSpec extends Specification implements BareGitRepoFixtur
                 tempDir.resolve(ledgerPrefix), clock)
         snapshotWriter.start()
         new ObservabilityWiring(
-                lifecycleTracker, snapshotWriter, new LedgerWriters(appender, new SlotLedger(1, new VirtualClock()), instance, clock), clock)
+                lifecycleTracker, snapshotWriter, new LedgerWriters(appender, new SlotLedger(1, new VirtualClock()), instance, clock, new TaskSummaryAssembler(new PickupHolder())), clock)
     }
 
     private static Snapshot fixtureSnapshot(LifecycleStateTracker tracker) {
@@ -647,9 +654,10 @@ class ServeShutdownWiringSpec extends Specification implements BareGitRepoFixtur
         OrderedExit.install({ }, { async.stop() }, {})
 
         and: "a drain whose in-flight slot writes its terminal summary as the drain kills the tree"
-        def summary = new TaskSummary(
-                TaskSummary.Outcome.ABORTED, null, 'build', 1, Duration.ofSeconds(4),
-                ['model-x': new TokenUsage(120, 45, 10, 5)])
+        def totals = Snapshots.executed(['model-x': new TokenUsage(120, 45, 10, 5)])
+        def summary = TaskSummary.of(TaskSummary.Outcome.ABORTED, null, null,
+                new TaskState(new Position.AtStage('build'), 1, [], totals, ExecutorVersions.none()),
+                PickupBaseline.noEngineRun(totals), Duration.ofSeconds(4))
         def shutdown = newShutdown({
             ->
             try (var ignored = MdcAwareThread.taskScope(IN_FLIGHT_TASK)) {
@@ -678,7 +686,7 @@ class ServeShutdownWiringSpec extends Specification implements BareGitRepoFixtur
         summaryLine.startsWith("taskId=${IN_FLIGHT_TASK} ")
         summaryLine.contains('outcome=aborted')
         summaryLine.contains('stage=build')
-        summaryLine.contains('attempts=1')
+        summaryLine.contains('stageAttempts=1')
 
         and: "in that order — the anchor opens the teardown, the drain's own lines follow it"
         lines.findIndexOf {

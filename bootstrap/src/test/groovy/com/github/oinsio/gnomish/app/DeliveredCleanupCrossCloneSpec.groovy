@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.git.DivergedBranchException
 import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
@@ -66,12 +67,12 @@ class DeliveredCleanupCrossCloneSpec extends Specification {
         def lost = b.footprint()
         lost.tip == lost.register
         lost.tip != delivered
-        b.subjectOf(b.projectDir, lost.tip) == ServiceCommitMessages.cleanup()
+        b.subjectOf(b.projectDir, lost.tip) == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
         warnings.list.size() == 1
 
         and: "origin holds A's one cleanup commit and its register"
         lost.originTip == delivered && lost.originRegister == delivered
-        a.gitOutput(a.origin, 'log', '--format=%s', delivered).readLines().count(ServiceCommitMessages.cleanup()) == 1
+        a.gitOutput(a.origin, 'log', '--format=%s', delivered).readLines().count(ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)) == 1
 
         when: "B's next claimless pass"
         def quiet = LogCaptureSupport.attach('com.github.oinsio.gnomish', Level.WARN)
@@ -145,8 +146,8 @@ class DeliveredCleanupCrossCloneSpec extends Specification {
         then: "B's head, its register, origin's branch and origin's register name one cleanup commit"
         b.shape() == 'Delivered'
         converged.subMap('register', 'originTip', 'originRegister').values().toSet() == [converged.tip] as Set
-        b.subjects().count(ServiceCommitMessages.cleanup()) == 1
-        b.subjectOf(b.projectDir, converged.tip) == ServiceCommitMessages.cleanup()
+        b.subjects().count(ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)) == 1
+        b.subjectOf(b.projectDir, converged.tip) == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
 
         and: 'the third run writes nothing'
         b.footprint() == converged

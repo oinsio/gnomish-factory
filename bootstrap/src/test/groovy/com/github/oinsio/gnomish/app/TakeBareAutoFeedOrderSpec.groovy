@@ -32,7 +32,7 @@ class TakeBareAutoFeedOrderSpec extends TakeBareAutoSpecBase {
         def bareAuto = newBareAuto()
 
         when:
-        def result = bareAuto.run(new RunOrder(cloneDir, null, pipeline(), false), tracker, INSTANCE)
+        def result = bareAuto.run(new RunOrder(cloneDir, null, pipeline(), false), tracker, INSTANCE).result()
 
         then:
         1 * tracker.claim(new TaskRef('PROJ-2'), INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
@@ -52,7 +52,7 @@ class TakeBareAutoFeedOrderSpec extends TakeBareAutoSpecBase {
         def bareAuto = newBareAuto(1, headPick())
 
         when:
-        def result = bareAuto.run(new RunOrder(cloneDir, null, pipeline(), false), tracker, INSTANCE)
+        def result = bareAuto.run(new RunOrder(cloneDir, null, pipeline(), false), tracker, INSTANCE).result()
 
         then:
         0 * tracker.claim(*_)
@@ -86,7 +86,7 @@ class TakeBareAutoFeedOrderSpec extends TakeBareAutoSpecBase {
         def bareAuto = newBareAuto(1, headPick())
 
         when:
-        def result = bareAuto.run(new RunOrder(cloneDir, null, pipeline(), false), tracker, INSTANCE)
+        def result = bareAuto.run(new RunOrder(cloneDir, null, pipeline(), false), tracker, INSTANCE).result()
 
         then:
         0 * tracker.claim(*_)
@@ -109,7 +109,7 @@ class TakeBareAutoFeedOrderSpec extends TakeBareAutoSpecBase {
         def bareAuto = newBareAuto(UNLIMITED_WIP, headPick(2))
 
         when:
-        def result = bareAuto.run(new RunOrder(cloneDir, null, pipeline(), false), tracker, INSTANCE)
+        def result = bareAuto.run(new RunOrder(cloneDir, null, pipeline(), false), tracker, INSTANCE).result()
 
         then:
         1 * tracker.claim(new TaskRef('PROJ-3'), INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))

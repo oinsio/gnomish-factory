@@ -1,9 +1,8 @@
 package com.github.oinsio.gnomish.serveobservability;
 
-import com.github.oinsio.gnomish.app.take.TakeResult;
-import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.TokenUsage;
 import com.github.oinsio.gnomish.domain.engine.UsageFold;
+import com.github.oinsio.gnomish.status.TaskSummary;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -15,19 +14,18 @@ import java.util.Map;
  * drain-only attachment; an ordinary {@code serve} run never attaches one, so nothing
  * accumulates and no {@code runSummary} line can ever be built for a standing stop (FR13).
  *
- * <p>Mirrors {@link TaskOutcomeLineAssembler}'s vocabulary derivation from {@link TakeResult}
- * (design D6): only the four variants carrying a {@code finalState} — {@code Delivered}, {@code
- * AwaitingHuman}, {@code Aborted}, {@code Revoked} — contribute; {@code EmptyQueue}/{@code
- * Skipped}/{@code InfrastructureUnavailable}/{@code OperatorPreconditionUnmet}/{@code ProviderHeld}
- * are no-ops, matching "engine run happened iff spend
- * happened". The tokens are each task's usage snapshot per model, added across the tasks by the
- * one {@link UsageFold} (design D15 of define-executor-contract), never by a sum of this class's
- * own. {@link #counts()} and
- * {@link #tokensByModel()} are read once, at the {@code runSummary} write point, when the drain
- * run completes — the ledger is never read back to build them (design D5).
+ * <p>A consumer of the pickup's usage (design D5 as amended, D11 row 2 of
+ * fix-untruthful-operator-reports): it is fed the {@link TaskSummary} of each slot result — the
+ * one the result's {@code taskOutcome} line is assembled from — counts it by its outcome, and adds
+ * its {@link TaskSummary#pickupUsage()} per model through the one {@link UsageFold}, never by a sum
+ * of this class's own. A task with rounds recorded before the run, or one parked, returned and
+ * taken again within it, therefore books on the run only what each pickup spent. A result with no
+ * summary (no engine run) is never handed here. {@link #counts()} and {@link
+ * #pickupTokensByModel()} are read once, at the {@code runSummary} write point, when the drain run
+ * completes — the ledger is never read back to build them (design D5 of add-serve-observability).
  *
  * <p>Implements FR13, D6 of add-serve-observability; FR17 of define-executor-contract; FR14 of
- * add-subscription-limit-gate.
+ * add-subscription-limit-gate; FR15 of fix-untruthful-operator-reports.
  */
 public final class RunSummaryAccumulator {
 
@@ -35,45 +33,24 @@ public final class RunSummaryAccumulator {
     private int awaitingHuman;
     private int aborted;
     private int revoked;
-    private Map<String, TokenUsage> tokensByModel = Map.of();
+    private Map<String, TokenUsage> pickupTokensByModel = Map.of();
 
     /**
-     * Records {@code result}'s contribution to the run's totals, or does nothing for {@link
-     * TakeResult.EmptyQueue}/{@link TakeResult.Skipped}/{@link TakeResult.InfrastructureUnavailable}/{@link
-     * TakeResult.OperatorPreconditionUnmet}/{@link TakeResult.ProviderHeld}.
-     * Safe to call from any number of concurrently-finishing slot threads.
+     * Records {@code summary}'s contribution to the run's totals: one count for its outcome and its
+     * pickup's tokens. A summary without a state (design D14 of fix-untruthful-operator-reports)
+     * adds its count and no tokens, since its pickup usage is empty. Safe to call from any number
+     * of concurrently-finishing slot threads.
      *
-     * @param result the slot's terminal result; never null
+     * @param summary the summary of the slot's terminal result; never null
      */
-    public synchronized void record(TakeResult result) {
-        TaskState finalState =
-                switch (result) {
-                    case TakeResult.Delivered r -> {
-                        delivered++;
-                        yield r.finalState();
-                    }
-                    case TakeResult.AwaitingHuman r -> {
-                        awaitingHuman++;
-                        yield r.finalState();
-                    }
-                    case TakeResult.Aborted r -> {
-                        aborted++;
-                        yield r.finalState();
-                    }
-                    case TakeResult.Revoked r -> {
-                        revoked++;
-                        yield r.finalState();
-                    }
-                    case TakeResult.EmptyQueue _,
-                            TakeResult.Skipped _,
-                            TakeResult.InfrastructureUnavailable _,
-                            TakeResult.OperatorPreconditionUnmet _,
-                            TakeResult.ProviderHeld _ -> null;
-                };
-        if (finalState == null) {
-            return;
+    public synchronized void record(TaskSummary summary) {
+        switch (summary.outcome()) {
+            case DELIVERED -> delivered++;
+            case AWAITING_HUMAN -> awaitingHuman++;
+            case ABORTED -> aborted++;
+            case REVOKED -> revoked++;
         }
-        tokensByModel = UsageFold.addByModel(tokensByModel, UsageFold.byModel(finalState.totals()));
+        pickupTokensByModel = UsageFold.addByModel(pickupTokensByModel, UsageFold.byModel(summary.pickupUsage()));
     }
 
     /** A snapshot of the outcome counters accumulated so far; never null. */
@@ -81,10 +58,10 @@ public final class RunSummaryAccumulator {
         return new OutcomeCounts(delivered, awaitingHuman, aborted, revoked);
     }
 
-    /** A snapshot of the token sums accumulated so far, keyed by model id; never null. */
-    public synchronized Map<String, LedgerTokenUsage> tokensByModel() {
+    /** A snapshot of the pickups' token sums accumulated so far, keyed by model id; never null. */
+    public synchronized Map<String, LedgerTokenUsage> pickupTokensByModel() {
         var ledger = new LinkedHashMap<String, LedgerTokenUsage>();
-        tokensByModel.forEach((model, usage) -> ledger.put(model, LedgerTokenUsage.of(usage)));
+        pickupTokensByModel.forEach((model, usage) -> ledger.put(model, LedgerTokenUsage.of(usage)));
         return Map.copyOf(ledger);
     }
 }

@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git
 
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import spock.lang.Specification
 
@@ -21,10 +22,10 @@ class ClaimEpochTrailerSpec extends Specification {
     // FR13: the subject stays verbatim — SnapshotTipCheck and the cleanup search match it exactly
     def "leaves the subject line untouched"() {
         when:
-        def stamped = ClaimEpochTrailer.stamp(ServiceCommitMessages.cleanup(), new ClaimEpoch(9))
+        def stamped = ClaimEpochTrailer.stamp(ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP), new ClaimEpoch(9))
 
         then:
-        stamped.readLines().first() == ServiceCommitMessages.cleanup()
+        stamped.readLines().first() == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
     }
 
     // FR13: a writer holding no claim writes the message it always wrote

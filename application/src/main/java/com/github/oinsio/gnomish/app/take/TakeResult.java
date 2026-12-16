@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.run.ProviderHold;
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The runner-level result of one {@code take} run (design D2): {@link Delivered} —
@@ -80,12 +81,14 @@ public sealed interface TakeResult
      *
      * <p>Implements FR18, D3 of add-tracker-port.
      *
-     * @param finalState the final task state the engine returned; never null
+     * @param finalState the final task state the engine returned, or the state the task branch
+     *     records for a park outside the engine (a quarantine, a tripped abort fuse); null when no
+     *     recorded state could be read (design D14 of fix-untruthful-operator-reports)
      * @param reason why the task was parked; never null
      * @param report finished text describing the situation and the return path;
      *     never blank
      */
-    record AwaitingHuman(TaskState finalState, ParkReason reason, String report) implements TakeResult {
+    record AwaitingHuman(@Nullable TaskState finalState, ParkReason reason, String report) implements TakeResult {
 
         public AwaitingHuman {
             report = requireNonBlankText(report, "report");
@@ -99,10 +102,12 @@ public sealed interface TakeResult
      *
      * <p>Implements D3 of add-tracker-port.
      *
-     * @param finalState the last known task state; never null
+     * @param finalState the last known task state: the engine's, or the state the task branch
+     *     records for a crash outside the engine; null when no recorded state could be read
+     *     (design D14 of fix-untruthful-operator-reports)
      * @param cause description of what went wrong, carried; never blank
      */
-    record Aborted(TaskState finalState, UntrustedText cause) implements TakeResult {
+    record Aborted(@Nullable TaskState finalState, UntrustedText cause) implements TakeResult {
 
         public Aborted {
             cause = requireNonBlank(cause, "cause");

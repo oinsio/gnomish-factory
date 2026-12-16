@@ -172,7 +172,7 @@ tracker:
 
         and: 'the canonical summary closes it, carrying the terminal facts (FR3, UX2)'
         story.last().startsWith('task summary: outcome=delivered')
-        story.last().contains('attempts=')
+        story.last().contains('stageAttempts=')
         story.last().contains('wall=')
         story.last().contains('tokens=')
 

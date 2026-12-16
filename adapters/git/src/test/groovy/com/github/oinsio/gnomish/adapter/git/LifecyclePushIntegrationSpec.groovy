@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.git
 import ch.qos.logback.classic.spi.ILoggingEvent
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
 import com.github.oinsio.gnomish.app.port.TrackerWrite
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
@@ -79,7 +80,7 @@ class LifecyclePushIntegrationSpec extends Specification implements LifecyclePus
         remoteTip() == Optional.of(localTip())
 
         and: 'UX1: that tip is the cleanup commit — the PR diff carries no .gnomish-task files'
-        gitOutput(cloneDir, 'log', '-1', '--format=%s', "refs/heads/${BRANCH}") == ServiceCommitMessages.cleanup()
+        gitOutput(cloneDir, 'log', '-1', '--format=%s', "refs/heads/${BRANCH}") == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
         gitOutput(cloneDir, 'ls-tree', '--name-only', "refs/heads/${BRANCH}") == 'a.txt'
 
         where:
@@ -112,7 +113,7 @@ class LifecyclePushIntegrationSpec extends Specification implements LifecyclePus
         localTip() != outcomeCommit
         gitOutput(cloneDir, 'rev-parse', "refs/heads/${BRANCH}^") == outcomeCommit
         remoteTip() == Optional.of(localTip())
-        gitOutput(cloneDir, 'log', '-1', '--format=%s', "refs/heads/${BRANCH}") == ServiceCommitMessages.cleanup()
+        gitOutput(cloneDir, 'log', '-1', '--format=%s', "refs/heads/${BRANCH}") == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
 
         where:
         mode << ['host', 'sandbox']
@@ -140,7 +141,7 @@ class LifecyclePushIntegrationSpec extends Specification implements LifecyclePus
         events.isEmpty()
 
         and: 'the work is still durably recorded locally — durability never depended on the push'
-        gitOutput(local, 'log', '-1', '--format=%s', "refs/heads/${BRANCH}") == ServiceCommitMessages.cleanup()
+        gitOutput(local, 'log', '-1', '--format=%s', "refs/heads/${BRANCH}") == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
 
         where:
         mode << ['host', 'sandbox']

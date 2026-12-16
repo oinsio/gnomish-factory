@@ -9,7 +9,7 @@ import spock.lang.Unroll
 /**
  * FR2 of add-git-workflow (design D14, proposal Q1): the machine-recognizable
  * commit-message scheme for service commits made by the git adapter — round,
- * task lifecycle event, salvage, cleanup. A human/audit aid, not a parser's
+ * task lifecycle event (cleanup included), salvage. A human/audit aid, not a parser's
  * input (D14); this spec only pins down the exact text.
  */
 class ServiceCommitMessagesSpec extends Specification {
@@ -26,45 +26,53 @@ class ServiceCommitMessagesSpec extends Specification {
         'plan' | 12 | 'gnomish: round plan#12'
     }
 
+    // FR1, FR2 of fix-untruthful-operator-reports (design D6): the three service writes keep their
+    // subjects byte for byte under events of their own; only a literal here pins each text
     @Unroll
-    def "FR2: taskEvent(#event) == #expected"() {
+    def "FR2: subject(#event) == #expected and #event.word() == #word"() {
         expect:
-        ServiceCommitMessages.taskEvent(event) == expected
+        ServiceCommitMessages.subject(event) == expected
+        event.word() == word
 
         where:
-        event | expected
-        TaskLifecycleEvent.STARTED | 'gnomish: task started'
-        TaskLifecycleEvent.RESUMED | 'gnomish: task resumed'
-        TaskLifecycleEvent.APPROVED | 'gnomish: task approved'
-        TaskLifecycleEvent.COMPLETED | 'gnomish: task completed'
-        TaskLifecycleEvent.PAUSED | 'gnomish: task paused'
-        TaskLifecycleEvent.ESCALATED | 'gnomish: task escalated'
-        TaskLifecycleEvent.ABORTED | 'gnomish: task aborted'
-        TaskLifecycleEvent.ADMITTED | 'gnomish: task admitted'
+        event | expected | word
+        TaskLifecycleEvent.STARTED | 'gnomish: task started' | 'started'
+        TaskLifecycleEvent.RESUMED | 'gnomish: task resumed' | 'resumed'
+        TaskLifecycleEvent.APPROVED | 'gnomish: task approved' | 'approved'
+        TaskLifecycleEvent.COMPLETED | 'gnomish: task completed' | 'completed'
+        TaskLifecycleEvent.PAUSED | 'gnomish: task paused' | 'paused'
+        TaskLifecycleEvent.ESCALATED | 'gnomish: task escalated' | 'escalated'
+        TaskLifecycleEvent.ABORTED | 'gnomish: task aborted' | 'aborted'
+        TaskLifecycleEvent.ADMITTED | 'gnomish: task admitted' | 'admitted'
+        TaskLifecycleEvent.CLEANUP | 'gnomish: cleanup' | 'cleanup'
+        TaskLifecycleEvent.WRITE_CONFIRMED | 'gnomish: task write-confirmed' | 'write-confirmed'
+        TaskLifecycleEvent.INTERRUPTED_DENIALS | 'gnomish: task interrupted-denials' | 'interrupted-denials'
     }
 
-    def "FR2: taskEvent is total over every TaskLifecycleEvent constant, with no gaps"() {
+    // Scenario: git/git-task-persistence / No lifecycle event is left without a subject
+    @Unroll
+    def "FR1: #event has one subject, ending with its own word, that no other event shares"() {
+        given:
+        def subject = ServiceCommitMessages.subject(event)
+        def others = TaskLifecycleEvent.values().findAll { it != event }
+
         expect:
-        TaskLifecycleEvent.values().every { event ->
-            def message = ServiceCommitMessages.taskEvent(event)
-            message.startsWith('gnomish: task ') && message.length() > 'gnomish: task '.length()
+        subject.startsWith('gnomish: ')
+        subject.endsWith(' ' + event.word())
+        others.every { ServiceCommitMessages.subject(it) != subject }
+        others.every {
+            it.word() != event.word()
         }
+
+        where:
+        event << TaskLifecycleEvent.values().toList()
     }
 
-    def "FR2: salvage() is the fixed constant string"() {
+    def "FR2: salvage() is the fixed constant string, and no lifecycle event's subject"() {
         expect:
         ServiceCommitMessages.salvage() == 'gnomish: salvage'
-    }
-
-    def "FR2: cleanup() is the fixed constant string"() {
-        expect:
-        ServiceCommitMessages.cleanup() == 'gnomish: cleanup'
-    }
-
-    // FR10 of add-claim-heartbeat: the callers' specs compare the tip's subject with this method,
-    // so only a literal here pins the message itself
-    def "FR10: trackerWriteConfirmed() is the fixed constant string"() {
-        expect:
-        ServiceCommitMessages.trackerWriteConfirmed() == 'gnomish: task write-confirmed'
+        TaskLifecycleEvent.values().every {
+            ServiceCommitMessages.subject(it) != ServiceCommitMessages.salvage()
+        }
     }
 }

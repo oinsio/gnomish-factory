@@ -20,6 +20,8 @@ import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
+import com.github.oinsio.gnomish.status.CompositeEngineEventListener;
+import com.github.oinsio.gnomish.status.PickupHolder;
 import com.github.oinsio.gnomish.status.SummaryAccumulatorListener;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -94,6 +96,11 @@ public final class ManualRunAssembly implements RunAssembly {
     // The composition root's host workspace realization (finding F119, design D12 of
     // tighten-spec-contract): every host run path opens its worktree through workspaceAt.
     final WorkspaceFactory workspaces;
+    // Attached by withRunSummary (design D3 of fix-untruthful-operator-reports): the process's one
+    // pickup holder, which the run-summary copy's listener composite fans into and its drive clears
+    // at the start of every manual run. Null on the plain assembly take and serve receive: their
+    // pickups start at the claim, through the slot wiring's own reference to the same holder.
+    final @Nullable PickupHolder runPickups;
 
     /**
      * The dominant construction: no extra engine listener, no sandbox pieces, no host-git
@@ -122,10 +129,16 @@ public final class ManualRunAssembly implements RunAssembly {
         this.pipelineSource = null;
         this.decisionLog = null;
         this.conditions = ConditionWiring.NONE;
+        this.runPickups = null;
     }
 
-    /** Copy construction: {@code base}'s collaborators carried over, the optional seams {@code seams}'. */
+    /** Copy construction: {@code base}'s collaborators and pickup holder carried over, the optional seams {@code seams}'. */
     private ManualRunAssembly(ManualRunAssembly base, ManualRunSeams seams) {
+        this(base, seams, base.runPickups);
+    }
+
+    /** Copy construction with the run's pickup holder attached (see {@link #withRunSummary}). */
+    private ManualRunAssembly(ManualRunAssembly base, ManualRunSeams seams, @Nullable PickupHolder runPickups) {
         this.systemConsoleIO = base.systemConsoleIO;
         this.errorConsole = base.errorConsole;
         this.checks = base.checks;
@@ -140,6 +153,7 @@ public final class ManualRunAssembly implements RunAssembly {
         this.pipelineSource = seams.pipelineSource;
         this.decisionLog = seams.decisionLog;
         this.conditions = seams.conditions;
+        this.runPickups = runPickups;
     }
 
     /**
@@ -158,22 +172,54 @@ public final class ManualRunAssembly implements RunAssembly {
 
     /**
      * Returns the copy every manual path runs on — in-place, git, container, and both resumes —
-     * which also carries a fresh {@link SummaryAccumulatorListener} (FR3, design D3 of
-     * harden-logging-observability). A manual run has no terminal {@code TakeResult} to map, so the
-     * engine's own run bookend is where its summary comes from, which is one seam rather than five
-     * entry points each remembering. The tracker-driven subcommands ({@code take}, {@code serve})
-     * get the plain assembly: they emit the canonical summary from their terminal result, and a
-     * run-level listener doing it too would state the same outcome twice.
+     * which also carries the process's {@link PickupHolder} and a {@link SummaryAccumulatorListener}
+     * reading it (FR3, design D3 of harden-logging-observability; D3 of
+     * fix-untruthful-operator-reports), the holder first in the composite. A manual run has no
+     * terminal {@code TakeResult} to map, so the engine's own run bookend is where its summary
+     * comes from, which is one seam rather than five entry points each remembering. The
+     * tracker-driven subcommands ({@code take}, {@code serve}) get the plain assembly: they emit
+     * the canonical summary from their terminal result, and a run-level listener doing it too
+     * would state the same outcome twice.
      *
-     * <p>The one place that derivation is spelled: both beans that hold a manual-run copy ({@link
-     * ManualRunConfiguration#manualRunners}, {@link ManualRunConfiguration#manualRunDrive}) take it
-     * from here. Each gets its own listener instance; one invocation runs one path, so exactly one
-     * of them ever observes a run.
+     * <p>The one place that derivation is spelled: {@link
+     * ManualRunConfiguration#runSummaryAssembly} builds it once, and both holders of a manual-run
+     * copy ({@link ManualRunConfiguration#manualRunners}, {@link
+     * ManualRunConfiguration#manualRunDrive}) receive that bean.
      *
-     * @return a new assembly identical but for the added summary listener; never null
+     * @param pickups the process's one pickup holder; never null
+     * @return a new assembly identical but for the added listeners and the attached holder; never
+     *     null
      */
-    ManualRunAssembly withRunSummary() {
-        return withExtraListener(new SummaryAccumulatorListener());
+    ManualRunAssembly withRunSummary(PickupHolder pickups) {
+        return new ManualRunAssembly(
+                this,
+                new ManualRunSeams(
+                        new CompositeEngineEventListener(List.of(pickups, new SummaryAccumulatorListener(pickups))),
+                        sandbox,
+                        hostGitPush,
+                        hostRun,
+                        pipelineSource,
+                        decisionLog,
+                        conditions),
+                pickups);
+    }
+
+    /**
+     * Starts the pickup of a manual run of {@code taskId} (design D3 of
+     * fix-untruthful-operator-reports; glossary "Pickup": the start of {@code run}): the attached
+     * holder drops what an earlier run of the same task left in this process. Called by {@link
+     * ManualRunDrive} before any engine run of the invocation can start. Unattached is a wiring
+     * fault of the invocation, not a per-task condition, so it refuses loudly, as {@link
+     * #bindTaskTier} does.
+     *
+     * @param taskId the engine task id of the run; never null
+     */
+    void pickupStarted(String taskId) {
+        if (runPickups == null) {
+            throw new IllegalStateException("no PickupHolder attached to this assembly: every manual run"
+                    + " drives the run-summary copy, which withRunSummary built");
+        }
+        runPickups.pickupStarted(taskId);
     }
 
     /**

@@ -37,6 +37,7 @@ import com.github.oinsio.gnomish.sandbox.environment.OwnershipMode
 import com.github.oinsio.gnomish.sandbox.environment.RunOwnership
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedDockerObjects
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 
@@ -162,6 +163,6 @@ final class UnsettledExitWorld {
         new SlotWiring(assembly, gitFault(git), registered(),
                 'taskId', new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [],
                 new ContainerTakeSupport(selector, factory), new ClaimTenure(ClaimBeat.NONE, lossFlag),
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(baseBranch)), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(baseBranch)), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()), new PickupHolder())
     }
 }

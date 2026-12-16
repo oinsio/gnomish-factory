@@ -4,16 +4,14 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.serve.OccupiedSlot;
 import com.github.oinsio.gnomish.app.serve.SlotLedger;
 import com.github.oinsio.gnomish.app.take.TakeResult;
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.serveobservability.InstanceInfo;
-import com.github.oinsio.gnomish.serveobservability.TaskOutcome;
 import com.github.oinsio.gnomish.serveobservability.TaskOutcomeLine;
 import com.github.oinsio.gnomish.serveobservability.TaskOutcomeLineAssembler;
 import java.io.IOException;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,6 +42,7 @@ public final class TaskOutcomeLedgerWriter {
     private final RotatingLedgerAppender appender;
     private final InstanceInfo instance;
     private final InstantSource clock;
+    private final TaskSummaryAssembler summaries;
 
     /**
      * @param slotLedger the same slot registry the finishing slot's caller has not yet released
@@ -51,13 +50,20 @@ public final class TaskOutcomeLedgerWriter {
      * @param appender the shared ledger append point every line is written through; never null
      * @param instance this factory instance's identity, carried on every written line; never null
      * @param clock supplies {@code finishedAt} for every write; never null
+     * @param summaries the slot wiring's summary assembler, over the process's one pickup holder
+     *     (design D3 of fix-untruthful-operator-reports); never null
      */
     public TaskOutcomeLedgerWriter(
-            SlotLedger slotLedger, RotatingLedgerAppender appender, InstanceInfo instance, InstantSource clock) {
+            SlotLedger slotLedger,
+            RotatingLedgerAppender appender,
+            InstanceInfo instance,
+            InstantSource clock,
+            TaskSummaryAssembler summaries) {
         this.slotLedger = slotLedger;
         this.appender = appender;
         this.instance = instance;
         this.clock = clock;
+        this.summaries = summaries;
     }
 
     /**
@@ -71,8 +77,8 @@ public final class TaskOutcomeLedgerWriter {
     public void write(TaskRef claimed, TakeResult result) {
         append(
                 claimed,
-                (startedAt, finishedAt) ->
-                        TaskOutcomeLineAssembler.assemble(instance, claimed.id(), result, startedAt, finishedAt));
+                (startedAt, finishedAt) -> TaskOutcomeLineAssembler.assemble(
+                        summaries, instance, claimed.id(), result, startedAt, finishedAt));
     }
 
     /**
@@ -86,17 +92,8 @@ public final class TaskOutcomeLedgerWriter {
     public void writeCrashed(TaskRef claimed) {
         append(
                 claimed,
-                (startedAt, finishedAt) -> new TaskOutcomeLine(
-                        instance,
-                        claimed.id(),
-                        TaskOutcome.ABORTED,
-                        null,
-                        null,
-                        0,
-                        startedAt,
-                        finishedAt,
-                        Duration.between(startedAt, finishedAt).toMillis(),
-                        Map.of()));
+                (startedAt, finishedAt) ->
+                        TaskOutcomeLineAssembler.crashed(instance, claimed.id(), startedAt, finishedAt));
     }
 
     /** The one append path: the slot's start, the line {@code assemble} builds, the one append. */

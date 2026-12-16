@@ -1,7 +1,9 @@
 package com.github.oinsio.gnomish.dashboard
 
+import com.github.oinsio.gnomish.serveobservability.LedgerTokenUsage
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
 import com.github.oinsio.gnomish.serveobservability.OutcomeCounts
+import com.github.oinsio.gnomish.testsupport.TaskOutcomeLedgerLines
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -118,7 +120,7 @@ class LedgerAggregatorSpec extends Specification {
         thrown(ArithmeticException)
     }
 
-    def "tokensByModel sums cacheCreation and cacheRead across lines for the same model, not just input/output"() {
+    def "the tokens sum cacheCreation and cacheRead across lines for the same model, not just input/output"() {
         given:
         writeLedgerFile(TODAY, [
             taskOutcomeLine('delivered', [claude: [input: 1, output: 1, cacheCreation: 100, cacheRead: 40]]),
@@ -165,8 +167,8 @@ class LedgerAggregatorSpec extends Specification {
     def "a taskOutcome line with an unknown or missing outcome is skipped, not a crash"() {
         given: 'a line written by a hypothetical newer factory version, plus one missing outcome, around a good line'
         writeLedgerFile(TODAY, [
-            '{"version":1,"type":"taskOutcome","outcome":"escalated","tokensByModel":{}}',
-            '{"version":1,"type":"taskOutcome","tokensByModel":{}}',
+            '{"version":1,"type":"taskOutcome","outcome":"escalated","pickupTokensByModel":{}}',
+            '{"version":1,"type":"taskOutcome","pickupTokensByModel":{}}',
             taskOutcomeLine('delivered', [claude: [input: 9, output: 4, cacheCreation: 0, cacheRead: 0]])
         ])
 
@@ -252,11 +254,10 @@ class LedgerAggregatorSpec extends Specification {
         Files.writeString(file, content, StandardCharsets.UTF_8)
     }
 
-    private static String taskOutcomeLine(String outcome, Map<String, Map<String, Long>> tokensByModel) {
-        String tokens = tokensByModel.collect { model, usage ->
-            "\"${model}\":{\"input\":${usage.input},\"output\":${usage.output}," +
-            "\"cacheCreation\":${usage.cacheCreation ?: 0},\"cacheRead\":${usage.cacheRead ?: 0}}"
-        }.join(',')
-        return "{\"version\":1,\"type\":\"taskOutcome\",\"outcome\":\"${outcome}\",\"tokensByModel\":{${tokens}}}"
+    /** A current line through the real mapper (FR7 of fix-untruthful-operator-reports): the pickup's tokens. */
+    private static String taskOutcomeLine(String outcome, Map<String, Map<String, Long>> pickupTokens) {
+        TaskOutcomeLedgerLines.line(outcome, pickupTokens.collectEntries { model, usage ->
+            [(model): new LedgerTokenUsage(usage.input, usage.output, usage.cacheCreation ?: 0L, usage.cacheRead ?: 0L)]
+        } as Map<String, LedgerTokenUsage>)
     }
 }

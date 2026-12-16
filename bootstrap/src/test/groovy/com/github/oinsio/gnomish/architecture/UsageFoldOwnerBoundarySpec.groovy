@@ -31,12 +31,13 @@ class UsageFoldOwnerBoundarySpec extends Specification {
 
     private static final String OWNER = 'domain/src/main/java/com/github/oinsio/gnomish/domain/engine/UsageFold.java'
     private static final String DASHBOARD = 'application/src/main/java/com/github/oinsio/gnomish/dashboard/'
-    private static final String AGGREGATOR = DASHBOARD + 'LedgerAggregator.java'
+    /** The history window's tokens, moved out of {@code LedgerAggregator} by task 4.2 of fix-untruthful-operator-reports. */
+    private static final String AGGREGATOR = DASHBOARD + 'HistoryTokens.java'
 
     /** The reasons an exemption may give; one that gives none of them is a finding. */
     static final List<String> REASONS = ['dashboard: ', 'release: ']
 
-    private static final String DAY_VIEW = 'dashboard: the day view adds the ledger lines\' own tokensByModel, ' +
+    private static final String DAY_VIEW = 'dashboard: the history adds the ledger lines\' own pickupTokensByModel, ' +
     'snapshots the fold already produced, over JSON with no domain types (the one exemption D10 names)'
 
     private static final String KIND = '(?:input|output|cacheCreation|cacheRead)'

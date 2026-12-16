@@ -44,7 +44,10 @@ public final class Engine {
             EnginePorts ports) {
         var listener = ports.listener();
         var resumed = resumedFrom(state);
-        Events.emit(listener, new EngineEvent.RunStarted(context.taskId(), resumed.position(), resumed.attemptsUsed()));
+        Events.emit(
+                listener,
+                new EngineEvent.RunStarted(
+                        context.taskId(), resumed.position(), resumed.attemptsUsed(), resumed.totals()));
         var outcome =
                 switch (new EnginePreflight(definition, ports).admit(context, state)) {
                     case EnginePreflight.Admission.Ended(var ended) -> ended;

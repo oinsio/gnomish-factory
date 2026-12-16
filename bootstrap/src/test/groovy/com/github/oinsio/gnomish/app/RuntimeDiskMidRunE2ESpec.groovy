@@ -11,7 +11,9 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
+import com.github.oinsio.gnomish.app.take.RecordedStateRead
 import com.github.oinsio.gnomish.app.take.TakeCrashAbort
+import com.github.oinsio.gnomish.app.take.TakeQuarantinePark
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
@@ -92,7 +94,9 @@ class RuntimeDiskMidRunE2ESpec extends Specification {
         ContainerE2eDocker.taskObjects(world.taskId + '-v').isEmpty()
 
         when: 'the claimed run ends on it'
-        def result = new ClaimedRunFailureDispatch(new TakeCrashAbort(new AbortFuse(new AbortHandler(tracker, new VirtualClock()), 3)), ProviderHoldFixture.recorder(tracker, new VirtualClock()))
+        def states = new RecordedStateRead(TaskGitFixture.real().store())
+        def result = new ClaimedRunFailureDispatch(new TakeCrashAbort(new AbortFuse(new AbortHandler(tracker, new VirtualClock()), 3), states),
+                new TakeQuarantinePark(states), ProviderHoldFixture.recorder(tracker, new VirtualClock()))
                 .onFailure(new TakeOrder(new RunOrder(world.cloneDir, null, new PipelineDefinition('1', new AutonomyLimits(3), []), false),
                 tracker.fetchTask(ref()), tracker, INSTANCE), refused)
 

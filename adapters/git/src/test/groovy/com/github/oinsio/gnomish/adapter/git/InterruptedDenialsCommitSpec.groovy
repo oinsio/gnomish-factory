@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
@@ -101,7 +102,7 @@ class InterruptedDenialsCommitSpec extends Specification implements BareGitRepoF
         def tip = rev(HEAD)
         rev(tip + '^') == below
         rev(REGISTER) == tip
-        gitOutput(clone, 'log', '-1', '--format=%s', tip) == ServiceCommitMessages.interruptedDenials()
+        gitOutput(clone, 'log', '-1', '--format=%s', tip) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
 
         and: 'task.json is the only path it changed, and the list holds the denial with its identity'
         gitOutput(clone, 'diff', '--name-only', below, tip) == '.gnomish-task/task.json'

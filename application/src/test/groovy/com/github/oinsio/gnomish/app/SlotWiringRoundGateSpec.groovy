@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.GatedRound
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig
+import com.github.oinsio.gnomish.status.PickupHolder
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -56,7 +57,7 @@ class SlotWiringRoundGateSpec extends Specification implements RunChainFakes {
             }
         }
         new SlotWiringFactory(plain, RegisteredCloneFixture.provider(CLONE), 'taskId', ContainerTakeSupportFixture.hostOnly(),
-                Stub(PipelineSource), new ProviderHoldLine(ZoneOffset.UTC))
+                Stub(PipelineSource), new ProviderHoldLine(ZoneOffset.UTC), new PickupHolder())
     }
 
     private BoundTracker bound() {

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.status
 
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import spock.lang.Specification
 
@@ -12,7 +13,7 @@ import spock.lang.Specification
  */
 class CompositeEngineEventListenerSpec extends Specification {
 
-    private static final EngineEvent EVENT = new EngineEvent.RunStarted('task-1', new Position.AtStage('build'), 0)
+    private static final EngineEvent EVENT = new EngineEvent.RunStarted('task-1', new Position.AtStage('build'), 0, UsageSnapshot.EMPTY)
 
     def "onEvent delivers the event to every listener, in list order"() {
         given:

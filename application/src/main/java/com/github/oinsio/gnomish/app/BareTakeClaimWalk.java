@@ -55,13 +55,15 @@ record BareTakeClaimWalk(
 
     /**
      * Selects claim candidates from {@code readyTasks} and walks them (see class javadoc): returns
-     * the {@link TakeResult} of the one claimed-and-worked task, or a terminal empty/skip result
-     * when no candidate could be claimed.
+     * the {@link TakeResult} of the one claimed-and-worked task beside its {@link
+     * com.github.oinsio.gnomish.app.port.tracker.TaskRef}, or a terminal empty/skip result with no
+     * ref when no candidate could be claimed (design D3 of fix-untruthful-operator-reports, as
+     * amended: the claimed task reaches the summary as a value).
      *
      * @param conditions the folded view of the provider conditions this run read once: a task held
      *     by a condition in force here is not a candidate (FR9 of add-subscription-limit-gate)
      */
-    TakeResult resolve(
+    BareTakeResult resolve(
             RunOrder run,
             Tracker tracker,
             InstanceId instanceId,
@@ -71,7 +73,7 @@ record BareTakeClaimWalk(
         List<ReadyTask> candidates = selection.candidates(readyTasks, conditions, clock.instant(), openFrontCount);
 
         if (candidates.isEmpty()) {
-            return emptyCandidatesResult(readyTasks, openFrontCount, conditions);
+            return BareTakeResult.unclaimed(emptyCandidatesResult(readyTasks, openFrontCount, conditions));
         }
 
         for (ReadyTask candidate : candidates) {
@@ -93,14 +95,15 @@ record BareTakeClaimWalk(
                 AnchorLog.claimAcquired(candidate.ref().id(), 0, 1);
                 // The order for an already-claimed task is assembled by its one owner (FR6 of
                 // collapse-composition-roots), shared with the serve slot runner.
-                return claimAndWork.workClaimed(run, candidate.ref(), tracker, instanceId);
+                return BareTakeResult.claimed(
+                        candidate.ref(), claimAndWork.workClaimed(run, candidate.ref(), tracker, instanceId));
             }
             // Held: another instance won the race for this entry between the feed read and this
             // claim attempt — fall through to the next eligible candidate (see class javadoc).
         }
-        return new TakeResult.Skipped(
+        return BareTakeResult.unclaimed(new TakeResult.Skipped(
                 UntrustedText.factory("every eligible task in the queue was already claimed by another instance —"
-                        + " nothing to take this run"));
+                        + " nothing to take this run")));
     }
 
     /**
@@ -111,13 +114,13 @@ record BareTakeClaimWalk(
      * exit 0.
      *
      * @param conditions the run's folded view; {@link ProviderConditionView#holdsEveryModel()} is true
-     * @return the empty-queue result
+     * @return the empty-queue result, which claimed nothing
      */
-    TakeResult heldEveryModel(ProviderConditionView conditions) {
+    BareTakeResult heldEveryModel(ProviderConditionView conditions) {
         log.info(
                 "bare take: nothing eligible: a provider condition covering every model is in force: {}",
                 named(conditions.inForce()));
-        return new TakeResult.EmptyQueue();
+        return BareTakeResult.unclaimed(new TakeResult.EmptyQueue());
     }
 
     /**

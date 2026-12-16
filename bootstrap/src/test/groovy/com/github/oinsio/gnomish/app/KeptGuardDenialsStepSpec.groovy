@@ -145,7 +145,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         support.taskRepository().resumeFrom(TASK, TaskState.atStageStart('build'))
 
         then: 'the denials commit stands on the park and was the tip when the box was removed'
-        subjectAt(afterSettlement) == ServiceCommitMessages.interruptedDenials()
+        subjectAt(afterSettlement) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
         gitOutput(cloneDir, 'rev-parse', afterSettlement + '^').trim() == parked
         tipAtRemoval == afterSettlement
         keptBoxRemoved()
@@ -154,7 +154,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         pushed == afterSettlement
 
         and: 'the resume commit stands on it, and the record carries the denial with its identity'
-        subjectAt(taskTip()) == ServiceCommitMessages.taskEvent(TaskLifecycleEvent.RESUMED)
+        subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED)
         gitOutput(cloneDir, 'rev-parse', taskTip() + '^').trim() == afterSettlement
         with(support.readTaskJson().interruptedRoundDenials()) {
             it*.finding()*.message() == [DENIED]
@@ -176,7 +176,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         support.salvageLeftovers(TASK)
 
         then:
-        subjectAt(taskTip()) == ServiceCommitMessages.interruptedDenials()
+        subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
         support.readTaskJson().interruptedRoundDenials()*.finding()*.message() == [DENIED]
         tipAtRemoval == taskTip()
         keptBoxRemoved()
@@ -195,7 +195,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
 
         then:
         pending == null
-        subjectAt(taskTip()) == ServiceCommitMessages.interruptedDenials()
+        subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
         support.readTaskJson().interruptedRoundDenials()*.finding()*.message() == [DENIED]
         tipAtRemoval == taskTip()
         keptBoxRemoved()
@@ -230,7 +230,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         support.disposeExistingEnvironment()
 
         then:
-        subjectAt(taskTip()) == ServiceCommitMessages.interruptedDenials()
+        subjectAt(taskTip()) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
         gitOutput(cloneDir, 'rev-parse', taskTip() + '^').trim() == before
         support.readTaskJson().interruptedRoundDenials()*.finding()*.message() == [DENIED]
         keptBoxRemoved()

@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.status.json;
 
 import com.github.oinsio.gnomish.domain.engine.Denial;
+import com.github.oinsio.gnomish.domain.engine.EscalationKind;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
@@ -20,8 +21,12 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * corrupt the document {@code ConsoleIO.printMachine} exists to keep verbatim. The exit is the
  * document, not a helper: nothing outside this switch reads a carrier through it.
  *
+ * <p>The {@code type} of every variant is {@link EscalationKind#word(EscalationReport)}, the one
+ * owner of the kind's word, which the state file's {@code TaskEscalationMapper} writes too (design
+ * D7 of fix-untruthful-operator-reports, as amended).
+ *
  * <p>Implements FR11, M3 of add-manual-run; FR3 of type-untrusted-text; FR7 of
- * define-executor-contract.
+ * define-executor-contract; FR8 of fix-untruthful-operator-reports.
  */
 @UntrustedExit
 final class EscalationMapper {
@@ -31,10 +36,10 @@ final class EscalationMapper {
     static EscalationDto toDto(EscalationReport report) {
         return switch (report) {
             case EscalationReport.AttemptsExhausted exhausted ->
-                new EscalationDto.AttemptsExhausted("attemptsExhausted", null, null, exhausted.limit());
+                new EscalationDto.AttemptsExhausted(EscalationKind.word(report), null, null, exhausted.limit());
             case EscalationReport.DecisionNeeded decisionNeeded ->
                 new EscalationDto.DecisionNeeded(
-                        "decisionNeeded",
+                        EscalationKind.word(report),
                         null,
                         null,
                         decisionNeeded.question().raw(),
@@ -43,7 +48,7 @@ final class EscalationMapper {
                                 .toList());
             case EscalationReport.CannotVerify cannotVerify ->
                 new EscalationDto.CannotVerify(
-                        "cannotVerify",
+                        EscalationKind.word(report),
                         null,
                         null,
                         cannotVerify.check().label().raw(),
@@ -53,10 +58,14 @@ final class EscalationMapper {
                 switch (pipelineMismatch.cause()) {
                     case MismatchCause.StaleStage stale ->
                         new EscalationDto.PipelineMismatch(
-                                "pipelineMismatch", null, null, stale.stage().raw(), null);
+                                EscalationKind.word(report),
+                                null,
+                                null,
+                                stale.stage().raw(),
+                                null);
                     case MismatchCause.ExecutorVersion changed ->
                         new EscalationDto.PipelineMismatch(
-                                "pipelineMismatch",
+                                EscalationKind.word(report),
                                 null,
                                 null,
                                 null,
@@ -70,14 +79,17 @@ final class EscalationMapper {
                 // itself (FR2 of fix-denial-attribution-durability), through the one
                 // finding shape a check's findings and an attempt's denials already use.
                 new EscalationDto.CannotExecute(
-                        "cannotExecute",
+                        EscalationKind.word(report),
                         null,
                         null,
                         cannotExecute.cause().raw(),
                         AttemptMapper.toFindings(Denial.findings(cannotExecute.denials())));
             case EscalationReport.BudgetExhausted budgetExhausted ->
                 new EscalationDto.BudgetExhausted(
-                        "budgetExhausted", null, null, budgetExhausted.bound().raw());
+                        EscalationKind.word(report),
+                        null,
+                        null,
+                        budgetExhausted.bound().raw());
         };
     }
 }

@@ -54,18 +54,22 @@ public sealed interface EngineEvent
     String taskId();
 
     /**
-     * A run started: the resolved {@link Position} and the {@code attemptsUsed} count
-     * already burned in the current stage. A run-level bookend that fires for every
+     * A run started: the resolved {@link Position}, the {@code attemptsUsed} count
+     * already burned in the current stage, and the task's usage {@code totals} the run
+     * starts from — the baseline a pickup's usage is the difference from (design D2 of
+     * fix-untruthful-operator-reports). A run-level bookend that fires for every
      * run, including a position at {@code PipelineEnd} or a pre-flight mismatch (D7),
      * so it carries {@code taskId} rather than an {@link AttemptKey}.
      *
-     * <p>Implements FR12 of add-stage-engine.
+     * <p>Implements FR12 of add-stage-engine; FR5 of fix-untruthful-operator-reports.
      *
      * @param taskId the run-correlating task id; never blank
      * @param position the resolved pipeline position; never null
      * @param attemptsUsed attempts already burned in the current stage; never negative
+     * @param totals the task's recorded usage when the run started; {@link UsageSnapshot#EMPTY}
+     *     for a task no round has run for; never null
      */
-    record RunStarted(String taskId, Position position, int attemptsUsed) implements EngineEvent {
+    record RunStarted(String taskId, Position position, int attemptsUsed, UsageSnapshot totals) implements EngineEvent {
 
         public RunStarted {
             taskId = requireNonBlank(taskId, "taskId");

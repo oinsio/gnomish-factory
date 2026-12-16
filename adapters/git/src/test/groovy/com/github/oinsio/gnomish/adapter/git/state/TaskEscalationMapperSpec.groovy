@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git.state
 
+import com.github.oinsio.gnomish.domain.engine.EscalationKind
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.status.StatusReportReferenceFixture
@@ -67,5 +68,23 @@ class TaskEscalationMapperSpec extends Specification {
 
         where:
         report << StatusReportReferenceFixture.referenceEscalations()
+    }
+
+    // FR8 of fix-untruthful-operator-reports (D7 as amended, D11 row 3): the state file writes the
+    //     owner's word, and its discriminator reads it back as the same kind, for every permitted kind
+    def "the state file writes each kind's type as EscalationKind.word and reads it back as that kind"() {
+        given:
+        def mapper = TaskStateJson.mapper()
+        def samples = StatusReportReferenceFixture.referenceEscalations()
+
+        expect: 'every permitted kind of EscalationReport is covered'
+        samples*.class as Set == EscalationReport.permittedSubclasses as Set
+
+        and:
+        samples.each { report ->
+            def json = mapper.writeValueAsString(TaskEscalationMapper.toDto(report, []))
+            assert mapper.readTree(json).get('type').asText() == EscalationKind.word(report)
+            assert TaskEscalationMapper.fromDto(mapper.readValue(json, EscalationReportDto), []).class == report.class
+        }
     }
 }

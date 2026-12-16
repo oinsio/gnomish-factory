@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.tracker.InstanceId;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The abort fuse as one value: the {@link AbortHandler} that runs the infrastructure-abort
@@ -34,7 +35,8 @@ public record AbortFuse(AbortHandler handler, int threshold) {
      * {@link AbortHandler#handle} for the protocol and the result.
      *
      * @param ref the aborting task's identity; never null
-     * @param finalState the last known task state; never null
+     * @param finalState the last known task state, or null when a failure arm read none (design
+     *     D14 of fix-untruthful-operator-reports); passed through to the result
      * @param cause free-text description of what went wrong, of any length; never blank
      * @param facts the task's current abort facts, already fetched by the caller; never null
      * @param instanceId this factory instance's identity; never null
@@ -44,7 +46,7 @@ public record AbortFuse(AbortHandler handler, int threshold) {
      */
     public TakeResult handle(
             TaskRef ref,
-            TaskState finalState,
+            @Nullable TaskState finalState,
             UntrustedText cause,
             AbortFacts facts,
             InstanceId instanceId,

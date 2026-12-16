@@ -67,7 +67,7 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
         events[0].formattedMessage.startsWith(OperatorEvent.LIFECYCLE_PUSH_FAILED.head() + 'lifecycle push failed:')
         events[0].formattedMessage.contains("taskId=${TASK_ID}")
         events[0].formattedMessage.contains("branch=${BRANCH}")
-        events[0].formattedMessage.contains('event=RESUMED')
+        events[0].formattedMessage.contains('event=resumed')
     }
 
     // NFR-O1: the WARN names the lifecycle event, and every terminal outcome maps to its own — the
@@ -86,18 +86,18 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
 
         then:
         1 * delegate.recordOutcome(TASK_ID, _, TrackerWrite.OWED) >> {
-            commitOnTaskBranch(event.toLowerCase())
+            commitOnTaskBranch(event)
         }
         events.size() == 1
         events[0].formattedMessage.contains("event=${event}")
 
         where:
         event | outcome
-        'COMPLETED' | new TaskOutcome.Completed(TaskState.atStageStart('work'), FinalContextFixture.ANY)
-        'PAUSED' | new TaskOutcome.Paused(TaskState.atStageStart('work'), FinalContextFixture.ANY, 'work')
-        'ESCALATED' | new TaskOutcome.Escalated(TaskState.atStageStart('work'), FinalContextFixture.ANY,
+        'completed' | new TaskOutcome.Completed(TaskState.atStageStart('work'), FinalContextFixture.ANY)
+        'paused' | new TaskOutcome.Paused(TaskState.atStageStart('work'), FinalContextFixture.ANY, 'work')
+        'escalated' | new TaskOutcome.Escalated(TaskState.atStageStart('work'), FinalContextFixture.ANY,
                 new EscalationReport.AttemptsExhausted(3))
-        'ABORTED' | new TaskOutcome.Aborted(TaskState.atStageStart('work'), FinalContextFixture.ANY,
+        'aborted' | new TaskOutcome.Aborted(TaskState.atStageStart('work'), FinalContextFixture.ANY,
                 new AttemptKey('T-1', 'work', 0), UntrustedText.subprocess('violation'))
     }
 
@@ -118,7 +118,7 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
             commitOnTaskBranch('approved')
         }
         events.size() == 1
-        events[0].formattedMessage.contains('event=APPROVED')
+        events[0].formattedMessage.contains('event=approved')
     }
 
     // NFR-R2 of make-checkpoint-gate-durable: a refused approval wrote nothing, so nothing is pushed.

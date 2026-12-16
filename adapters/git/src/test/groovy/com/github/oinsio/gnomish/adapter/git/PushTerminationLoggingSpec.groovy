@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import ch.qos.logback.classic.Level
+import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Path
@@ -54,7 +55,7 @@ class PushTerminationLoggingSpec extends Specification {
         when:
         def events = LogCaptureSupport.capture(LifecyclePush, Level.INFO) {
             def runner = new Thread({
-                push.pushAfter(TASK_ID, 'park', tempDir, BRANCH)
+                push.pushAfter(TASK_ID, TaskLifecycleEvent.PAUSED, tempDir, BRANCH)
             })
             runner.start()
             stalled.awaitPushStarted(runner)

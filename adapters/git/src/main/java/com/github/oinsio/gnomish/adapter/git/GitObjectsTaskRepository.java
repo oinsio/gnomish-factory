@@ -291,7 +291,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore, Inter
     @Override
     public void confirmTerminalWrite(String taskId) {
         GitObjectsTerminalCommits.clearPending(
-                gitObjects, writerFor(), taskId, range.judged(taskId, TaskLifecycleEvent.RESUMED));
+                gitObjects, writerFor(), taskId, range.judged(taskId, TaskLifecycleEvent.WRITE_CONFIRMED));
     }
 
     /**
@@ -305,7 +305,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore, Inter
             return false;
         }
         return GitObjectsTerminalCommits.appendInterruptedDenials(
-                gitObjects, writerFor(), taskId, range.judged(taskId, TaskLifecycleEvent.RESUMED), denials);
+                gitObjects, writerFor(), taskId, range.judged(taskId, TaskLifecycleEvent.INTERRUPTED_DENIALS), denials);
     }
 
     /**
@@ -320,7 +320,7 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore, Inter
     @Override
     public void finishCleanup(String taskId) {
         GitObjectsTerminalCommits.cleanUp(
-                gitObjects, writerFor(), taskId, range.judged(taskId, TaskLifecycleEvent.COMPLETED));
+                gitObjects, writerFor(), taskId, range.judged(taskId, TaskLifecycleEvent.CLEANUP));
     }
 
     /**

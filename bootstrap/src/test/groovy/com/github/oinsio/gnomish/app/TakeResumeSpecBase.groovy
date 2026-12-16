@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 /**
  * Shared fixture for {@link TakeResumeRunner} specs (task 5.6): adds tracker stubbing and
@@ -102,11 +103,12 @@ abstract class TakeResumeSpecBase extends ResumeSpecFixtureBase {
             RunAssembly assembly,
             TaskGit git = taskGit,
             List<String> credentialEnvVarsToScrub = [],
-            ClaimTenure tenure = new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag())) {
+            ClaimTenure tenure = new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
+            PickupHolder pickups = new PickupHolder()) {
         new SlotWiring(assembly, git, registeredClone, 'taskId',
                 new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), ABORT_THRESHOLD),
                 credentialEnvVarsToScrub, ContainerTakeSupportFixture.hostOnly(), tenure,
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()), pickups)
     }
 
     /**

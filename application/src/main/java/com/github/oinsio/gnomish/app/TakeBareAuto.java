@@ -87,12 +87,13 @@ public final class TakeBareAuto {
      *     loaded pipeline the run advances through; never null
      * @param tracker the tracker port; never null
      * @param instanceId this factory instance's identity; never null
-     * @return the {@link TakeResult} of the one task processed; {@link TakeResult.EmptyQueue} when
+     * @return the {@link TakeResult} of the one task processed, beside the task it claimed (none
+     *     where nothing was claimed — D3 of fix-untruthful-operator-reports); {@link TakeResult.EmptyQueue} when
      *     the backoff-eligible queue was structurally empty; {@link TakeResult.Skipped} naming the
      *     WIP limit when only fresh WIP-blocked tasks remained; {@link TakeResult.Skipped} naming
      *     the claim race when every claim candidate lost its race
      */
-    public TakeResult run(RunOrder run, Tracker tracker, InstanceId instanceId) {
+    public BareTakeResult run(RunOrder run, Tracker tracker, InstanceId instanceId) {
         // FR7, D11 of add-subscription-limit-gate: one read of the conditions per run, before the
         // ready listing; a failed read fails the run as a failed listing does, and claims nothing.
         ProviderConditionView view = conditions.read();

@@ -505,7 +505,13 @@ public enum OperatorEvent {
     // settlement's denials commit already holds every entry; one WARN per settlement, naming the
     // task key, what becomes of the denials and their destinations, written before the boxes are
     // removed.
-    KEPT_GUARD_DENIALS_UNRECORDED("GF222");
+    KEPT_GUARD_DENIALS_UNRECORDED("GF222"),
+    // take (fix-untruthful-operator-reports, FR16, design D14): a failure arm of the claimed run — a
+    // runner crash the abort protocol ends, a quarantine, a boundary violation outside a round —
+    // could not read the state the task's registered commit records, so its result carries no
+    // state and its summary and ledger line name the outcome and the wall time only; one WARN
+    // naming the task, with the failure.
+    SUMMARY_STATE_UNREADABLE("GF223");
 
     private final String code;
     private final String head;

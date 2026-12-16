@@ -68,8 +68,8 @@ class GitTaskRepositoryCleanupSpec extends Specification implements BareGitRepoF
         git('ls-tree', branch(), '--', '.gnomish-task') == ''
 
         and: 'the cleanup commit is the tip, the Completed outcome commit its parent'
-        git('log', '-1', '--format=%s', branch()) == ServiceCommitMessages.cleanup()
-        git('log', '-1', '--format=%s', branch() + '~1') == ServiceCommitMessages.taskEvent(TaskLifecycleEvent.COMPLETED)
+        git('log', '-1', '--format=%s', branch()) == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
+        git('log', '-1', '--format=%s', branch() + '~1') == ServiceCommitMessages.subject(TaskLifecycleEvent.COMPLETED)
 
         and: 'the completed task.json is still readable from history'
         def historical = runner.run(cloneDir, 'show', "${branch()}~1:.gnomish-task/task.json").stdout()
@@ -116,7 +116,7 @@ class GitTaskRepositoryCleanupSpec extends Specification implements BareGitRepoF
         repository.finishCleanup(TASK)
 
         then: 'the cleanup landed at the tip, and the worktree is as it was: its disposal is the caller\'s'
-        git('log', '-1', '--format=%s', branch()) == ServiceCommitMessages.cleanup()
+        git('log', '-1', '--format=%s', branch()) == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
         Files.exists(worktree.resolve('.gnomish-task/task.json'))
 
         when: 'another completed task whose worktree is already gone is cleaned up'
@@ -126,7 +126,7 @@ class GitTaskRepositoryCleanupSpec extends Specification implements BareGitRepoF
         other.finishCleanup('PROJ-2')
 
         then: 'the cleanup lands without bringing the worktree back'
-        git('log', '-1', '--format=%s', branch('PROJ-2')) == ServiceCommitMessages.cleanup()
+        git('log', '-1', '--format=%s', branch('PROJ-2')) == ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
         !Files.exists(otherWorktree)
     }
 

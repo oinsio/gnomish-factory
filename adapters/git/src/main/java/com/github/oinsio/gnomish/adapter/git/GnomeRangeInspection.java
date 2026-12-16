@@ -38,8 +38,11 @@ import java.util.Optional;
 @UntrustedParser
 final class GnomeRangeInspection {
 
-    /** The subject namespace of every factory service commit ({@link ServiceCommitMessages}). */
-    static final String SERVICE_SUBJECT = "gnomish: ";
+    /**
+     * The subject namespace of every factory service commit, taken from its one owner ({@link
+     * ServiceCommitMessages#PREFIX}; design D11 of fix-untruthful-operator-reports).
+     */
+    static final String SERVICE_SUBJECT = ServiceCommitMessages.PREFIX;
 
     private static final String FIELD = "\u001f";
 

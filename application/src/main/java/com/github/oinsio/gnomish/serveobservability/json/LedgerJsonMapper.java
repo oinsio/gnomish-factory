@@ -29,7 +29,8 @@ import org.jspecify.annotations.Nullable;
  * or enum domain type is mapped through an exhaustive switch with no {@code
  * default} arm, mirroring {@link SnapshotJsonMapper}'s idiom.
  *
- * <p>Implements FR10, FR11, FR12, FR13 conventions of add-serve-observability.
+ * <p>Implements FR10, FR11, FR12, FR13 conventions of add-serve-observability; FR6 of
+ * fix-untruthful-operator-reports.
  *
  * <p>Not an {@code @UntrustedExit} (design D2 of type-untrusted-text): every field of every
  * ledger line is a {@code String}, a number or a wire token minted by this module, so nothing
@@ -94,11 +95,14 @@ public final class LedgerJsonMapper {
                 toOutcome(line.outcome()),
                 toParkReason(line.parkReason()),
                 line.stage(),
-                line.attemptsUsed(),
+                line.stageAttempts(),
                 line.startedAt().toString(),
                 line.finishedAt().toString(),
                 line.wallMillis(),
-                toTokensByModel(line.tokensByModel()));
+                line.pickupRounds(),
+                toTokensByModel(line.pickupTokensByModel()),
+                line.taskRounds(),
+                toTokensByModel(line.taskTokensByModel()));
     }
 
     /**
@@ -143,7 +147,7 @@ public final class LedgerJsonMapper {
                 line.finishedAt().toString(),
                 line.wallMillis(),
                 toCounts(line.counts()),
-                toTokensByModel(line.tokensByModel()));
+                toTokensByModel(line.pickupTokensByModel()));
     }
 
     /**

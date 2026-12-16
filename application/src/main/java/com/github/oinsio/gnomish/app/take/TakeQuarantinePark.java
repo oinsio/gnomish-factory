@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,26 +36,33 @@ import org.slf4j.LoggerFactory;
  * harden-verification-integrity).
  *
  * <p>Implements FR15, NFR-O2, UX2 of harden-task-branch-contract; FR23 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR16 of fix-untruthful-operator-reports.
  */
 public final class TakeQuarantinePark {
 
     private static final Logger log = LoggerFactory.getLogger(TakeQuarantinePark.class);
 
-    private TakeQuarantinePark() {}
+    private final RecordedStateRead states;
+
+    /**
+     * @param states the read of the state the task branch records, which the result carries
+     *     (design D14 of fix-untruthful-operator-reports); never null
+     */
+    public TakeQuarantinePark(RecordedStateRead states) {
+        this.states = states;
+    }
 
     /**
      * Parks the order's task as {@code AwaitingHuman(INFRA)} with the quarantine report.
      *
-     * @param order the take order whose branch cannot be recovered: its pipeline, whose first
-     *     stage names the last structurally-known position reported in the result — a quarantine
-     *     never entered a stage — the claimed task, whose already-fetched accounting is quoted in
-     *     the report so no extra tracker read is paid for, and the tracker for the best-effort
-     *     park; never null
+     * @param order the take order whose branch cannot be recovered: its factory clone and task,
+     *     whose recorded state the result carries, the claimed task, whose already-fetched
+     *     accounting is quoted in the report so no extra tracker read is paid for, and the tracker
+     *     for the best-effort park; never null
      * @param quarantine the classification that stopped the run; never null
      * @return the terminal {@link TakeResult.AwaitingHuman} carrying the report
      */
-    public static TakeResult onQuarantine(TakeOrder order, BranchQuarantineException quarantine) {
+    public TakeResult onQuarantine(TakeOrder order, BranchQuarantineException quarantine) {
         return park(
                 order,
                 BranchQuarantineReport.of(
@@ -72,7 +80,7 @@ public final class TakeQuarantinePark {
      * @param violation the refusal that stopped the run; never null
      * @return the terminal {@link TakeResult.AwaitingHuman} carrying the report
      */
-    public static TakeResult onViolation(TakeOrder order, BoundaryViolationException violation) {
+    public TakeResult onViolation(TakeOrder order, BoundaryViolationException violation) {
         return park(
                 order,
                 BranchQuarantineReport.ofViolation(
@@ -80,12 +88,16 @@ public final class TakeQuarantinePark {
                 violation);
     }
 
-    private static TakeResult park(TakeOrder order, String report, RuntimeException cause) {
+    /**
+     * The park of both arms: the state the task's registered commit records is read in the factory
+     * clone before the park runs, and the result carries it, or none when no state can be read —
+     * never a state made up for the occasion (design D14 of fix-untruthful-operator-reports).
+     */
+    private TakeResult park(TakeOrder order, String report, RuntimeException cause) {
         TaskRef ref = order.ref();
         log.error(OperatorEvent.TASK_QUARANTINED.head() + "Quarantining task {}", ref.id(), cause);
+        @Nullable TaskState finalState = states.read(order.run().cloneDir(), order.taskId());
         parkBestEffort(order.tracker(), ref, report);
-        TaskState finalState = TaskState.atStageStart(
-                order.run().definition().stages().getFirst().name());
         return new TakeResult.AwaitingHuman(finalState, ParkReason.INFRA, report);
     }
 

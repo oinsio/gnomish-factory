@@ -72,7 +72,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         and: 'the worktree carries a commit with the STARTED message'
         def worktree = worktreeFor('PROJ-1')
         def message = runner.run(worktree, 'log', '-1', '--format=%s').stdout().forParsing().trim()
-        message == ServiceCommitMessages.taskEvent(TaskLifecycleEvent.STARTED)
+        message == ServiceCommitMessages.subject(TaskLifecycleEvent.STARTED)
 
         and: 'task.json round-trips the context with null outcome/lastEscalation'
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1')))
@@ -87,7 +87,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
     // branch-side story is reconstructible from the log without reading the branch.
     def "FR2: each lifecycle transition logs exactly one INFO anchor naming the event"() {
         given:
-        def capture = LogCaptureSupport.attach(GitTaskRepository)
+        def capture = LogCaptureSupport.attach(LifecycleAnchor)
 
         when: 'a task is created and then carried through a second transition'
         repository.createTask(sampleContext(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
@@ -101,8 +101,8 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         anchors.every {
             it.level == Level.INFO && it.formattedMessage.contains('PROJ-1')
         }
-        anchors[0].formattedMessage.contains("event=${TaskLifecycleEvent.STARTED}")
-        anchors[1].formattedMessage.contains("event=${TaskLifecycleEvent.COMPLETED}")
+        anchors[0].formattedMessage.endsWith("event=started")
+        anchors[1].formattedMessage.endsWith("event=completed")
 
         cleanup:
         capture.detach()
@@ -242,7 +242,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         then:
         def worktree = worktreeFor('PROJ-1')
         def message = runner.run(worktree, 'log', '-1', '--format=%s').stdout().forParsing().trim()
-        message == ServiceCommitMessages.taskEvent(TaskLifecycleEvent.RESUMED)
+        message == ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED)
 
         and:
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1')))
@@ -259,7 +259,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
         then: 'the outcome-recording commit is the tip and carries the expected message'
         def worktree = worktreeFor('PROJ-1')
-        commitMessageAt(worktree, 0) == ServiceCommitMessages.taskEvent(expectedEvent)
+        commitMessageAt(worktree, 0) == ServiceCommitMessages.subject(expectedEvent)
 
         and: 'task.json at the tip shows the recorded outcome — including for Completed, whose cleanup is a separate step (FR10 of harden-task-branch-contract)'
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(readTaskJson('PROJ-1', 'HEAD')))
@@ -370,7 +370,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         then: 'the tip still carries the envelope, recording Completed'
         def worktree = worktreeFor('PROJ-1')
         runner.run(worktree, 'ls-tree', 'HEAD', '--', '.gnomish-task').stdout().forParsing().trim() != ''
-        commitMessageAt(worktree, 0) == ServiceCommitMessages.taskEvent(TaskLifecycleEvent.COMPLETED)
+        commitMessageAt(worktree, 0) == ServiceCommitMessages.subject(TaskLifecycleEvent.COMPLETED)
     }
 
     def "FR15/M4: recordOutcome for non-Completed outcomes never adds a cleanup commit, .gnomish-task/ stays"() {
@@ -387,7 +387,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
         and: 'no commit carries the cleanup message'
         allCommitMessages(worktree).every {
-            it != ServiceCommitMessages.cleanup()
+            it != ServiceCommitMessages.subject(TaskLifecycleEvent.CLEANUP)
         }
 
         where:
@@ -460,7 +460,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
 
         and: 'the outcome commit is the only commit the park added'
         gitOutput(cloneDir, 'log', '-1', '--format=%s', 'gnomish/PROJ-1')
-                == ServiceCommitMessages.taskEvent(TaskLifecycleEvent.valueOf(event))
+                == ServiceCommitMessages.subject(TaskLifecycleEvent.valueOf(event))
 
         where:
         event | outcome
@@ -493,7 +493,7 @@ class GitTaskRepositorySpec extends Specification implements BareGitRepoFixture 
         and: 'the clear is a dedicated write-confirmed commit at the tip'
         def worktree = worktreeFor('PROJ-1')
         runner.run(worktree, 'log', '-1', '--format=%s').stdout().forParsing().trim() ==
-                ServiceCommitMessages.trackerWriteConfirmed()
+                ServiceCommitMessages.subject(TaskLifecycleEvent.WRITE_CONFIRMED)
     }
 
     // FR10 of fix-egress-denial-channel: a branch whose earlier rounds ran in a box may still carry

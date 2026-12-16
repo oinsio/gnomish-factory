@@ -6,7 +6,7 @@ import java.util.Map;
  * The JSON contract's {@code runSummary} ledger line (v1, spec.md): {@code
  * version} (always {@code 1}), {@code type} (always {@code "runSummary"}),
  * {@code instance}, run window, outcome {@code counts}, and summed {@code
- * tokensByModel} — drain runs only (FR10, FR13).
+ * pickupTokensByModel} — drain runs only (FR10, FR13; FR15 of fix-untruthful-operator-reports).
  *
  * <p>Implements FR10, FR13 conventions of add-serve-observability.
  *
@@ -17,7 +17,7 @@ import java.util.Map;
  * @param finishedAt ISO-8601 UTC instant the drain run finished
  * @param wallMillis wall-clock duration of the drain run, in milliseconds
  * @param counts outcome counters accumulated across the run
- * @param tokensByModel token usage summed across the run's task outcomes
+ * @param pickupTokensByModel the pickup tokens summed across the run's task outcomes
  */
 public record RunSummaryLineDto(
         int version,
@@ -27,4 +27,4 @@ public record RunSummaryLineDto(
         String finishedAt,
         long wallMillis,
         OutcomeCountsDto counts,
-        Map<String, TokenUsageDto> tokensByModel) {}
+        Map<String, TokenUsageDto> pickupTokensByModel) {}

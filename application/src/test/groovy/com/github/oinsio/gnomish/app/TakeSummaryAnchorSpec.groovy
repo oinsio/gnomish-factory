@@ -113,11 +113,11 @@ class TakeSummaryAnchorSpec extends Specification implements RunChainFakes {
         INSTANCE, ProviderHoldFixture.ACCOUNTS), SERVE_PROPERTIES, LOG)
     }
 
-    /** The rendered {@code wall=} field of the one captured summary line. */
-    private Duration capturedWall() {
+    /** The rendered {@code wall=} field of the one captured summary line, in the duration cell's form. */
+    private String capturedWall() {
         def matcher = capture.list[0].formattedMessage =~ /wall=([^,]+)/
         assert matcher.find()
-        Duration.parse(matcher.group(1))
+        matcher.group(1)
     }
 
     // FR3: a `take <ref>` that delivers ends in exactly one summary line — the same line, from the
@@ -193,7 +193,7 @@ class TakeSummaryAnchorSpec extends Specification implements RunChainFakes {
         thrown(TakeExitCodeException)
 
         and:
-        !capturedWall().negative
-        capturedWall() <Duration.ofMinutes(1)
+        // a non-negative time under a minute reads as whole seconds alone (UX1)
+        capturedWall() ==~ /\d+ s/
     }
 }

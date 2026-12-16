@@ -33,7 +33,10 @@ set -euo pipefail
 
 VERSION=2.56.0
 SHA256=26c56c296b38c0695b26fa95f475f1d01704d2d38e73465ca30b0b2f5dc789d3
-URL="https://mirrors.edge.kernel.org/pub/software/scm/git/git-$VERSION.tar.xz"
+# kernel.org's own CDN, not a mirror: on 2026-12-16 mirrors.edge.kernel.org answered 404 for the
+# whole git directory, and every cold build of the sandbox base image failed (PR #151). The
+# checksum above, not the host, is what makes the download trustworthy.
+URL="https://cdn.kernel.org/pub/software/scm/git/git-$VERSION.tar.xz"
 BUILD_DEPS="build-essential curl xz-utils libcurl4-openssl-dev libexpat1-dev zlib1g-dev"
 
 usage() {

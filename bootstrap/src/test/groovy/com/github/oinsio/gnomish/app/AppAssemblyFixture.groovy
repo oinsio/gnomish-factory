@@ -34,6 +34,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import com.github.oinsio.gnomish.sandbox.BindingProperties
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -66,6 +67,13 @@ import org.springframework.core.env.StandardEnvironment
  * <p>Implements FR1, FR2 of refactor-app-spec-fixtures.
  */
 trait AppAssemblyFixture implements FactoryPropertiesFixture {
+
+    /**
+     * The process's one pickup holder of every graph this fixture builds, through its bean method
+     * (design D3 of fix-untruthful-operator-reports): a spec reads it to observe what the engine
+     * runs of its graph fed it, and plants in it what an earlier pickup in the process left.
+     */
+    final PickupHolder pickupHolder = new ManualRunConfiguration().pickupHolder()
 
     /**
      * Builds a fresh {@link ManualRunAssembly} from the standard
@@ -290,7 +298,11 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
         // The process's one hold renderer (UX4 of add-subscription-limit-gate), on a fixed zone so a
         // spec's rendered line does not depend on the machine; every reader below receives this one.
         def providerHoldLine = new ProviderHoldLine(ZoneOffset.UTC)
-        def slotWiringFactory = commands.slotWiringFactory(assembly, resolvedClone, containerSupports, trackerWiring, providerHoldLine)
+        // The process's one pickup holder (the trait's, built through its bean method), which the slot
+        // wiring factory and the run-summary copy share as the context wires them (design D3 of
+        // fix-untruthful-operator-reports).
+        def runSummaryAssembly = manualRun.runSummaryAssembly(assembly, pickupHolder)
+        def slotWiringFactory = commands.slotWiringFactory(assembly, resolvedClone, containerSupports, trackerWiring, providerHoldLine, pickupHolder)
         def reportCommands = new ReportCommands(
                 new StatusCommand(TaskGitFixture.realClaimless(), scope, LiveConsoleIO.onStdout()),
                 new UsageCommand(TaskGitFixture.realClaimless(), scope, LiveConsoleIO.onStdout(), new VirtualClock()),
@@ -316,11 +328,11 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
                 scope,
                 new PipelineStartup(TrackerValidatorStub.plainSource(), workspaceFactory, factoryProperties),
                 new AdHocTaskSynthesizer(instantSource, new Random()),
-                assembly,
+                runSummaryAssembly,
                 new InMemoryAttemptPersistence(),
                 console,
                 lazyRunners {
-                    manualRun.manualRunners(assembly, git, resolvedClone.getObject(), containerSupports, console)
+                    manualRun.manualRunners(runSummaryAssembly, git, resolvedClone.getObject(), containerSupports, console)
                 })
         def projectCommand = new ProjectCommand(projectHome, ProjectRegistry.scan(projectHome), factoryProperties,
                 new StandardEnvironment(), new DefaultListableBeanFactory().getBeanProvider(RegisteredClone), console)
