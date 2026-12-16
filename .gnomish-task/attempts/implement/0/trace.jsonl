@@ -1,9 +1,0 @@
-{"seq":0,"tool":"Bash","start":"2026-12-16T06:48:02.722033Z","durationMillis":29}
-{"seq":1,"tool":"Glob","start":"2026-12-16T06:48:04.795372Z","durationMillis":45}
-{"seq":2,"tool":"Grep","start":"2026-12-16T06:48:05.492876Z","durationMillis":41}
-{"seq":3,"tool":"Grep","start":"2026-12-16T06:48:08.485866Z","durationMillis":50}
-{"seq":4,"tool":"Grep","start":"2026-12-16T06:48:09.269268Z","durationMillis":49}
-{"seq":5,"tool":"Bash","start":"2026-12-16T06:48:09.686302Z","durationMillis":703}
-{"seq":6,"tool":"Bash","start":"2026-12-16T06:48:13.040713Z","durationMillis":26}
-{"seq":7,"tool":"Bash","start":"2026-12-16T06:48:15.141736Z","durationMillis":45}
-{"seq":8,"tool":"Bash","start":"2026-12-16T06:48:19.566065Z","durationMillis":1115}
