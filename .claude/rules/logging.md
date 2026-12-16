@@ -294,6 +294,48 @@ carry. A `startsWith('some prose')` re-freezes the wording the code exists to
 free — use the constant's `head()`, or `contains` for the fragment that really
 is the subject of the assertion.
 
+## A line names its subject and the scope of its numbers
+
+An operator reads one task on four planes — the log, the ledger and its dashboard, the tracker
+comments, `gnomish status` — and a line that names the wrong thing misleads more than a line
+that is missing. Four clauses:
+
+1. **A line rendered from an engine event or a lifecycle write names that event's own subject.**
+   The attempt line names the stage, the attempt and the result of the round that finished (the
+   event's key and its last recorded round), and never puts a counter of the state after it in
+   their place; a figure of the state after the event is printed under a name that says so
+   (`position=`, `stageAttempts=`). The failure: `attempt finished: attemptsUsed=0` after a pass
+   printed the stage's counter, which a pass resets, instead of the attempt that finished.
+2. **A number carries its scope: stage, pickup or task** (`docs/glossary.md`, "Attempt",
+   "Pickup"). A ledger field spells the scope in its key (`stageAttempts`, `pickupRounds`,
+   `pickupTokensByModel`, `taskRounds`, `taskTokensByModel`); a log line may print a group of
+   figures under its scope's name (`pickup: rounds=…, wall=…, tokens=…; task: rounds=…,
+   tokens=…`). A time of the line's own span (`startedAt`, `finishedAt`, `wallMillis` of a
+   `taskOutcome` line) is the line's subject and needs no prefix. The failure: the canonical
+   task summary took its attempts from the stage visit, its wall time from the pickup and its
+   tokens from the whole task and named none of them, so a delivered task read `attempts=0`,
+   and the dashboard added a returned task's whole usage once for every pickup.
+3. **A label is derived from the thing written, never passed beside it.** A lifecycle commit's
+   subject, its anchor word, its failure message and its push label all come from its
+   `TaskLifecycleEvent`; an escalation's kind from `EscalationKind.word(report)`; an attempt's
+   result from `AttemptRecord.Result.wire()`. A caller that hands a writer a label and the thing
+   separately can hand it the wrong pair. The failure: the cleanup commit was logged as
+   `event=COMPLETED` and the tracker-write confirmation as `event=RESUMED`, while `git log` said
+   `gnomish: cleanup` and `gnomish: task write-confirmed`.
+4. **A figure is printed in the factory's words, never in a programming language's own
+   notation.** A record, a map of records or a `null` passed to a log call or appended to a
+   report prints `TokenUsage[input=…]`; the forms of usage are `UsageText`'s, and an absent
+   value has a word or a dash. The failure: `gnomish status`, the round's closing line and the
+   execution's closing line each printed a usage record as Java renders it, and two text
+   searches for the pattern each missed one of them.
+
+The instances that exist are gated: `LifecycleEventOwnerSpec`, `LifecycleAnchorIdentitySpec`,
+`EscalationKindOwnerSpec`, `AttemptResultOwnerSpec` and `UsageTextOwnerSpec` in `:bootstrap`,
+and `OperatorReportTruthSpec`, which compares every anchor, attempt line, summary and ledger
+line of one real flow with the task branch and asserts that the captured log holds no record
+notation. A new line is held by review, against items 10–13 below. Introduced by
+`fix-untruthful-operator-reports`.
+
 ## Before you commit the line, check
 
 1. Level matches the reader's required reaction (table above).
@@ -307,6 +349,14 @@ is the subject of the assertion.
    concerns a task or a check — through `LogCaptureSupport`.
 9. Terminal output outside the logger went through `ConsoleIO` — `print` for a
    human, `printMachine` for `--json`.
+10. Whose subject does the line name? A line rendered from an event names that event's stage,
+    attempt or commit; a figure of the state after it says so in its name.
+11. What scope does each number carry — stage, pickup or task — and does its name, or the group
+    it is printed under, say so?
+12. Where does each label come from? From the value written (its event, its report, its
+    result), never from a string or a constant the caller passes beside it.
+13. Is any argument a record, a collection of records or a nullable? It is rendered by its
+    owner, never by its `toString`.
 
 ## The gates that ask for you
 
