@@ -27,7 +27,7 @@ import spock.lang.Specification
  *       key that is allow-listed but whose value has drifted into free text.
  * </ol>
  *
- * <p>The one dynamic key in either document — a {@code tokensByModel} map's
+ * <p>The one dynamic key in either document — a token map's ({@code pickupTokensByModel}, {@code taskTokensByModel})
  * model-name keys (e.g. {@code "claude-sonnet-5"}) — is handled separately:
  * the key itself is validated as an identifier, its children as token counts.
  *
@@ -94,7 +94,10 @@ class FieldInventorySpec extends Specification {
         heldClaims : FieldCategory.COUNTER,
         restartCount : FieldCategory.COUNTER,
         consecutiveFailures : FieldCategory.COUNTER,
-        attemptsUsed : FieldCategory.COUNTER,
+        // the taskOutcome line's scoped figures (fix-untruthful-operator-reports, FR6)
+        stageAttempts : FieldCategory.COUNTER,
+        pickupRounds : FieldCategory.COUNTER,
+        taskRounds : FieldCategory.COUNTER,
         wallMillis : FieldCategory.COUNTER,
         delivered : FieldCategory.COUNTER,
         awaitingHuman : FieldCategory.COUNTER,
@@ -164,15 +167,23 @@ class FieldInventorySpec extends Specification {
         'kept',
         'tracker',
         'counts',
-        'tokensByModel',
+        'pickupTokensByModel',
+        'taskTokensByModel',
     ] as Set
 
-    /** {@code tokensByModel}'s own children are dynamic model-id keys, not on the allow-list by name. */
-    static final String TOKENS_BY_MODEL_KEY = 'tokensByModel'
+    /**
+     * The token maps, whose own children are dynamic model-id keys, not on the allow-list by name:
+     * the {@code runSummary} line's {@code pickupTokensByModel} (FR15), and the {@code taskOutcome}
+     * line's pickup and task maps (FR6 of fix-untruthful-operator-reports).
+     */
+    static final Set<String> TOKENS_BY_MODEL_KEYS = [
+        'pickupTokensByModel',
+        'taskTokensByModel'
+    ] as Set
 
     /**
      * {@code remote}'s own children are dynamic target-name keys (add-base-ref-resolution, task
-     * 7.4) — unlike {@code tokensByModel}'s entries, each target's own value is a normal object
+     * 7.4) — unlike a token map's entries, each target's own value is a normal object
      * whose fields (state, openSince, ...) are checked via the allow-list as usual.
      */
     static final String REMOTE_KEY = 'remote'
@@ -219,8 +230,8 @@ class FieldInventorySpec extends Specification {
             node.properties().each { entry ->
                 def key = entry.key
                 def childPath = "${path}.${key}"
-                if (key == TOKENS_BY_MODEL_KEY) {
-                    // children of tokensByModel are dynamic model-id keys
+                if (key in TOKENS_BY_MODEL_KEYS) {
+                    // children of a token map are dynamic model-id keys
                     node.get(key).properties().each { modelEntry ->
                         assertIdentifier("${childPath}.${modelEntry.key}", modelEntry.key)
                         assertSubtree("${childPath}.${modelEntry.key}", modelEntry.value, true)

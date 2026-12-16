@@ -6,9 +6,11 @@ import com.github.oinsio.gnomish.app.port.git.BaseRefGit
 import com.github.oinsio.gnomish.app.port.git.BaseRefreshOutcome
 import com.github.oinsio.gnomish.app.port.tracker.*
 import com.github.oinsio.gnomish.app.take.TakeResult
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.logtext.RepeatSuppressor
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -56,7 +58,7 @@ class OutageWarnFanOutSpec extends Specification {
         def task = new TrackerTask(
                 REF, new TaskSnapshot('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body')), new TrackerTaskState.Ready(), AbortFacts.none(),
                 false, TaskDesignators.of('base', Designator.absent()))
-        def outcomeLog = new SlotOutcomeLog(LoggerFactory.getLogger(TakeSlotRunner))
+        def outcomeLog = new SlotOutcomeLog(LoggerFactory.getLogger(TakeSlotRunner), new TaskSummaryAssembler(new PickupHolder()))
         def gate = gate()
 
         when: 'the slot resolves its base against an origin that never answers, then reports the outcome'

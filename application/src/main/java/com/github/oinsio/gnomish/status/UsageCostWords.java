@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageCost;
 import com.github.oinsio.gnomish.domain.engine.UsageFold;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.function.LongFunction;
 
 /**
  * The one spelling of a usage snapshot's cost on the operator's planes (FR20, UX4 of
@@ -16,7 +17,7 @@ import java.math.RoundingMode;
  * usage at all when none is left unpriced (design D15). Formatting only: the unpriced figure and its
  * count are the one {@link UsageFold}'s.
  *
- * <p>Implements FR20, UX4 of define-executor-contract.
+ * <p>Implements FR20, UX4 of define-executor-contract; UX4 of fix-untruthful-operator-reports.
  */
 public final class UsageCostWords {
 
@@ -30,12 +31,25 @@ public final class UsageCostWords {
      * @return the rendered cost, one line
      */
     public static String cost(UsageCost cost) {
+        return cost(cost, Long::toString);
+    }
+
+    /**
+     * {@link #cost(UsageCost)} with the unpriced token count spelled by the plane's own form of a
+     * figure — the compact one of the Markdown report (UX4, design D8 of
+     * fix-untruthful-operator-reports) — and every word still this class's.
+     *
+     * @param cost the folded cost; never null
+     * @param figure how the plane spells a token count; never null
+     * @return the rendered cost, one line
+     */
+    public static String cost(UsageCost cost, LongFunction<String> figure) {
         String priced = "$" + dollars(cost.priced());
         if (cost.complete()) {
             return priced;
         }
         long unpriced = UsageFold.count(UsageFold.unpricedTotal(cost));
-        String missing = unpriced > 0 ? unpriced + " tokens unpriced" : "usage not reported";
+        String missing = unpriced > 0 ? figure.apply(unpriced) + " tokens unpriced" : "usage not reported";
         return "at least " + priced + "; cost incomplete: " + missing;
     }
 

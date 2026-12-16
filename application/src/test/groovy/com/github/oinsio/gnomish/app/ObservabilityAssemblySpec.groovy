@@ -25,6 +25,7 @@ import com.github.oinsio.gnomish.app.serve.SlotRunner
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import com.github.oinsio.gnomish.app.serve.WorktreeJanitor
 import com.github.oinsio.gnomish.app.take.TakeResult
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
@@ -40,6 +41,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
+import com.github.oinsio.gnomish.status.PickupHolder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -156,7 +158,7 @@ class ObservabilityAssemblySpec extends Specification implements RunChainFakes {
                         new SweepTickLog(Duration.ofDays(7), clock, 20),
                         RemoteOutageGates.forServe(BaseRefGit.UNWIRED, homeDir, new ServeProperties(0, null, null, null, null, null, null, null, null, null), clock, {}, { ignored -> }, { kind ->
                             Optional.empty()
-                        })))
+                        })), new TaskSummaryAssembler(new PickupHolder()))
 
         then: 'a genuine, non-null wiring is returned'
         observability != null
@@ -221,7 +223,7 @@ class ObservabilityAssemblySpec extends Specification implements RunChainFakes {
                         new SweepTickLog(Duration.ofDays(7), clock, 20),
                         RemoteOutageGates.forServe(BaseRefGit.UNWIRED, homeDir, new ServeProperties(0, null, null, null, null, null, null, null, null, null), clock, {}, { ignored -> }, { kind ->
                             Optional.empty()
-                        })))
+                        })), new TaskSummaryAssembler(new PickupHolder()))
         def finalState = new TaskState(new Position.PipelineEnd(), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         observability.taskOutcomeLedgerWriter().write(ref, new TakeResult.Delivered(finalState, 'done'))
 

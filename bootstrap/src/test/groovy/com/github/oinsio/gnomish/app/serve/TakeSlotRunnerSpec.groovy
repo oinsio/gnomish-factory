@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.app.port.tracker.*
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -32,6 +33,7 @@ import com.github.oinsio.gnomish.serveobservability.writer.LedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.RotatingLedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.TaskOutcomeLedgerWriter
 import com.github.oinsio.gnomish.status.AnchorLog
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -57,98 +59,26 @@ import spock.lang.TempDir
  *
  * <p>Implements FR1, M2 of add-factory-serve.
  */
-class TakeSlotRunnerSpec extends Specification implements BareGitRepoFixture, AppAssemblyFixture {
-
-    private static final InstanceId INSTANCE = new InstanceId('gnomish', 'ab12cd')
-    private static final int ABORT_THRESHOLD = 3
-    private static final String MDC_KEY = 'taskId'
+class TakeSlotRunnerSpec extends Specification implements TakeSlotRunnerFixture {
 
     @TempDir
     Path tempDir
 
-    Path cloneDir
-    RegisteredClone registeredClone
-    def gitRunner = new GitProcessRunner()
     Tracker tracker = Mock()
     DaemonConditions conditions = RemoteOutageGates.forServe(BaseRefGit.UNWIRED, Path.of('.'), new ServeProperties(0, null, null, null, null, null, null, null, null, null), new VirtualClock(), {}, { ignored -> }, { kind ->
         Optional.empty()
     })
 
     def setup() {
-        cloneDir = initWorkingRepo(tempDir, 'my-project')
-        Files.createDirectories(cloneDir.resolve('.gnomish/stages/build'))
-        Files.writeString(cloneDir.resolve('.gnomish/instructions.md'), 'build it\n')
-        // FR13, D14 of add-base-ref-resolution: a fresh claim reads its task tier from git objects
-        // at the resolved base commit, so this clone carries a real, loadable pipeline too,
-        // alongside the root-level instructions.md #stage() names.
-        Files.writeString(cloneDir.resolve('.gnomish/pipeline.yaml'), 'stages:\n  - build\n')
-        Files.writeString(cloneDir.resolve('.gnomish/stages/build/instructions.md'), 'build it\n')
-        Files.writeString(cloneDir.resolve('.gnomish/stages/build/stage.yaml'), '''\
-purpose: purpose
-executor:
-  type: agent-cli
-  model: model-x
-instructions: stages/build/instructions.md
-advancement: auto
-''')
-        Files.writeString(cloneDir.resolve('.gnomish/config.yaml'), '''\
-schemaVersion: "1"
-autonomy:
-  attemptLimit: 3
-tracker:
-  type: github
-  github:
-    api-url: https://api.github.com
-    repo: acme/widgets
-''')
-        gitRunner.run(cloneDir, 'add', '.gnomish')
-        gitRunner.run(cloneDir, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'init')
-        // FR2, FR13 of add-base-ref-resolution: a fresh claim resolves and refreshes its base
-        // against a real 'origin' remote before it ever reaches branch creation.
-        addOrigin(cloneDir, tempDir)
-        registeredClone = RegisteredCloneFixture.registered(tempDir.resolve('home'), cloneDir)
+        writeSlotClone(tempDir)
     }
 
     def cleanup() {
         MDC.remove(MDC_KEY)
     }
 
-    private static TrackerTask workingTask(String taskId) {
-        new TrackerTask(
-                new TaskRef(taskId), new TaskSnapshot(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body')),
-                new TrackerTaskState.Working(INSTANCE.value()), AbortFacts.none(), false)
-    }
-
-    private static StageDefinition stage() {
-        new StageDefinition(
-                'build', 'purpose', [], [],
-                new StageDefinition.Executor(ExecutorType.AGENT_CLI, 'model-x', [:]),
-                'instructions.md', [],
-                new AutonomyLimits(3), AdvancementMode.AUTO)
-    }
-
-    private static PipelineDefinition pipeline() {
-        new PipelineDefinition('1', new AutonomyLimits(3), [stage()])
-    }
-
     private TakeSlotRunner newSlotRunner() {
-        // The fake agent binary (plain-round: one delivering round) instead of the default
-        // `claude`: the stage's AGENT_CLI executor really spawns this binary, and CI has no real
-        // claude on PATH.
-        def properties = testProperties(
-                agentCliBinary: FakeAgentSupport.propertiesFor('plain-round').agentCliBinary())
-        // The slot's git is decorated through the same owner the serve assembly point uses (D6 of
-        // introduce-slot-wiring), so the gate scenario below sees the slot's real refresh.
-        def assembly = newAssembly(properties, VirtualTimeEquipment.create())
-        def abortHandler = new AbortHandler(tracker, assembly.timeEquipment().clock())
-        def wiring = new SlotWiring(
-                assembly, RemoteOutageGates.signaling(TaskGitFixture.real(), conditions),
-                registeredClone, MDC_KEY, new AbortFuse(abortHandler, ABORT_THRESHOLD), [],
-                ContainerTakeSupportFixture.hostOnly(), new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
-        new TakeSlotRunner(
-                wiring, new RunOrder(cloneDir, null, pipeline(), false),
-                tracker, INSTANCE, conditions)
+        slotRunnerOver(tempDir, tracker, conditions)
     }
 
     // Slot body unchanged — a pre-claimed fresh task dispatches through
@@ -271,7 +201,7 @@ tracker:
         def appender = new RotatingLedgerAppender(
                 new LedgerAppender(tempDir.resolve('placeholder'), new LedgerJsonMapper()),
                 tempDir.resolve('gnomish'), clock)
-        slotRunner.attachLedgerWriter(new TaskOutcomeLedgerWriter(slotLedger, appender, instance, clock))
+        slotRunner.attachLedgerWriter(new TaskOutcomeLedgerWriter(slotLedger, appender, instance, clock, new TaskSummaryAssembler(new PickupHolder())))
 
         when:
         slotRunner.run(ref)
@@ -347,7 +277,7 @@ tracker:
         summaries.size() == 1
         summaries[0].level == Level.INFO
         summaries[0].formattedMessage.contains('outcome=delivered')
-        summaries[0].formattedMessage.contains('attempts=')
+        summaries[0].formattedMessage.contains('stageAttempts=')
         summaries[0].formattedMessage.contains('wall=')
 
         cleanup:
@@ -375,7 +305,7 @@ tracker:
         summaries.size() == 1
         summaries[0].level == Level.WARN
         summaries[0].formattedMessage.contains('outcome=aborted')
-        summaries[0].formattedMessage.contains('attempts=0')
+        summaries[0].formattedMessage.contains('stageAttempts=0')
         summaries[0].formattedMessage.contains('tokens=unreported')
 
         cleanup:

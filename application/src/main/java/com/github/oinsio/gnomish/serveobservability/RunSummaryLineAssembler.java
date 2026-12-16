@@ -6,13 +6,13 @@ import java.time.Instant;
 /**
  * The pure mapping from a completed drain run's {@link RunSummaryAccumulator} totals to the
  * ledger's {@code runSummary} line (design D6, FR13). Reads {@link RunSummaryAccumulator#counts()}
- * and {@link RunSummaryAccumulator#tokensByModel()} once, at the point the run's window is known
+ * and {@link RunSummaryAccumulator#pickupTokensByModel()} once, at the point the run's window is known
  * — never the ledger (design D5).
  *
  * <p>Stateless: a pure function with no fields, following the module's assembler convention (e.g.
  * {@link TaskOutcomeLineAssembler}, {@link LifecycleLineAssembler}).
  *
- * <p>Implements FR13, D6 of add-serve-observability.
+ * <p>Implements FR13, D6 of add-serve-observability; FR15 of fix-untruthful-operator-reports.
  */
 public final class RunSummaryLineAssembler {
 
@@ -36,6 +36,6 @@ public final class RunSummaryLineAssembler {
                 finishedAt,
                 Duration.between(startedAt, finishedAt).toMillis(),
                 accumulator.counts(),
-                accumulator.tokensByModel());
+                accumulator.pickupTokensByModel());
     }
 }

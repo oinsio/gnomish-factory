@@ -5,8 +5,10 @@ import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.app.take.AbortFuse;
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
+import com.github.oinsio.gnomish.status.PickupHolder;
 import java.util.List;
 
 /**
@@ -34,7 +36,8 @@ import java.util.List;
  * it carries (NFR-S1). It carries names only, never a credential value.
  *
  * <p>Implements FR1 of introduce-slot-wiring; FR9 of add-project-registry; FR18 of
- * supervise-daemon-loops-and-embed-dashboard; FR5, NFR-R1 of add-subscription-limit-gate.
+ * supervise-daemon-loops-and-embed-dashboard; FR5, NFR-R1 of add-subscription-limit-gate; FR5, FR8
+ * of fix-untruthful-operator-reports.
  *
  * @param assembly the run assembly (listener-augmented with the heartbeat's progress listener)
  * @param git the task-git capability set, including the claim-epoch book
@@ -50,6 +53,10 @@ import java.util.List;
  * @param providerHolds the recorder of a provider hold a claimed run met: its condition and the
  *     task's held marker, over the slot's tracker, accounts and clock (design D10 of
  *     add-subscription-limit-gate)
+ * @param pickups the process's one holder of each pickup's baseline and escalation report: a
+ *     member of the listener composite of {@link #assembly()}, cleared where the slot takes a claim
+ *     and read where the slot's results are summarized (design D3 of
+ *     fix-untruthful-operator-reports)
  */
 public record SlotWiring(
         RunAssembly assembly,
@@ -61,7 +68,8 @@ public record SlotWiring(
         ContainerTakeSupport containerTakeSupport,
         ClaimTenure tenure,
         TrustedBaseContext trustedBase,
-        ProviderHoldRecorder providerHolds) {
+        ProviderHoldRecorder providerHolds,
+        PickupHolder pickups) {
 
     /**
      * The slot's one time equipment: its assembly's (design D20 of
@@ -104,5 +112,20 @@ public record SlotWiring(
      */
     TakeOutcomeDispatch outcomeDispatch() {
         return new TakeOutcomeDispatch(terminalWriteRetry(), abort, new RecordedRoundsRead(git.store()));
+    }
+
+    /**
+     * The summary assembler of the slot's results, over {@link #pickups()}: the one production
+     * construction of {@link TaskSummaryAssembler}, so every summary of a {@code take} or a {@code
+     * serve} result reads the holder the slot's engine runs fan into (design D3, D11 of
+     * fix-untruthful-operator-reports).
+     *
+     * <p>Implements FR4, FR5, FR8 of fix-untruthful-operator-reports.
+     *
+     * @return a new assembler over this wiring's holder — stateless beyond it, so every call
+     *     yields an equivalent one; never null
+     */
+    public TaskSummaryAssembler summaries() {
+        return new TaskSummaryAssembler(pickups);
     }
 }

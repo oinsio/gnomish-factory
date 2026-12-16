@@ -1,5 +1,7 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.app.port.git.UsageHistoryResult
+import com.github.oinsio.gnomish.app.port.git.UsageRow
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
@@ -14,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
@@ -114,6 +117,10 @@ class TakeTrackerReportRoundsSpec extends Specification {
             '  Stage review:',
             '    Round 0: passed (1 checks passed, Nms)'
         ]
+
+        and: "FR10: the usage block is rendered, the engine's totals being the fold of the recorded rounds"
+        published.contains('\nRounds 2, tokens ')
+        !published.contains('Usage unavailable')
     }
 
     // Scenario: tracker/tracker-take / A checkpoint report lists the stages before the gate
@@ -140,10 +147,11 @@ class TakeTrackerReportRoundsSpec extends Specification {
     }
 
     // Scenario: tracker/tracker-take / An unreadable round history is said, not hidden
-    def "FR24: when the round history cannot be read, the finish report says so and the task is finished"() {
+    // Scenario: tracker/tracker-take / An unreadable history is said
+    def "FR24, FR10: when the round history cannot be read, the finish report says so, for the rounds and the usage, and the task is finished"() {
         given:
         def completed = run(AdvancementMode.AUTO) as TaskOutcome.Completed
-        def read = RecordedHistoryFixtures.answering(new com.github.oinsio.gnomish.app.port.git.UsageHistoryResult.NotFound())
+        def read = RecordedHistoryFixtures.answering(new UsageHistoryResult.NotFound())
         String published = null
 
         when:
@@ -156,6 +164,30 @@ class TakeTrackerReportRoundsSpec extends Specification {
         }
         result.summary() == published
         published.readLines().contains('Rounds: unavailable — no task branch was found in the clone')
+        published.readLines().contains('Usage unavailable — no task branch was found in the clone')
+        published.endsWith('\nBranch: gnomish/PROJ-2')
+    }
+
+    // Scenario: tracker/tracker-take / A record that disagrees with itself is said
+    def "FR10: when the recorded rounds fold to other totals than the run's, the usage is said unavailable and the task is finished"() {
+        given: "a record holding the first round only, against the engine's totals of both"
+        def completed = run(AdvancementMode.AUTO) as TaskOutcome.Completed
+        def first = persistence.entries*.state*.attempts().flatten().first()
+        def read = RecordedHistoryFixtures.answering(new UsageHistoryResult.Found([new UsageRow(first)], UsageSnapshot.EMPTY))
+        String published = null
+
+        when:
+        def result = new TakeFinishReport(read).finish(completed, 'gnomish/PROJ-2',
+                TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite())
+
+        then:
+        1 * tracker.finish(REF, _ as String) >> { TaskRef ref, String summary ->
+            published = summary
+        }
+        result.summary() == published
+        published.readLines().contains('Usage unavailable — the recorded rounds fold to other totals than the task '
+                + 'records; `gnomish usage` names both')
+        !published.contains('\nRounds 2, tokens ') && !published.contains('\nRounds 1, tokens ')
         published.endsWith('\nBranch: gnomish/PROJ-2')
     }
 }

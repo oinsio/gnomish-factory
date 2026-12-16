@@ -85,15 +85,19 @@ final class ClaimedRunFailureDispatch {
     private static final Logger log = LoggerFactory.getLogger(ClaimedRunFailureDispatch.class);
 
     private final TakeCrashAbort crashAbort;
+    private final TakeQuarantinePark quarantinePark;
     private final ProviderHoldRecorder providerHolds;
 
     /**
      * @param crashAbort the slot's crash arm of the abort protocol; never null
+     * @param quarantinePark the slot's quarantine arm; never null
      * @param providerHolds the slot's recorder of a provider hold's condition and held marker; never
      *     null
      */
-    ClaimedRunFailureDispatch(TakeCrashAbort crashAbort, ProviderHoldRecorder providerHolds) {
+    ClaimedRunFailureDispatch(
+            TakeCrashAbort crashAbort, TakeQuarantinePark quarantinePark, ProviderHoldRecorder providerHolds) {
         this.crashAbort = crashAbort;
+        this.quarantinePark = quarantinePark;
         this.providerHolds = providerHolds;
     }
 
@@ -114,8 +118,8 @@ final class ClaimedRunFailureDispatch {
             case ProviderHoldRefusal held -> providerHeld(order, held);
             case UsageException deliberate -> throw releaseBestEffort(order, deliberate);
             case DivergedBranchException deliberate -> throw releaseBestEffort(order, deliberate);
-            case BranchQuarantineException quarantine -> TakeQuarantinePark.onQuarantine(order, quarantine);
-            case BoundaryViolationException violation -> TakeQuarantinePark.onViolation(order, violation);
+            case BranchQuarantineException quarantine -> quarantinePark.onQuarantine(order, quarantine);
+            case BoundaryViolationException violation -> quarantinePark.onViolation(order, violation);
             case BranchLocationUnavailableException outage ->
                 TaskBranchLookupOutage.release(order.tracker(), order.ref(), outage);
             default -> crashAbort.onCrash(order, failure);

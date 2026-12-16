@@ -23,9 +23,10 @@ import org.slf4j.LoggerFactory;
  * take run ends identically with or without a TTY, mirroring how {@link TakeEscalationExit} closes
  * the equivalent gap for {@code Escalated} (task 5.8).
  *
- * <p>The report is {@link TrackerReport}'s text: the task's head block (task id/title, stage,
- * decisions, cumulative usage/totals, last decision), the rounds the task branch records, stage by
- * stage (FR24, design D5 as amended 2026-12-05 of harden-verification-integrity), and one appended
+ * <p>The report is {@link TrackerReport}'s finish text: the task's head block (task id/title,
+ * stage, decisions, last decision), the task's usage as {@code gnomish usage --markdown} renders it
+ * from the recorded rounds (design D8 of fix-untruthful-operator-reports), the rounds the task
+ * branch records, stage by stage (FR24, design D5 as amended 2026-12-05 of harden-verification-integrity), and one appended
  * line naming the task branch (D11). The rounds are read through {@link RecordedRoundsRead}, a field
  * of this exit: never from the completed state, whose round list the engine emptied at the
  * pipeline's end ({@code TaskState.advanceTo}), so a fresh finish and a recovered one ({@link
@@ -103,7 +104,7 @@ final class TakeFinishReport {
         var state = completed.finalState();
         var recorded = rounds.read(order.run().cloneDir(), order.taskId());
         String summary = TrackerReport.of(completed.finalContext(), state.position(), state.totals(), recorded)
-                .render("\nBranch: " + branchName);
+                .renderFinish("\nBranch: " + branchName);
 
         new FinishEffect(order, summary, retry, transition, log).drive();
         return new TakeResult.Delivered(completed.finalState(), summary);

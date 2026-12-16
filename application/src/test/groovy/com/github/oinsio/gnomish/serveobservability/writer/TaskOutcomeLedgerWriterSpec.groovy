@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.serve.SlotLedger
 import com.github.oinsio.gnomish.app.take.DaemonConditionKind
 import com.github.oinsio.gnomish.app.take.TakeResult
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
@@ -15,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.serveobservability.InstanceInfo
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -52,7 +54,7 @@ class TaskOutcomeLedgerWriterSpec extends Specification implements RotatingLedge
     /** Moves the one source to {@code now}, the instant the finishing task is stamped with. */
     private TaskOutcomeLedgerWriter writer(Instant now) {
         clock.advance(Duration.between(clock.instant(), now))
-        return new TaskOutcomeLedgerWriter(slotLedger, ledgerAppenderOn(serveDir(), clock), INSTANCE, clock)
+        return new TaskOutcomeLedgerWriter(slotLedger, ledgerAppenderOn(serveDir(), clock), INSTANCE, clock, new TaskSummaryAssembler(new PickupHolder()))
     }
 
     private Path ledgerFile(Instant now) {
@@ -111,11 +113,14 @@ class TaskOutcomeLedgerWriterSpec extends Specification implements RotatingLedge
         json.get('outcome').asText() == 'aborted'
         json.get('parkReason').isNull()
         json.get('stage').isNull()
-        json.get('attemptsUsed').asInt() == 0
+        json.get('stageAttempts').asInt() == 0
         json.get('startedAt').asText() == '2026-08-03T10:00:00Z'
         json.get('finishedAt').asText() == '2026-08-03T10:07:00Z'
         json.get('wallMillis').asLong() == Duration.ofMinutes(7).toMillis()
-        json.get('tokensByModel').size() == 0
+        json.get('pickupRounds').asInt() == 0
+        json.get('pickupTokensByModel').size() == 0
+        json.get('taskRounds').asInt() == 0
+        json.get('taskTokensByModel').size() == 0
     }
 
     def "writes an awaitingHuman line carrying its parkReason"() {

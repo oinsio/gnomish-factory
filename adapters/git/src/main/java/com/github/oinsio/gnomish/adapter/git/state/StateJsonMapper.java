@@ -134,7 +134,7 @@ public final class StateJsonMapper {
                 record.stage(),
                 token == null ? null : token.commit(),
                 record.round(),
-                toResult(record.result()),
+                record.result().wire(),
                 record.startedAt().toString(),
                 record.checkResults().stream().map(StateCheckMapper::toDto).toList(),
                 StateDenialMapper.toDtos(record.denials()),
@@ -176,24 +176,8 @@ public final class StateJsonMapper {
                 StateStopMapper.fromDto(dto.stop()));
     }
 
-    private static String toResult(AttemptRecord.Result result) {
-        return switch (result) {
-            case PASSED -> "passed";
-            case QUALITY_FAILURE -> "qualityFailure";
-            case CANNOT_VERIFY -> "cannotVerify";
-            case DECISION_NEEDED -> "decisionNeeded";
-            case BUDGET_EXHAUSTED -> "budgetExhausted";
-        };
-    }
-
     private static AttemptRecord.Result fromResult(String result) {
-        return switch (result) {
-            case "passed" -> AttemptRecord.Result.PASSED;
-            case "qualityFailure" -> AttemptRecord.Result.QUALITY_FAILURE;
-            case "cannotVerify" -> AttemptRecord.Result.CANNOT_VERIFY;
-            case "decisionNeeded" -> AttemptRecord.Result.DECISION_NEEDED;
-            case "budgetExhausted" -> AttemptRecord.Result.BUDGET_EXHAUSTED;
-            default -> throw new IllegalArgumentException("Unknown AttemptRecord.Result: " + result);
-        };
+        return AttemptRecord.Result.fromWire(result)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown AttemptRecord.Result: " + result));
     }
 }

@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.serveobservability.json.LedgerJsonMapper
 import com.github.oinsio.gnomish.serveobservability.json.RoundOutcomeLineMapperSpec
 import com.github.oinsio.gnomish.serveobservability.json.SweepActionLineMapperSpec
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
+import com.github.oinsio.gnomish.testsupport.TaskOutcomeLedgerLines
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -106,11 +107,14 @@ class SweepActionAggregatorSpec extends Specification {
         window.rows()[0].objectName() == "box-${SweepActionAggregator.MAX_ACTIONS + 5}"
     }
 
-    // NFR-O2: untouched objects are never itemized, and other line kinds belong to other sections.
+    // NFR-O2: untouched objects are never itemized, and other line kinds belong to other sections;
+    //     FR6 of fix-untruthful-operator-reports: a taskOutcome line of either format among them.
     def "non-sweepAction lines are ignored"() {
         given:
         writeLedgerFile(TODAY, [
             '{"version":1,"type":"lifecycle","event":"started"}',
+            TaskOutcomeLedgerLines.line('delivered', TaskOutcomeLedgerLines.inputOf('claude', 7L)),
+            TaskOutcomeLedgerLines.olderFormatLine(),
             '{"version":1,"type":"sweepTick","at":"2026-08-06T09:00:00Z","counts":{}}',
             actionLine('stoppedOrphan', 'box-1', 'tracked', 'task-1', 5)
         ])

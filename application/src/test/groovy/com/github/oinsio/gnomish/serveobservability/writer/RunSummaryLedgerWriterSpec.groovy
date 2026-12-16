@@ -2,21 +2,24 @@ package com.github.oinsio.gnomish.serveobservability.writer
 
 import ch.qos.logback.classic.Level
 import com.fasterxml.jackson.databind.ObjectMapper
-import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.serveobservability.InstanceInfo
 import com.github.oinsio.gnomish.serveobservability.RunSummaryAccumulator
+import com.github.oinsio.gnomish.status.PickupBaseline
+import com.github.oinsio.gnomish.status.TaskSummary
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import spock.lang.Specification
@@ -62,8 +65,9 @@ class RunSummaryLedgerWriterSpec extends Specification implements RotatingLedger
         def startedAt = Instant.parse('2026-08-03T10:00:00Z')
         def finishedAt = Instant.parse('2026-08-03T10:05:30Z')
         def accumulator = new RunSummaryAccumulator()
-        accumulator.record(new TakeResult.Delivered(
-                        delivered(['claude-x': new TokenUsage(100L, 50L, 10L, 5L)]), 'shipped it'))
+        accumulator.record(TaskSummary.of(TaskSummary.Outcome.DELIVERED, null, null,
+                delivered(['claude-x': new TokenUsage(100L, 50L, 10L, 5L)]), new PickupBaseline(UsageSnapshot.EMPTY),
+                Duration.ZERO))
 
         when:
         writer(finishedAt).write(accumulator, startedAt)
@@ -79,7 +83,7 @@ class RunSummaryLedgerWriterSpec extends Specification implements RotatingLedger
         json.get('finishedAt').asText() == '2026-08-03T10:05:30Z'
         json.get('wallMillis').asLong() == 330_000L
         json.get('counts').get('delivered').asInt() == 1
-        json.get('tokensByModel').get('claude-x').get('input').asLong() == 100L
+        json.get('pickupTokensByModel').get('claude-x').get('input').asLong() == 100L
     }
 
     // NFR-R1: a write failure (a blocked ledger directory) must never escape write() and crash
@@ -123,6 +127,6 @@ class RunSummaryLedgerWriterSpec extends Specification implements RotatingLedger
         def json = JSON.readTree(lines[0])
         json.get('counts').get('delivered').asInt() == 0
         json.get('counts').get('awaitingHuman').asInt() == 0
-        json.get('tokensByModel').isEmpty()
+        json.get('pickupTokensByModel').isEmpty()
     }
 }

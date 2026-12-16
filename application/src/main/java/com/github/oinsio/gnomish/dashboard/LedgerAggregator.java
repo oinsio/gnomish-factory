@@ -2,7 +2,6 @@ package com.github.oinsio.gnomish.dashboard;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.github.oinsio.gnomish.serveobservability.ConditionTokens;
-import com.github.oinsio.gnomish.serveobservability.LedgerTokenUsage;
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths;
 import com.github.oinsio.gnomish.serveobservability.OutcomeCounts;
 import com.github.oinsio.gnomish.serveobservability.TaskOutcome;
@@ -13,9 +12,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -39,7 +36,13 @@ import org.jspecify.annotations.Nullable;
  * (e.g. an outcome a newer factory version introduced) is skipped too, not
  * counted and never raised — the render must survive it (FR6, NFR-R1).
  *
+ * <p>The tokens are each counted line's {@code pickupTokensByModel}, what the pickup it closes spent,
+ * so a task parked and taken again is counted once; a line of the older format, without that field,
+ * counts in its day's outcomes, adds no tokens, and the view carries how many such lines the window
+ * holds ({@code HistoryTokens}; design D5 of fix-untruthful-operator-reports).
+ *
  * <p>Implements FR6 of add-dashboard-page (design D5). Implements FR10 of add-project-registry.
+ * Implements FR7 of fix-untruthful-operator-reports.
  */
 public final class LedgerAggregator {
 
@@ -76,7 +79,7 @@ public final class LedgerAggregator {
      */
     public LedgerHistoryView aggregate(Path serveDir, LocalDate today, int windowDays) throws IOException {
         List<DayOutcomeCounts> perDay = new ArrayList<>();
-        Map<String, LedgerTokenUsage> tokensByModel = new LinkedHashMap<>();
+        HistoryTokens tokens = new HistoryTokens();
         for (int offset = windowDays - 1; offset >= 0; offset--) {
             LocalDate date = today.minusDays(offset);
             Path file = ObservabilityPaths.ledgerFile(serveDir, date);
@@ -84,26 +87,12 @@ public final class LedgerAggregator {
                 continue;
             }
             List<JsonNode> lines = reader.read(file);
-            perDay.add(dayRow(date, lines, tokensByModel));
+            perDay.add(dayRow(date, lines, tokens));
         }
-        return new LedgerHistoryView(perDay, tokensByModel, grandTotal(tokensByModel));
+        return tokens.view(perDay);
     }
 
-    /** The card's grand total, summed here so the renderer adds nothing (D10); overflow fails loudly. */
-    private static long grandTotal(Map<String, LedgerTokenUsage> tokensByModel) {
-        long total = 0L;
-        for (LedgerTokenUsage usage : tokensByModel.values()) {
-            total = Math.addExact(
-                    total,
-                    Math.addExact(
-                            Math.addExact(usage.input(), usage.output()),
-                            Math.addExact(usage.cacheCreation(), usage.cacheRead())));
-        }
-        return total;
-    }
-
-    private static DayOutcomeCounts dayRow(
-            LocalDate date, List<JsonNode> lines, Map<String, LedgerTokenUsage> tokensByModel) {
+    private static DayOutcomeCounts dayRow(LocalDate date, List<JsonNode> lines, HistoryTokens tokens) {
         int delivered = 0;
         int awaitingHuman = 0;
         int aborted = 0;
@@ -140,7 +129,7 @@ public final class LedgerAggregator {
                 case ABORTED -> aborted++;
                 case REVOKED -> revoked++;
             }
-            accumulateTokens(line.path("tokensByModel"), tokensByModel);
+            tokens.add(line);
         }
         return new DayOutcomeCounts(
                 date, new OutcomeCounts(delivered, awaitingHuman, aborted, revoked), outageCount, outageDuration);
@@ -155,31 +144,6 @@ public final class LedgerAggregator {
         return "remoteOutage".equals(type)
                 || ("daemonCondition".equals(type)
                         && ConditionTokens.REMOTE.equals(line.path("condition").asText(null)));
-    }
-
-    private static void accumulateTokens(JsonNode tokensNode, Map<String, LedgerTokenUsage> totals) {
-        if (!tokensNode.isObject()) {
-            return;
-        }
-        tokensNode
-                .properties()
-                .forEach(entry -> totals.merge(entry.getKey(), toTokenUsage(entry.getValue()), LedgerAggregator::sum));
-    }
-
-    private static LedgerTokenUsage toTokenUsage(JsonNode node) {
-        return new LedgerTokenUsage(
-                node.path("input").asLong(0),
-                node.path("output").asLong(0),
-                node.path("cacheCreation").asLong(0),
-                node.path("cacheRead").asLong(0));
-    }
-
-    private static LedgerTokenUsage sum(LedgerTokenUsage a, LedgerTokenUsage b) {
-        return new LedgerTokenUsage(
-                a.input() + b.input(),
-                a.output() + b.output(),
-                a.cacheCreation() + b.cacheCreation(),
-                a.cacheRead() + b.cacheRead());
     }
 
     /**

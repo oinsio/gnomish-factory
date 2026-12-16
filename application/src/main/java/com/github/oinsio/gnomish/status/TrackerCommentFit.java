@@ -32,6 +32,10 @@ public final class TrackerCommentFit {
 
     /** The drop order: a step listed earlier shortens its parts before a later one is reached. */
     public enum Shortening {
+        /** A finish report's role and model tables leave its usage for a line naming where it is read. */
+        USAGE_BREAKDOWN,
+        /** Then its stage table leaves too; the totals never do (FR12, D8 of fix-untruthful-operator-reports). */
+        USAGE_STAGES,
         /** The round list collapses from its oldest round ({@code RoundListing#fitted}). */
         ROUNDS,
         /** The report's repeat of the newest decision keeps its head line only; the list still has it. */
@@ -53,11 +57,8 @@ public final class TrackerCommentFit {
     @FunctionalInterface
     public interface ShortForm {
         /**
-         * The part's text at {@code step} within {@code budget}.
-         *
-         * @param step the step of the drop order being taken
-         * @param budget the characters the other parts leave this one; may be zero or negative
-         * @return the part's text; never null
+         * The part's text, never null, at {@code step} within {@code budget}: the characters the other
+         * parts leave this one, which may be zero or negative.
          */
         String within(Shortening step, int budget);
     }
@@ -82,7 +83,18 @@ public final class TrackerCommentFit {
 
         /** A part that is {@code full} while the budget holds it, else {@code shortForm}, at {@code step}. */
         public static Part collapsing(Shortening step, String full, String shortForm) {
-            return new Part(Set.of(step), (at, budget) -> full.length() <= budget ? full : shortForm);
+            return collapsing(List.of(step), List.of(full, shortForm));
+        }
+
+        /** At the n-th of {@code steps}: the first of {@code forms} 0 to n+1 the budget holds, else form n+1. */
+        public static Part collapsing(List<Shortening> steps, List<String> forms) {
+            return new Part(Set.copyOf(steps), (at, budget) -> {
+                List<String> allowed = forms.subList(0, steps.indexOf(at) + 2);
+                return allowed.stream()
+                        .filter(form -> form.length() <= budget)
+                        .findFirst()
+                        .orElse(allowed.getLast());
+            });
         }
 
         String full() {
@@ -92,12 +104,7 @@ public final class TrackerCommentFit {
 
     private TrackerCommentFit() {}
 
-    /**
-     * The publication of {@code parts}, in their order, fitted to the comment budget.
-     *
-     * @param parts the named parts in display order; never null
-     * @return the publication; never null
-     */
+    /** The publication of {@code parts}, never null, in their display order, fitted to the comment budget. */
     public static String fitted(List<Part> parts) {
         return fittedTo(parts, TrackerCommentLimit.BUDGET_CHARS);
     }

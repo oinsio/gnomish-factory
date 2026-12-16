@@ -12,8 +12,14 @@ import com.github.oinsio.gnomish.app.port.tracker.HeartbeatResult
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.TaskSnapshot
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
+import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.ModelScope
+import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.UsageCost
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
+import com.github.oinsio.gnomish.status.PickupBaseline
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Instant
@@ -34,10 +40,12 @@ import spock.lang.Timeout
  * the {@code tracker} section of the snapshot (the feed polls through the health decorator the
  * snapshot reads), and the {@code roundOutcome} line (the slots' engines fan into the round writer),
  * and an unclaimed ready task under a provider condition covering every model (the feed's hold
- * question lists the served tracker's conditions).
+ * question lists the served tracker's conditions), and the daemon's pickup holder (every slot's
+ * engine fans into it, and a slot's claim starts the task's pickup in it).
  *
  * <p>Implements FR13 of add-factory-serve. Implements FR8, FR11 of add-serve-observability. Implements
- * NFR-O2, UX3 of define-executor-contract. Implements FR7 of add-subscription-limit-gate.
+ * NFR-O2, UX3 of define-executor-contract. Implements FR7 of add-subscription-limit-gate. Implements
+ * FR5, FR8 of fix-untruthful-operator-reports.
  */
 @Timeout(120)
 class ServeRuntimeWiringSpec extends Specification
@@ -45,6 +53,13 @@ implements BareGitRepoFixture, AppAssemblyFixture, ApplicationArgumentsFixture, 
 
     private static final TaskRef REF = new TaskRef('PROJ-1')
     private static final String INSTANCE_NAME = 'factory-01' // FakeAgentSupport.propertiesFor's instance name
+    /** The task's totals a reader hands the holder; a baseline equal to it means "no entry". */
+    private static final UsageSnapshot AT_RESULT = new UsageSnapshot([:], UsageCost.NONE, 99, null)
+    /** The totals an earlier pickup of the task in this process started from. */
+    private static final UsageSnapshot STALE = new UsageSnapshot([:], UsageCost.NONE, 7, null)
+
+    /** The daemon's pickup holder, handed to the drain so the spec can read what the slots fed it. */
+    PickupHolder pickups = new PickupHolder()
 
     @TempDir
     Path tempDir
@@ -86,7 +101,7 @@ implements BareGitRepoFixture, AppAssemblyFixture, ApplicationArgumentsFixture, 
     private void drain(String scenario) {
         def properties = FakeAgentSupport.propertiesFor(scenario)
         newDrainCommand(properties, newAssembly(properties),
-                RegisteredCloneFixture.unregistered(homeDir, projectDir), fakeFactory(tracker))
+                RegisteredCloneFixture.unregistered(homeDir, projectDir), fakeFactory(tracker), pickups)
                 .run(args('serve', "--dir=$projectDir", '--drain'))
     }
 
@@ -170,5 +185,40 @@ implements BareGitRepoFixture, AppAssemblyFixture, ApplicationArgumentsFixture, 
 
         then: 'the drain stopped on the held feed: the task was never claimed'
         tracker.fetchTask(REF).state() instanceof TrackerTaskState.Ready
+    }
+
+    // FR5, D3 of fix-untruthful-operator-reports: the slot's listener composite carries the daemon's
+    //     pickup holder, so the run start of a fresh task reaches it. Without the holder in the
+    //     composite the holder has no entry and reads the task's totals back.
+    def "FR5: a slot's engine run fans its run start into the daemon's pickup holder"() {
+        given:
+        seedReadyTask()
+
+        when:
+        drain('plain-round')
+
+        then: 'the round really ran to delivery'
+        tracker.fetchTask(REF).state() instanceof TrackerTaskState.Finished
+
+        and: "the holder kept the fresh task's start: nothing spent before this pickup"
+        pickups.baseline(REF.id(), AT_RESULT).totals().rounds() == 0
+    }
+
+    // FR5, D3 of fix-untruthful-operator-reports (Risks, first bullet): the slot's claim starts the
+    //     task's pickup before its engine runs, so what an earlier pickup of the same task left in
+    //     this process is not this pickup's baseline. Without the start the first baseline stands.
+    def "FR5: a slot's claim starts the pickup, dropping what an earlier pickup of the task left"() {
+        given: 'one Ready task, and an earlier pickup of it in this process that started from seven rounds'
+        seedReadyTask()
+        pickups.onEvent(new EngineEvent.RunStarted(REF.id(), new Position.AtStage('build'), 7, STALE))
+
+        when:
+        drain('plain-round')
+
+        then:
+        tracker.fetchTask(REF).state() instanceof TrackerTaskState.Finished
+
+        and: "the baseline is this pickup's own start, not the earlier one's"
+        pickups.baseline(REF.id(), AT_RESULT).totals().rounds() == 0
     }
 }

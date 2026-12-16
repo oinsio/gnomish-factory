@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.agent
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import com.github.oinsio.gnomish.app.port.agent.AgentProgressEvent
+import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -87,6 +88,42 @@ class LoggingAgentProgressListenerSpec extends Specification {
 
         and: 'FR6 of extract-agent-round-runner: no result subtype on the event, none on the line'
         !events[0].formattedMessage.contains('subtype')
+    }
+
+    // FR13, D9 of fix-untruthful-operator-reports (as amended): the round's tokens read in the one
+    //     text form of usage — one compact entry per model, in model-id order — never the map's
+    //     own notation
+    def "FR13: RoundFinished names two models' tokens in the compact form, in model-id order"() {
+        given:
+        def listener = new LoggingAgentProgressListener()
+        def tokens = ['zeta-model': new TokenUsage(5, 6, 7, 8), 'alpha-model': new TokenUsage(1, 2, 3, 4)]
+
+        when:
+        def events = capture {
+            listener.onProgress(new AgentProgressEvent.RoundFinished(tokens, UntrustedText.agent('done')))
+        }
+
+        then:
+        events.size() == 1
+        events[0].formattedMessage ==
+                'round finished: tokens={alpha-model=1/2/3/4, zeta-model=5/6/7/8}, summary=done'
+        !events[0].formattedMessage.contains('TokenUsage[')
+        !events[0].formattedMessage.contains('tokensByModel=')
+    }
+
+    // FR13: a round that reported no tokens says so, never zeros or an empty map
+    def "FR13: RoundFinished with no tokens names them unreported"() {
+        given:
+        def listener = new LoggingAgentProgressListener()
+
+        when:
+        def events = capture {
+            listener.onProgress(new AgentProgressEvent.RoundFinished([:], UntrustedText.agent('done')))
+        }
+
+        then:
+        events.size() == 1
+        events[0].formattedMessage == 'round finished: tokens=unreported, summary=done'
     }
 
     // FR7: RoundFinished with an empty summary still logs one INFO line

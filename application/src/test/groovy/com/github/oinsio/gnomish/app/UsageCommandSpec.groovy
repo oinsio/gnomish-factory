@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.status.UsageMarkdownRenderer
 import com.github.oinsio.gnomish.usage.json.UsageReportJsonMapper
 import java.nio.file.Files
 import java.nio.file.Path
@@ -50,7 +51,7 @@ class UsageCommandSpec extends Specification implements SeededCloneFixture, Stdo
         then:
         output.contains('implement')
         output.contains('passed')
-        output.contains('TOTAL')
+        output.contains('Totals: rounds=')
     }
 
     // Scenario: cli/task-inspection / JSON usage carries full granularity under its own version
@@ -86,7 +87,7 @@ class UsageCommandSpec extends Specification implements SeededCloneFixture, Stdo
         output.startsWith(UsageMarkdownRenderer.HEADING + '\n')
         output.contains('Elapsed from the first round: 2 min 5 s')
         output.contains('| implement | 1 |')
-        !output.contains('TOTAL')
+        !output.contains('Totals: rounds=')
     }
 
     def "FR20: --json and --markdown together are a usage error"() {
@@ -146,7 +147,7 @@ class UsageCommandSpec extends Specification implements SeededCloneFixture, Stdo
         def output = captureStdout { newCommand().run(args) }
 
         then:
-        output.contains('TOTAL')
+        output.contains('Totals: rounds=')
     }
 
     // FR24 of harden-verification-integrity: a branch no register names records no round, so its

@@ -6,20 +6,24 @@ import com.github.oinsio.gnomish.domain.engine.ParticipantUsage;
 import com.github.oinsio.gnomish.domain.engine.TokenUsage;
 import com.github.oinsio.gnomish.domain.engine.UsageFold;
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot;
+import com.github.oinsio.gnomish.status.UsageText;
 import java.time.Duration;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Renders {@code gnomish usage}'s text mode (FR14, NFR-C1 of add-git-workflow, spec "Usage
- * report"): a stage/round table — one line per {@link UsageRow} with the stage, round, result,
+ * report"): a stage/round table — one line per {@link UsageRow} with the stage, round, result (its
+ * own word, {@code AttemptRecord.Result.wire()}, design D15 of fix-untruthful-operator-reports),
  * tokens summed over the round's participants and models (in/out/cache), and the executor's wall
  * time — followed by the {@link UsageSnapshot}. Every sum is the one {@link UsageFold}'s: a row's
  * tokens are the total of that round folded alone, the totals line the snapshot's (design D15 of
- * define-executor-contract); this class adds nothing itself. Full per-model/per-vote granularity is
+ * define-executor-contract), in {@link UsageText}'s words (design D9 of fix-untruthful-operator-reports);
+ * this class adds nothing itself. Full per-model/per-vote granularity is
  * the {@code --json} rendering's job ({@code usage.json.UsageReportJsonMapper}).
  *
- * <p>Implements FR14, NFR-C1 of add-git-workflow; FR17 of define-executor-contract.
+ * <p>Implements FR14, NFR-C1 of add-git-workflow; FR17 of define-executor-contract; FR13 of
+ * fix-untruthful-operator-reports.
  */
 final class UsageTextRenderer {
 
@@ -42,7 +46,7 @@ final class UsageTextRenderer {
         for (UsageRow row : rows) {
             out.append('\n').append(renderRow(row));
         }
-        out.append('\n').append(renderTotals(totals));
+        out.append('\n').append(UsageText.totals(totals));
         return out.toString();
     }
 
@@ -53,23 +57,11 @@ final class UsageTextRenderer {
                 .formatted(
                         row.attempt().stage(),
                         row.attempt().round(),
-                        renderResult(row),
+                        row.attempt().result().wire(),
                         summed.input(),
                         summed.output(),
                         summed.cacheCreation() + summed.cacheRead(),
                         wall == null ? "-" : wall.toMillis());
-    }
-
-    private String renderTotals(UsageSnapshot totals) {
-        TokenUsage summed = UsageFold.total(totals);
-        return "TOTAL: in=%d out=%d cache=%d rounds=%d priced=%s complete=%s"
-                .formatted(
-                        summed.input(),
-                        summed.output(),
-                        summed.cacheCreation() + summed.cacheRead(),
-                        totals.rounds(),
-                        totals.cost().priced().toPlainString(),
-                        totals.cost().complete());
     }
 
     /** The wall time of the round's executor — its {@code transform} entry — or {@code null}. */
@@ -80,20 +72,5 @@ final class UsageTextRenderer {
             }
         }
         return null;
-    }
-
-    /**
-     * The row's result as the same lowerCamel discriminator {@code state.json} carries — rendered
-     * here from the domain enum rather than read off a state-file DTO, so this renderer stays free
-     * of the git adapter's wire format (FR12b, design D12 of split-into-modules).
-     */
-    private static String renderResult(UsageRow row) {
-        return switch (row.attempt().result()) {
-            case PASSED -> "passed";
-            case QUALITY_FAILURE -> "qualityFailure";
-            case CANNOT_VERIFY -> "cannotVerify";
-            case DECISION_NEEDED -> "decisionNeeded";
-            case BUDGET_EXHAUSTED -> "budgetExhausted";
-        };
     }
 }

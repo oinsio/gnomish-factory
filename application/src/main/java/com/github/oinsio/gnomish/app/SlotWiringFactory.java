@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.app.take.AbortFuse;
 import com.github.oinsio.gnomish.app.take.AbortHandler;
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener;
 import com.github.oinsio.gnomish.status.CompositeEngineEventListener;
+import com.github.oinsio.gnomish.status.PickupHolder;
 import java.time.InstantSource;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
@@ -34,8 +35,13 @@ import org.springframework.beans.factory.ObjectProvider;
  * stamp read one time source: the factory takes no time of its own, so no caller can hand it a
  * second one (task 3.9 of supervise-daemon-loops-and-embed-dashboard).
  *
+ * <p>Every wiring it builds carries the process's one {@link PickupHolder}, joined to the slot's
+ * listener composite ahead of the command's own listener, so the holder sees every engine event of
+ * every slot (design D3 of fix-untruthful-operator-reports).
+ *
  * <p>Implements FR1 of collapse-composition-roots; FR1 of introduce-slot-wiring; FR9 of
- * add-project-registry; FR5, FR8, FR13, NFR-R1 of add-subscription-limit-gate.
+ * add-project-registry; FR5, FR8, FR13, NFR-R1 of add-subscription-limit-gate; FR5, FR8 of
+ * fix-untruthful-operator-reports.
  */
 final class SlotWiringFactory {
 
@@ -45,6 +51,7 @@ final class SlotWiringFactory {
     private final ContainerTakeSupport containerTakeSupport;
     private final PipelineSource pipelineSource;
     private final ProviderHoldTexts holdTexts;
+    private final PickupHolder pickups;
 
     /**
      * @param assembly the plain run assembly the wiring's copy is derived from; its time equipment
@@ -59,6 +66,8 @@ final class SlotWiringFactory {
      * @param holdLine the renderer of a provider hold's facts over the operator's zone, which the
      *     condition task's text and the held task's note are rendered with (UX1, NFR-O2 of
      *     add-subscription-limit-gate)
+     * @param pickups the process's one pickup holder, which every wiring's engine runs fan into and
+     *     its claims clear (design D3 of fix-untruthful-operator-reports)
      */
     SlotWiringFactory(
             RunAssembly assembly,
@@ -66,13 +75,15 @@ final class SlotWiringFactory {
             String taskIdMdcKey,
             ContainerTakeSupport containerTakeSupport,
             PipelineSource pipelineSource,
-            ProviderHoldLine holdLine) {
+            ProviderHoldLine holdLine,
+            PickupHolder pickups) {
         this.assembly = assembly;
         this.resolvedClone = resolvedClone;
         this.taskIdMdcKey = taskIdMdcKey;
         this.containerTakeSupport = containerTakeSupport;
         this.pipelineSource = pipelineSource;
         this.holdTexts = new ProviderHoldTexts(holdLine);
+        this.pickups = pickups;
     }
 
     /**
@@ -118,7 +129,9 @@ final class SlotWiringFactory {
             EngineEventListener slotListener,
             TakeHeartbeat heartbeat,
             ConditionBinding binding) {
-        RunAssembly listened = assembly.withExtraListener(slotListener).withPipelineSource(pipelineSource);
+        RunAssembly listened = assembly.withExtraListener(
+                        new CompositeEngineEventListener(List.of(pickups, slotListener)))
+                .withPipelineSource(pipelineSource);
         RunAssembly slotAssembly = listened.withConditionWiring(binding.over(
                 bound.tracker(), bound.accounts(), listened.timeEquipment().clock()));
         return new SlotWiring(
@@ -138,7 +151,8 @@ final class SlotWiringFactory {
                         new BoxOwnership(git.epochs(), bound.tracker()::listOpen, bound::instanceId)),
                 heartbeat.tenure(),
                 bound.trustedBase(),
-                providerHolds(bound, slotAssembly));
+                providerHolds(bound, slotAssembly),
+                pickups);
     }
 
     /** A command's binding of the round gate: one of {@link ConditionWiring}'s two tracker bindings. */

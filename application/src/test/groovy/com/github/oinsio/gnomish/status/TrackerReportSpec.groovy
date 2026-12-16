@@ -28,9 +28,8 @@ class TrackerReportSpec extends Specification {
         lines[1] == 'Stage: pipeline complete'
         lines.contains('  - #1 (by alice) [stage: build]')
         lines.contains('    go on')
-        lines.indexOf('Rounds:') > lines.findIndexOf {
-            it.startsWith('Totals: ')
-        }
+        lines.indexOf('Rounds:') > lines.indexOf('    go on')
+        !lines.any { it.startsWith('Totals: ') }
         lines.indexOf('  Stage build:') == lines.indexOf('Rounds:') + 1
         text.endsWith('      advisory: command:./lint: finding 20 of round 0 (A.java:1)\n\nBranch: gnomish/T-1')
     }

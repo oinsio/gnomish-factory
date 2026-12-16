@@ -35,6 +35,7 @@ import com.github.oinsio.gnomish.app.serve.ServeShutdown;
 import com.github.oinsio.gnomish.app.serve.SlotLedger;
 import com.github.oinsio.gnomish.app.serve.TakeSlotRunner;
 import com.github.oinsio.gnomish.app.serve.WorktreeJanitor;
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.serveobservability.SweepVital;
 import java.nio.file.Path;
@@ -118,9 +119,13 @@ final class ServeAssembly {
      * built on (FR21 of supervise-daemon-loops-and-embed-dashboard) — no caller hands a second one.
      */
     ObservabilityWiring observability(
-            InstanceId instanceId, ForwardingDirtyNotifier dirtyNotifier, SnapshotSources sources) {
+            InstanceId instanceId,
+            ForwardingDirtyNotifier dirtyNotifier,
+            SnapshotSources sources,
+            TaskSummaryAssembler summaries) {
         Path serveDir = resolvedClone.getObject().layout().serveDir(factoryProperties.instanceName());
-        return ObservabilityAssembly.assemble(serveProperties, instanceId, serveDir, dirtyNotifier, time, sources);
+        return ObservabilityAssembly.assemble(
+                serveProperties, instanceId, serveDir, dirtyNotifier, time, sources, summaries);
     }
 
     /**

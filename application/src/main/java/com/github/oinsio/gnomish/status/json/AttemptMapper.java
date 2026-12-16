@@ -16,8 +16,9 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Maps {@link AttemptRecord} and its nested {@link CheckResult}/{@link Verdict}
- * into their wire-format DTOs (task 6.5): {@code result} and {@code verdict}
- * render as lowerCamel discriminator strings; a {@link Verdict}'s payload (its
+ * into their wire-format DTOs (task 6.5): {@code result} is the result's own word ({@link
+ * AttemptRecord.Result#wire()}, design D15 of fix-untruthful-operator-reports) and {@code verdict}
+ * renders as a lowerCamel discriminator string; a {@link Verdict}'s payload (its
  * findings, or its {@code reason}/{@code details}) flattens onto the same {@link
  * CheckDto} as sibling fields rather than nesting a verdict object, per the
  * canonical example (see {@link CheckDto}'s type-level note). Exhaustive switches
@@ -43,22 +44,12 @@ final class AttemptMapper {
                 record.stage(),
                 token == null ? null : token.commit(),
                 record.round(),
-                toResult(record.result()),
+                record.result().wire(),
                 toStop(record.stop()),
                 record.startedAt().toString(),
                 toChecks(record.checkResults()),
                 toFindings(Denial.findings(record.denials())),
                 ParticipantUsageWire.toDtos(record.usage()));
-    }
-
-    private static String toResult(AttemptRecord.Result result) {
-        return switch (result) {
-            case PASSED -> "passed";
-            case QUALITY_FAILURE -> "qualityFailure";
-            case CANNOT_VERIFY -> "cannotVerify";
-            case DECISION_NEEDED -> "decisionNeeded";
-            case BUDGET_EXHAUSTED -> "budgetExhausted";
-        };
     }
 
     /**

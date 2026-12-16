@@ -27,6 +27,7 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
+import com.github.oinsio.gnomish.status.PickupHolder
 import java.nio.file.Path
 
 /**
@@ -124,7 +125,7 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
         new SlotWiring(assembly, git, clone, MDC_KEY,
                 new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [], support,
                 new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(clone.clonePath()))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(clone.clonePath()))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()), new PickupHolder())
     }
 
     /**

@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.app.port.tracker.*
 import com.github.oinsio.gnomish.app.serve.*
 import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -24,6 +25,7 @@ import com.github.oinsio.gnomish.serveobservability.json.LedgerJsonMapper
 import com.github.oinsio.gnomish.serveobservability.writer.LedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.RotatingLedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.TaskOutcomeLedgerWriter
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -76,7 +78,8 @@ class SlotCrashLedgerLineSpec extends Specification implements BareGitRepoFixtur
     }
 
     // Scenario: observability/serve-observability / A crashed slot leaves one line
-    def "a slot that dies on #kind leaves one aborted taskOutcome line with no stage, attempt or tokens"() {
+    // Scenario: observability/serve-observability / A crashed slot has spent nothing it can name
+    def "a slot that dies on #kind leaves one aborted taskOutcome line with no stage, attempt, rounds or tokens"() {
         given:
         fetchFailure = failure
 
@@ -90,8 +93,13 @@ class SlotCrashLedgerLineSpec extends Specification implements BareGitRepoFixtur
         lines[0].get('taskId').asText() == 'PROJ-1'
         lines[0].get('outcome').asText() == 'aborted'
         lines[0].get('stage').isNull()
-        lines[0].get('attemptsUsed').asInt() == 0
-        lines[0].get('tokensByModel').size() == 0
+        lines[0].get('stageAttempts').asInt() == 0
+
+        and: 'the pickup and the task name zero rounds and no tokens (FR6 of fix-untruthful-operator-reports)'
+        lines[0].get('pickupRounds').asInt() == 0
+        lines[0].get('pickupTokensByModel').isEmpty()
+        lines[0].get('taskRounds').asInt() == 0
+        lines[0].get('taskTokensByModel').isEmpty()
 
         where:
         kind | failure
@@ -146,12 +154,12 @@ class SlotCrashLedgerLineSpec extends Specification implements BareGitRepoFixtur
         def wiring = new SlotWiring(assembly, git, RegisteredCloneFixture.registered(tempDir.resolve('home'), cloneDir),
                 'taskId', new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [],
                 ContainerTakeSupportFixture.hostOnly(), new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()), new PickupHolder())
         def slotRunner = new TakeSlotRunner(wiring, new RunOrder(cloneDir, null, pipeline(), false), tracker, INSTANCE, conditions)
         def appender = new RotatingLedgerAppender(
                 new LedgerAppender(tempDir.resolve('placeholder'), new LedgerJsonMapper()), serveDir(), clock)
         slotRunner.attachLedgerWriter(new TaskOutcomeLedgerWriter(
-                        slotLedger, appender, new InstanceInfo('gnomish-cl0001', 'worker-1', '0.1.0'), clock))
+                        slotLedger, appender, new InstanceInfo('gnomish-cl0001', 'worker-1', '0.1.0'), clock, new TaskSummaryAssembler(new PickupHolder())))
         slotRunner
     }
 

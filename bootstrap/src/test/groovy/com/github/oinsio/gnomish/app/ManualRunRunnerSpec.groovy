@@ -16,10 +16,14 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Decision
+import com.github.oinsio.gnomish.domain.engine.EngineEvent
+import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.UsageCost
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.sandbox.BindingProperties
@@ -638,6 +642,72 @@ advancement: auto
         gitExitCode(projectRoot, 'rev-parse', '--verify', 'gnomish/manual-test-resume') == 0
         def worktree = registeredClone().worktrees().resolve('manual-test-resume')
         !Files.exists(worktree)
+    }
+
+    // FR5, D3 of fix-untruthful-operator-reports (glossary "Pickup": the start of run): a manual run
+    //     starts its pickup in the process's holder before its engine runs, and its engine run
+    //     fans into that holder — the run-summary copy the git-mode runners run on is the one the
+    //     drive starts the pickup on. Without the start, what an earlier pickup of the task left in
+    //     the process stands; without the holder in the composite, the holder has no entry.
+    def "a resumed run starts its pickup in the process's holder and fans its run start into it"() {
+        given: 'a git task with one persisted round, the process died mid-visit'
+        writeOneStagePipeline(projectRoot)
+        makeProjectRootAGitClone(projectRoot)
+        bootstrapGitTask('manual-test-pickup')
+
+        and: 'an earlier pickup of the task in this process left a baseline of seven rounds'
+        pickupHolder.onEvent(new EngineEvent.RunStarted('manual-test-pickup', new Position.AtStage('build'), 7,
+                new UsageSnapshot([:], UsageCost.NONE, 7, null)))
+        def atResult = new UsageSnapshot([:], UsageCost.NONE, 99, null)
+        def originalIn = System.in
+        def originalOut = System.out
+        System.in = new ByteArrayInputStream(new byte[0])
+        System.out = new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8')
+
+        when:
+        try {
+            newRunner().run(new DefaultApplicationArguments(
+                            "--dir=${projectRoot}".toString(),
+                            '--resume=manual-test-pickup'))
+        } finally {
+            System.in = originalIn
+            System.out = originalOut
+        }
+
+        then: "the baseline is the resume's own start, neither the earlier pickup's nor a missing entry"
+        def rounds = pickupHolder.baseline('manual-test-pickup', atResult).totals().rounds()
+        rounds != 7
+        rounds != 99
+    }
+
+    // FR5, D3 of fix-untruthful-operator-reports: a fresh run starts its pickup once its task id
+    //     exists, before its engine runs: an operator-chosen id an earlier pickup in the process
+    //     used does not lend this run that pickup's baseline.
+    def "a fresh run starts its pickup under its task id before its engine runs"() {
+        given: 'an earlier pickup in this process under the id the operator chooses'
+        writeOneStagePipeline(projectRoot)
+        pickupHolder.onEvent(new EngineEvent.RunStarted('manual-test-fresh-pickup', new Position.AtStage('build'), 7,
+                new UsageSnapshot([:], UsageCost.NONE, 7, null)))
+        def originalIn = System.in
+        def originalOut = System.out
+        System.in = new ByteArrayInputStream(new byte[0])
+        System.out = new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8')
+
+        when:
+        try {
+            newRunner().run(new DefaultApplicationArguments(
+                            "--dir=${projectRoot}".toString(),
+                            '--task=do the thing',
+                            '--task-id=manual-test-fresh-pickup',
+                            '--mode=in-place'))
+        } finally {
+            System.in = originalIn
+            System.out = originalOut
+        }
+
+        then: "the baseline is the fresh run's own start: nothing spent before it"
+        pickupHolder.baseline('manual-test-fresh-pickup', new UsageSnapshot([:], UsageCost.NONE, 99, null))
+        .totals().rounds() == 0
     }
 
     // FR4: an unsupported state-file version is caught, printed to stderr with no stack trace, and

@@ -28,6 +28,7 @@ import com.github.oinsio.gnomish.app.serve.FeedAutomatonFixture
 import com.github.oinsio.gnomish.app.serve.SlotLedger
 import com.github.oinsio.gnomish.app.serve.SlotRunner
 import com.github.oinsio.gnomish.app.take.TakeResult
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
@@ -44,6 +45,7 @@ import com.github.oinsio.gnomish.serveobservability.json.LedgerJsonMapper
 import com.github.oinsio.gnomish.serveobservability.writer.LedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.RotatingLedgerAppender
 import com.github.oinsio.gnomish.serveobservability.writer.TaskOutcomeLedgerWriter
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -174,14 +176,16 @@ class ServeObservabilityTrackerWriteEconomySpec extends Specification {
     }
 
     /** The task 5.1 {@code SlotRunner}: same fetch/finish, plus the ledger line and the run-summary
-     * accumulation a real {@code TakeSlotRunner} performs after {@code drainReport.record()}. */
+     * accumulation a real {@code TakeSlotRunner} performs after {@code drainReport.record()}, the
+     * accumulator fed the result's summary (FR15 of fix-untruthful-operator-reports). */
     private static SlotRunner observedSlotRunner(
-            Tracker tracker, TaskOutcomeLedgerWriter ledgerWriter, RunSummaryAccumulator accumulator) { {
+            Tracker tracker, TaskOutcomeLedgerWriter ledgerWriter, RunSummaryAccumulator accumulator,
+            TaskSummaryAssembler summaries) { {
             TaskRef ref ->
             tracker.fetchTask(ref)
             tracker.finish(ref, 'shipped it')
             def result = scriptedResult()
-            accumulator.record(result)
+            accumulator.record(summaries.assemble(ref.id(), result, Duration.ZERO))
             ledgerWriter.write(ref, result)
         } as SlotRunner
     }
@@ -206,10 +210,11 @@ class ServeObservabilityTrackerWriteEconomySpec extends Specification {
         def observedLedger = new SlotLedger(1, observedClock, notifier)
         def appender = new RotatingLedgerAppender(
                 new LedgerAppender(serveDir.resolve('placeholder'), new LedgerJsonMapper()), serveDir, observedClock)
-        def ledgerWriter = new TaskOutcomeLedgerWriter(observedLedger, appender, INSTANCE_INFO, observedClock)
+        def summaries = new TaskSummaryAssembler(new PickupHolder())
+        def ledgerWriter = new TaskOutcomeLedgerWriter(observedLedger, appender, INSTANCE_INFO, observedClock, summaries)
         def accumulator = new RunSummaryAccumulator()
         def observedAutomaton = FeedAutomatonFixture.feedAutomaton(healthTracker, INSTANCE, observedLedger,
-                observedSlotRunner(healthTracker, ledgerWriter, accumulator),
+                observedSlotRunner(healthTracker, ledgerWriter, accumulator, summaries),
                 VirtualTimeEquipment.on(observedClock), BASE, CAP, IDLE, WIP_LIMIT, new Random(1), notifier)
 
         when: 'the identical scripted drain scenario runs through both'

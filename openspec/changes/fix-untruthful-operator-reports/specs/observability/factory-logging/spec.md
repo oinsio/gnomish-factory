@@ -35,6 +35,25 @@ the work as well as clean ones.
 
 ## ADDED Requirements
 
+### Requirement: A pickup ended outside the engine reports the recorded state
+The summary of a pickup ended outside the engine, by a runner crash or a quarantine, SHALL take
+the stage, the stage's attempts and the usage from the state the task branch records. Where
+that state cannot be read, the summary SHALL carry the outcome and the wall time, no stage and
+zero usage.
+**Implements**: FR16 of fix-untruthful-operator-reports
+
+#### Scenario: A crashed pickup keeps the rounds it recorded
+- **WHEN** a pickup of a task with one recorded round records two more, and its run then dies with an uncaught failure that the abort protocol ends
+- **THEN** its summary names the outcome `aborted`, the stage the branch records, two rounds and their tokens for the pickup, and three rounds for the task
+
+#### Scenario: A quarantined task keeps its recorded figures
+- **WHEN** a pickup of a task with three recorded rounds is parked for a quarantined branch before any engine run, and the registered commit still carries the state
+- **THEN** its summary names zero rounds for the pickup and three rounds and their tokens for the task
+
+#### Scenario: A result with no readable state claims none
+- **WHEN** a pickup ends in a runner crash and the read of the task's recorded state does not run to its own exit
+- **THEN** its summary names the outcome and the wall time, no stage, zero rounds and no tokens, and one warning names the task and the failed read
+
 ### Requirement: A lifecycle anchor names the commit it reports
 The anchor line of a task-lifecycle commit SHALL name the commit by the word its subject
 carries, so the log and `git log` name one commit alike. The label of a failed lifecycle write

@@ -175,7 +175,7 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
         def console = new ScriptedConsoleIO()
         new UsageCommand(git, RegisteredCloneFixture.scope(at), console, new VirtualClock())
                 .run(new DefaultApplicationArguments('usage', '--dir=' + clone, TASK))
-        assert console.printed.size() == 1 && console.printed[0].contains("rounds=${rounds} ")
+        assert console.printed.size() == 1 && console.printed[0].contains("Totals: rounds=${rounds}, ")
         true
     }
 

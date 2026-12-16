@@ -153,7 +153,10 @@ final class ServeRuntimeAssembly {
                         heartbeat.standingReaper(),
                         worktreeJanitor,
                         sweepTickLog,
-                        conditions));
+                        conditions),
+                // FR5 of fix-untruthful-operator-reports: the taskOutcome line reads the same pickup
+                // holder as the slot's summary line, through the daemon's one wiring.
+                wiring.summaries());
         // NFR-O1, NFR-O3 of add-base-ref-resolution: only now, with the ledger appender built, can
         // the gate's stand-in ledger sink be rebound to the real remoteOutage write point.
         remoteOutageLedgerSink.bind(observability.remoteOutageLedgerWriter());

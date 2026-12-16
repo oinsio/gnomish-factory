@@ -13,7 +13,9 @@ import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
+import com.github.oinsio.gnomish.app.take.RecordedStateFixtures
 import com.github.oinsio.gnomish.app.take.TakeCrashAbort
+import com.github.oinsio.gnomish.app.take.TakeQuarantinePark
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -40,7 +42,9 @@ import spock.lang.Unroll
 class ClaimedRunFailureDispatchSpec extends Specification implements RunChainFakes {
 
     private ClaimedRunFailureDispatch dispatch(Tracker tracker) {
-        new ClaimedRunFailureDispatch(new TakeCrashAbort(new AbortFuse(new AbortHandler(tracker, new VirtualClock()), 3)), ProviderHoldFixture.recorder(tracker, new VirtualClock()))
+        def states = RecordedStateFixtures.answering(null)
+        new ClaimedRunFailureDispatch(new TakeCrashAbort(new AbortFuse(new AbortHandler(tracker, new VirtualClock()), 3), states),
+                new TakeQuarantinePark(states), ProviderHoldFixture.recorder(tracker, new VirtualClock()))
     }
 
     /** A tracker mock that lists no condition and names the condition task a record creates. */

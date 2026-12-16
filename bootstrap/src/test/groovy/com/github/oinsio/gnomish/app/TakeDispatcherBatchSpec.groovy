@@ -31,6 +31,7 @@ import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig
+import com.github.oinsio.gnomish.status.PickupHolder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -133,7 +134,7 @@ tracker:
         def wiring = new SlotWiring(assembly, TaskGitFixture.real(), registeredClone, 'taskId',
                 new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), ABORT_THRESHOLD), [],
                 ContainerTakeSupportFixture.hostOnly(), noopHeartbeat().tenure(),
-                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()))
+                new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch(currentBranch(cloneDir))), ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock()), new PickupHolder())
         new TakeDispatcher(wiring, testProps(), new TrackerWiring([:], MapSecretsProvider.NONE, TrackerValidatorStub.plainSource(), VirtualTimeEquipment.create()), confirmation)
     }
 

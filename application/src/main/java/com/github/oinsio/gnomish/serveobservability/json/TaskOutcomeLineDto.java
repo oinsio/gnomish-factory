@@ -10,7 +10,9 @@ import org.jspecify.annotations.Nullable;
  * Every {@code null} field renders as JSON {@code null} — see
  * {@link LedgerJson}.
  *
- * <p>Implements FR10, FR11 conventions of add-serve-observability.
+ * <p>Implements FR10, FR11 conventions of add-serve-observability; FR6 of
+ * fix-untruthful-operator-reports (the scoped usage fields replace {@code attemptsUsed} and {@code
+ * tokensByModel}).
  *
  * @param version the contract version; always {@code 1}
  * @param type the line-type discriminator; always {@code "taskOutcome"}
@@ -19,11 +21,14 @@ import org.jspecify.annotations.Nullable;
  * @param outcome {@code delivered | awaitingHuman | aborted | revoked}
  * @param parkReason why the task was parked; present only when {@code outcome} is {@code awaitingHuman}
  * @param stage the pipeline stage the task was in when it finished; null at pipeline end
- * @param attemptsUsed stage attempts consumed
+ * @param stageAttempts attempts used in {@code stage}
  * @param startedAt ISO-8601 UTC instant the run started
  * @param finishedAt ISO-8601 UTC instant the run finished
  * @param wallMillis wall-clock duration of the run, in milliseconds
- * @param tokensByModel token usage keyed by resolved model id
+ * @param pickupRounds the rounds the pickup this line closes recorded
+ * @param pickupTokensByModel the pickup's token usage keyed by resolved model id
+ * @param taskRounds the rounds the whole task has recorded at the result
+ * @param taskTokensByModel the whole task's token usage keyed by resolved model id
  */
 public record TaskOutcomeLineDto(
         int version,
@@ -33,8 +38,11 @@ public record TaskOutcomeLineDto(
         String outcome,
         @Nullable String parkReason,
         @Nullable String stage,
-        int attemptsUsed,
+        int stageAttempts,
         String startedAt,
         String finishedAt,
         long wallMillis,
-        Map<String, TokenUsageDto> tokensByModel) {}
+        int pickupRounds,
+        Map<String, TokenUsageDto> pickupTokensByModel,
+        int taskRounds,
+        Map<String, TokenUsageDto> taskTokensByModel) {}

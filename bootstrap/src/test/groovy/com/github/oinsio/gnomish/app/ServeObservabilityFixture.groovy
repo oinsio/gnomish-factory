@@ -5,11 +5,13 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.FactoryProperties
 import com.github.oinsio.gnomish.ServeProperties
 import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
+import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.secrets.fake.MapSecretsProvider
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.serve.FeedAutomaton
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
+import com.github.oinsio.gnomish.status.PickupHolder
 import java.nio.file.Files
 import java.nio.file.Path
 /**
@@ -52,22 +54,28 @@ trait ServeObservabilityFixture {
      * RefusingStarter} that fails loudly if drain ever reaches the forever-loop path. The caller
      * builds {@code assembly} and {@code factoryProperties} itself via its own {@code
      * AppAssemblyFixture} mix-in (see class javadoc for why this trait does not mix it in too).
+     * {@code pickups} is the daemon's pickup holder, which a spec hands in to observe what the
+     * slots' engine runs fed it (design D3 of fix-untruthful-operator-reports). {@code git} is the
+     * real bundle by default; a spec that must see a failure of one of its reads hands in the real
+     * bundle with that one port decorated.
      */
     ServeCommand newDrainCommand(
             FactoryProperties factoryProperties,
             ManualRunAssembly assembly,
             RegisteredClone clone,
-            TrackerAdapterFactory trackerFactory) {
+            TrackerAdapterFactory trackerFactory,
+            PickupHolder pickups = new PickupHolder(),
+            TaskGit git = TaskGitFixture.real()) {
         ServeCommands.of(
                 assembly,
-                TaskGitFixture.real(),
+                git,
                 clone,
                 'taskId',
                 factoryProperties,
                 new ServeProperties(1, null, null, null, null, null, null, null, null, null),
                 new TrackerWiring([github: trackerFactory], MapSecretsProvider.NONE, TrackerValidatorStub.acceptingGithubSource(), VirtualTimeEquipment.create()),
                 new RefusingStarter(), SandboxLifecyclePass.NONE, ContainerTakeSupportFixture.hostOnly(),
-                LiveConsoleIO.onStderr())
+                LiveConsoleIO.onStderr(), ServeCommands.PASSING_IMAGE, pickups)
     }
 
     /**

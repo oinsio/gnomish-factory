@@ -26,6 +26,7 @@ import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.domain.pipeline.*
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.gitobjects.ObjectId
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.ZoneId
@@ -366,22 +367,24 @@ trait RunChainFakes implements TaskRecordFakes, FactoryPropertiesFixture {
     TakeClaimAndWork claimAndWork(TaskGit git, Tracker tracker, RunAssembly assembly,
             ClaimBeat beat = ClaimBeat.NONE, ClaimLossFlag claimLossFlag = new ClaimLossFlag(),
             RegisteredClone clone = CLONE,
-            TrustedBaseContext trustedBase = DEFAULT_TRUSTED_BASE) {
+            TrustedBaseContext trustedBase = DEFAULT_TRUSTED_BASE, PickupHolder pickups = new PickupHolder()) {
         new TakeClaimAndWorkFactory(slotWiring(assembly, git, tracker, clone, ContainerTakeSupportFixture.hostOnly(),
-                new ClaimTenure(beat, claimLossFlag), trustedBase)).forSlot()
+                new ClaimTenure(beat, claimLossFlag), trustedBase, ZoneOffset.UTC, pickups)).forSlot()
     }
 
     /**
      * The {@link SlotWiring} the take-chain specs run with: abort fuse K=3 over the given tracker,
      * no credential names to scrub, MDC key {@code taskId}, and by default a host-only seam, a
-     * beat-less tenure over a fresh flag, and a provider-hold renderer over UTC as the operator's zone.
+     * beat-less tenure over a fresh flag, a provider-hold renderer over UTC as the operator's zone, and
+     * a pickup holder of its own, which no engine run of the assembly fans into.
      */
     SlotWiring slotWiring(RunAssembly assembly, TaskGit git, Tracker tracker, RegisteredClone clone = CLONE,
             ContainerTakeSupport containerTakeSupport = ContainerTakeSupportFixture.hostOnly(),
             ClaimTenure tenure = new ClaimTenure(ClaimBeat.NONE, new ClaimLossFlag()),
-            TrustedBaseContext trustedBase = DEFAULT_TRUSTED_BASE, ZoneId operatorZone = ZoneOffset.UTC) {
+            TrustedBaseContext trustedBase = DEFAULT_TRUSTED_BASE, ZoneId operatorZone = ZoneOffset.UTC,
+            PickupHolder pickups = new PickupHolder()) {
         new SlotWiring(assembly, git, clone, 'taskId', new AbortFuse(new AbortHandler(tracker, assembly.timeEquipment().clock()), 3), [],
-        containerTakeSupport, tenure, trustedBase, ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock(), operatorZone))
+        containerTakeSupport, tenure, trustedBase, ProviderHoldFixture.recorder(tracker, assembly.timeEquipment().clock(), operatorZone), pickups)
     }
 
     /**

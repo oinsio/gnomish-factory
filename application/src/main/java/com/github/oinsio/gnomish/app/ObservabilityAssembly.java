@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.serve.ForwardingDirtyNotifier;
 import com.github.oinsio.gnomish.app.serve.LifecycleStateTracker;
 import com.github.oinsio.gnomish.app.serve.SlotLedger;
 import com.github.oinsio.gnomish.app.serve.WorktreeJanitor;
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.serveobservability.InstanceInfo;
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths;
@@ -77,6 +78,8 @@ final class ObservabilityAssembly {
      * @param sources the live collaborators every snapshot is read from (design D2 of
      *     collapse-composition-roots); its slot ledger also backs the task-outcome ledger writer;
      *     never null
+     * @param summaries the slot wiring's summary assembler the {@code taskOutcome} writer assembles
+     *     its lines through (design D3 of fix-untruthful-operator-reports); never null
      * @return the daemon-lifetime observability handle; never null
      */
     static ObservabilityWiring assemble(
@@ -85,7 +88,8 @@ final class ObservabilityAssembly {
             Path serveDir,
             ForwardingDirtyNotifier dirtyNotifier,
             TimeEquipment time,
-            SnapshotSources sources) {
+            SnapshotSources sources,
+            TaskSummaryAssembler summaries) {
         InstantSource clock = time.clock();
         InstanceInfo instance = new InstanceInfo(
                 instanceId.value(), resolveHost(), FactoryVersion.current().value());
@@ -110,7 +114,8 @@ final class ObservabilityAssembly {
         // NFR-O2 of add-serve-sandbox-lifecycle; NFR-O1, NFR-O3 of add-base-ref-resolution: every
         // write point shares this instance's appender, so each line rotates and is retained exactly
         // like every other ledger line.
-        LedgerWriters ledgerWriters = new LedgerWriters(ledgerAppender, sources.slotLedger(), instance, clock);
+        LedgerWriters ledgerWriters =
+                new LedgerWriters(ledgerAppender, sources.slotLedger(), instance, clock, summaries);
 
         return new ObservabilityWiring(lifecycleTracker, writer, ledgerWriters, clock);
     }

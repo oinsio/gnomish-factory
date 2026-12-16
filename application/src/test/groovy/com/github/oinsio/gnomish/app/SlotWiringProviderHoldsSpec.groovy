@@ -23,6 +23,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig
 import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
+import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.time.Instant
@@ -54,7 +55,7 @@ class SlotWiringProviderHoldsSpec extends Specification implements RunChainFakes
         def git = new TaskGit(Stub(TaskStoreGit), Stub(TaskBranchGit), Stub(TaskWorktreeGit), new ClaimEpochBook())
         def heartbeat = TakeHeartbeat.forRun(tracker, config, VirtualTimeEquipment.on(FIXED_CLOCK, { Duration d -> } as Sleeper))
         def wiring = new SlotWiringFactory(assembly, RegisteredCloneFixture.provider(CLONE), 'taskId',
-                ContainerTakeSupportFixture.hostOnly(), Stub(PipelineSource), new ProviderHoldLine(ZoneOffset.UTC))
+                ContainerTakeSupportFixture.hostOnly(), Stub(PipelineSource), new ProviderHoldLine(ZoneOffset.UTC), new PickupHolder())
                 .slotWiring(bound, git, heartbeat)
 
         and: 'a task the slot claimed'

@@ -6,7 +6,6 @@ import com.github.oinsio.gnomish.app.condition.ProviderConditions;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
 import com.github.oinsio.gnomish.app.take.FeedSelection;
 import com.github.oinsio.gnomish.app.take.TakeResult;
-import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler;
 import com.github.oinsio.gnomish.domain.pipeline.TrackerConfig;
 import com.github.oinsio.gnomish.status.AnchorLog;
 import com.github.oinsio.gnomish.status.TaskSummary;
@@ -15,6 +14,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 
 /**
@@ -72,7 +72,7 @@ record TakeDispatcher(
         var disposition = new TakeDisposition(wiring, takeArguments.takeover(), confirmation);
         long startedNanos = System.nanoTime();
         TakeResult result = disposition.dispose(order);
-        summarize(result, startedNanos);
+        summarize(ref.id(), result, startedNanos);
         return result;
     }
 
@@ -97,9 +97,12 @@ record TakeDispatcher(
         // is not passed on here, exactly as before this order existed.
         var run = new RunOrder(takeArguments.dir(), null, bound.definition(), false);
         long startedNanos = System.nanoTime();
-        TakeResult result = bareAuto.run(run, bound.tracker(), bound.instanceId());
-        summarize(result, startedNanos);
-        return result;
+        BareTakeResult bare = bareAuto.run(run, bound.tracker(), bound.instanceId());
+        // A bare take learns which task it worked only at its claim; the claimed ref comes back as a
+        // value beside the result, never through the logging context (D3 of
+        // fix-untruthful-operator-reports, as amended). A run that claimed nothing has no summary.
+        emit(bare.summary(wiring.summaries(), WallTime.since(startedNanos)));
+        return bare.result();
     }
 
     /**
@@ -114,9 +117,15 @@ record TakeDispatcher(
      *
      * <p>Wall time comes from {@link System#nanoTime()} rather than this record's {@link InstantSource}: a
      * duration must not be affected by a wall-clock adjustment landing mid-run.
+     *
+     * <p>The pickup's baseline and escalation report come from the wiring's pickup holder, through
+     * {@link SlotWiring#summaries()} (design D3 of fix-untruthful-operator-reports).
      */
-    private static void summarize(TakeResult result, long startedNanos) {
-        TaskSummary summary = TaskSummaryAssembler.assemble(result, WallTime.since(startedNanos));
+    private void summarize(String taskId, TakeResult result, long startedNanos) {
+        emit(wiring.summaries().assemble(taskId, result, WallTime.since(startedNanos)));
+    }
+
+    private static void emit(@Nullable TaskSummary summary) {
         if (summary != null) {
             AnchorLog.taskSummary(summary);
         }

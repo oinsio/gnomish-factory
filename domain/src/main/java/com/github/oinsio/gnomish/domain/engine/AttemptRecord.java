@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.engine;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -115,13 +116,44 @@ public record AttemptRecord(
      * reached (recorded with its usage, not counted; FR7 of define-executor-contract). Carried on the
      * record so consumers read the classification directly rather than inferring it from
      * an (ambiguous) empty check list.
+     *
+     * <p>Each constant owns its word, the token the state file, the status document, the usage
+     * report and the attempt line spell it with ({@link #wire()}), and {@link #fromWire(String)}
+     * is its one reader (design D15 of fix-untruthful-operator-reports). The state file is a
+     * persisted format, so the words are never renamed.
      */
     public enum Result {
-        PASSED,
-        QUALITY_FAILURE,
-        CANNOT_VERIFY,
-        DECISION_NEEDED,
-        BUDGET_EXHAUSTED
+        PASSED("passed"),
+        QUALITY_FAILURE("qualityFailure"),
+        CANNOT_VERIFY("cannotVerify"),
+        DECISION_NEEDED("decisionNeeded"),
+        BUDGET_EXHAUSTED("budgetExhausted");
+
+        private final String wire;
+
+        Result(String wire) {
+            this.wire = wire;
+        }
+
+        /** The lowerCamel word every document and the attempt line spell this result with. */
+        public String wire() {
+            return wire;
+        }
+
+        /**
+         * The result {@code token} names, compared exactly (no case folding).
+         *
+         * @param token a document's {@code result} value; never null
+         * @return the result, or empty when the token names none
+         */
+        public static Optional<Result> fromWire(String token) {
+            for (Result result : values()) {
+                if (result.wire.equals(token)) {
+                    return Optional.of(result);
+                }
+            }
+            return Optional.empty();
+        }
     }
 
     public AttemptRecord {

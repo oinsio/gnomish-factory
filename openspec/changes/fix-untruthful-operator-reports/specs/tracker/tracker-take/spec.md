@@ -27,6 +27,10 @@ already lists.
 - **WHEN** the last stage of the pipeline has passed
 - **THEN** the usage includes that stage's rounds
 
+#### Scenario: A record that disagrees with itself is said
+- **WHEN** the recorded rounds fold to other totals than the task records at the finish
+- **THEN** the report's usage says it is unavailable and names `gnomish usage`, the usage carries no time, token or cost figure, the round listing is as in any finish report, and the task is finished on the tracker
+
 #### Scenario: An incomplete cost is a lower bound
 - **WHEN** a round reported tokens the executor did not price
 - **THEN** the report states the cost as at least the priced sum and names what is missing
@@ -60,7 +64,7 @@ The checkpoint report and the escalation report SHALL carry no usage.
 
 #### Scenario: A checkpoint report has no totals
 - **WHEN** a stage passes at a manual gate and the task is parked
-- **THEN** the checkpoint report lists the rounds and carries no tokens, no cost and no times
+- **THEN** the checkpoint report lists the rounds as recorded and carries no usage of the task: no tokens, no cost, and no elapsed, agent or checks time
 
 #### Scenario: An escalation report has no totals
 - **WHEN** a stage exhausts its attempts and the task is parked

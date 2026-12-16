@@ -1,17 +1,22 @@
 package com.github.oinsio.gnomish.serveobservability
 
-import com.github.oinsio.gnomish.app.port.tracker.ParkReason
-import com.github.oinsio.gnomish.app.take.DaemonConditionKind
-import com.github.oinsio.gnomish.app.take.ProviderHeldSample
-import com.github.oinsio.gnomish.app.take.TakeResult
+import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
+import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
-import com.github.oinsio.gnomish.untrustedtext.UntrustedText
+import com.github.oinsio.gnomish.status.PickupBaseline
+import com.github.oinsio.gnomish.status.TaskSummary
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -20,21 +25,34 @@ import spock.lang.Specification
 
 /**
  * {@link RunSummaryAccumulator}: the drain run's in-memory {@code runSummary} accumulator
- * (design D6, FR13) — accumulates outcome counts and token sums from each terminal {@link
- * TakeResult}, mirroring {@link TaskOutcomeLineAssembler}'s vocabulary derivation; {@code
- * EmptyQueue}/{@code Skipped} contribute nothing, matching "engine run happened iff spend
- * happened".
+ * (design D6, FR13) — counts each {@link TaskSummary} it is fed by its outcome and adds its
+ * pickup's tokens per model through the fold, so a task's rounds recorded before the pickup are not
+ * the run's (FR15, D5 as amended, D11 row 2 of fix-untruthful-operator-reports).
  *
- * <p>Implements FR13, D6 of add-serve-observability.
+ * <p>Implements FR13, D6 of add-serve-observability; FR15 of fix-untruthful-operator-reports.
  */
 class RunSummaryAccumulatorSpec extends Specification {
 
-    private static TaskState stateAt(UsageSnapshot totals) {
-        return new TaskState(new Position.AtStage('build'), 1, [], totals, ExecutorVersions.none())
+    private static final TokenUsage EARLIER = new TokenUsage(1000L, 900L, 800L, 700L)
+
+    /** {@code before} with one more round whose executor reported {@code tokensByModel}. */
+    private static UsageSnapshot plus(UsageSnapshot before, Map<String, TokenUsage> tokensByModel) {
+        // A token of its own: the fold skips a round whose token the snapshot already went through.
+        def round = AttemptRecords.identified(AttemptRecords.TASK_ID, AttemptRecords.STAGE,
+                RoundToken.of('fedcba9876543210fedcba9876543210fedcba98'), 1, AttemptRecord.Result.PASSED, Instant.EPOCH, [],
+                new ExecutorUsage(null, [], Unpriced.of(tokensByModel)), [], Stop.none())
+        return UsageFold.fold(before, round)
     }
 
-    private static UsageSnapshot tokensOf(Map<String, TokenUsage> tokensByModel) {
-        return Snapshots.executed(tokensByModel)
+    /** A summary whose pickup started from {@code baseline} and ended at {@code totals}. */
+    private static TaskSummary summary(TaskSummary.Outcome outcome, UsageSnapshot baseline, UsageSnapshot totals) {
+        def state = new TaskState(new Position.AtStage('build'), 1, [], totals, ExecutorVersions.none())
+        return TaskSummary.of(outcome, null, null, state, new PickupBaseline(baseline), Duration.ZERO)
+    }
+
+    /** A summary of a pickup that spent {@code tokensByModel} on a task with no earlier round. */
+    private static TaskSummary fresh(Map<String, TokenUsage> tokensByModel) {
+        return summary(TaskSummary.Outcome.DELIVERED, UsageSnapshot.EMPTY, Snapshots.executed(tokensByModel))
     }
 
     def "counts each of the four terminal outcomes and starts at zero"() {
@@ -45,40 +63,52 @@ class RunSummaryAccumulatorSpec extends Specification {
         accumulator.counts() == new OutcomeCounts(0, 0, 0, 0)
 
         when:
-        accumulator.record(new TakeResult.Delivered(stateAt(UsageSnapshot.EMPTY), 'shipped it'))
-        accumulator.record(new TakeResult.AwaitingHuman(stateAt(UsageSnapshot.EMPTY), ParkReason.ESCALATION, 'needs a human'))
-        accumulator.record(new TakeResult.Aborted(stateAt(UsageSnapshot.EMPTY), UntrustedText.subprocess('durability guarantee broke')))
-        accumulator.record(new TakeResult.Revoked(stateAt(UsageSnapshot.EMPTY), UntrustedText.tracker('claim lost mid-run')))
+        TaskSummary.Outcome.values().each {
+            accumulator.record(summary(it, UsageSnapshot.EMPTY, UsageSnapshot.EMPTY))
+        }
+        accumulator.record(summary(TaskSummary.Outcome.REVOKED, UsageSnapshot.EMPTY, UsageSnapshot.EMPTY))
 
         then:
-        accumulator.counts() == new OutcomeCounts(1, 1, 1, 1)
+        accumulator.counts() == new OutcomeCounts(1, 1, 1, 2)
     }
 
-    def "sums tokensByModel across multiple recorded outcomes, per model"() {
+    def "sums the pickups' tokens across multiple recorded summaries, per model"() {
         given:
         def accumulator = new RunSummaryAccumulator()
-        // Every field is non-zero on both sides: a zero addend (e.g. cacheCreation 10 + 0) would
-        // make addition and subtraction produce the same result, hiding a PIT
-        // addition-replaced-with-subtraction mutant (task 6.3).
-        def first = tokensOf(['claude-x': new TokenUsage(100L, 50L, 10L, 5L)])
-        def second = tokensOf(['claude-x': new TokenUsage(20L, 5L, 3L, 1L), 'claude-y': new TokenUsage(7L, 3L, 2L, 4L)])
+        // Every field is non-zero on both sides: a zero addend would make addition and subtraction
+        // produce the same result, hiding a PIT addition-replaced-with-subtraction mutant.
+        def first = fresh(['claude-x': new TokenUsage(100L, 50L, 10L, 5L)])
+        def second = fresh(['claude-x': new TokenUsage(20L, 5L, 3L, 1L), 'claude-y': new TokenUsage(7L, 3L, 2L, 4L)])
 
         when:
-        accumulator.record(new TakeResult.Delivered(stateAt(first), 'shipped it'))
-        accumulator.record(new TakeResult.Delivered(stateAt(second), 'shipped it too'))
+        accumulator.record(first)
+        accumulator.record(second)
 
         then:
-        accumulator.tokensByModel() == [
+        accumulator.pickupTokensByModel() == [
             'claude-x': new LedgerTokenUsage(120L, 55L, 13L, 6L),
             'claude-y': new LedgerTokenUsage(7L, 3L, 2L, 4L),
         ]
     }
 
-    // D6 / FR13: slots finish concurrently and feed one shared accumulator beside
-    // DrainReport, so record() is called from many slot threads at once. The
-    // synchronized record/read points must serialize every counter ++ and token
-    // merge — with no lost update, the totals are exact. This pins the Javadoc's
-    // thread-safety claim: drop `synchronized` and the burst under-counts.
+    // FR15 of fix-untruthful-operator-reports: the task's rounds before the pickup are not the run's
+    def "adds the pickup's usage, never the task's totals"() {
+        given:
+        def accumulator = new RunSummaryAccumulator()
+        def baseline = Snapshots.executed(['claude-x': EARLIER])
+        def totals = plus(baseline, ['claude-x': new TokenUsage(3L, 2L, 1L, 4L)])
+
+        when:
+        accumulator.record(summary(TaskSummary.Outcome.AWAITING_HUMAN, baseline, totals))
+
+        then:
+        accumulator.counts() == new OutcomeCounts(0, 1, 0, 0)
+        accumulator.pickupTokensByModel() == ['claude-x': new LedgerTokenUsage(3L, 2L, 1L, 4L)]
+    }
+
+    // D6 / FR13: slots finish concurrently and feed one shared accumulator beside DrainReport, so
+    // record() is called from many slot threads at once. The synchronized record/read points must
+    // serialize every counter ++ and token merge — drop `synchronized` and the burst under-counts.
     def "concurrent record() from many threads loses no count or token"() {
         given:
         def accumulator = new RunSummaryAccumulator()
@@ -95,8 +125,7 @@ class RunSummaryAccumulatorSpec extends Specification {
                 ready.countDown()
                 go.await()
                 (0..<recordsPerThread).each {
-                    accumulator.record(new TakeResult.Delivered(
-                            stateAt(tokensOf(['claude-x': new TokenUsage(1L, 1L, 1L, 1L)])), 'shipped it'))
+                    accumulator.record(fresh(['claude-x': new TokenUsage(1L, 1L, 1L, 1L)]))
                 }
             } as Runnable)
         }
@@ -107,24 +136,22 @@ class RunSummaryAccumulatorSpec extends Specification {
 
         then:
         accumulator.counts() == new OutcomeCounts(total, 0, 0, 0)
-        accumulator.tokensByModel() == ['claude-x': new LedgerTokenUsage(total, total, total, total)]
+        accumulator.pickupTokensByModel() == ['claude-x': new LedgerTokenUsage(total, total, total, total)]
     }
 
-    def "does not count EmptyQueue, Skipped or InfrastructureUnavailable, and does not add their (nonexistent) tokens"() {
+    // FR16, D14 of fix-untruthful-operator-reports: a summary with no state is counted under its
+    //     outcome and adds no tokens
+    def "a summary with no state counts its outcome and adds no tokens"() {
         given:
         def accumulator = new RunSummaryAccumulator()
+        accumulator.record(fresh(['sonnet': new TokenUsage(1, 2, 3, 4)]))
 
         when:
-        accumulator.record(new TakeResult.EmptyQueue())
-        accumulator.record(new TakeResult.Skipped(UntrustedText.tracker('lost claim race')))
-        accumulator.record(new TakeResult.InfrastructureUnavailable(UntrustedText.subprocess('origin never answered')))
-        // FR14 of add-sandbox-base-image: a precondition refusal ran no engine either
-        accumulator.record(new TakeResult.OperatorPreconditionUnmet(UntrustedText.factory('Task PROJ-9 claim released: re-clone on reftable'), DaemonConditionKind.CLONE_REF_FORMAT))
-        // FR14, D4 of add-subscription-limit-gate: a provider hold recorded no round either
-        accumulator.record(ProviderHeldSample.held())
+        accumulator.record(TaskSummary.withoutState(TaskSummary.Outcome.ABORTED, null, Duration.ZERO))
+        accumulator.record(TaskSummary.withoutState(TaskSummary.Outcome.AWAITING_HUMAN, 'INFRA', Duration.ZERO))
 
         then:
-        accumulator.counts() == new OutcomeCounts(0, 0, 0, 0)
-        accumulator.tokensByModel().isEmpty()
+        accumulator.counts() == new OutcomeCounts(1, 1, 1, 0)
+        accumulator.pickupTokensByModel() == ['sonnet': LedgerTokenUsage.of(new TokenUsage(1, 2, 3, 4))]
     }
 }

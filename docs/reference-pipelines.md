@@ -86,6 +86,12 @@ before the pull request; `usage-report` then posts what the task cost. `specify`
 review stages and `fix-specs` run on Opus, as does every judge but `archive`'s; `implement`,
 `fix-code`, `archive` and `deliver` run on Sonnet; `cleanup` and `usage-report` run on Haiku.
 
+The `usage-report` stage is optional. The factory itself posts the task's usage in its finish
+comment in the tracker when the task is delivered: the same report `gnomish usage --markdown`
+prints (see [`operator-guide-inspect.md`](guides/operator-guide-inspect.md#gnomish-usage)). A
+pipeline keeps the stage only to post that report somewhere else as well, here on the pull
+request, and a new pipeline does not need it.
+
 | Stage          | Produces                                                                    | Command checks before the judge                                                                             |
 |----------------|-----------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
 | `specify`      | the task's OpenSpec change, picked or written, named in a change record     | the record names an active change; dependency verdict; strict validation; proposal sections and IDs         |

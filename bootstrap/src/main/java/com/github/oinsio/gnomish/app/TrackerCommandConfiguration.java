@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass;
 import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskProbe;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
+import com.github.oinsio.gnomish.status.PickupHolder;
 import java.time.InstantSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -53,7 +54,8 @@ public class TrackerCommandConfiguration {
      * registered clone, read lazily because the bean exists only once a project was resolved (design
      * D9 of add-project-registry). It takes no time of its own: every slot's time — the abort
      * stamp, the terminal-write retry, the resume stamps — is the assembly's, the root's one time
-     * equipment (task 3.9 of supervise-daemon-loops-and-embed-dashboard).
+     * equipment (task 3.9 of supervise-daemon-loops-and-embed-dashboard). Every wiring it builds
+     * carries the process's one pickup holder (design D3 of fix-untruthful-operator-reports).
      */
     @Bean
     SlotWiringFactory slotWiringFactory(
@@ -61,14 +63,16 @@ public class TrackerCommandConfiguration {
             ObjectProvider<RegisteredClone> registeredClone,
             ContainerSupports containerSupports,
             TrackerWiring trackerWiring,
-            ProviderHoldLine providerHoldLine) {
+            ProviderHoldLine providerHoldLine,
+            PickupHolder pickupHolder) {
         return new SlotWiringFactory(
                 manualRunAssembly,
                 registeredClone,
                 ManualRunRunner.TASK_ID_KEY,
                 containerSupports.takeSupport(),
                 trackerWiring.pipelineSource(),
-                providerHoldLine);
+                providerHoldLine,
+                pickupHolder);
     }
 
     /**

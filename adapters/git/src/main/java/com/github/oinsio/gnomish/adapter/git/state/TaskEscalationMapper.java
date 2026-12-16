@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.git.state;
 
 import com.github.oinsio.gnomish.domain.engine.CheckRef;
 import com.github.oinsio.gnomish.domain.engine.Decision;
+import com.github.oinsio.gnomish.domain.engine.EscalationKind;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.MismatchCause;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
@@ -32,8 +33,12 @@ import java.util.Objects;
  * them (D17 as amended at task 7.1b) — so both directions take that list. A document written before
  * either existed reads as a request with no consult and no spent cap.
  *
+ * <p>The {@code type} it writes is {@link EscalationKind#word(EscalationReport)}, the one owner of
+ * the kind's word, which the status document's mapper writes too (design D7 of
+ * fix-untruthful-operator-reports, as amended); the read keeps its switch over the DTO classes.
+ *
  * <p>Implements FR3, FR4 of add-git-workflow; FR7 of define-executor-contract; NFR-O1, UX2 of
- * add-decision-arbiter.
+ * add-decision-arbiter; FR8 of fix-untruthful-operator-reports.
  */
 @UntrustedExit
 final class TaskEscalationMapper {
@@ -50,10 +55,10 @@ final class TaskEscalationMapper {
     static EscalationReportDto toDto(EscalationReport report, List<Decision> decisions) {
         return switch (report) {
             case EscalationReport.AttemptsExhausted exhausted ->
-                new EscalationReportDto.AttemptsExhausted("attemptsExhausted", exhausted.limit());
+                new EscalationReportDto.AttemptsExhausted(EscalationKind.word(report), exhausted.limit());
             case EscalationReport.DecisionNeeded decisionNeeded ->
                 new EscalationReportDto.DecisionNeeded(
-                        "decisionNeeded",
+                        EscalationKind.word(report),
                         decisionNeeded.question().raw(),
                         decisionNeeded.options().stream()
                                 .map(UntrustedText::raw)
@@ -64,7 +69,7 @@ final class TaskEscalationMapper {
                         SpentCapMapper.toDto(decisionNeeded.capReached(), decisions));
             case EscalationReport.CannotVerify cannotVerify ->
                 new EscalationReportDto.CannotVerify(
-                        "cannotVerify",
+                        EscalationKind.word(report),
                         cannotVerify.check().label().raw(),
                         cannotVerify.reason().raw(),
                         cannotVerify.details().raw());
@@ -72,10 +77,10 @@ final class TaskEscalationMapper {
                 switch (pipelineMismatch.cause()) {
                     case MismatchCause.StaleStage stale ->
                         new EscalationReportDto.PipelineMismatch(
-                                "pipelineMismatch", stale.stage().raw(), null);
+                                EscalationKind.word(report), stale.stage().raw(), null);
                     case MismatchCause.ExecutorVersion changed ->
                         new EscalationReportDto.PipelineMismatch(
-                                "pipelineMismatch",
+                                EscalationKind.word(report),
                                 null,
                                 new EscalationReportDto.ExecutorVersion(
                                         changed.executor().raw(),
@@ -84,12 +89,12 @@ final class TaskEscalationMapper {
                 };
             case EscalationReport.CannotExecute cannotExecute ->
                 new EscalationReportDto.CannotExecute(
-                        "cannotExecute",
+                        EscalationKind.word(report),
                         cannotExecute.cause().raw(),
                         StateDenialMapper.toDtos(cannotExecute.denials()));
             case EscalationReport.BudgetExhausted budgetExhausted ->
                 new EscalationReportDto.BudgetExhausted(
-                        "budgetExhausted", budgetExhausted.bound().raw());
+                        EscalationKind.word(report), budgetExhausted.bound().raw());
         };
     }
 

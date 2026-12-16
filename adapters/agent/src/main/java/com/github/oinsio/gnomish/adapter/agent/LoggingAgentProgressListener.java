@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.adapter.agent;
 
 import com.github.oinsio.gnomish.app.port.agent.AgentProgressEvent;
 import com.github.oinsio.gnomish.app.port.agent.AgentProgressListener;
+import com.github.oinsio.gnomish.status.UsageText;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,9 +18,10 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Every field this listener renders — model, tool name and summary — is the agent CLI's own text, so each goes through {@link
  * com.github.oinsio.gnomish.logtext.LogText} before it reaches the line: one event stays one line,
- * and no payload can forge a second (FR6 of harden-logging-observability). {@code tokensByModel} is
- * exempt because it is this side's own map of parsed integers, keyed by an already-sanitized model
- * name.
+ * and no payload can forge a second (FR6 of harden-logging-observability). The round's tokens are
+ * exempt because they are this side's own map of parsed integers, keyed by an already-sanitized model
+ * name; they are rendered by {@link UsageText}, the one text form of usage, never as the map's own
+ * {@code toString} (D9 of fix-untruthful-operator-reports, as amended).
  *
  * <p>The {@code taskId}/{@code stage}/{@code attempt} MDC keys are already set
  * on the calling thread by the time this listener runs (task 8.2, {@link
@@ -40,7 +42,8 @@ import org.slf4j.LoggerFactory;
  * <p>The event carries no vendor field (FR6 of extract-agent-round-runner), so neither does the
  * line: no session id, no result subtype.
  *
- * <p>Implements FR7, NFR-O1, UX1, D10 of add-agent-executor; FR6 of extract-agent-round-runner.
+ * <p>Implements FR7, NFR-O1, UX1, D10 of add-agent-executor; FR6 of extract-agent-round-runner;
+ * FR13, D9 of fix-untruthful-operator-reports.
  */
 public final class LoggingAgentProgressListener implements AgentProgressListener {
 
@@ -68,8 +71,8 @@ public final class LoggingAgentProgressListener implements AgentProgressListener
                 log.debug("tool started: {}", started.name().forLog());
             case AgentProgressEvent.RoundFinished finished ->
                 log.info(
-                        "round finished: tokensByModel={}, summary={}",
-                        finished.tokensByModel(),
+                        "round finished: tokens={}, summary={}",
+                        UsageText.tokens(finished.tokensByModel()),
                         finished.summary().forLog());
         }
     }

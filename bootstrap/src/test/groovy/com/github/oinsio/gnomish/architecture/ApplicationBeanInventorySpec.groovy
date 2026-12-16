@@ -104,6 +104,8 @@ class ApplicationBeanInventorySpec extends Specification {
         'manualRunners',
         'operatorAdmissionGit',
         'operatorPreconditionsConfiguration',
+        // FR5 of fix-untruthful-operator-reports (D3): the process's one pickup holder
+        'pickupHolder',
         'pipelineDoctorCheck',
         'pipelineSource',
         'pipelineStartup',
@@ -121,6 +123,8 @@ class ApplicationBeanInventorySpec extends Specification {
         'reportCommands',
         'runExceptionReporting',
         'runExitCodeMapper',
+        // FR5 of fix-untruthful-operator-reports (D3): the run-summary copy both manual-run holders share
+        'runSummaryAssembly',
         'runtimeDiskProbe',
         'sandboxImageDoctorCheck',
         'sandboxImageReadiness',

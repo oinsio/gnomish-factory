@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.serve.ForwardingDirtyNotifier
 import com.github.oinsio.gnomish.app.serve.SlotLedger
 import com.github.oinsio.gnomish.app.take.TakeResult
+import com.github.oinsio.gnomish.app.take.TaskSummaryAssembler
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
@@ -17,6 +18,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InterruptOnlySleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
+import com.github.oinsio.gnomish.status.PickupHolder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
@@ -105,7 +107,7 @@ class ServeAssemblyEquipmentSpec extends Specification implements RunChainFakes 
         def sources = sourcesOver(slotLedger)
 
         when:
-        def observability = builders.observability(INSTANCE, new ForwardingDirtyNotifier(), sources)
+        def observability = builders.observability(INSTANCE, new ForwardingDirtyNotifier(), sources, new TaskSummaryAssembler(new PickupHolder()))
         observability.taskOutcomeLedgerWriter().write(ref, new TakeResult.Delivered(
                         new TaskState(new Position.PipelineEnd(), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), 'done'))
 
@@ -128,9 +130,9 @@ class ServeAssemblyEquipmentSpec extends Specification implements RunChainFakes 
         def gatewayLedger = new SlotLedger(1, clock)
         [widgetsLedger, gatewayLedger].each { it.acquire(); it.assign(ref) }
         def widgets = assemblyFor('widgets', null)
-                .observability(INSTANCE, new ForwardingDirtyNotifier(), sourcesOver(widgetsLedger))
+                .observability(INSTANCE, new ForwardingDirtyNotifier(), sourcesOver(widgetsLedger), new TaskSummaryAssembler(new PickupHolder()))
         def gateway = assemblyFor('gateway', null)
-                .observability(INSTANCE, new ForwardingDirtyNotifier(), sourcesOver(gatewayLedger))
+                .observability(INSTANCE, new ForwardingDirtyNotifier(), sourcesOver(gatewayLedger), new TaskSummaryAssembler(new PickupHolder()))
 
         when: 'each records one outcome'
         widgets.taskOutcomeLedgerWriter().write(ref, delivered)

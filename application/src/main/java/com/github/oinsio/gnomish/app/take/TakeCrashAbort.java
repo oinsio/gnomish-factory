@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,21 +38,26 @@ import org.slf4j.LoggerFactory;
  * branch repair, everything else is an instance crash. Both spend from the same counter and trip
  * the same threshold — the category only decides how the quarantine report reads.
  *
- * <p>Implements FR14, NFR-R2, D3, D16 of add-tracker-port; FR14 of harden-task-branch-contract.
+ * <p>Implements FR14, NFR-R2, D3, D16 of add-tracker-port; FR14 of harden-task-branch-contract; FR16 of
+ * fix-untruthful-operator-reports.
  */
 public final class TakeCrashAbort {
 
     private static final Logger log = LoggerFactory.getLogger(TakeCrashAbort.class);
 
     private final AbortFuse abortFuse;
+    private final RecordedStateRead states;
 
     /**
      * @param abortFuse the shared best-effort abort protocol (same handler the engine {@code
      *     Aborted} path uses) together with the configured threshold K it trips at (FR2 of
      *     introduce-slot-wiring); never null
+     * @param states the read of the state the task branch records, which the result carries
+     *     (design D14 of fix-untruthful-operator-reports); never null
      */
-    public TakeCrashAbort(AbortFuse abortFuse) {
+    public TakeCrashAbort(AbortFuse abortFuse, RecordedStateRead states) {
         this.abortFuse = abortFuse;
+        this.states = states;
     }
 
     /**
@@ -61,10 +67,14 @@ public final class TakeCrashAbort {
      *
      * <p>Implements FR14, D3, D16 of add-tracker-port.
      *
-     * @param order the take order the run crashed on: its pipeline, whose first stage names the
-     *     last structurally-known position reported in the aborted result's final state — a crash
-     *     has no live engine state to carry — the claimed task, the tracker for the best-effort
-     *     abort-facts read and the abort write, and this instance's identity; never null
+     * <p>The result carries the state the task's registered commit records, read in the factory
+     * clone before the abort runs, or none when no state can be read — never a state made up for
+     * the occasion (design D14 of fix-untruthful-operator-reports): a crash has no live engine
+     * state to carry, and the rounds the pickup recorded before it are the task's.
+     *
+     * @param order the take order the run crashed on: its factory clone and task, whose recorded
+     *     state the result carries, the tracker for the best-effort abort-facts read and the abort
+     *     write, and this instance's identity; never null
      * @param crash the uncaught exception the post-claim run died with; never null
      * @return the abort protocol's terminal {@link TakeResult}
      */
@@ -74,9 +84,8 @@ public final class TakeCrashAbort {
         // captured — a git subprocess, an agent CLI — so it is minted at the fold with that
         // operation's provenance (design D3's fold row, D5 of type-untrusted-text).
         UntrustedText cause = UntrustedText.subprocess("uncaught exception during the take run: " + crash);
+        @Nullable TaskState finalState = states.read(order.run().cloneDir(), order.taskId());
         AbortFacts facts = abortFactsBestEffort(order.tracker(), ref);
-        TaskState finalState = TaskState.atStageStart(
-                order.run().definition().stages().getFirst().name());
         return abortFuse.handle(
                 ref, finalState, cause, facts, order.instanceId(), AbortTrigger.crashed(categoryOf(crash), crash));
     }

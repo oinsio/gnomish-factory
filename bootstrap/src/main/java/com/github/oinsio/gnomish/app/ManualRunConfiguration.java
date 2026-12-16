@@ -28,6 +28,7 @@ import com.github.oinsio.gnomish.domain.egress.EndpointDeclaration;
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment;
 import com.github.oinsio.gnomish.httpegress.OperatorEgress;
 import com.github.oinsio.gnomish.sandbox.SandboxProperties;
+import com.github.oinsio.gnomish.status.PickupHolder;
 import java.time.InstantSource;
 import java.time.ZoneId;
 import java.util.Map;
@@ -298,9 +299,11 @@ public class ManualRunConfiguration {
      * here from its ingredients, so {@link ManualRunRunner} takes the assembly rather than
      * re-listing what it is made of. The runner derives its listener-carrying copy from this one
      * with {@code withExtraListener}; the plain instance is what {@code take} and {@code serve}
-     * receive.
+     * receive. {@code @Primary}: the run-summary copy below is a second bean of the type, which only
+     * the two manual-run holders name by qualifier.
      */
     @Bean
+    @Primary
     public ManualRunAssembly manualRunAssembly(
             SystemConsoleIO systemConsoleIO,
             @Qualifier("errorConsoleIO") ConsoleIO errorConsoleIO,
@@ -317,6 +320,30 @@ public class ManualRunConfiguration {
                 factoryProperties,
                 sandboxProperties,
                 workspaceFactory);
+    }
+
+    /**
+     * The process's one pickup holder (design D3 of fix-untruthful-operator-reports): the engine
+     * event listener that keeps, per task, the totals a pickup's first engine run started from and
+     * the escalation report it ended with. {@code take} and {@code serve} reach it through the slot
+     * wiring factory, which joins it to every slot's listener composite and whose claims clear it;
+     * {@code run} through {@link #runSummaryAssembly}, whose drive clears it at the run's start. A
+     * process runs one subcommand, so one instance serves whichever path it runs.
+     */
+    @Bean
+    public PickupHolder pickupHolder() {
+        return new PickupHolder();
+    }
+
+    /**
+     * The summary-carrying copy every manual path runs on ({@link
+     * ManualRunAssembly#withRunSummary}), built once over the process's pickup holder and received
+     * by both holders of a manual-run copy, {@link #manualRunners} and {@link #manualRunDrive}: the
+     * drive starts the pickup on the same holder the git-mode runners' engine runs fan into.
+     */
+    @Bean
+    ManualRunAssembly runSummaryAssembly(ManualRunAssembly manualRunAssembly, PickupHolder pickupHolder) {
+        return manualRunAssembly.withRunSummary(pickupHolder);
     }
 
     /**
@@ -361,12 +388,11 @@ public class ManualRunConfiguration {
     @Bean
     @Lazy
     ManualRunners manualRunners(
-            ManualRunAssembly manualRunAssembly,
+            @Qualifier("runSummaryAssembly") ManualRunAssembly assembly,
             TaskGit git,
             RegisteredClone registeredClone,
             ContainerSupports containerSupports,
             SystemConsoleIO systemConsoleIO) {
-        ManualRunAssembly assembly = manualRunAssembly.withRunSummary();
         ContainerSupportFactory containerSupport = containerSupports.manualSupport();
         return new ManualRunners(
                 new GitModeRunner(assembly, git, registeredClone, systemConsoleIO),
@@ -387,7 +413,7 @@ public class ManualRunConfiguration {
             ProjectScope projectScope,
             PipelineStartup pipelineStartup,
             AdHocTaskSynthesizer adHocTaskSynthesizer,
-            ManualRunAssembly manualRunAssembly,
+            @Qualifier("runSummaryAssembly") ManualRunAssembly runSummaryAssembly,
             InMemoryAttemptPersistence attemptPersistence,
             SystemConsoleIO systemConsoleIO,
             ObjectProvider<ManualRunners> manualRunners) {
@@ -395,7 +421,7 @@ public class ManualRunConfiguration {
                 projectScope,
                 pipelineStartup,
                 adHocTaskSynthesizer,
-                manualRunAssembly.withRunSummary(),
+                runSummaryAssembly,
                 attemptPersistence,
                 systemConsoleIO,
                 manualRunners);

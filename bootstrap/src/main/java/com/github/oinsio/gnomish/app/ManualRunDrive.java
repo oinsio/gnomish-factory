@@ -81,12 +81,18 @@ final class ManualRunDrive {
         if (resume != null) {
             // FR8: the resolved bindings decide the resume shape (D13) — see ManualRunners. The
             // --decision is the only source of an operator decision in run (D7 of make-run-headless).
+            // FR5 of fix-untruthful-operator-reports: the pickup starts before the resume's engine
+            // run can, under the task id the resume names.
+            assembly.pickupStarted(resume);
             runners.getObject().resume(order(runArguments, definition), resume, runArguments.decision());
             return;
         }
 
         AdHocTaskSynthesizer.SynthesizedTask synthesized = taskSynthesizer.synthesize(runArguments, definition);
         MDC.put(ManualRunRunner.TASK_ID_KEY, synthesized.context().taskId());
+        // FR5 of fix-untruthful-operator-reports: the run's pickup starts once its task id exists,
+        // before either mode's engine run can start.
+        assembly.pickupStarted(synthesized.context().taskId());
 
         switch (runArguments.mode()) {
             case IN_PLACE -> driveInPlace(definition, synthesized, runArguments, loaded);

@@ -4,9 +4,11 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepStamp
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.serveobservability.InstanceInfo
+import com.github.oinsio.gnomish.serveobservability.LedgerTokenUsage
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
 import com.github.oinsio.gnomish.serveobservability.SweepActionLine
 import com.github.oinsio.gnomish.serveobservability.json.LedgerJsonMapper
+import com.github.oinsio.gnomish.testsupport.TaskOutcomeLedgerLines
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -70,8 +72,7 @@ class SweepActionLedgerRoundTripSpec extends Specification {
 
     def "a stamped sweepAction line changes neither the day's counts nor its tokens"() {
         given:
-        def taskLine = '{"version":1,"type":"taskOutcome","outcome":"delivered",' +
-                '"tokensByModel":{"claude":{"input":7,"output":2,"cacheCreation":0,"cacheRead":0}}}'
+        def taskLine = TaskOutcomeLedgerLines.line('delivered', [claude: new LedgerTokenUsage(7, 2, 0, 0)])
         def action = new LedgerJsonMapper().serialize(new SweepActionLine(
                         new InstanceInfo('gnomish-a-ab12cd', 'host-1', '1.0.0'), AT, 'box', 'main-box', 'tracked', 'task-9',
                         SweepVerdictCategory.STOPPED_ORPHAN, 'reason', null, STAMPS[0], null))

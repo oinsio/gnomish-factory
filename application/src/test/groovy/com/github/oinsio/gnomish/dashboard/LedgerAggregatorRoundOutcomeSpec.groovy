@@ -1,10 +1,12 @@
 package com.github.oinsio.gnomish.dashboard
 
+import com.github.oinsio.gnomish.serveobservability.LedgerTokenUsage
 import com.github.oinsio.gnomish.serveobservability.ObservabilityPaths
 import com.github.oinsio.gnomish.serveobservability.OutcomeCounts
 import com.github.oinsio.gnomish.serveobservability.json.LedgerJsonMapper
 import com.github.oinsio.gnomish.serveobservability.json.RoundOutcomeLineMapperSpec
 import com.github.oinsio.gnomish.serveobservability.json.SweepActionLineMapperSpec
+import com.github.oinsio.gnomish.testsupport.TaskOutcomeLedgerLines
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -27,8 +29,7 @@ import spock.lang.TempDir
 class LedgerAggregatorRoundOutcomeSpec extends Specification {
 
     static final LocalDate TODAY = LocalDate.parse('2026-08-06')
-    static final String TASK_LINE = '{"version":1,"type":"taskOutcome","outcome":"delivered",' +
-    '"tokensByModel":{"claude":{"input":7,"output":2,"cacheCreation":0,"cacheRead":0}}}'
+    static final String TASK_LINE = TaskOutcomeLedgerLines.line('delivered', [claude: new LedgerTokenUsage(7, 2, 0, 0)])
 
     @TempDir
     Path withRounds

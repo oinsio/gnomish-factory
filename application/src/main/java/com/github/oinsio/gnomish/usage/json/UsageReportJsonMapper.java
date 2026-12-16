@@ -74,22 +74,12 @@ public final class UsageReportJsonMapper {
         return new UsageRowDto(
                 attempt.stage(),
                 attempt.round(),
-                toResult(attempt.result()),
+                attempt.result().wire(),
                 attempt.startedAt().toString(),
                 attempt.checkResults().stream()
                         .map(UsageReportJsonMapper::toCheck)
                         .toList(),
                 ParticipantUsageWire.toDtos(attempt.usage()));
-    }
-
-    private static String toResult(AttemptRecord.Result result) {
-        return switch (result) {
-            case PASSED -> "passed";
-            case QUALITY_FAILURE -> "qualityFailure";
-            case CANNOT_VERIFY -> "cannotVerify";
-            case DECISION_NEEDED -> "decisionNeeded";
-            case BUDGET_EXHAUSTED -> "budgetExhausted";
-        };
     }
 
     private static CheckDto toCheck(CheckResult check) {

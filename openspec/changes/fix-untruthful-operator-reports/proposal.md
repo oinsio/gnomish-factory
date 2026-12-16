@@ -35,7 +35,14 @@ state counter instead of the attempt that finished.
   attempts, the pickup's rounds, wall time and tokens, and the task's rounds and tokens.
 - **MODIFIED (BREAKING)**: the ledger's `taskOutcome` line carries `stageAttempts`,
   `pickupRounds`, `pickupTokensByModel`, `taskRounds` and `taskTokensByModel`; `attemptsUsed`
-  and `tokensByModel` are no longer written.
+  and `tokensByModel` are no longer written. The `runSummary` line of a drain run carries
+  `pickupTokensByModel`, the pickups' tokens, in place of `tokensByModel`, which added whole
+  tasks.
+- **MODIFIED (BREAKING)**: the plugin contract surface (`gnomish-plugin-api`, which exposes
+  `:domain`): `EngineEvent.RunStarted` gains the starting totals as a component, so its
+  three-argument constructor is gone. The contract's version goes from 0.20.0 to 0.21.0.
+- **MODIFIED**: a pickup ended by a runner crash or a quarantine reports the stage and the usage
+  the task branch records, where it reported an invented first stage and no usage.
 - **MODIFIED**: the dashboard history sums pickup tokens, and says how many lines of the older
   format it could not add.
 - **ADDED**: three lifecycle events, cleanup, write-confirmed and interrupted-denials; a lifecycle commit's subject,
@@ -59,7 +66,8 @@ None.
 
 - `observability/factory-logging`: summary line fields; lifecycle anchor word; attempt line;
   escalation kind and question.
-- `observability/serve-observability`: fields of the `taskOutcome` line.
+- `observability/serve-observability`: fields of the `taskOutcome` line; the tokens of the
+  `runSummary` line.
 - `observability/dashboard-page`: token history from pickup usage; older-format lines.
 - `observability/status-report`: text form of the totals.
 - `tracker/tracker-take`: usage in the finish report; none in the other reports.
@@ -104,6 +112,25 @@ None.
 - **NG9**: raising a park's summary to WARN. A park is a designed outcome the tracker announces.
 - **NG10**: the `ATTEMPTS` column of `gnomish tasks`, `currentStage.attemptsUsed` of the status
   document and the abort message of `run`: each already stands beside its stage.
+- **NG11**: one owner for the words of a round's stop and of a check verdict, which the state
+  file, the status document and the usage report each spell by hand, as they spelled the
+  escalation kinds until this change. This change adds no reader of those words; the pair is
+  registered. Pickup condition: the change that adds a constant to one of the two sets or a
+  further place that prints their words; it gives that set an owner as the escalation kinds
+  have. The attempt result was the third such set and met this condition inside this change:
+  the attempt line of FR3 prints its words, so it has its owner (design D15).
+- **NG12**: telling a git read that ended in a fatal exit from an absent register.
+  `VerifiedTip.answered` reads every non-zero exit of `rev-parse --verify --quiet` as "no such
+  ref" (git exits 1 for an absent ref and 128 for a directory that is no repository), and
+  `GitShowTip.readAtRegister` reads every non-zero exit of `show` as an absent file. The reader
+  FR16 adds therefore reports a damaged or missing clone as "no recorded state" with no warning;
+  its warning covers a read that did not run to its own exit and a record that does not parse.
+  The gap predates this change and belongs to every reader of the register
+  (`FactoryRegisterRead`, `FactoryRegister`, `TouchpointFetch`), whose callers classify
+  branches and write on the answer. Pickup condition: the change that next touches
+  `VerifiedTip.answered`, `GitReadGate` or `GitShowTip.readAtRegister`, or adds a reader of the
+  register whose "absent" answer leads to a write; it separates the exit codes in that one
+  owner and the WARN of FR16 then covers the fatal exit with no edit here.
 
 Judged and not deferrals of a gap this change meets: NG2 of `add-git-workflow` (final summaries
 in tickets, since built by `add-tracker-port`), NG6 of `harden-task-branch-contract` and NG4 of
@@ -151,7 +178,9 @@ in tickets, since built by `add-tracker-port`), NG6 of `harden-task-branch-contr
   characters.
 - **FR10**: the finish report carries the task's usage: elapsed, agent and checks time; rounds,
   tokens and cost; a table per stage; and tables per role and per model. The figures are those
-  `gnomish usage --markdown` renders for the same branch.
+  `gnomish usage --markdown` renders for the same branch; where that command refuses to render,
+  because the recorded rounds and the recorded totals disagree, the report says so and carries
+  no figure.
 - **FR11**: the checkpoint report and the escalation report carry no usage.
 - **FR12**: the usage in the finish report is bounded by the comment budget: the role and model
   tables are dropped first, then the stage table, and the two lines of totals are kept.
@@ -161,6 +190,12 @@ in tickets, since built by `add-tracker-port`), NG6 of `harden-task-branch-contr
   rule gains the section on a line's subject and scope; the operator guide and the reference
   pipelines say the factory posts the usage at delivery and the project stage is optional; the
   release notes name the removed and added ledger fields.
+- **FR15**: the `runSummary` line of a drain run carries `pickupTokensByModel`, the sum of the
+  pickup tokens of the task outcomes the run wrote, and no longer carries `tokensByModel`.
+- **FR16**: a pickup ended outside the engine, by a runner crash or a quarantine, reports the
+  state the task branch records: its stage, the stage's attempts, the pickup's usage and the
+  task's. Where no recorded state can be read, its summary and its ledger line carry the outcome
+  and the wall time, no stage and zero usage, and a failed read is logged at WARN.
 
 ### Non-Functional: Performance
 
@@ -196,7 +231,7 @@ in tickets, since built by `add-tracker-port`), NG6 of `harden-task-branch-contr
 ## Operator Experience Criteria
 
 - **UX1**: the summary of a parked pickup reads, in one line: `task summary: outcome=awaitingHuman
-  (ESCALATION: attemptsExhausted), stage=implement, stageAttempts=6, pickup: rounds=6, wall=1h2m,
+  (ESCALATION: attemptsExhausted), stage=implement, stageAttempts=6, pickup: rounds=6, wall=1 h 2 min,
   tokens=…; task: rounds=27, tokens=…`.
 - **UX2**: after a delivery, `grep` of the task id shows `event=completed` once and
   `event=cleanup` once.
@@ -230,8 +265,13 @@ next pickup".
 - `application`: `status` (summary, anchors, listeners, text and tracker renders), `app` (usage
   renderers, finish and pause exits, take dispatch), `app/serve`, `serveobservability`,
   `dashboard`, `app/port/git` (the lifecycle event enum).
-- `adapters/git`: lifecycle commit writers, service commit messages, best-effort push decorators.
-- `domain`: the usage fold gains a difference; the run-start event carries the starting snapshot.
+- `adapters/git`: lifecycle commit writers, service commit messages, best-effort push decorators;
+  the state file's escalation mapper and DTO take the kind's word from its owner, the format
+  unchanged.
+- `domain`: the usage fold gains a difference; the run-start event carries the starting snapshot;
+  the escalation kinds and the attempt result get the owner of their words.
+- `gnomish-plugin-api`: version 0.21.0, a row of its README's "Versioning" table and a
+  regenerated `compat-baseline/`, for the run-start event's new component.
 - `bootstrap`: architecture specs. `docs/`: glossary, operator guide, reference pipelines,
   release notes. `docs/sync-pair-registry.md`. `.claude/rules/logging.md` is edited by
   the operator on `main` after the merge (design D13).

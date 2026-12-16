@@ -119,16 +119,49 @@ the same `instance` block as the snapshot.
 
 | `type`        | Written when                                                                    | Carries                                                                                                                                                  |
 |---------------|---------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `taskOutcome` | a slot reaches a terminal result (`delivered\|awaitingHuman\|aborted\|revoked`) | `taskId`, `outcome`, `parkReason` (awaitingHuman only), `stage`, `attemptsUsed`, `startedAt`, `finishedAt`, `wallMillis`, `tokensByModel`                |
+| `taskOutcome` | a slot reaches a terminal result (`delivered\|awaitingHuman\|aborted\|revoked`) | `taskId`, `outcome`, `parkReason` (awaitingHuman only), `stage`, `stageAttempts`, `startedAt`, `finishedAt`, `wallMillis`, `pickupRounds`, `pickupTokensByModel`, `taskRounds`, `taskTokensByModel` (see below) |
 | `lifecycle`   | daemon start/stop                                                               | `event` (`started\|stopped`), `reason`                                                                                                                   |
-| `runSummary`  | drain-run completion only                                                       | `counts` per outcome, summed `tokensByModel`, `wallMillis`                                                                                               |
+| `runSummary`  | drain-run completion only                                                       | `counts` per outcome, `pickupTokensByModel` (the sum of the `pickupTokensByModel` of the `taskOutcome` lines the run wrote), `wallMillis`              |
 | `sweepAction` | the sandbox-lifecycle sweep stops or disposes one object                        | `objectName`, `role`, `mode` (`tracked\|manual`), `taskKey`, `category` (`stoppedOrphan\|disposedAged\|disposedReconstructible`), `reason`, `ageSeconds`, `stampInstance` and `stampEpoch` (the instance and claim epoch the object was stamped with — not the writing process's `instance` block; `null` when the object carries none); `guardDenials`, on a removal that read a guard only, the number of denial records the guard held (never a destination; absent when no guard was read) |
 | `sweepTick`   | every completed sweep tick                                                      | `counts` per verdict category, including the untouched ones                                                                                              |
 | `roundOutcome` | every executor round a slot ran, recorded or not, and every executor check it finished | `taskId`, `stage`, `attempt`, `executor` (`<name>@<version>`, or the executor type alone when it answered no describe; a check's executor by name), `role` (`transform` for a stage round, `verdict` for a check), `status` (`<status>[/<class>]`), `check` (a check's index in the stage's `verify` list, else `null`), `resumedKey` (see below, else `null`), `pendingKey` (a stage round that went pending, see below, else `null`), `severity` (a check's `blocking` or `advisory`, else `null`; an `advisory` check's `failed/infrastructure` is a check that was unavailable while the stage went on) |
 
+**The usage fields of a `taskOutcome` line name their scope.** A line closes one
+**pickup** — one handling of the task by one factory process, from the claim to
+the terminal result — and a task parked for a human and taken again has one line
+per pickup:
+
+- `stage` is the stage the task was in at the result, `null` at the pipeline's
+  end or when no recorded state could be read; `stageAttempts` is the
+  **attempt** counter of that stage's current visit.
+- `pickupRounds` and `pickupTokensByModel` are what this pickup recorded: the
+  rounds, and the tokens per resolved model id (`input`, `output`,
+  `cacheCreation`, `cacheRead`).
+- `taskRounds` and `taskTokensByModel` are what the whole task has recorded at
+  the result, every earlier pickup included.
+
+So a sum over lines adds the `pickup…` fields, which count each round once; the
+`task…` fields of a task's last line are its total. A pickup that ended outside
+the engine (a runner crash, a quarantine) reports the state the task branch
+records; where none could be read, its line carries the outcome and the wall
+time, a `null` stage and zero usage.
+
+*Limit:* a pickup killed before its terminal result writes no line. Its rounds
+appear in no `pickupRounds` or `pickupTokensByModel`, but they are in the
+`taskRounds` and `taskTokensByModel` of every later line of the task. So the
+`pickup…` fields of a task add up to its last `task…` fields only when no pickup
+of it was killed; the ledger is an operator's view, not a billing record.
+
+*Older lines:* a line written by an earlier release has none of the five fields
+above: it carries the stage's attempts under an older name and the usage as
+`tokensByModel` (the release notes name both). Its `tokensByModel` is the task's whole usage at that
+result, not the pickup's, so adding it over lines counts a returned task once per
+pickup. Existing files are not rewritten; they age out with the retention below.
+The dashboard counts the outcome of such a line and adds none of its tokens.
+
 A `roundOutcome` line carries no tokens: usage stays on the `taskOutcome` line,
-so summing `taskOutcome` lines (as the dashboard's day view does) never counts a
-round twice. The same round's log line adds the protocol version, the failure
+so summing the `pickupTokensByModel` of `taskOutcome` lines (as the dashboard's
+tokens block does) never counts a round twice. The same round's log line adds the protocol version, the failure
 class and the bound a `failed/limit` round reached.
 
 A check's line is written once per check, when it finishes, with the status its
@@ -165,6 +198,19 @@ records. Overnight totals are one `jq` aggregation away:
 ```bash
 jq -sr '[.[] | select(.type=="taskOutcome")] | group_by(.outcome)
         | map({outcome: .[0].outcome, count: length}) | .[]' \
+  ~/.gnomish/projects/widgets/serve/default/ledger-2026-08-0[23].jsonl
+```
+
+The tokens those pickups spent, per model, are a second aggregation over the same
+lines (lines of the older format have no `pickupTokensByModel` and add nothing):
+
+```bash
+jq -s '[.[] | select(.type=="taskOutcome") | .pickupTokensByModel // {} | to_entries[]]
+       | group_by(.key)
+       | map({model: .[0].key,
+              input: (map(.value.input) | add), output: (map(.value.output) | add),
+              cacheCreation: (map(.value.cacheCreation) | add),
+              cacheRead: (map(.value.cacheRead) | add)})' \
   ~/.gnomish/projects/widgets/serve/default/ledger-2026-08-0[23].jsonl
 ```
 
@@ -265,6 +311,57 @@ table is complete.
 
 So an old `grep '\[GF067\]'` becomes
 `grep 'component=reaper' "$LOG" | grep '\[GF152\]'`.
+
+### The task summary line
+
+<!-- implements FR4, FR8, FR13, FR14, UX1, UX2 of fix-untruthful-operator-reports -->
+
+Every **pickup** ends with one **canonical task summary** line, written under the
+task's `taskId`, so `grep 'taskId=42'` finds it. It is written at INFO for `delivered` and
+`awaitingHuman`, and at WARN with the head `[GF109]` for `aborted` and
+`revoked`. Every number on it is named by its scope:
+
+```
+task summary: outcome=awaitingHuman (ESCALATION: attemptsExhausted), stage=implement, stageAttempts=6, pickup: rounds=6, wall=1 min 15 s, tokens={claude-sonnet-4-5=48210/9120/30544/1290455}; task: rounds=27, tokens={claude-opus-4-1=210004/30117/88012/4100922, claude-sonnet-4-5=301877/60033/150210/9800311}
+```
+
+| Field                           | Meaning                                                                                                                                                                     |
+|---------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `outcome`                       | `delivered`, `awaitingHuman`, `aborted` or `revoked`; a park adds the park reason (`ESCALATION`, `CHECKPOINT`, `INFRA`) and, for an escalation, its kind in the words of the status document (`attemptsExhausted`, `decisionNeeded`, …) in brackets |
+| `stage`                         | the stage the task is in (at a checkpoint, the stage that passed); `pipelineEnd` past the last stage; `none` when the pickup ended with no readable recorded state                                                   |
+| `stageAttempts`                 | the **attempt** counter of that stage's current visit                                                                                                                      |
+| `pickup: rounds`, `wall`, `tokens` | what this pickup recorded and how long it took; the wall time in the duration form of the usage report (`1 h 2 min`, `59 s`)                                            |
+| `task: rounds`, `tokens`        | what the whole task has recorded, every earlier pickup included                                                                                                            |
+
+Tokens are one entry per model in model-id order, `{<model>=<input>/<output>/<cache write>/<cache read>, …}`,
+exact figures; a scope with no reported tokens reads `tokens=unreported`, never
+zeros. `gnomish status` prints the task's totals in the same words (see
+[`operator-guide-inspect.md`](operator-guide-inspect.md)). A pickup that ended
+with no readable recorded state carries its outcome and wall time with
+`stage=none`, `stageAttempts=0`, `rounds=0` and `tokens=unreported` in both
+scopes; a read of the state that failed is logged at WARN (`[GF223]`) before it.
+
+The other lines of a task's story use the same words:
+
+- `run started: position=<stage>, stageAttempts=<n>` opens an engine run; the
+  position is a stage name, `awaitingApproval(<stage>)` at a checkpoint, or
+  `pipelineEnd`.
+- `attempt finished: stage=<stage>, attempt=<n>, result=<result>, position=<position>, stageAttempts=<n>`
+  closes one attempt: `attempt` is the attempt that just ended, `position` and
+  `stageAttempts` are where the task stands after it.
+- `round finished: tokens={…}, summary=…` closes one agent round, its tokens in
+  the form above.
+- `execution finished: executor=…, …, wallTime=PT41M10S, usage={<model>=<input>/<output>/<cache write>/<cache read> $<cost>, …}`
+  closes one executor round; the wall time is in ISO-8601 form, `-` when the
+  executor reported none, a model the executor did not price reads `unpriced`
+  in place of the cost, and a round with no reported usage reads `usage=unreported`.
+- `task finished: outcome=<Completed|Paused|Escalated|Aborted>[, kind=<escalation kind>]` closes the engine's
+  run; a `decisionNeeded` escalation adds `decision requested: task=<id>, question=<excerpt>`.
+- `task lifecycle commit written for task <id>: event=<word>` marks each lifecycle
+  commit on the task branch, the word lower case as the commit subject spells it
+  (`started`, `resumed`, `completed`, `escalated`, `cleanup`, `write-confirmed`, …).
+  After a delivery, the task's grep shows `event=completed` once and
+  `event=cleanup` once.
 
 **Do not build alerting on the log.** It rolls, it can be truncated by a
 `kill -9` outside the owned stop sequence, and its wording is not a contract
