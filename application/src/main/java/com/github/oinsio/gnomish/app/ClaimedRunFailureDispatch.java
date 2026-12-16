@@ -24,8 +24,7 @@ import org.slf4j.LoggerFactory;
  * Decides where an uncaught {@link RuntimeException} of a claimed run goes — the classification
  * of a post-claim failure into its one terminal path. {@link TakeClaimAndWork} holds the claim, the
  * heartbeat and the tenure around the run and hands every failure of that run here; this class owns
- * the mapping, holding the crash arm as a field built once per slot. Extracted out of {@link
- * TakeClaimAndWork} by finding F56 of tighten-spec-contract.
+ * the mapping, holding the crash and quarantine arms as fields built once per slot.
  *
  * <p>Six arms, checked in this order:
  *
