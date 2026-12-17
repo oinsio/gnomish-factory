@@ -199,6 +199,12 @@ normative ubiquitous-language dictionary, grouped by bounded context:
   concept means renaming the code.
 - Banned synonyms listed in glossary entries (*Never:* ...) must not appear
   anywhere — code, docs, or discussions.
+- A second name the code already carries for a glossary concept is listed in the
+  entry as *Legacy:* with where it stands (a class, a field, a spec). It tells a
+  reader which term is meant. It is debt with a visible list, never a permitted
+  synonym: new code and new text use the term, and the change that renames the
+  last holder deletes the part. An entry says what the term is not (*Not:*)
+  whenever a neighbouring concept could be taken for it.
 - A term used only within one document may instead be defined where it is
   introduced; promote it to the glossary once a second document needs it.
 
