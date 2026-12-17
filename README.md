@@ -15,8 +15,6 @@ Built on a pure ports-and-adapters architecture (Java 25), the factory provides 
 > - **Container sandbox** — gnome processes execute in an ephemeral container box by default; host mode is the opt-in legacy.
 > - **Multi-instance safety** — several instances share one project: claim leases with heartbeats, a reaper for dead claims, takeover, zombie fencing.
 > - **Read-only surfaces** — `status`, `usage`, a tracker `board` view, and an HTML `dashboard`.
->
-> Not built yet: non-CLI AI-provider adapters (the `api` executor).
 
 ## Contents
 
@@ -61,7 +59,7 @@ The factory core is a generic engine built on **ports and adapters**:
 |-------------|------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Tracker     | claim tasks, update statuses, post reports                 | GitHub (plus an in-memory reference adapter for tests); Jira and others are future work                                                                                                 |
 | AI provider | call models from different vendors with per-stage settings | Claude, OpenAI, Gemini, Ollama, ...                                                                                                                                                     |
-| Executor    | perform a stage                                            | `api` (direct model call), `agent-cli` (coding agent as subprocess in an isolated working copy), `program` (an external executor in any language, spoken to over the executor contract), `command` (a declared shell command, no model) |
+| Executor    | perform a stage                                            | `agent-cli` (coding agent as subprocess in an isolated working copy), `program` (an external executor in any language, spoken to over the executor contract), `command` (a declared shell command, no model) |
 
 ## Pipeline stages
 
@@ -203,7 +201,7 @@ Running the factory directly on Windows (outside WSL2) is not supported, and the
 
 Beyond the host, the isolation surfaces are POSIX-only by design: the Docker adapter drives a Linux box, and the planned virtual-machine adapter targets the macOS and Linux hypervisor and packet-filter stacks.
 
-Docker is required only for the sandbox executor and the Testcontainers E2E layer; the `api` executor and host-mode `agent-cli` runs need none. Building the project is platform-neutral — the Gradle wrapper and the auto-provisioned toolchain work anywhere a JDK does — but the test suite shares the runtime's POSIX assumptions, and CI verifies Linux only.
+Docker is required only for the sandbox executor and the Testcontainers E2E layer; host-mode `agent-cli` runs need none. Building the project is platform-neutral — the Gradle wrapper and the auto-provisioned toolchain work anywhere a JDK does — but the test suite shares the runtime's POSIX assumptions, and CI verifies Linux only.
 
 ## Building
 
