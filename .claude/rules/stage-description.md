@@ -10,7 +10,7 @@ Every stage description must contain:
 2. **Input** — artifacts consumed; each with a verifiable precondition
 3. **Output** — artifacts produced; each machine-verifiable
 4. **Control** — instructions governing execution: prompts, rules, best practices, hooks
-5. **Mechanism** — executor type (`api` / `agent-cli`), model and settings, workspace requirements
+5. **Mechanism** — executor type (`agent-cli` / `program` / `command`), model and settings, workspace requirements
 6. **Quality Control** — the ordered `verify` check list from the stage manifest. Four check types:
    - **built-in declarative** — engine-implemented checks (`files_exist`, schema validation, ...)
    - **`command`** — any executable (any language), contract: exit code 0 = pass; optional structured findings (JSON) for tracker reports
@@ -18,7 +18,7 @@ Every stage description must contain:
    - **`judge`** — LLM-as-judge via the `JudgeVoter` port: acceptance-criteria file + model settings, structured verdict (`passed`, `findings[]`); acceptance criteria must be concrete and checkable; use multiple votes for critical stages
    Order cheap deterministic checks first (fail fast), `judge` last; any failure fails the stage verification
 7. **Failure & Escalation** — attempt limit and the two failure classes:
-   - **Quality failure** (an explicit non-pass verdict: red tests, failed quality gate, judge findings) — collect the check's findings and re-run the stage with them as feedback context (same working copy for `agent-cli`, findings appended for `api`), attempt +1; when attempts are exhausted, escalate with the full findings history of all attempts
+   - **Quality failure** (an explicit non-pass verdict: red tests, failed quality gate, judge findings) — collect the check's findings and re-run the stage with them as feedback context (in the same working copy), attempt +1; when attempts are exhausted, escalate with the full findings history of all attempts
    - **Infrastructure failure** (a verdict cannot be obtained: network errors, 5xx, service unavailable) — retry the check itself (Resilience4j), no stage attempt is burned; if the service stays down, escalate with a "cannot verify: check X unavailable" report instead of a quality report
    - An `external` poll timeout counts as a quality failure by default (configurable per check)
 8. **Advancement** — `auto` (default: proceed to the next stage after verification passes) or `manual` (debug checkpoint: commit artifacts and state, set the task to a waiting status in the tracker with a stage summary, resume when a human returns the task to work — same protocol as escalation, any instance may resume)
