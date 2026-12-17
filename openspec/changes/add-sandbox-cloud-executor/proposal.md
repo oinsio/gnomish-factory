@@ -74,7 +74,10 @@ adapter — the declaration, its filter, and their tests exist once.
 
 - `secrets-provider`: OIDC federation for remote executors, on the store
   adapter of `add-vault-secrets-provider` (sequenced before this change) — short-lived credentials, no static secrets outside
-  the operator's trust boundary; the env/file adapter stays the default.
+  the operator's trust boundary; the env/file adapter stays the default. The requirement
+  `Env/file adapter is the zero-infrastructure default` is also modified by
+  `rename-tracker-token`, which is sequenced before this change too. The sync order is
+  `add-vault-secrets-provider`, `rename-tracker-token`, then this change.
 - `sandbox-egress`: metadata-endpoint block as a mandatory layer-2 rule
   for cloud environments; self-check metadata probe; node-level image
   pulls under cluster registry policy.
