@@ -49,9 +49,12 @@ adapter — the declaration, its filter, and their tests exist once.
   mounts) and realizes it as pods in the task namespace (k8s) or as
   factory-run containers in the task's internal network (local
   container adapter).
-- **ADDED**: Vault-class `SecretsProvider` adapter (OpenBao) and OIDC
-  bootstrap: remote executors obtain short-lived credentials; no static
-  factory secret is provisioned into cloud infrastructure.
+- **ADDED**: OIDC bootstrap for the secrets store: remote executors obtain
+  short-lived credentials; no static factory secret is provisioned into
+  cloud infrastructure. The Vault-compatible `SecretsProvider` adapter
+  itself is delivered by `add-vault-secrets-provider`, which is sequenced
+  before this change; this change adds the workload-identity login that
+  change deferred (its NG2).
 - **MODIFIED**: sandbox provisioning — base and snapshot images are
   published to and resolved from a cluster-reachable registry.
 - **MODIFIED**: sandbox egress — metadata-endpoint block and
@@ -69,9 +72,12 @@ adapter — the declaration, its filter, and their tests exist once.
 
 ### Modified Capabilities
 
-- `secrets-provider`: the Vault-class adapter and OIDC federation for
-  remote executors — short-lived credentials, no static secrets outside
-  the operator's trust boundary; the env/file adapter stays the default.
+- `secrets-provider`: OIDC federation for remote executors, on the store
+  adapter of `add-vault-secrets-provider` (sequenced before this change) — short-lived credentials, no static secrets outside
+  the operator's trust boundary; the env/file adapter stays the default. The requirement
+  `Env/file adapter is the zero-infrastructure default` is also modified by
+  `rename-tracker-token`, which is sequenced before this change too. The sync order is
+  `add-vault-secrets-provider`, `rename-tracker-token`, then this change.
 - `sandbox-egress`: metadata-endpoint block as a mandatory layer-2 rule
   for cloud environments; self-check metadata probe; node-level image
   pulls under cluster registry policy.
@@ -182,8 +188,8 @@ adapter — the declaration, its filter, and their tests exist once.
   published to and resolved from a cluster-reachable registry; node
   image pulls SHALL be constrained by cluster registry policy
   (mirror/allowlist), documented as an operator checklist item.
-- FR9: a Vault-class `SecretsProvider` adapter (OpenBao) SHALL
-  implement the existing port; remote executors SHALL bootstrap
+- FR9: the secrets-store adapter of `add-vault-secrets-provider` SHALL
+  gain a workload-identity login; remote executors SHALL bootstrap
   short-lived credentials via OIDC federation; no static factory secret
   SHALL be provisioned into cluster resources (no long-lived tokens in
   Secrets objects).
@@ -298,7 +304,7 @@ adapter — the declaration, its filter, and their tests exist once.
   NetworkPolicy enforcement, RBAC manifest, cluster-reachable registry.
 - New services in-cluster: the guard (same mitmproxy image), optionally
   kubedock per task namespace.
-- SecretsProvider gains its second adapter (OpenBao) and OIDC flows.
+- The secrets-store adapter (from `add-vault-secrets-provider`) gains OIDC flows.
 - Factory config surface: kubeconfig/context, namespace prefix, quotas,
   RuntimeClass bindings, registry endpoint.
 - Depends on change A (port, guard, self-check, git transport); composes

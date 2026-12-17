@@ -10,8 +10,9 @@
 # (review-code) and fixed from the audit, each recommendation applied or
 # rejected with evidence (fix-code). Then the change is archived with its
 # delta specs merged into openspec/specs/ (archive), the pipeline's reports are
-# removed from the branch (cleanup), the pull request is opened (deliver),
-# and the task's time and token usage is posted on it by a script (usage-report).
+# removed from the branch (cleanup) and the pull request is opened (deliver).
+# The task's time, tokens and cost need no stage: the factory posts them in its
+# finish comment on the task's issue.
 schemaVersion: "1"
 
 autonomy:

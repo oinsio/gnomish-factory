@@ -18,8 +18,16 @@ and worktree of this repository is registered under one project,
 `gnomish-factory`, so they share one token and one `project.yaml`.
 
 ```bash
-# 1. The factory release named by GNOMISH_VERSION in factory/gnomish.env, unpacked
-# beside the wrapper (git-ignored). Verify the archive against the release's SHA256SUMS.
+# 1. The factory named by GNOMISH_VERSION in factory/gnomish.env, unpacked beside the
+# wrapper (git-ignored). Until a release newer than 0.1.0 ships, that is the distribution
+# built from a commit of main (GNOMISH_VERSION=main-<short sha>), built in this clone and
+# unpacked as a copy, so a later build of the tree never touches the factory that runs:
+sha=$(git rev-parse --short HEAD) && ./gradlew :bootstrap:distTar -q \
+  && mkdir -p ".gnomish/factory/gnomish-main-$sha" \
+  && tar -xzf bootstrap/build/distributions/gnomish-0.0.0-dev.tar.gz --strip-components=1 \
+       -C ".gnomish/factory/gnomish-main-$sha"
+# A published release instead (GNOMISH_VERSION=<version>); verify the archive against the
+# release's SHA256SUMS:
 (cd .gnomish/factory && v=0.1.0 \
   && gh release download "v$v" -R oinsio/gnomish-factory -p "gnomish-$v.tar.gz" -p SHA256SUMS --clobber \
   && shasum -a 256 -c --ignore-missing SHA256SUMS && tar -xzf "gnomish-$v.tar.gz")
@@ -41,10 +49,12 @@ per machine. Logs and serve state go to `~/.gnomish/projects/gnomish-factory/`,
 one file per instance — give a second clone its own `GNOMISH_INSTANCE_NAME`
 before running two daemons at once.
 
-The factory runs from a published release, never from this repository's build
-tree, so a gnome building this repository never rebuilds the factory that runs
-it. Moving to another release is deliberate: change `GNOMISH_VERSION`, repeat
-step 1 for that version, and do it in every clone that runs the factory.
+The factory runs from an unpacked distribution, a published release or a build
+of one commit of main, never from this repository's build tree, so a gnome
+building this repository never rebuilds the factory that runs it. Moving to
+another version is deliberate: change `GNOMISH_VERSION`, repeat step 1 for that
+version, and do it in every clone that runs the factory. A build of main reports
+itself as `0.0.0-dev`; the directory name is what says which commit it is.
 
 ## Filing a task
 
@@ -107,27 +117,37 @@ Answer in the thread, then return the label. Useful things to say:
   a share of the task's budget. Answering properly is cheap; answering vaguely
   buys the same round again.
 
-## Models are pinned by exact id
+## Naming a stage's model: family or exact id
 
-Every `model:` in `stages/*/stage.yaml` — the gnome's and the judge's — names an
-exact model id (`claude-opus-5-5`), never an alias (`opus`). The factory passes
-the value verbatim to `claude --model`, and an alias silently follows whatever
-model the CLI maps it to: the day a new model ships, every stage changes
-behavior with no change to this directory. A pinned id keeps a run repeatable,
-and keeps a regression traceable to the commit that moved the pin.
+A `model:` in `stages/*/stage.yaml` — the gnome's or the judge's — can take either
+form. The factory passes the value verbatim to `claude --model`, so both work; which
+one a project uses is its operator's decision, per stage if need be.
+
+- **A family name** (`opus`, `fable`, `sonnet`, `haiku`). The CLI maps it to the
+  family's latest model, so a new model reaches the stage with no change to this
+  directory, and nobody has to edit the manifests on each release. The cost: the day
+  a new model ships, the stage changes behaviour while nothing here changes, so no
+  commit records the switch and a run is not repeatable across that day.
+- **An exact id** (`claude-opus-5-5`). The stage runs the same model until someone
+  moves the pin, and a regression is traceable to the commit that moved it. The cost:
+  every new model is a manual edit, and a pin left behind keeps the stage on an older
+  model. Moving a pin is a change to test: make trial runs of the stage on
+  representative tasks (`factory/gnomish run` reads the working tree, see
+  [Running it by hand](#running-it-by-hand)) and check that it still passes its checks
+  and judge with output as good as before; a model that needs more turns may also need
+  its `maxTurns` raised.
+
+Either way the model that actually ran is recorded: the CLI reports the exact id, and
+that id is what the round's usage, `gnomish usage` and the factory's finish comment show.
+The cost of a round is the CLI's own figure, so a new model is priced with no change
+to the factory.
+
+This repository currently names every stage's model by family.
 
 The review stages (`review-artifacts`, `review-code`) run both the gnome and the
 judge on the strongest model (Fable); the fix stages (`fix-artifacts`,
 `fix-code`) keep Opus for the gnome and hand the judgment to Fable, so each fix is
 weighed by the model that made the recommendation.
-
-**Moving a stage to a new model is a change to test, not a find-and-replace.**
-Before the new pin reaches `main`, make trial runs of the affected stages on
-representative tasks (`factory/gnomish run` reads the working tree, see
-[Running it by hand](#running-it-by-hand)): check that the stage still passes its
-checks and judge, that its output is as good as before, and that repeated runs
-give stable results. A model that needs more turns may also need its `maxTurns`
-raised.
 
 ## If you add a stage
 

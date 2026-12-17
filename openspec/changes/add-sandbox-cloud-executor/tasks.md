@@ -50,7 +50,7 @@ are gated on its availability.
 
 ## 6. Secrets, cost, docs
 
-- [ ] 6.1 OpenBao adapter for the SecretsProvider port; consumer-invisible swap spec (FR9, D6)
+- [ ] 6.1 Add the workload-identity (OIDC) login to the secrets-store adapter built by `add-vault-secrets-provider`, beside its AppRole login; the adapter and its consumer-invisible swap spec already exist there (FR9, D6)
 - [ ] 6.2 OIDC bootstrap flow per 1.4 verdict; no static secrets in cluster resources; E2E assertion (FR9, NFR-S1, M6)
 - [ ] 6.3 Orphan reclaim cluster-wide by labels: namespaces, pods, PVCs; age-logged, concurrent-safe (FR10, NFR-R2, NFR-C1, M5)
 - [ ] 6.4 E2E: metadata + direct egress fail, allowlisted via guard passes (M2)

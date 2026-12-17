@@ -9,24 +9,20 @@ inputs:
 #   finished  -> temporary-docs/gnomish/<task>/ gone from the working copy, nothing else changed.
 outputs:
   - id: reports-removed
+# A command stage: the factory runs this with `sh -c` over the task working copy, with no
+# model and no agent - one `rm -r` needs neither. The task is the branch name without its
+# `gnomish/` prefix, `local` off a task branch. A missing directory is not a failure: there is
+# nothing to remove, and the check below holds the result either way.
 executor:
-  type: agent-cli
-  # One `rm -r`: the cheapest model is enough.
-  model: claude-haiku-5-5
+  type: command
+  command: |
+    branch=$(git branch --show-current)
+    case "$branch" in gnomish/*) task=${branch#gnomish/} ;; *) task=local ;; esac
+    rm -rf "temporary-docs/gnomish/$task"
   settings:
-    maxTurns: 20
-    roundTimeout: 600s
-    allowedTools:
-      - Bash
-    disallowedTools:
-      - Agent
-      - Edit
-      - Write
-      - ScheduleWakeup
-      - SendMessage
-      - ToolSearch
-      - WebFetch
-      - WebSearch
+    roundTimeout: 60s
+# The loader requires an instructions file on every stage, a command stage included, though
+# nobody reads it there.
 instructions: stages/cleanup/instructions.md
 verify:
   - type: command
@@ -35,7 +31,7 @@ verify:
       case "$branch" in gnomish/*) task=${branch#gnomish/} ;; *) task=local ;; esac
       dir=temporary-docs/gnomish/$task
       if [ -e "$dir" ]; then
-        echo "$dir still exists - remove it: rm -r $dir"
+        echo "$dir still exists after the stage's rm -r"
         exit 1
       fi
       stray=$(git status --porcelain --untracked-files=all | sed 's/^...//' \
@@ -43,7 +39,6 @@ verify:
       if [ -n "$stray" ]; then
         echo "this stage removes $dir/ and nothing else, but the working copy also carries:"
         echo "$stray"
-        echo "if you made these edits, undo each of them yourself and nothing else; if you did not, leave them exactly as they are."
         exit 1
       fi
 advancement: auto

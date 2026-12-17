@@ -16,7 +16,7 @@ outputs:
   - id: task-change
 executor:
   type: agent-cli
-  model: claude-sonnet-5-5
+  model: sonnet
   settings:
     maxTurns: 80
     roundTimeout: 2400s

@@ -103,7 +103,10 @@ credentials; a factory outside the cluster uses its own OIDC trust
 allow — the virtual AI key or sentinel — via env at creation; no
 long-lived token is ever written into a Secrets object. The gateway
 remains the budget authority (change B); OpenBao stores the keys that
-bootstrap it. <!-- implements FR9, NFR-S1 of add-sandbox-cloud-executor -->
+bootstrap it. The adapter itself is built by `add-vault-secrets-provider`,
+which is sequenced before this change. That covers reading, caching, the
+AppRole login and the failure typing. This decision adds only the
+workload-identity login to it. <!-- implements FR9, NFR-S1 of add-sandbox-cloud-executor -->
 
 ### D7. RBAC: one namespaced role, no cluster-admin
 The factory's service account gets a shipped RBAC manifest scoped to

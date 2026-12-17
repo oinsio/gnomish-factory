@@ -10,7 +10,10 @@ terms) live in `.claude/rules/process-invariants.md`.
 ## How to read an entry
 
 **Term** — definition. Optional parts: *Not:* — a boundary or counter-example;
-*Never:* — banned synonyms that must not appear anywhere, discussions included.
+*Never:* — banned synonyms that must not appear anywhere, discussions included;
+*Legacy:* — a name the code or an older document still carries for this
+concept, with where it stands. A reader who meets it reads the term. New text
+never uses it, and the change that renames the last holder deletes the part.
 
 ## Core
 

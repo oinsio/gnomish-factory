@@ -51,9 +51,11 @@ Active changes: `openspec/changes/`. Archived: `openspec/changes/archive/` (immu
 | `manual-sync-pairs.md`  | hand-synced implementations   | Preference order, declaration marker; rows in `docs/sync-pair-registry.md` |
 | `rule-edits.md`         | a change that needs `.claude/` edited | No task edits a forbidden path; design carries the text, operator applies |
 | `implementation.md`     | global                        | Single-owner mechanisms: consumer list, old-way sweep, DoD |
+| `domain-driven-design.md` | changes to domain behaviour  | Glossary first, business rules, state table, aggregates; rules decided in `:domain` |
 | `verification-scope.md`  | task-by-task implementation   | Per-task checks (named specs, scoped PIT); full `check` once at the end |
 | `spec-mismatch.md`      | code cannot meet the spec     | Five answers before the question; no scenario narrowed as a fix; `/architect` first |
 | `review-recommendations.md` | review reports            | Recommendation format, worth-fixing tests, resolution record |
+| `plain-writing.md`      | every text written            | Words before codes, the word instead of the dash, short sentences |
 | `stage-description.md`  | stage docs                    | IDEF0/ICOM + Quality Control format for pipeline stages    |
 | `proposal-format.md`    | `openspec/**/proposal.md`     | Required sections and format for PRD                       |
 | `delta-specs.md`        | `openspec/**/specs/**`        | Delta spec format with ADDED/MODIFIED/REMOVED              |

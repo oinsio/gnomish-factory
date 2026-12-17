@@ -8,4 +8,3 @@ stages:
   - archive
   - cleanup
   - deliver
-  - usage-report
