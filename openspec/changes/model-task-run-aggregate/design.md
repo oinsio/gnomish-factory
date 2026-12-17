@@ -13,7 +13,7 @@ See `proposal.md`, "Why". The facts below were read in the code on 2026-12-17 an
   `Engine.runStages` calls `Advancement.nextStage` again for its loop.
 - `resetAttempts()` has six callers in two modules, each deciding when a visit restarts.
 - `BranchShapeClassifier.resumable` reads `Answered` as "no rounds recorded and a decision
-  exists". `TrackerAdvisoryNote.repostIfOwed` and `AnsweredTipRedrive.settle` repeat the inference.
+  exists". `TrackerAdvisoryNote.repostIfOwed` repeats the inference.
 - Attempt exhaustion is compared in `EnginePreflight` and in `StageAttemptLoop`.
 - The first stage is spelled `stages().getFirst()` in eight production files.
 - `RecordedOutcome` lives in `application/.../app/port/git/`; twenty production files import it.
@@ -56,12 +56,17 @@ The table states today's behaviour. Each row is one transition method (D6).
 | 10 | parked at S    | returned with no reply                  | the escalation allows it     | clear outcome; open a visit, `resumed`              | at stage S      |
 | 11 | awaiting approval of S | approval                         | the tip is at that gate      | clear outcome; open a visit, `approved`             | at next stage or pipeline end |
 | 12 | at stage S     | executor could not run, budget spent    | none                            | record round when one ran, escalate                 | parked at S     |
+| 13 | at stage S     | run aborted                             | none                            | record the aborted outcome                          | aborted at S    |
+| 14 | aborted at S (or a legacy pause recorded past its stage) | returned with no reply | none | clear outcome; the state is kept as recorded, no visit opened | at stage S |
 
 Checks of the rule: every state but "(none)" has a row entering it; every state but "pipeline end"
-has a row leaving it. Pairs with no row: an approval away from a gate is **forbidden** (refused,
-nothing written, as today); a human reply at the pipeline end is **forbidden** (today
-`ResumeDecisionGuard`); a round event while parked is **impossible**, since no round runs without
-a visit-opening commit first.
+has a row leaving it. Rows 13 and 14 describe the `take` route only: a manual `run --resume`
+refuses an aborted tip (`GitResumeRunner`). Pairs with no row: an approval away from a gate is
+**forbidden** (refused, nothing written, as today); a human reply at the pipeline end is
+**forbidden** (today `ResumeDecisionGuard`); a human reply while aborted is **not an event of that
+state**: only an escalation park is routed to the decision dialog, an aborted tip continues on the
+return alone (`TakeLoadedBranchRoutes`); a round event while parked or aborted is **impossible**,
+since no round runs while an outcome is recorded: the commit that clears it comes first.
 
 ## Decisions
 
@@ -88,11 +93,13 @@ applies the old `PASSED` rule once, there, to stamp the closed visit's rounds. *
 *Alternative rejected:* state file version 2. `StateFileVersionGate` refuses every version but its
 own, so a previous-release instance could not read a branch this release wrote.
 
-**D4. Three readers read the opening.** `BranchTipFacts` carries the opening in place of the bare
+**D4. Two readers read the opening.** `BranchTipFacts` carries the opening in place of the bare
 "decisions recorded" flag for the resumable arm: rounds recorded gives `InProgress`; none and the
 opening `decided` gives `Answered`; otherwise `Created`. For a legacy record the facts reader maps
-"no rounds and a decision exists" to `decided`, in one place. `TrackerAdvisoryNote` and
-`AnsweredTipRedrive` ask one query on the state, "a decision opened this visit and no round ran".
+"no rounds and a decision exists" to `decided`, in one place. `TrackerAdvisoryNote` asks one
+query on the state, "a decision opened this visit and no round ran". `AnsweredTipRedrive.settle`
+keeps its guard (no outcome, a decision recorded): it gates the acknowledge re-drive, which is
+owed whatever opened the visit, and tests no round.
 *Alternative rejected:* keep the inference and add the signal case to it in the next change. That
 is a third reader of a rule nobody wrote down.
 
@@ -168,7 +175,7 @@ change. Nothing here is generated per run that could be prepared once.
 |---|---|---|---|---|---|
 | `Advancement`, next position | `Position` | the pipeline definition | `TaskState` pass and approval transitions; `Engine.java` reads the recorded position | `Advancement.nextStage` call in `Engine.java`; `TaskState.advanceTo` | `TaskState` has no method taking a `Position`; `PositionOwnerBoundarySpec` bans `new Position.` outside `Advancement`, `TaskState` and the state mapper |
 | `Advancement`, start position | `Position` | the pipeline definition | `ContainerTerminalDrive`, `TaskTierLaw`, `HostResumeMechanics`, `ContainerResumeRunner`, `AdHocTaskSynthesizer`, `TakeContainerFreshClaim`, `TakeFreshClaim`, `TrackerTaskSynthesizer`, `ContainerTipReader` | `stages().getFirst()` in those files; `TaskState.atStageStart(String)` | the same spec bans `stages().getFirst()` outside `Advancement` |
-| `TaskState`, current visit | visit number and opening (a value type) | none | the state mapper; `BranchTipFactsReader`; `TrackerAdvisoryNote`; `AnsweredTipRedrive`; `Engine.resumedFrom` | the `PASSED` test in `startOfStage`; the "no rounds and a decision" tests in the three readers | `VisitRecordBoundarySpec` scans for the old tests; exemptions: the state mapper's legacy read and the facts reader's legacy arm, each removed by the change that raises the state file version |
+| `TaskState`, current visit | visit number and opening (a value type) | none | the state mapper; `BranchTipFactsReader`; `TrackerAdvisoryNote`; `Engine.resumedFrom` | the `PASSED` test in `startOfStage`; the "no rounds and a decision" tests in the two readers | `VisitRecordBoundarySpec` scans for the old tests; exemptions: the state mapper's legacy read and the facts reader's legacy arm, each removed by the change that raises the state file version |
 | `TaskState`, visit-opening transitions | `TaskState` | none | `DecisionTransition`; `TakeDecisionResume` (four sites); `EscalationResume`; `CheckpointApproval` | `resetAttempts()`; the body of `approveGate` | the methods no longer exist |
 | `TaskState`, attempt exhaustion | `boolean` from a query; the limit stays an `int` the stage resolves | none | `EnginePreflight`; `StageAttemptLoop` | the two comparisons of `attemptsUsed` with the limit | `VisitRecordBoundarySpec` bans a comparison of `attemptsUsed()` outside `TaskState` |
 | `EscalationKind`, asks a human | `boolean` from a query on the enum | none | `TakeOutcomeMapper`; `TakeLoadedBranchRoutes`; `EscalationResume` | the three local switches | exhaustive switch inside the enum; `EscalationKindOwnerSpec` gains the rule |

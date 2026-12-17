@@ -25,7 +25,7 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
 
 - [ ] 2.1 Write `TaskRunStateTableSpec` in `:domain` with one feature per row of the state table
       in `design.md`, asserting position, attempt counter, round list and outcome as the code
-      produces them today (NFR-R1). Verify: twelve features green on the unchanged code.
+      produces them today (NFR-R1). Verify: fourteen features green on the unchanged code.
 - [ ] 2.2 Record what `TaskOutcome.Completed.finalState()` holds after the last stage passes
       (`D/engine/Engine.java:116-118` calls `advanceTo(PipelineEnd)`), as a feature of the same
       spec. Verify: the feature is green on the unchanged code.
@@ -68,7 +68,7 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
       `G/BranchTipFactsReader` alone (D4; FR3, FR4). Verify: the four scenarios of "A resumable
       shape is judged from the recorded visit opening".
 - [ ] 5.2 Add the query "a decision opened this visit and no round ran" to `TaskState` and use it
-      in `A/take/TrackerAdvisoryNote.java:101-107` and `A/AnsweredTipRedrive.java:42` (D4; FR3).
+      in `A/take/TrackerAdvisoryNote.java:101-107` (D4; FR3).
       Verify: the two scenarios of "The advisory note is posted again only for a visit a decision
       opened".
 - [ ] 5.3 Add `VisitRecordBoundarySpec` to `:bootstrap` (D12): it fails on
@@ -98,9 +98,12 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
 - [ ] 6.4 Replace `resetAttempts()` with the decision and resume transitions, and the body of
       `approveGate` with the approval transition (D6; FR6). Callers, all in this task:
       `D/engine/DecisionTransition.java:161`; `A/TakeDecisionResume.java:80,83,113,151`;
-      `A/EscalationResume.java:84`; `A/CheckpointApproval.java:48`. Sweep:
-      `grep -rn "resetAttempts(" --include=*.java */src/main`, expected empty. Verify:
-      `TaskRunStateTableSpec` rows 7, 9, 10, 11 and the scenarios of group 4 that name those commits.
+      `A/EscalationResume.java:84`; `A/CheckpointApproval.java:48`. At `A/TakeDecisionResume.java:113`
+      only the escalated arm calls the resume transition; the non-escalated arm (an abort retried, a
+      legacy pause past its stage) calls no visit-opening transition and keeps the state as recorded
+      (row 14). Sweep: `grep -rn "resetAttempts(" --include=*.java */src/main`, expected empty. Verify:
+      `TaskRunStateTableSpec` rows 7, 9, 10, 11, 14, the scenarios of group 4 that name those commits,
+      and the scenario "A retried abort opens no visit".
 - [ ] 6.5 Add the exhaustion query to `TaskState` and call it from `D/engine/EnginePreflight.java:107-108`
       and `D/engine/StageAttemptLoop.java:188` (D7; FR7). Verify: the scenario of "Attempt
       exhaustion has one rule on entry and after a round".

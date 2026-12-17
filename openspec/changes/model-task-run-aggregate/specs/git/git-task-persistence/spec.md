@@ -7,7 +7,7 @@
 word, one of `started`, `advanced`, `approved`, `decided`, `resumed`. The number SHALL count the
 task's visits from 1 and SHALL rise by one in each commit that opens a visit: the start commit, a
 passing round commit of an `auto` stage that is not the last, the decision commit, the approval
-commit and the resumed commit. No other commit SHALL change it.
+commit and the resumed commit that consumes an escalation. No other commit SHALL change it.
 **Implements**: FR1 of model-task-run-aggregate
 **Notes**: The commits are the ones "Outcome protocol in task.json" names as beginning a visit, with the start and the advancement.
 
@@ -24,8 +24,12 @@ commit and the resumed commit. No other commit SHALL change it.
 - **THEN** the decision commit records the same stage as the position and `visit` with number 3 and `openedBy` `decided`
 
 #### Scenario: A return with no reply opens a visit
-- **WHEN** a parked task is returned with no reply and resumes
+- **WHEN** a task parked by an escalation is returned with no reply and resumes
 - **THEN** the resumed commit records `visit` with the next number and `openedBy` `resumed`
+
+#### Scenario: A retried abort opens no visit
+- **WHEN** a task whose recorded outcome is aborted is returned and resumes
+- **THEN** the resumed commit records the same `visit` number and `openedBy` as the commit before it
 
 #### Scenario: An approval opens a visit
 - **WHEN** a gate is approved and a stage follows it
