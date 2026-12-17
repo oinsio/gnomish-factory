@@ -19,7 +19,7 @@ outputs:
 executor:
   type: agent-cli
   # The spec merge rewrites the project's durable contract; a wrong merge outlives the change.
-  model: claude-opus-5-5
+  model: opus
   settings:
     maxTurns: 160
     roundTimeout: 3600s
@@ -130,21 +130,22 @@ verify:
   # The merge is the one step no command can check: every delta lands, nothing else moves.
   - type: judge
     criteriaFile: stages/archive/acceptance.md
-    model: claude-opus-5-5
-    settings:
-      maxTurns: 120
-      roundTimeout: 3600s
-      disallowedTools:
-        - Bash
-        - Agent
-        - ScheduleWakeup
-        - SendMessage
-        - ToolSearch
-        - Edit
-        - Write
-        - WebFetch
-        - WebSearch
-    votes: 1
+    executor:
+      type: agent-cli
+      model: opus
+      settings:
+        maxTurns: 120
+        roundTimeout: 3600s
+        disallowedTools:
+          - Bash
+          - Agent
+          - ScheduleWakeup
+          - SendMessage
+          - ToolSearch
+          - Edit
+          - Write
+          - WebFetch
+          - WebSearch
 advancement: auto
 autonomy:
   attemptLimit: 6

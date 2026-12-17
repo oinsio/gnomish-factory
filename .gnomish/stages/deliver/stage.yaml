@@ -6,8 +6,8 @@ inputs:
 # The title and the body are the project's own /pr-description command
 # (.claude/commands/pr-description.md), read against the commit the task branch was cut
 # from (`baseCommit` in .gnomish-task/task.json), so whatever main gained meanwhile never
-# leaks into the description. The usage report is the next stage's. What this stage leaves
-# behind:
+# leaks into the description. The task's usage is in the factory's finish comment on the
+# issue, so no stage posts it. What this stage leaves behind:
 #   finished  -> one open pull request from gnomish/<task> into main, closing the task's
 #                issue on merge; the working copy unchanged.
 #   could not -> a question in the tracker thread: the branch missing on origin, a pull
@@ -17,7 +17,7 @@ outputs:
 executor:
   type: agent-cli
   # Reads the branch's diff and the archived change, writes a short title and body.
-  model: claude-sonnet-5-5
+  model: sonnet
   settings:
     maxTurns: 120
     roundTimeout: 3600s
