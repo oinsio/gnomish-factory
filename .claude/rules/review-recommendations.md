@@ -43,7 +43,9 @@ An item earns its place only if all of these hold:
 1. **Evidence.** The cited location exists and shows the problem.
 2. **Impact.** A concrete failure follows if it stays — the wrong thing built, behaviour
    broken, a gate red, an implementer unable to tell what to do. "Clearer", "more
-   consistent", "more robust" with no failure behind it is no impact.
+   consistent", "more robust" with no failure behind it is no impact. One exception: an item
+   that names a sign of `code-clarity.md` and shows the evidence that sign asks for has the
+   Impact that sign states.
 3. **Worth the cost.** The fix is not larger, riskier or more disruptive than the gap.
 4. **No harm.** The fix agrees with the code, `openspec/specs/`, the accepted ADRs,
    `CLAUDE.md`, `.claude/rules/` and the change's own goals and non-goals.
@@ -58,7 +60,8 @@ Drop an item that:
   deliberately removed;
 - **weakens a gate** — reaches green by an exemption, suppression or exclusion the rules do
   not allow (`testing.md`), instead of fixing the cause;
-- **restyles working code** — rewrites what is correct and meets the rules, to taste;
+- **restyles working code** — rewrites what is correct and meets the rules, to taste. An item
+  that shows a sign of `code-clarity.md` with its evidence is not taste;
 - **is advice, not an edit** — "consider X", "add more tests" with no concrete failure;
 - **duplicates** another item.
 
@@ -66,10 +69,22 @@ Drop an item that:
 
 Each command defines its own scale for its subject; across all of them, **severity follows the
 Impact, never the reverse**. An Impact that only costs clarity is a SUGGESTION, whatever the
-title says. When uncertain, verify against the code, and downgrade rather than guess.
+title says, unless the item shows a sign of `code-clarity.md`: then the severity is the one
+that rule gives the sign. When uncertain, verify against the code, and downgrade rather than guess.
 
 A report's verdict blocks — `needs revision`, `not ready` — exactly when at least one CRITICAL
 or WARNING recommendation exists, and opens with that verdict on its first line.
+
+## Refactoring owed
+
+A finding that shows a sign of `code-clarity.md` and whose fix is larger than the change is
+not a recommendation. The report lists it in its own section, `### Refactoring owed`, in the
+item form that rule gives, numbered `O1`, `O2` and so on. The section reads `None.` when
+there is no such finding. These items do not count towards the verdict.
+
+Whoever acts on the report copies every item into `docs/refactoring-register.md` and edits
+no code for it. The resolution record lists each one under a `### Refactoring owed` heading,
+as `- O<N>: registered as "<entry heading>"`, or `None.`.
 
 ## Resolving recommendations
 

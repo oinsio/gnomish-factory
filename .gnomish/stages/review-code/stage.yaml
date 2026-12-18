@@ -10,7 +10,8 @@ inputs:
 # only what differs because nobody is watching the round. What this stage leaves behind:
 #   finished  -> temporary-docs/gnomish/<task>/review-code.md on the task branch: the
 #                command's whole step 9 report, ending in its numbered Recommendations
-#                (format: .claude/rules/review-recommendations.md) and a Verdict (ready to
+#                (format: .claude/rules/review-recommendations.md), its Refactoring owed
+#                items (format: .claude/rules/code-clarity.md) and a Verdict (ready to
 #                archive / not ready). The fix-code stage works through them one by one.
 #   could not -> a question in the tracker thread: an implementation that departs from the
 #                plan so far that a human must decide which of the two is right.
@@ -78,7 +79,7 @@ verify:
         echo "the report's '## Implementation Audit:' heading names '$change', but this task's change is '$expected' - audit that change and name it exactly"
         exit 1
       fi
-      for section in '### Summary' '### Tasks' '### Requirements' '### Project rules' '### Code quality' '### Test quality' '### Security' '### Recommendations, ordered' '### Verdict'; do
+      for section in '### Summary' '### Tasks' '### Requirements' '### Project rules' '### Code quality' '### Test quality' '### Security' '### Recommendations, ordered' '### Refactoring owed' '### Verdict'; do
         grep -q "^$section" "$report" || { echo "the report has no '$section' section - keep the layout of step 9 of .claude/commands/audit-implementation.md"; exit 1; }
       done
       section() { awk -v heading="$1" 'index($0, heading) == 1 { inside = 1; next } /^##/ { inside = 0 } inside' "$report"; }
@@ -88,6 +89,17 @@ verify:
         count=$(printf '%s\n' "$recommendations" | grep -cE "^[[:space:]]+$field: " || true)
         if [ "$count" != "$items" ]; then
           echo "Recommendations has $items item(s) of the form 'N. **SEVERITY — title** (\`location\`)' but $count indented '$field:' line(s) - every item carries one Problem, Impact, Fix and Fix risk line each, as .claude/rules/review-recommendations.md shows"
+          exit 1
+        fi
+      done
+      # Refactoring owed (.claude/rules/code-clarity.md): the fix-code stage copies each item
+      # into the register field by field, so every item carries all five.
+      owed=$(section '### Refactoring owed')
+      owedItems=$(printf '%s\n' "$owed" | grep -cE '^O[0-9]+\. \*\*' || true)
+      for field in Sign Evidence Cost Direction Pickup; do
+        count=$(printf '%s\n' "$owed" | grep -cE "^[[:space:]]+$field: " || true)
+        if [ "$count" != "$owedItems" ]; then
+          echo "Refactoring owed has $owedItems item(s) of the form 'O<N>. **title** (\`location\`)' but $count indented '$field:' line(s) - every item carries one Sign, Evidence, Cost, Direction and Pickup line each, as .claude/rules/code-clarity.md shows; a report with no such item writes 'None.' under the heading"
           exit 1
         fi
       done

@@ -144,6 +144,24 @@ would — beyond what static analysis already gates:
   - new poll/retry loops logging per iteration with no first-occurrence/roll-up
     suppression;
   - new virtual-thread spawns whose body logs, without MDC capture/apply/clear.
+- **Clarity** (`code-clarity.md`): look for the five signs of that rule in the code the change
+  added or rewrote, each with the evidence the rule asks for:
+  - grep the diff's comparisons with a constant, `instanceof` tests and null tests, and for
+    each one grep the tree for the same test of the same fact (sign 1);
+  - list the parameter lists of the methods the change added or widened, and grep for the same
+    group of three or more in other signatures (sign 2);
+  - read every nullable component and parameter the change added and find the branches on it
+    (sign 3);
+  - read the comment of every method the change added or rewrote (sign 4);
+  - run the reader without context, as the rule describes it, on every public method the
+    change added or rewrote whose body has more than ten statements (sign 5). Use one Explore
+    subagent per method, given the one file and told to open nothing else.
+
+  A finding whose fix fits the change is a recommendation. A finding whose fix is larger than
+  the change is an item of the report's **Refactoring owed** section, never a recommendation.
+  The rule says which is which. Then read `docs/refactoring-register.md`: an entry whose
+  evidence names a file of the diff is met by this change, and a change that neither took it
+  up nor re-deferred it in its proposal's Non-Goals is a ⚠️ finding.
 
 Report each finding with file:line, severity, and a concrete fix suggestion — not applied.
 
@@ -202,12 +220,15 @@ Findings here use the same severity scale; anything exploitable or fail-open is 
 ### Test quality              — findings per spec file
 ### Security & prod readiness — findings, fail-open/exploitable first
 ### Recommendations, ordered  — CRITICAL first, then WARNING, then SUGGESTION
+### Refactoring owed          — items O1, O2, … in the form of code-clarity.md, or "None."
 ### Verdict                   — ready to archive / not ready (blockers listed)
 ```
 
 Recommendations follow `.claude/rules/review-recommendations.md`: its item format (Problem,
 Impact, Fix, Fix risk), its "Worth fixing" tests and drop list — drop every item that fails
 them — and its verdict rule. Here the verdict reads `ready to archive` or `not ready`.
+Refactoring owed follows `.claude/rules/code-clarity.md` ("Two destinations for a finding"):
+its items take no part in the verdict.
 
 Every finding must carry a `file:line` reference and an actionable recommendation — no vague
 "consider reviewing". Severity for an implementation: CRITICAL — wrong or missing behaviour, a
@@ -217,8 +238,8 @@ a reminder that nothing in the project was modified and the human decides what t
 
 ### 10. Persist the actionable tail
 
-After the report is written to the reply, write its **Recommendations, ordered** and
-**Verdict** sections — verbatim, same language as the reply, no translation, no rewording —
+After the report is written to the reply, write its **Recommendations, ordered**,
+**Refactoring owed** and **Verdict** sections — verbatim, same language as the reply, no translation, no rewording —
 to one new file:
 
 ```
@@ -231,7 +252,7 @@ English — everywhere else (`docs/`, `openspec/`, `.claude/`, code comments) do
 English only (`process-invariants.md`, "Documentation language"). When that language is not
 English, add its ISO 639-1 code before the extension (`.ru.md`, the convention the directory
 already follows); an English report keeps plain `.md`. Start the file with a level-1 heading
-naming the change and the date, then the two sections exactly as they appear in the reply. If the file already exists
+naming the change and the date, then the three sections exactly as they appear in the reply. If the file already exists
 (a second audit of the same change on the same day), overwrite it — the newer audit
 supersedes the older one. Nothing else is written: no other file, no edit to `tasks.md` or
 `design.md`. In the reply, name the file's path in one line after the Verdict.
