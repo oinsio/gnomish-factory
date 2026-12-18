@@ -1,11 +1,11 @@
 package com.github.oinsio.gnomish.app.killpoint
 
 import com.github.oinsio.gnomish.app.ParkPipelines
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 
 /**
  * The approval as a kill-point table row (FR4, NFR-R1, NFR-R2 of make-checkpoint-gate-durable,

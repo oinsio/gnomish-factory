@@ -4,7 +4,6 @@ import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException
 import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
 import com.github.oinsio.gnomish.app.port.TaskRepository
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.Decision
@@ -12,8 +11,12 @@ import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
@@ -195,6 +198,57 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
             throw new IllegalStateException('boom')
         }
         thrown(IllegalStateException)
+        remoteTip() == Optional.empty()
+    }
+
+    // FR14 of model-task-run-aggregate (design D17): a lost push of an applied event names the
+    //     event its commit is stamped with, for every command.
+    def "a failed push of #command.class.simpleName names #event in its single WARN"() {
+        given:
+        FixtureGitConfig.setRemoteUrl(cloneDir, 'origin', tempDir.resolve('nowhere.git').toString())
+        def delegate = Mock(TaskRepository)
+        def repository = decorated(delegate)
+
+        when:
+        def events = capture {
+            repository.apply(TASK_ID, command)
+        }
+
+        then:
+        1 * delegate.apply(TASK_ID, command) >> {
+            commitOnTaskBranch(event)
+            new RunChange.Unchanged(PushBestEffortTaskRepositorySpec.RUN)
+        }
+        events.size() == 1
+        events[0].formattedMessage.contains("event=${event}")
+
+        where:
+        event | command
+        'resumed' | new RunCommand.ReturnWithReply(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK))
+        'resumed' | new RunCommand.ReturnWithoutReply()
+        'resumed' | new RunCommand.ArbiterDecided(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK))
+        'approved' | new RunCommand.Approve(new Position.AwaitingApproval('work'), null)
+        'completed' | new RunCommand.End(new RecordedOutcome.Completed(), TrackerWrite.OWED)
+        'paused' | new RunCommand.End(new RecordedOutcome.Paused('work'), TrackerWrite.OWED)
+        'escalated' | new RunCommand.End(new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3)), TrackerWrite.OWED)
+        'aborted' | new RunCommand.End(new RecordedOutcome.Aborted('T-1/work/0', UntrustedText.subprocess('violation')), TrackerWrite.OWED)
+    }
+
+    // FR14 of model-task-run-aggregate (design D17): a refused event wrote nothing, so nothing is pushed.
+    def "a refused event propagates and pushes nothing"() {
+        given:
+        commitOnTaskBranch('pre-existing')
+        def delegate = Mock(TaskRepository)
+        def repository = decorated(delegate)
+
+        when:
+        repository.apply(TASK_ID, new RunCommand.ReturnWithoutReply())
+
+        then:
+        1 * delegate.apply(TASK_ID, _) >> {
+            throw new ResumedWriteRefusedException(TASK_ID)
+        }
+        thrown(ResumedWriteRefusedException)
         remoteTip() == Optional.empty()
     }
 }

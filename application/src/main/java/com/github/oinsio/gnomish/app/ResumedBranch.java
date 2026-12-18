@@ -5,6 +5,8 @@ import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
+import com.github.oinsio.gnomish.domain.engine.TaskRun;
+import com.github.oinsio.gnomish.domain.engine.TaskState;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -19,7 +21,8 @@ import org.jspecify.annotations.Nullable;
  * its own mirrored table and they drifted: the container copy never grew the {@code Completed}
  * deferred-finish branch its host twin had.
  *
- * <p>Implements FR1 of add-serve-sandbox-lifecycle; FR9, D3 of add-tracker-port.
+ * <p>Implements FR1 of add-serve-sandbox-lifecycle; FR9, D3 of add-tracker-port; FR14 of
+ * model-task-run-aggregate.
  */
 public sealed interface ResumedBranch permits ResumeBootstrap, ContainerResumeBootstrap {
 
@@ -58,4 +61,15 @@ public sealed interface ResumedBranch permits ResumeBootstrap, ContainerResumeBo
      * from a settled one to resume normally.
      */
     boolean trackerWritePending();
+
+    /**
+     * The task run this branch and {@code state} hold together, built by the run's own constructor
+     * over this view's accessors and no rule (design D17 of model-task-run-aggregate).
+     *
+     * @param state the progress the branch's {@code state.json} records; never null
+     * @return the task run; never null
+     */
+    default TaskRun run(TaskState state) {
+        return new TaskRun(context(), state, outcome(), lastEscalation(), trackerWritePending());
+    }
 }

@@ -1,0 +1,41 @@
+package com.github.oinsio.gnomish.domain.engine;
+
+/**
+ * What a lifecycle event changes in a task run: the one answer of {@link TaskRun#handle} (design
+ * D17 of model-task-run-aggregate). A writer lands an {@link Applied} run, lands nothing for {@link
+ * Unchanged} and {@link Refused}, and a {@link StillAsked} return puts the question again.
+ *
+ * <p>Implements FR9, FR14 of model-task-run-aggregate.
+ */
+public sealed interface RunChange
+        permits RunChange.Applied, RunChange.Unchanged, RunChange.StillAsked, RunChange.Refused {
+
+    /**
+     * The event is applied.
+     *
+     * @param run the run after the event; never null
+     */
+    record Applied(TaskRun run) implements RunChange {}
+
+    /**
+     * An outcome the run already records, with the same mark and last escalation: nothing changes.
+     *
+     * @param run the run as it is; never null
+     */
+    record Unchanged(TaskRun run) implements RunChange {}
+
+    /**
+     * A bare return of a question: the question is still open and the run names no new state (row
+     * 15 of the state table).
+     *
+     * @param question the question the escalation asked; never null
+     */
+    record StillAsked(EscalationReport.DecisionNeeded question) implements RunChange {}
+
+    /**
+     * The run refuses the event and nothing changes.
+     *
+     * @param refusal why; never null
+     */
+    record Refused(RunRefusal refusal) implements RunChange {}
+}

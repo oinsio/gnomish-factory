@@ -132,7 +132,7 @@ Further prefix: `B` = `domain/src/main/java/com/github/oinsio/gnomish/domain/bra
 
 ## 8. The task run in the domain
 
-- [ ] 8.1 Add `TaskRun`, the sealed `RunCommand`, the sealed `RunChange` and `RunRefusal` to
+- [x] 8.1 Add `TaskRun`, the sealed `RunCommand`, the sealed `RunChange` and `RunRefusal` to
       `D/engine/` as D17 states them, and move `TrackerWrite` from `A/port/` to `D/engine/` with no
       change of shape (thirteen production files import it, and the classes of `app.port` use it
       with no import). `TaskRun.handle(RunCommand)` is an
@@ -151,7 +151,7 @@ Further prefix: `B` = `domain/src/main/java/com/github/oinsio/gnomish/domain/bra
 
 Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old ones until 9.6.
 
-- [ ] 9.1 Add `RunChange apply(String taskId, RunCommand command)` to `A/port/TaskRepository.java`
+- [x] 9.1 Add `RunChange apply(String taskId, RunCommand command)` to `A/port/TaskRepository.java`
       and implement it in `G/GitTaskRepository.java` and `G/GitObjectsTaskRepository.java` through
       one new `G/LifecycleWrite.java` (D17; FR14, G7). `LifecycleWrite` reads `task.json` and
       `state.json` at the registered commit, builds the run, calls `handle`, and answers with the

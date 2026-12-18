@@ -135,11 +135,16 @@ record TaskLifecycleCommitWriter(GitObjects gitObjects, CommitIdentity identity,
      * rewrite (FR10 of fix-egress-denial-channel, design D10).
      */
     List<TreeEdit> putTaskAndState(String taskId, TaskJsonDto dto, TaskState state, TaskLifecycleEvent event) {
+        return putTaskAndState(taskId, serializeTaskJson(taskId, dto, event), state, event);
+    }
+
+    /** As {@link #putTaskAndState(String, TaskJsonDto, TaskState, TaskLifecycleEvent)}, the task file already serialized. */
+    List<TreeEdit> putTaskAndState(String taskId, String taskJson, TaskState state, TaskLifecycleEvent event) {
         try {
             byte[] stateJson = TaskStateJson.mapper()
                     .writeValueAsString(StateJsonMapper.toDto(state))
                     .getBytes(StandardCharsets.UTF_8);
-            List<TreeEdit> edits = new ArrayList<>(putTaskJson(taskId, dto, event));
+            List<TreeEdit> edits = new ArrayList<>(putTaskJson(taskJson));
             edits.add(new TreeEdit.PutFile(EnvelopePaths.STATE_JSON_PATH, stateJson));
             return List.copyOf(edits);
         } catch (JsonProcessingException e) {

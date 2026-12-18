@@ -1,9 +1,11 @@
-package com.github.oinsio.gnomish.app.port;
+package com.github.oinsio.gnomish.domain.engine;
 
 /**
  * What a terminal record announces about the tracker write that follows it — the caller's
- * expectation, handed to {@link TaskRepository#recordOutcome} so the branch tip never claims a
- * write nobody will make (design D8 of make-run-headless, revised 2026-10-06).
+ * expectation, handed to the task repository's {@code recordOutcome} and carried by {@link
+ * RunCommand.End} so the branch tip never claims a write nobody will make (design D8 of
+ * make-run-headless, revised 2026-10-06). It lives in {@code domain.engine} because {@link
+ * TaskRun#handle} decides the mark from it (design D17 of model-task-run-aggregate).
  *
  * <p>The durable "tracker-write pending" marker (FR10, D10 of add-claim-heartbeat) is the intent
  * half of {@code take}'s intent → effect → receipt protocol: a park or a completion sets it, the
@@ -13,7 +15,7 @@ package com.github.oinsio.gnomish.app.port;
  * inside it. The expectation is a mandatory parameter rather than a default so that every caller
  * states which protocol it drives and the compiler, not a review, enforces the choice.
  *
- * <p>Implements FR10 of make-run-headless.
+ * <p>Implements FR10 of make-run-headless; FR14 of model-task-run-aggregate.
  */
 public enum TrackerWrite {
 

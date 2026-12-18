@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 
 /**
@@ -19,6 +20,16 @@ final class TaskOutcomeLifecycleEvent {
             case TaskOutcome.Paused ignored -> TaskLifecycleEvent.PAUSED;
             case TaskOutcome.Escalated ignored -> TaskLifecycleEvent.ESCALATED;
             case TaskOutcome.Aborted ignored -> TaskLifecycleEvent.ABORTED;
+        };
+    }
+
+    /** The same mapping for the recorded form an {@code End} command carries (design D17 of model-task-run-aggregate). */
+    static TaskLifecycleEvent of(RecordedOutcome outcome) {
+        return switch (outcome) {
+            case RecordedOutcome.Completed ignored -> TaskLifecycleEvent.COMPLETED;
+            case RecordedOutcome.Paused ignored -> TaskLifecycleEvent.PAUSED;
+            case RecordedOutcome.Escalated ignored -> TaskLifecycleEvent.ESCALATED;
+            case RecordedOutcome.Aborted ignored -> TaskLifecycleEvent.ABORTED;
         };
     }
 }

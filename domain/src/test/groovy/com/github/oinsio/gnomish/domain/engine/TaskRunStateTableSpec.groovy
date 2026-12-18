@@ -23,7 +23,11 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
  * here. Where a row opens a visit, the engine is then run from the state the row produced, and the
  * first round's number shows whether the stage's history restarted.
  *
- * <p>Implements NFR-R1 of model-task-run-aggregate (task 2.1).
+ * <p>Rows 7, 9, 10, 11, 14 and 15 are driven a second time through {@link TaskRun#handle} (task 8.1),
+ * each answer asserted equal to the state the old call produces; row 15 has no old call, since it
+ * changes nothing.
+ *
+ * <p>Implements NFR-R1 of model-task-run-aggregate (task 2.1); FR9, FR14 (task 8.1).
  */
 class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
 
@@ -557,5 +561,168 @@ class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
         ]
         resumedCommit.position() instanceof Position.PipelineEnd
         outcome instanceof TaskOutcome.Completed
+    }
+
+    // --- Rows 7, 9, 10, 11, 14 and 15 through TaskRun.handle (task 8.1; design D8, D17) ---
+    // Each row is driven as a lifecycle event of the run the engine left, and the answer is asserted
+    // to be the state the old call above produces, so group 9 can move each caller to `handle`
+    // without changing a row. The engine then runs from the answered state where the row continues.
+
+    static final Decision REPLY = new Decision('keep it', null, 'alice', null, DecisionScope.TASK)
+
+    def "row 7 through handle: the arbiter's decision on the asking commit is the reset the engine recorded"() {
+        given: 'a failed round, then a round that asks and is decided, then a passing round'
+        executor.scripted << completed() << asks() << completed()
+        builtinRunner.scripted << fail('findingA') << new Verdict.Pass(null, [])
+        arbiter.outcomes << decided()
+        run(pipeline(stageOf('plan', 5, AdvancementMode.AUTO, DECISIONS)))
+        def asking = persistence.entries[1].state
+        def decision = arbiter.recorded[0].decision as Decision
+
+        when:
+        def change = new TaskRun(CONTEXT, asking, null, null, false).handle(new RunCommand.ArbiterDecided(decision))
+
+        then: 'the decision is recorded, in the visit the engine opened, at the same stage'
+        change instanceof RunChange.Applied
+        def decided = (change as RunChange.Applied).run()
+        decided.state() == arbiter.recorded[0].reset
+        decided.state().visit() == asking.visit().next(VisitOpening.DECIDED)
+        decided.state().attemptsUsed() == 0
+        decided.state().consultsUsed() == 1
+        decided.context().decisions() == [decision]
+        decided.outcome() == null
+    }
+
+    def "row 9 through handle: a reply on the parked run records the decision and the stage runs again from round 0"() {
+        given:
+        def build = stageOf('build', 3)
+        def parked = parkedOnQuestion(build)
+        def taskRun = new TaskRun(CONTEXT, parked.finalState(), new RecordedOutcome.Escalated(parked.report()), parked.report(), true)
+
+        when:
+        def change = taskRun.handle(new RunCommand.ReturnWithReply(REPLY))
+
+        then:
+        change == new RunChange.Applied(new TaskRun(CONTEXT.withDecision(REPLY), parked.finalState().decided(), null,
+                parked.report(), false))
+        def reset = (change as RunChange.Applied).run().state()
+        reset.position() == new Position.AtStage('build')
+        reset.visit() == parked.finalState().visit().next(VisitOpening.DECIDED)
+        reset.attemptsUsed() == 0
+        reset.attempts().isEmpty()
+
+        when: 'the engine runs from the answered state'
+        executor.scripted << completed()
+        builtinRunner.scripted << new Verdict.Pass(null, [])
+        def outcome = run(pipeline(build), reset)
+
+        then:
+        executor.requests.last().attempt() == 0
+        persistence.entries.last().state.attempts()*.round() == [0]
+        outcome instanceof TaskOutcome.Completed
+    }
+
+    def "row 10 through handle: a bare return of an exhausted park resumes and the stage is not exhausted on entry"() {
+        given:
+        def build = stageOf('build', 2)
+        executor.scripted << completed() << completed()
+        builtinRunner.scripted << fail('findingA') << fail('findingB')
+        def parked = run(pipeline(build)) as TaskOutcome.Escalated
+        def taskRun = new TaskRun(CONTEXT, parked.finalState(), new RecordedOutcome.Escalated(parked.report()), parked.report(), true)
+
+        when:
+        def change = taskRun.handle(new RunCommand.ReturnWithoutReply())
+
+        then:
+        change == new RunChange.Applied(new TaskRun(CONTEXT, parked.finalState().resumed(), null, parked.report(), false))
+        def reset = (change as RunChange.Applied).run().state()
+        reset.visit() == parked.finalState().visit().next(VisitOpening.RESUMED)
+        reset.attemptsUsed() == 0
+
+        when: 'the engine runs from the answered state'
+        executor.scripted << completed()
+        builtinRunner.scripted << new Verdict.Pass(null, [])
+        def outcome = run(pipeline(build), reset)
+
+        then:
+        executor.requests.size() == 3
+        executor.requests.last().attempt() == 0
+        outcome instanceof TaskOutcome.Completed
+    }
+
+    def "row 11 through handle: the approval of the paused run moves past the gate and the next stage runs"() {
+        given:
+        def definition = pipeline(stageOf('build', 3, AdvancementMode.MANUAL), stageOf('test', 3))
+        executor.scripted << completed()
+        builtinRunner.scripted << new Verdict.Pass(null, [])
+        def paused = run(definition) as TaskOutcome.Paused
+        def taskRun = new TaskRun(CONTEXT, paused.finalState(), new RecordedOutcome.Paused('build'), null, true)
+
+        when:
+        def change = taskRun.handle(new RunCommand.Approve(new Position.AwaitingApproval('build'), definition))
+
+        then:
+        change == new RunChange.Applied(new TaskRun(CONTEXT, paused.finalState().approved(definition), null, null, false))
+        def approved = (change as RunChange.Applied).run().state()
+        approved.position() == new Position.AtStage('test')
+        approved.visit() == paused.finalState().visit().next(VisitOpening.APPROVED)
+        approved.attempts()*.stage() == ['build']
+
+        when: 'the engine runs from the answered state'
+        executor.scripted << completed()
+        builtinRunner.scripted << new Verdict.Pass(null, [])
+        def outcome = run(definition, approved)
+
+        then:
+        executor.requests.last().stage().name() == 'test'
+        executor.requests.last().attempt() == 0
+        outcome instanceof TaskOutcome.Completed
+    }
+
+    def "row 14 through handle: a bare return of the aborted run keeps the state and the stage continues at round 1"() {
+        given:
+        def build = stageOf('build', 3)
+        executor.scripted << completed()
+        builtinRunner.scripted << fail('findingA')
+        persistence.failOnCall = 1
+        def aborted = run(pipeline(build)) as TaskOutcome.Aborted
+        persistence.failOnCall = 0
+        def taskRun = new TaskRun(CONTEXT, aborted.finalState(),
+                new RecordedOutcome.Aborted(aborted.failedAt().toString(), UntrustedText.subprocess('disk full')), null, false)
+
+        when:
+        def change = taskRun.handle(new RunCommand.ReturnWithoutReply())
+
+        then: 'the state is kept as recorded, no visit opened'
+        change == new RunChange.Applied(new TaskRun(CONTEXT, aborted.finalState(), null, null, false))
+        def kept = (change as RunChange.Applied).run().state()
+        kept.visit() == StageVisit.first()
+
+        when: 'the engine runs from it'
+        executor.scripted << completed()
+        builtinRunner.scripted << new Verdict.Pass(null, [])
+        def outcome = run(pipeline(build), kept)
+
+        then:
+        executor.requests.last().attempt() == 1
+        persistence.entries.last().state.attempts()*.visit() == [1, 1]
+        outcome instanceof TaskOutcome.Completed
+    }
+
+    // Row 15: parked at S --returned with no reply, the escalation asks a question--> parked at S.
+    // No transition: the question is put again, and the run is left as it is.
+    def "row 15 through handle: a bare return of a question is still asked and the run is left parked"() {
+        given:
+        def parked = parkedOnQuestion(stageOf('build', 3))
+        def recorded = new RecordedOutcome.Escalated(parked.report())
+        def taskRun = new TaskRun(CONTEXT, parked.finalState(), recorded, parked.report(), true)
+
+        when:
+        def change = taskRun.handle(new RunCommand.ReturnWithoutReply())
+
+        then:
+        change == new RunChange.StillAsked(parked.report() as EscalationReport.DecisionNeeded)
+        taskRun.outcome() == recorded
+        taskRun.state().is(parked.finalState())
     }
 }

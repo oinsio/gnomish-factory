@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
+import com.github.oinsio.gnomish.domain.engine.TaskRun;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedExit;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.time.Instant;
@@ -107,6 +108,39 @@ public final class TaskJsonMapper {
     }
 
     /**
+     * Builds the {@code task.json} DTO tree a lifecycle write commits for the task run its event
+     * left (design D17 of model-task-run-aggregate): the facts of the task's birth and the
+     * interrupted-round denials from {@code birth}, the document the write read, and every other
+     * field from {@code run} — its context with the decisions, its outcome, its last escalation and
+     * its mark. The run decides those; this method decides nothing.
+     *
+     * @param birth the record the write read off the registered commit; never null
+     * @param run the task run the event left; never null
+     * @return the equivalent {@code task.json} DTO tree
+     */
+    public static TaskJsonDto toDto(TaskRecord birth, TaskRun run) {
+        TaskContext context = run.context();
+        BasePin basePin = birth.pin();
+        RecordedOutcome outcome = run.outcome();
+        EscalationReport lastEscalation = run.lastEscalation();
+        return new TaskJsonDto(
+                1,
+                context.taskId(),
+                context.title().raw(),
+                context.body().raw(),
+                birth.createdAt().toString(),
+                birth.baseCommit(),
+                TaskDecisionMapper.toDtos(context.decisions()),
+                outcome == null ? null : toOutcome(outcome, context.decisions()),
+                lastEscalation == null ? null : TaskEscalationMapper.toDto(lastEscalation, context.decisions()),
+                run.trackerWriteOwed() ? Boolean.TRUE : null,
+                basePin.ref(),
+                basePin.rule() == null ? null : basePin.rule().wireValue(),
+                basePin.kind() == null ? null : basePin.kind().wireValue(),
+                StateDenialMapper.toDtos(birth.interruptedRoundDenials()));
+    }
+
+    /**
      * Rebuilds the port-level pieces bundled in {@link TaskRecord} from a parsed
      * {@code task.json} DTO tree. {@code outcome} maps onto {@link RecordedOutcome}
      * rather than round-tripping into {@link TaskOutcome}: that domain type carries
@@ -161,6 +195,19 @@ public final class TaskJsonMapper {
                         "aborted",
                         aborted.failedAt().toString(),
                         aborted.cause().raw());
+        };
+    }
+
+    /** The recorded form's wire DTO: the same four kinds as {@link #toOutcome(TaskOutcome, List)}. */
+    private static TaskOutcomeDto toOutcome(RecordedOutcome outcome, List<Decision> decisions) {
+        return switch (outcome) {
+            case RecordedOutcome.Completed ignored -> new TaskOutcomeDto.Completed("completed");
+            case RecordedOutcome.Paused paused -> new TaskOutcomeDto.Paused("paused", paused.passedStage());
+            case RecordedOutcome.Escalated escalated ->
+                new TaskOutcomeDto.Escalated("escalated", TaskEscalationMapper.toDto(escalated.report(), decisions));
+            case RecordedOutcome.Aborted aborted ->
+                new TaskOutcomeDto.Aborted(
+                        "aborted", aborted.failedAt(), aborted.cause().raw());
         };
     }
 

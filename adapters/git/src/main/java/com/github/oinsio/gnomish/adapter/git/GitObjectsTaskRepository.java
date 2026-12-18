@@ -5,7 +5,6 @@ import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
 import com.github.oinsio.gnomish.app.port.TaskRepository;
-import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.BasePin;
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException;
 import com.github.oinsio.gnomish.app.port.git.InterruptedRoundDenialsWrite;
@@ -18,9 +17,12 @@ import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
@@ -277,6 +279,49 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore, Inter
             edits.addAll(writer.registeredState(taskId, closing.registered(), event));
         }
         writer.commit(taskId, edits, event, closing);
+    }
+
+    /**
+     * Applies a lifecycle event in one bare-object commit (FR14, design D17 of
+     * model-task-run-aggregate), the twin of {@link GitTaskRepository#apply}: the run is read at
+     * the registered commit of the one pair reading the commit's compare-and-swap then holds, and
+     * decided by {@link LifecycleWrite}; this method keeps the medium's steps as the four old writes
+     * run them. An outcome closes its range as {@link LifecycleRange#ofOutcome} does and lands
+     * {@code task.json} alone, an abort with the registered {@code state.json} beside it; every
+     * other event lands both documents and the removal of the consumed requests. A run that lands
+     * nothing makes no commit.
+     */
+    @Override
+    public RunChange apply(String taskId, RunCommand command) {
+        TaskLifecycleEvent event = LifecycleWrite.eventOf(command);
+        var writer = writerFor();
+        boolean outcome = command instanceof RunCommand.End;
+        LifecycleRange.Closing closing = outcome ? range.ofOutcome(taskId, event) : range.judged(taskId, event);
+        ObjectId registered = closing.registered();
+        CommittedTaskJson committed = writer.readCommitted(taskId, registered, event);
+        TaskState state = StateJsonMapper.fromDto(writer.readCommittedState(taskId, registered, event));
+        return switch (LifecycleWrite.decide(taskId, committed, state, command)) {
+            case LifecycleWrite.Decided.Keep keep -> keep.change();
+            case LifecycleWrite.Decided.Land land -> {
+                writer.commit(taskId, edits(writer, taskId, registered, land), land.event(), closing);
+                LifecycleWrite.landed(taskId, command, land);
+                yield land.change();
+            }
+        };
+    }
+
+    private static List<TreeEdit> edits(
+            TaskLifecycleCommitWriter writer, String taskId, ObjectId registered, LifecycleWrite.Decided.Land land) {
+        TaskState written = land.state();
+        if (written != null) {
+            return consuming(writer.putTaskAndState(taskId, land.taskJson(), written, land.event()));
+        }
+        List<TreeEdit> edits = new ArrayList<>(writer.putTaskJson(land.taskJson()));
+        if (land.event() == TaskLifecycleEvent.ABORTED) {
+            // The abort takes nothing from a refused range: state.json too is the registered one.
+            edits.addAll(writer.registeredState(taskId, registered, land.event()));
+        }
+        return edits;
     }
 
     /**

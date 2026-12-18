@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.app.port
 
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.baseref.BaseRule
@@ -12,10 +11,13 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.ObjectId
@@ -89,6 +91,13 @@ class TaskRepositorySpec extends Specification {
         @Override
         void recordOutcome(String taskId, TaskOutcome outcome, TrackerWrite trackerWrite) {
             outcomes[taskId] = outcome
+        }
+
+        @Override
+        RunChange apply(String taskId, RunCommand command) {
+            // The event port of design D17 of model-task-run-aggregate is specified by the git
+            // adapter's LifecycleWriteParitySpec; this fake shapes the four methods above.
+            throw new UnsupportedOperationException('apply')
         }
     }
 

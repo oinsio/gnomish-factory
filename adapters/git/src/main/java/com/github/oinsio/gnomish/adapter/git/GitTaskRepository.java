@@ -5,7 +5,6 @@ import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson;
 import com.github.oinsio.gnomish.app.port.TaskRepository;
-import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.BasePin;
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
@@ -18,9 +17,12 @@ import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -235,6 +237,38 @@ public final class GitTaskRepository implements TaskLifecycleStore {
     }
 
     /**
+     * Applies a lifecycle event in one worktree commit (FR14, design D17 of
+     * model-task-run-aggregate): the run is read at the registered commit and decided by {@link
+     * LifecycleWrite}, which holds the rule; this method keeps the medium's steps as the four old
+     * writes run them. An event that clears an outcome stages {@code state.json} and {@code
+     * task.json} and removes the consumed requests in the same commit; an outcome stages {@code
+     * task.json} alone. A run that lands nothing makes no commit.
+     */
+    @Override
+    public RunChange apply(String taskId, RunCommand command) {
+        TaskLifecycleEvent event = LifecycleWrite.eventOf(command);
+        Path worktree = restoredWorktree(taskId, event);
+        CommittedTaskJson committed = readCommitted(taskId, worktree, event);
+        TaskState state = RequiredTaskState.atRegisterOf(runner, worktree, taskId, event);
+        return switch (LifecycleWrite.decide(taskId, committed, state, command)) {
+            case LifecycleWrite.Decided.Keep keep -> keep.change();
+            case LifecycleWrite.Decided.Land land -> land(taskId, worktree, command, land);
+        };
+    }
+
+    private RunChange land(String taskId, Path worktree, RunCommand command, LifecycleWrite.Decided.Land land) {
+        TaskState written = land.state();
+        if (written == null) {
+            writeAndCommit(taskId, worktree, land.taskJson(), land.event());
+        } else {
+            StateFileWrite.write(worktree, taskId, written, land.event());
+            writeAndCommitConsuming(taskId, worktree, land.taskJson(), land.event());
+        }
+        LifecycleWrite.landed(taskId, command, land);
+        return land.change();
+    }
+
+    /**
      * Commits the {@code Completed} cleanup commit — the destructive last step of the completion
      * sequence, run only behind the constructive receipts (FR10 of harden-task-branch-contract).
      * Removing {@code .gnomish-task/} takes the pending marker with it, so the cleaned tip needs no
@@ -340,7 +374,11 @@ public final class GitTaskRepository implements TaskLifecycleStore {
      * worktree held is re-added by the staging.
      */
     private void writeAndCommitConsuming(String taskId, Path worktree, TaskJsonDto dto, TaskLifecycleEvent event) {
-        writeTaskJson(taskId, worktree, serialize(taskId, dto, event), event);
+        writeAndCommitConsuming(taskId, worktree, serialize(taskId, dto, event), event);
+    }
+
+    private void writeAndCommitConsuming(String taskId, Path worktree, String json, TaskLifecycleEvent event) {
+        writeTaskJson(taskId, worktree, json, event);
         stageAll(taskId, worktree, event);
         ConsumedRequestRemoval.stage(runner, worktree, taskId, event);
         commitStaged(taskId, worktree, event);

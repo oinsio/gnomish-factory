@@ -1,15 +1,17 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import ch.qos.logback.classic.Level
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -124,5 +126,26 @@ class PushBestEffortTaskLifecycleStoreSpec extends Specification implements Life
         'paused' | 'recordOutcome' | { TaskLifecycleStore s ->
             s.recordOutcome(TASK_ID, new TaskOutcome.Paused(StartStates.at('work'), FinalContextFixture.ANY, 'work'), TrackerWrite.OWED)
         }
+    }
+
+    // FR14 of model-task-run-aggregate (design D17): the event port pushes as the narrower port's decorator does
+    def "apply reaches the delegate's apply, its commit reaches origin and its answer is returned"() {
+        given:
+        def delegate = Mock(TaskLifecycleStore)
+        def store = decorated(delegate)
+        def command = new RunCommand.ReturnWithoutReply()
+        def change = new RunChange.Unchanged(PushBestEffortTaskRepositorySpec.RUN)
+        String recorded = null
+
+        when:
+        def answer = store.apply(TASK_ID, command)
+
+        then:
+        1 * delegate.apply(TASK_ID, command) >> {
+            recorded = commitOnTaskBranch('resumed')
+            change
+        }
+        answer.is(change)
+        remoteTip() == Optional.of(recorded)
     }
 }

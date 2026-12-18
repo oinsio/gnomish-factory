@@ -1,15 +1,17 @@
 package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
-import com.github.oinsio.gnomish.app.port.TrackerWrite;
 import com.github.oinsio.gnomish.app.port.git.BasePin;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.Position;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import java.nio.file.Path;
 import java.time.InstantSource;
@@ -91,6 +93,11 @@ public final class PushBestEffortTaskLifecycleStore implements TaskLifecycleStor
     @Override
     public void recordOutcome(String taskId, TaskOutcome outcome, TrackerWrite trackerWrite) {
         base.recordOutcome(taskId, outcome, trackerWrite);
+    }
+
+    @Override
+    public RunChange apply(String taskId, RunCommand command) {
+        return base.apply(taskId, command);
     }
 
     @Override

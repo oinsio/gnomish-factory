@@ -1,8 +1,9 @@
 package com.github.oinsio.gnomish.app
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.github.oinsio.gnomish.adapter.git.LifecycleAnchorIdentitySpec
+import com.github.oinsio.gnomish.adapter.git.LifecycleEventWrites
 import com.github.oinsio.gnomish.adapter.git.TaskStart
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.tracker.AbortFacts
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
@@ -17,15 +18,19 @@ import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
+import java.nio.file.Files
 import java.time.Instant
 
 /**
@@ -366,6 +371,82 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
                 .findAll { it.endsWith(' gnomish: task resumed') }
         assert commits.size() == 1
         commits[0].split(' ')[0]
+    }
+
+    // Task 9.2 of model-task-run-aggregate (design D8, D17), the premise of the move: the switch
+    // over branch.lastEscalation() becomes the run's answer, which reads the report of the recorded
+    // outcome. The two are one only if every lifecycle writer leaves outcome Escalated(report)
+    // exactly with lastEscalation equal to that report, on every commit of the branch and on both
+    // media: each event's own writer (the table of LifecycleAnchorIdentitySpec), and a history of
+    // every escalation kind re-parked, returned and ended through both the old methods and apply.
+    def "premise: on every commit the #medium medium's lifecycle writers leave, an Escalated outcome's report is lastEscalation"() {
+        given:
+        def checked = 0
+        def escalatedSeen = 0
+        def judge = { LifecycleEventWrites w ->
+            def history = new BranchHistory(w.clone, LifecycleEventWrites.TASK)
+            history.commits().each { commit ->
+                if (gitExitCode(w.clone, 'cat-file', '-e', "${commit}:${BranchHistory.TASK_JSON}") != 0) {
+                    return
+                }
+                def record = history.record(commit)
+                checked++
+                if (record.outcome() instanceof RecordedOutcome.Escalated) {
+                    escalatedSeen++
+                    assert record.lastEscalation() == (record.outcome() as RecordedOutcome.Escalated).report():
+                    "${medium} ${history.subject(commit)}: outcome ${record.outcome()} but lastEscalation ${record.lastEscalation()}"
+                }
+            }
+        }
+
+        when: 'each event is written by its own writer, on a branch of its own'
+        def n = 0
+        LifecycleAnchorIdentitySpec.WRITES.each { event, row ->
+            if (!(medium in row[0])) {
+                return
+            }
+            def w = new LifecycleEventWrites(Files.createDirectories(tempDir.resolve("premise-${n++}")), medium)
+            w."${row[1]}"()
+            w."${row[2]}"()
+            judge(w)
+        }
+
+        and: 'one branch is escalated with every kind in turn, returned, re-escalated and ended'
+        def w = new LifecycleEventWrites(Files.createDirectories(tempDir.resolve('premise-history')), medium)
+        def task = LifecycleEventWrites.TASK
+        def start = LifecycleEventWrites.START
+        def question = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), [UntrustedText.agent('left')])
+        def verify = new EscalationReport.CannotVerify(
+                new CheckRef(0, UntrustedText.manifest('tests')), UntrustedText.subprocess('boom'), UntrustedText.subprocess(''))
+        def decision = new Decision('go left', 'implement', 'tracker', Instant.EPOCH, DecisionScope.TASK)
+        w.create()
+        w.escalate()
+        w.confirmTerminalWrite()
+        w.repository.resumeFrom(task, start.resumed())
+        w.repository.recordOutcome(task, new TaskOutcome.Escalated(start, FinalContextFixture.ANY, question), TrackerWrite.OWED)
+        w.repository.apply(task, new RunCommand.ReturnWithoutReply())
+        w.repository.apply(task, new RunCommand.ReturnWithReply(decision))
+        w.repository.apply(task, new RunCommand.End(new RecordedOutcome.Escalated(verify), TrackerWrite.OWED))
+        w.repository.apply(task, new RunCommand.End(
+                        new RecordedOutcome.Escalated(new EscalationReport.BudgetExhausted(UntrustedText.factory('cost 10'))), TrackerWrite.OWED))
+        w.repository.apply(task, new RunCommand.ReturnWithoutReply())
+        w.abort()
+        w.repository.apply(task, new RunCommand.ReturnWithoutReply())
+        w.repository.recordOutcome(task, new TaskOutcome.Escalated(start, FinalContextFixture.ANY, question), TrackerWrite.NONE)
+        w.appendDecision()
+        w.escalate()
+        if (medium != 'host') {
+            w.appendDenials()
+        }
+        w.complete()
+        judge(w)
+
+        then: 'every commit carrying task.json was judged, and Escalated outcomes were among them'
+        checked> 0
+        escalatedSeen >= 8
+
+        where:
+        medium << ['host', 'container']
     }
 
     // Precondition guard: an INFRA-kind lastEscalation (CannotVerify) must never reach this

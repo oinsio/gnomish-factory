@@ -1,9 +1,11 @@
 package com.github.oinsio.gnomish.adapter.git.state
 
 import com.github.oinsio.gnomish.app.port.git.BasePin
+import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.git.UnsupportedStateFileVersionException
 import com.github.oinsio.gnomish.app.port.tracker.fake.TrackerFixtureText
+import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.Decision
@@ -20,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -638,5 +641,31 @@ class TaskJsonMapperSpec extends Specification {
 
         then:
         (escalation as EscalationReport.CannotExecute).denials()*.identity() == [null]
+    }
+
+    // FR14 of model-task-run-aggregate (design D17): a lifecycle write's document is the run the
+    //     event left, over the birth facts and the interrupted-round denials of the document it read
+    def "toDto of a run takes the birth facts and the denials from the record read and every other field from the run, #label"() {
+        given:
+        def denial = new Denial(new Finding('egress denied: paste.example.com:443', null, null),
+                new DenialIdentity('0123456789abcdef0123456789abcdef', '7'))
+        def read = new TaskRecord(new TaskContext('task-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), baseCommit,
+        createdAt, new RecordedOutcome.Completed(), null, false, pin, [denial])
+        def run = new TaskRun(someContext, StartStates.at('plan'), outcome, last, owed)
+
+        when:
+        def back = TaskJsonMapper.fromDto(TaskJsonMapper.toDto(read, run))
+
+        then:
+        back == new TaskRecord(someContext, baseCommit, createdAt, outcome, last, owed, pin, [denial])
+        back.run(StartStates.at('plan')) == run
+
+        where:
+        label | pin | outcome | last | owed
+        'pinned, owed' | new BasePin('release/1.18', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT) | new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3)) | new EscalationReport.AttemptsExhausted(3) | true
+        'unpinned' | BasePin.UNPINNED | null | null | false
+        'paused' | BasePin.UNPINNED | new RecordedOutcome.Paused('plan') | new EscalationReport.AttemptsExhausted(2) | true
+        'completed' | BasePin.UNPINNED | new RecordedOutcome.Completed() | null | true
+        'aborted' | BasePin.UNPINNED | new RecordedOutcome.Aborted('task-1/plan/0', UntrustedText.subprocess('boom')) | null | false
     }
 }

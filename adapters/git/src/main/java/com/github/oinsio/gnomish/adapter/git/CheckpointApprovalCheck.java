@@ -20,7 +20,7 @@ import org.slf4j.LoggerFactory;
  * caller read from an earlier tip therefore never opens a gate the task has since reached, and an
  * approval repeated over a tip it already moved refuses rather than writing twice (NFR-R2).
  *
- * <p>Implements FR3, NFR-O1, NFR-R2 of make-checkpoint-gate-durable.
+ * <p>Implements FR3, NFR-O1, NFR-R2 of make-checkpoint-gate-durable; FR14 of model-task-run-aggregate.
  */
 final class CheckpointApprovalCheck {
 
@@ -52,6 +52,29 @@ final class CheckpointApprovalCheck {
                 approved.position(),
                 tipPosition);
         throw new CheckpointApprovalRefusedException(taskId, gate, tipPosition);
+    }
+
+    /**
+     * The refusal of an approval the task run decided is away from its gate ({@code
+     * RunRefusal.NOT_AT_GATE}, design D17 of model-task-run-aggregate): the same catalogued WARN as
+     * {@link #requireAdmitted}, written before nothing is written, and the exception to throw. No
+     * state past the gate was computed, so the line names only the gate and the tip.
+     *
+     * @param taskId the task being approved; for the refusal and its line
+     * @param gate the gate the caller asked to open
+     * @param tipPosition the position the registered commit records
+     * @return the refusal to throw
+     */
+    static CheckpointApprovalRefusedException refused(
+            String taskId, Position.AwaitingApproval gate, Position tipPosition) {
+        log.warn(
+                OperatorEvent.CHECKPOINT_APPROVAL_REFUSED.head()
+                        + "checkpoint approval refused for task {}: asked to open the gate after stage '{}', but the"
+                        + " branch tip is at {}; nothing was written",
+                taskId,
+                gate.stage(),
+                tipPosition);
+        return new CheckpointApprovalRefusedException(taskId, gate, tipPosition);
     }
 
     /**

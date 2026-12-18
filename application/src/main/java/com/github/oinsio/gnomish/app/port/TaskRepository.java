@@ -3,9 +3,12 @@ package com.github.oinsio.gnomish.app.port;
 import com.github.oinsio.gnomish.app.port.git.BasePin;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.Position;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 
 /**
@@ -172,4 +175,27 @@ public interface TaskRepository {
      * @param trackerWrite whether a tracker write follows this record; never null
      */
     void recordOutcome(String taskId, TaskOutcome outcome, TrackerWrite trackerWrite);
+
+    /**
+     * Durably applies a lifecycle event of an existing task run (FR14, design D17 of
+     * model-task-run-aggregate): the implementation reads the task run at the registered commit,
+     * asks {@link com.github.oinsio.gnomish.domain.engine.TaskRun#handle} what {@code command}
+     * changes, and lands the answer in one commit over the commit it read. The caller hands the
+     * event and no state of its own, so a decision is always made on the commit the write replaces.
+     *
+     * <p>The answer is the run's own: {@link RunChange.Applied} landed one commit; {@link
+     * RunChange.Unchanged} and {@link RunChange.StillAsked} landed none. A {@link RunChange.Refused}
+     * is never returned: it lands nothing and is thrown as the refusal of the event.
+     *
+     * <p>Implements FR14, G7 of model-task-run-aggregate.
+     *
+     * @param taskId the task whose run the event belongs to; never blank
+     * @param command the lifecycle event; never null
+     * @return what the event changed; never null and never {@link RunChange.Refused}
+     * @throws ResumedWriteRefusedException when the run refuses a return or an arbiter's decision;
+     *     nothing was written
+     * @throws CheckpointApprovalRefusedException when the run is not at the gate an approval names;
+     *     nothing was written
+     */
+    RunChange apply(String taskId, RunCommand command);
 }

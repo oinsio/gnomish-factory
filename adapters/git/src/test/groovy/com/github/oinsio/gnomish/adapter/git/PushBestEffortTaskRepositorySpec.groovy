@@ -1,15 +1,19 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.app.port.TaskRepository
-import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TaskRun
+import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -145,4 +149,53 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         }
         tipAtReturn == Optional.of(recorded)
     }
+
+    // FR14 of model-task-run-aggregate (design D17): the event port is a lifecycle write like the
+    //     others; an event the run already records pushes too, as the outcome record's no-op did.
+    def "apply's commit reaches origin and the run's #kind answer is returned"() {
+        given:
+        def delegate = Mock(TaskRepository)
+        def repository = decorated(delegate)
+        def command = new RunCommand.ReturnWithoutReply()
+        String recorded = null
+
+        when:
+        def answer = repository.apply(TASK_ID, command)
+
+        then:
+        1 * delegate.apply(TASK_ID, command) >> {
+            recorded = commitOnTaskBranch('resumed')
+            change
+        }
+        answer.is(change)
+        remoteTip() == Optional.of(recorded)
+
+        where:
+        kind | change
+        'applied' | new RunChange.Applied(RUN)
+        'unchanged' | new RunChange.Unchanged(RUN)
+    }
+
+    // FR14 of model-task-run-aggregate (design D17): a bare return of a question landed nothing.
+    def "a still-asked return pushes nothing"() {
+        given:
+        commitOnTaskBranch('pre-existing')
+        def delegate = Mock(TaskRepository)
+        def repository = decorated(delegate)
+        def asked = new RunChange.StillAsked(QUESTION)
+
+        when:
+        def answer = repository.apply(TASK_ID, new RunCommand.ReturnWithoutReply())
+
+        then:
+        1 * delegate.apply(TASK_ID, _) >> asked
+        answer.is(asked)
+        remoteTip() == Optional.empty()
+    }
+
+    static final EscalationReport.DecisionNeeded QUESTION = new EscalationReport.DecisionNeeded(
+    UntrustedText.agent('continue?'), [UntrustedText.agent('yes')])
+
+    static final TaskRun RUN = new TaskRun(new TaskContext('T-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
+    StartStates.at('work'), new RecordedOutcome.Completed(), null, true)
 }
