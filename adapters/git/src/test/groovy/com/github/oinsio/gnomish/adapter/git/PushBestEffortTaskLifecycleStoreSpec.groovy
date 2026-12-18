@@ -10,7 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -110,19 +110,19 @@ class PushBestEffortTaskLifecycleStoreSpec extends Specification implements Life
         where:
         label | delegated | write
         'started' | 'createTask' | { TaskLifecycleStore s ->
-            s.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), TaskStart.ANY, TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
+            s.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), TaskStart.ANY, TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('work'))
         }
         'resumed' | 'appendDecision' | { TaskLifecycleStore s ->
-            s.appendDecision(TASK_ID, new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), TaskState.atStageStart('work'))
+            s.appendDecision(TASK_ID, new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), StartStates.at('work'))
         }
         'approved' | 'approveCheckpoint' | { TaskLifecycleStore s ->
-            s.approveCheckpoint(TASK_ID, new Position.AwaitingApproval('work'), TaskState.atStageStart('next'))
+            s.approveCheckpoint(TASK_ID, new Position.AwaitingApproval('work'), StartStates.at('next'))
         }
         'resumed write' | 'resumeFrom' | { TaskLifecycleStore s ->
-            s.resumeFrom(TASK_ID, TaskState.atStageStart('work'))
+            s.resumeFrom(TASK_ID, StartStates.at('work'))
         }
         'paused' | 'recordOutcome' | { TaskLifecycleStore s ->
-            s.recordOutcome(TASK_ID, new TaskOutcome.Paused(TaskState.atStageStart('work'), FinalContextFixture.ANY, 'work'), TrackerWrite.OWED)
+            s.recordOutcome(TASK_ID, new TaskOutcome.Paused(StartStates.at('work'), FinalContextFixture.ANY, 'work'), TrackerWrite.OWED)
         }
     }
 }

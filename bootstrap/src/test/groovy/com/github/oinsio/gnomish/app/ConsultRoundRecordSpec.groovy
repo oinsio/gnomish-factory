@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.TaskRepository
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 
 /**
  * A decided consult lands through the task's one decision append (FR5, design D7, D12 of
@@ -16,7 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 class ConsultRoundRecordSpec extends ConsultRoundSpecBase {
 
     static final Decision DECISION = new Decision('keep it', 'plan', 'claude', null, DecisionScope.TASK)
-    static final TaskState RESET = TaskState.atStageStart('plan')
+    static final TaskState RESET = StartStates.at('plan')
 
     // FR5, D7, D12: the decision and its reset are one appendDecision of the attached repository
     def "FR5: a decided consult is recorded through the attached repository's one decision append"() {

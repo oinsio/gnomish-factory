@@ -10,11 +10,13 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import java.nio.file.Files
@@ -55,7 +57,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
 
     /** What the worktree's state.json read answers; reassigned by the scenario that deletes it. */
     Closure<Optional<TaskState>> recordedState = {
-        Optional.of(TaskState.atStageStart('build'))
+        Optional.of(StartStates.at('build'))
     }
 
     BaseRefGit baseRefGit = resumingBaseRefGit()
@@ -153,7 +155,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
         given: 'a tip recording Completed, with a recorded state past the first stage'
         record = recordWith(new RecordedOutcome.Completed())
         recordedState = {
-            Optional.of(TaskState.atStageStart('deploy'))
+            Optional.of(StartStates.at('deploy'))
         }
         and: 'the delivered route, if taken, says so loudly instead of answering a dummy state'
         branches.readDelivered(_, _) >> {
@@ -170,7 +172,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
 
         and: 'the report carries the state the tip recorded, not a fabricated or re-read one'
         result instanceof TakeResult.Delivered
-        ((TakeResult.Delivered) result).finalState() == TaskState.atStageStart('deploy')
+        ((TakeResult.Delivered) result).finalState() == StartStates.at('deploy')
     }
 
     // FR9, FR15: the cleanup commit deletes .gnomish-task/ from the tip, so the delivered state
@@ -187,7 +189,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
         // fabrication. Reading the state before the cleanup is what keeps that fabrication away
         // from a delivered task's disposal.
         recordedState = {
-            cleaned ? Optional.<TaskState> empty() : Optional.of(TaskState.atStageStart('deploy'))
+            cleaned ? Optional.<TaskState> empty() : Optional.of(StartStates.at('deploy'))
         }
 
         when:
@@ -195,7 +197,7 @@ class TakeResumeShapeTailSpec extends Specification implements RunChainFakes {
 
         then: 'the cleanup ran, and the delivery reports the recorded state, not a fabricated first-stage one'
         cleaned
-        ((TakeResult.Delivered) result).finalState() == TaskState.atStageStart('deploy')
+        ((TakeResult.Delivered) result).finalState() == StartStates.at('deploy')
     }
 
     // FR10: an Aborted run has no external effect to sequence around — its tracker write is

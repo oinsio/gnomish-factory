@@ -2,7 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.app.project.RegisteredClone
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -97,7 +97,7 @@ class GiteaBestEffortPushE2ESpec extends Specification implements GiteaTaskSeedF
 
         when:
         newRunner().run(new RunOrder(cloneDir, null, pipeline(), false),
-                context(taskId), TaskState.atStageStart('build'))
+                context(taskId), StartStates.at('build'))
 
         then: 'the run reached completion locally, and the round commit it made is identifiable by its fixed message'
         def roundSha = roundCommitSha(cloneDir, taskId, 'build')

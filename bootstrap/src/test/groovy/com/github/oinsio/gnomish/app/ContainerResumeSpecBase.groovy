@@ -25,6 +25,7 @@ import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -164,7 +165,7 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
      */
     protected void commitSnapshotStateAtStage(String taskId, String stage, int round) {
         def bytes = TaskStateJson.mapper()
-                .writeValueAsString(StateJsonMapper.toDto(TaskState.atStageStart(stage))).getBytes('UTF-8')
+                .writeValueAsString(StateJsonMapper.toDto(StartStates.at(stage))).getBytes('UTF-8')
         // The round opened on the current tip, so that tip is the token the subject names (design
         // D10 of make-checkpoint-gate-durable).
         def token = RoundToken.of(gitObjects.resolveRef('refs/heads/' + TaskIdSanitizer.branchName(taskId)).get().hex())

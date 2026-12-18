@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.branch.EnvelopeStatus
 import com.github.oinsio.gnomish.domain.branch.RecordedTerminal
 import com.github.oinsio.gnomish.domain.branch.TipRelation
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -71,14 +72,14 @@ class BranchTipFactsReaderSpec extends Specification {
     // FR1: a freshly created branch reads as both envelopes present, nothing recorded.
     def "a STARTED tip reads as two parsed envelopes with nothing recorded"() {
         when:
-        def facts = reader.read(tip([('task.json'): taskJson(), ('state.json'): stateJson()]))
+        def facts = reader.read(tip([('task.json'): taskJson(), ('state.json'): stateJson(visit: STARTED)]))
 
         then:
         facts.taskEnvelope() == new EnvelopeStatus.Parsed()
         facts.stateEnvelope() == new EnvelopeStatus.Parsed()
         facts.recordedOutcome() == RecordedTerminal.NONE
         !facts.roundsRecorded()
-        !facts.decisionsRecorded()
+        facts.visitOpening() == VisitOpening.STARTED
         !facts.registeredCleanup()
         classifier.classify(facts) == new BranchShape.Created()
     }
@@ -109,33 +110,112 @@ class BranchTipFactsReaderSpec extends Specification {
         'aborted' | [type: 'aborted', failedAt: 'implement#1', cause: 'disk full'] || RecordedTerminal.PARKED
     }
 
-    // FR1: recorded rounds and recorded decisions are what separate the three resumable shapes.
-    def "recorded rounds and decisions are read off the envelopes"() {
+    // FR1: a recorded round makes the tip InProgress, whatever the visit opening says.
+    def "recorded rounds and the visit opening are read off the envelopes"() {
         when:
         def facts = reader.read(tip([
             ('task.json'): taskJson(decisions: [[text: 'do it', author: 'a']]),
-            ('state.json'): stateJson(attempts: [
+            ('state.json'): stateJson(visit: DECIDED, attempts: [
                 [round: 1, result: 'passed', startedAt: '2026-07-18T09:00:00Z',
-                    checks: [], denials: []]
+                    checks: [], denials: [], visit: 2]
             ])
         ]))
 
         then:
-        facts.decisionsRecorded()
+        facts.visitOpening() == VisitOpening.DECIDED
         facts.roundsRecorded()
         classifier.classify(facts) == new BranchShape.InProgress()
     }
 
-    // FR1: a decision with the attempt counter still reset is the resumable Answered shape.
-    def "a decision with no round since reads as Answered"() {
+    private static final Map STARTED = [number: 1, openedBy: 'started']
+    private static final Map DECIDED = [number: 2, openedBy: 'decided']
+    private static final Map RESUMED = [number: 3, openedBy: 'resumed']
+
+    // FR3 of model-task-run-aggregate (design D4): the opening is read off the state file's visit
+    // record, so a visit a decision opened with no round since is Answered.
+    // Scenario: lifecycle/task-branch-contract / A visit a decision opened with no round is Answered
+    def "a visit a decision opened with no round reads as Answered"() {
         when:
         def facts = reader.read(tip([
             ('task.json'): taskJson(decisions: [[text: 'do it']]),
-            ('state.json'): stateJson()
+            ('state.json'): stateJson(visit: DECIDED)
         ]))
 
         then:
+        facts.visitOpening() == VisitOpening.DECIDED
         classifier.classify(facts) == new BranchShape.Answered()
+    }
+
+    // FR3 of model-task-run-aggregate (design D4): a decision from an earlier visit does not make a
+    // bare return's visit answered — the opening, not the decision list, is read.
+    // Scenario: lifecycle/task-branch-contract / A visit a bare return opened is Created though an older decision exists
+    def "a visit a bare return opened reads as Created though an older decision exists"() {
+        when:
+        def facts = reader.read(tip([
+            ('task.json'): taskJson(decisions: [[text: 'an earlier answer']]),
+            ('state.json'): stateJson(visit: RESUMED)
+        ]))
+
+        then:
+        facts.visitOpening() == VisitOpening.RESUMED
+        classifier.classify(facts) == new BranchShape.Created()
+    }
+
+    // FR4 of model-task-run-aggregate (design D4, D12): a state file with no visit record is a
+    // legacy record, and the facts reader alone reads "no round and a decision recorded" as a visit
+    // a decision opened — the rule the classifier applied before the visit was recorded.
+    // Scenario: lifecycle/task-branch-contract / A legacy tip with a decision and no round is Answered
+    def "a legacy tip with #label reads the opening #opening and classifies #expected"() {
+        when:
+        def facts = reader.read(tip(files))
+
+        then:
+        facts.visitOpening() == opening
+        classifier.classify(facts) == expected
+
+        where:
+        label | files || opening | expected
+        'a decision and no round' | [('task.json'): taskJson(decisions: [[text: 'do it']]), ('state.json'): stateJson()] ||
+        VisitOpening.DECIDED | new BranchShape.Answered()
+        'a decision and no state file' | [('task.json'): taskJson(decisions: [[text: 'do it']])] ||
+        VisitOpening.DECIDED | new BranchShape.Answered()
+        'no decision and no round' | [('task.json'): taskJson(), ('state.json'): stateJson()] ||
+        VisitOpening.UNRECORDED | new BranchShape.Created()
+        'a decision and a round' | [('task.json'): taskJson(decisions: [[text: 'do it']]), ('state.json'): stateJson(attempts: [
+                [round: 1, result: 'failed', startedAt: '2026-07-18T09:00:00Z', checks: [], denials: []]
+            ])] || VisitOpening.UNRECORDED | new BranchShape.InProgress()
+    }
+
+    // FR4 of model-task-run-aggregate: the legacy arm reads a record that names no visit only — a
+    // recorded visit's opening is never replaced, whatever the decisions say.
+    def "a recorded #word visit with a decision and no round keeps its opening"() {
+        when:
+        def facts = reader.read(tip([
+            ('task.json'): taskJson(decisions: [[text: 'do it']]),
+            ('state.json'): stateJson(visit: [number: 1, openedBy: word])
+        ]))
+
+        then:
+        facts.visitOpening() == opening
+
+        where:
+        word || opening
+        'started' || VisitOpening.STARTED
+        'advanced' || VisitOpening.ADVANCED
+        'approved' || VisitOpening.APPROVED
+        'resumed' || VisitOpening.RESUMED
+    }
+
+    // NFR-R2; FR4 of model-task-run-aggregate: a visit the state mapper refuses makes the state
+    // envelope unreadable — a Corrupt shape, never a thrown exception.
+    def "a visit that names no opening is an unreadable state envelope, not a throw"() {
+        when:
+        def facts = reader.read(tip([('task.json'): taskJson(),
+            ('state.json'): stateJson(visit: [number: 1, openedBy: 'guessed'])]))
+
+        then:
+        facts.stateEnvelope() instanceof EnvelopeStatus.Unreadable
+        classifier.classify(facts) instanceof BranchShape.Corrupt
     }
 
     // FR11 of make-checkpoint-gate-durable: every position token is read into the facts.

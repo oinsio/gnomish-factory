@@ -14,10 +14,10 @@ import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -61,7 +61,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
         def result = execution.run(
                 takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), support, new BranchAdoption.AlreadyLocal('PROJ-1'),
                 new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                TaskState.atStageStart('build'), null)
+                StartStates.at('build'), null)
 
         then: 'leftovers are salvage-committed in the environment, harvested, and pushed factory-side'
         1 * support.revocationSalvageAndPush('PROJ-1') >> new RevocationLeftovers.Salvaged()
@@ -98,7 +98,7 @@ class TakeContainerRevocationSpec extends Specification implements RunChainFakes
         def result = execution.run(
                 takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), support, new BranchAdoption.AlreadyLocal('PROJ-1'),
                 new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-                TaskState.atStageStart('build'), null)
+                StartStates.at('build'), null)
 
         then:
         1 * support.revocationSalvageAndPush('PROJ-1') >> leftovers

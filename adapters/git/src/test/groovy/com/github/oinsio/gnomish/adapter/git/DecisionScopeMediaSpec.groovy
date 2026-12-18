@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -44,7 +45,7 @@ class DecisionScopeMediaSpec extends Specification implements BareGitRepoFixture
     }
 
     private static TaskState state() {
-        TaskState.atStageStart('implement')
+        StartStates.at('implement')
     }
 
     /** The host medium's tip task.json after the decision appends, in order. */

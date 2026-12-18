@@ -11,7 +11,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper
 import java.nio.file.Files
@@ -57,7 +57,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     // Scenario: cli/task-inspection / Status renders through the status-report contract
     def "FR13: text render of a found task prints the status block"() {
         given:
-        persistRound('PROJ-1', TaskState.atStageStart('implement'))
+        persistRound('PROJ-1', StartStates.at('implement'))
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir, 'PROJ-1')
 
         when:
@@ -72,7 +72,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     // Scenario: cli/task-inspection / Status renders through the status-report contract
     def "FR13: --json render of a found task prints the v1 JSON contract"() {
         given:
-        persistRound('PROJ-2', TaskState.atStageStart('implement'))
+        persistRound('PROJ-2', StartStates.at('implement'))
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir, 'PROJ-2', '--json')
 
         when:
@@ -86,7 +86,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     // Scenario: git/git-task-persistence / The worktree path is shown to the operator
     def "FR6: the worktree path is shown for a found task"() {
         given:
-        persistRound('PROJ-3', TaskState.atStageStart('implement'))
+        persistRound('PROJ-3', StartStates.at('implement'))
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir, 'PROJ-3')
         def expectedWorktree = worktreeFor('PROJ-3')
 
@@ -100,7 +100,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     // Scenario: cli/task-inspection / Interrupted task reported honestly
     def "task-inspection: interrupted task (outcome null) is rendered honestly as in-progress"() {
         given: 'a task with a recorded round but no recordOutcome call — a crash mid-flight'
-        persistRound('PROJ-4', TaskState.atStageStart('implement'))
+        persistRound('PROJ-4', StartStates.at('implement'))
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir, 'PROJ-4', '--json')
 
         when:
@@ -127,7 +127,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     // Scenario: cli/task-inspection / Deleted branch after merge
     def "FR13, UX3, D15: 'Deleted branch after merge' — a branch that existed and was deleted reports not-found the same as a never-existing task"() {
         given: 'a task branch created, its worktree removed, then the branch deleted — mirroring a merged-and-cleaned-up PR'
-        persistRound('PROJ-7', TaskState.atStageStart('implement'))
+        persistRound('PROJ-7', StartStates.at('implement'))
         def worktree = worktreeFor('PROJ-7')
         runner.run(cloneDir, 'worktree', 'remove', '--force', worktree.toString())
         runner.run(cloneDir, 'branch', '-D', 'gnomish/PROJ-7')
@@ -144,7 +144,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
 
     def "FR13: status without a <task> argument lists all tasks as a text table"() {
         given:
-        persistRound('PROJ-5', TaskState.atStageStart('implement'))
+        persistRound('PROJ-5', StartStates.at('implement'))
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir)
 
         when:
@@ -157,7 +157,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
 
     def "FR13: status without a <task> argument, --json lists all tasks as a JSON array"() {
         given:
-        persistRound('PROJ-6', TaskState.atStageStart('implement'))
+        persistRound('PROJ-6', StartStates.at('implement'))
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir, '--json')
 
         when:
@@ -202,7 +202,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     // status) before the context existed; the command reads the registered clone, never --dir
     def "FR3: status reads the registered clone, not the directory --dir names"() {
         given:
-        persistRound('PROJ-8', TaskState.atStageStart('implement'))
+        persistRound('PROJ-8', StartStates.at('implement'))
         def elsewhere = Files.createDirectory(tempDir.resolve('elsewhere'))
         def args = new DefaultApplicationArguments('status', '--dir=' + elsewhere)
 
@@ -218,9 +218,9 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     // Scenario: cli/task-inspection / Delivered branch renders as delivered
     def "FR16: a delivered branch renders as delivered, not as a missing state file"() {
         given: 'a completed task whose cleanup commit stripped .gnomish-task/ from the tip'
-        persistRound('DELIVERED-1', TaskState.atStageStart('implement'))
+        persistRound('DELIVERED-1', StartStates.at('implement'))
         def repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-        repository.recordOutcome('DELIVERED-1', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.recordOutcome('DELIVERED-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         repository.finishCleanup('DELIVERED-1')
         registerTip(cloneDir, 'DELIVERED-1')
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir, 'DELIVERED-1')
@@ -239,7 +239,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     // Scenario: cli/task-inspection / Unknown state-file version refuses inspection
     def "FR16: an unknown state-file version refuses inspection with a diagnosis, no stack trace, nothing mutated"() {
         given: 'a task branch whose state.json declares version 2'
-        persistRound('VERSION-2', TaskState.atStageStart('implement'))
+        persistRound('VERSION-2', StartStates.at('implement'))
         def worktree = worktreeFor('VERSION-2')
         def stateFile = new File(worktree.toFile(), '.gnomish-task/state.json')
         stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*1/, '"version":2')
@@ -264,7 +264,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
 
     def "FR16: --json renders the refusing shape as JSON with its diagnosis"() {
         given:
-        persistRound('VERSION-3', TaskState.atStageStart('implement'))
+        persistRound('VERSION-3', StartStates.at('implement'))
         def worktree = worktreeFor('VERSION-3')
         def stateFile = new File(worktree.toFile(), '.gnomish-task/state.json')
         stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*1/, '"version":9')
@@ -287,13 +287,13 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     // Scenario: cli/task-inspection / One bad branch never kills the listing
     def "FR16, UX4: a mixed-shape clone lists one row per task, the bad branch included"() {
         given: 'one healthy task, one delivered task and one with a broken state file'
-        persistRound('MIXED-OK', TaskState.atStageStart('implement'))
-        persistRound('MIXED-DONE', TaskState.atStageStart('implement'))
+        persistRound('MIXED-OK', StartStates.at('implement'))
+        persistRound('MIXED-DONE', StartStates.at('implement'))
         def repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-        repository.recordOutcome('MIXED-DONE', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.recordOutcome('MIXED-DONE', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         repository.finishCleanup('MIXED-DONE')
         registerTip(cloneDir, 'MIXED-DONE')
-        persistRound('MIXED-BAD', TaskState.atStageStart('implement'))
+        persistRound('MIXED-BAD', StartStates.at('implement'))
         def broken = worktreeFor('MIXED-BAD')
         new File(broken.toFile(), '.gnomish-task/state.json').text = '{ not json'
         runner.run(broken, 'add', '-A')
@@ -321,7 +321,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     // Scenario: cli/operator-console / JSON survives the console untouched
     def "FR5, UX3: the single-task --json document goes out on the machine path, byte for byte"() {
         given: 'a task whose tracker title carries an escape sequence and a bidirectional override'
-        persistRound('MACHINE-1', TaskState.atStageStart('implement'), 'implement', 0, HOSTILE_TITLE)
+        persistRound('MACHINE-1', StartStates.at('implement'), 'implement', 0, HOSTILE_TITLE)
         def report = (TaskGitFixture.realClaimless().branches().readState(cloneDir, 'MACHINE-1')
                 as BranchStateResult.Found).report()
         def expected = new StatusReportJsonMapper().serialize(report) + ConsoleIO.LINE_END
@@ -340,7 +340,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
 
     def "FR5, UX3: the list-mode --json array goes out on the machine path, byte for byte"() {
         given:
-        persistRound('MACHINE-2', TaskState.atStageStart('implement'))
+        persistRound('MACHINE-2', StartStates.at('implement'))
         def rows = TaskGitFixture.realClaimless().branches().list(cloneDir)
         def expected = new TaskListRenderer().renderJson(rows) + ConsoleIO.LINE_END
         def console = new ScriptedConsoleIO()
@@ -355,7 +355,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
 
     def "FR5, UX3: the shape --json document goes out on the machine path, byte for byte"() {
         given: 'a branch whose state file declares an unsupported version, so the shape is the answer'
-        persistRound('MACHINE-3', TaskState.atStageStart('implement'))
+        persistRound('MACHINE-3', StartStates.at('implement'))
         def worktree = worktreeFor('MACHINE-3')
         def stateFile = new File(worktree.toFile(), '.gnomish-task/state.json')
         stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*1/, '"version":9')

@@ -17,7 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
@@ -133,7 +133,7 @@ final class RequestSnapshotKillPoints {
         def result = new ResumeVerificationStageExecutor(agent, pending.get())
                 .execute(request(world, pending.get().round()))
         if (result.answer() instanceof ExecutionResult.DecisionRequest) {
-            world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(TaskState.atStageStart(STAGE), FinalContextFixture.ANY,
+            world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(StartStates.at(STAGE), FinalContextFixture.ANY,
                     new EscalationReport.DecisionNeeded(result.answer().question(), result.answer().options())), TrackerWrite.OWED)
         }
     }
@@ -143,7 +143,7 @@ final class RequestSnapshotKillPoints {
      * round, opened by the owner on the answer's tip, reads exactly its own token path: nothing.
      */
     private static void answerThenNextRound(KillPointWorld world) {
-        world.store.appendDecision(world.taskId, new Decision(REPLY, null, null, null, DecisionScope.TASK), TaskState.atStageStart(STAGE))
+        world.store.appendDecision(world.taskId, new Decision(REPLY, null, null, null, DecisionScope.TASK), StartStates.at(STAGE))
         def rounds = new CurrentRound()
         def next = roundSource(world, rounds).openRound(request(world, 0))
         assert next.environment().readFile(next.answerFilePath().toString(), 1).isEmpty():

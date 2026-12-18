@@ -10,8 +10,8 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import java.nio.file.Path
 import java.time.Instant
@@ -50,7 +50,7 @@ class StatusInterruptedHonestySpec extends Specification implements SeededCloneF
     private void recordInterruptedRound(String taskId, String stage = 'implement', int round = 0) {
         def attempt = AttemptRecords.of(round, AttemptRecord.Result.PASSED,
                 Instant.parse('2026-07-18T09:00:00Z'), [], ExecutorUsage.none(), [], Stop.none())
-        persistRound(taskId, TaskState.atStageStart(stage).recordUnburnedRound(attempt, ExecutorVersions.none()), stage, round)
+        persistRound(taskId, StartStates.at(stage).recordUnburnedRound(attempt, ExecutorVersions.none()), stage, round)
     }
 
     def "NFR-R2: text status of an interrupted task shows the recorded round and no completion claim"() {
@@ -92,7 +92,7 @@ class StatusInterruptedHonestySpec extends Specification implements SeededCloneF
         given: 'contrast fixture — same shape, but recordOutcome was actually called (Paused, not Completed, so FR15 cleanup does not remove .gnomish-task/ before this read)'
         recordInterruptedRound('PROJ-INT-3')
         new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock()).recordOutcome('PROJ-INT-3',
-                new TaskOutcome.Paused(TaskState.atStageStart('verify'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+                new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
         registerTip(cloneDir, 'PROJ-INT-3')
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir, 'PROJ-INT-3', '--json')
 

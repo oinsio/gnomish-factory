@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Instant
@@ -68,7 +69,7 @@ class StatusConsumedParkSpec extends Specification implements SeededCloneFixture
 
     /** Writes the tip {@code shape} names, through the repository's own writers, and nothing after it. */
     private void tip(String shape) {
-        def implement = TaskState.atStageStart('implement')
+        def implement = StartStates.at('implement')
         switch (shape) {
             case 'mid-run':
                 create(implement)
@@ -77,7 +78,7 @@ class StatusConsumedParkSpec extends Specification implements SeededCloneFixture
                 create(implement)
                 repository.recordOutcome(TASK, new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
                 repository.appendDecision(TASK, new Decision('patch it', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK),
-                        implement.resetAttempts())
+                        implement.decided())
                 break
             case 'approval':
                 create(gated())
@@ -88,7 +89,7 @@ class StatusConsumedParkSpec extends Specification implements SeededCloneFixture
             case 'resumed write':
                 create(implement)
                 repository.recordOutcome(TASK, new TaskOutcome.Escalated(implement, FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
-                repository.resumeFrom(TASK, implement.resetAttempts())
+                repository.resumeFrom(TASK, implement.resumed())
                 break
             case 'completed':
                 create(implement)

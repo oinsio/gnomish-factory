@@ -2,8 +2,8 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.baseref.BaseRule
-import com.github.oinsio.gnomish.domain.engine.TaskState
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Files
 /**
  * FR4 of fix-terminal-receipt-convergence (task 3.4): host {@code run --resume} of a task whose
@@ -74,7 +74,7 @@ class GitResumeDeliveredSpec extends GitResumeSpecBase {
     def "run() on an envelopeless tip that is not a delivery still fails as an internal error"() {
         given: 'a task whose registered tip removed the envelope under a commit that is not the cleanup'
         def taskId = 'PROJ-16'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def worktree = expectedWorktree(taskId)
         gitRunner.run(worktree, 'rm', '-r', '-q', '.gnomish-task')
         gitRunner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'drop the envelope')
@@ -98,8 +98,8 @@ class GitResumeDeliveredSpec extends GitResumeSpecBase {
      * cleanup commit through the production lifecycle store, and the worktree disposed.
      */
     private void deliveredBranch(String taskId) {
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        persistOneRound(taskId, TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        persistOneRound(taskId, StartStates.at('build'))
         writeCompletedTaskJson(taskId)
         repository().finishCleanup(taskId)
         gitExitCode(cloneDir, 'worktree', 'remove', '--force', expectedWorktree(taskId).toString())

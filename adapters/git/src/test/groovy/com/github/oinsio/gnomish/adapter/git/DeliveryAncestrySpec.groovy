@@ -11,10 +11,10 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -56,7 +56,7 @@ class DeliveryAncestrySpec extends Specification implements BareGitRepoFixture {
                 new TaskContext(taskId, UntrustedText.tracker('Fix'), UntrustedText.tracker('Body'), []),
                 TaskStart.commit(cloneDir, 'HEAD'),
                 TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('implement'))
+                StartStates.at('implement'))
     }
 
     /** Whether the branch of {@code taskId} reads as delivered, through the classification's own source. */
@@ -74,7 +74,7 @@ class DeliveryAncestrySpec extends Specification implements BareGitRepoFixture {
                 ])
         HostRoundPersistence.over(runner, worktree, 'PROJ-1', ClaimEpochSource.NONE)
                 .persist('PROJ-1', RoundStates.recorded(trace.key()), trace)
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         repository.finishCleanup('PROJ-1')
         def merge = runner.run(cloneDir, '-c', 'user.email=a@b.c', '-c', 'user.name=a',
                 'merge', mergeMode, '-m', 'Merge PR: PROJ-1', 'gnomish/PROJ-1')

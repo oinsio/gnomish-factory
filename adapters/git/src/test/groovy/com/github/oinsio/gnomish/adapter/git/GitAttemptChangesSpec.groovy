@@ -10,7 +10,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.verification.ChangeKind
 import com.github.oinsio.gnomish.domain.verification.ChangedPath
@@ -55,7 +55,7 @@ class GitAttemptChangesSpec extends Specification implements BareGitRepoFixture 
         new GitObjectsTaskRepository(GitObjects.open(clone.resolve('.git'), Files.createDirectories(tempDir.resolve('index'))),
                 runner, clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE)
                 .createTask(context, TaskStart.commit(clone, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
         addConvergedOrigin(clone, tempDir)
         worktree = tempDir.resolve('worktree')
         gitOutput(clone, 'worktree', 'add', worktree.toString(), BRANCH)

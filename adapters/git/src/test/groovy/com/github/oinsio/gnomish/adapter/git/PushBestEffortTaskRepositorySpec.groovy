@@ -10,7 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -46,7 +46,7 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         String recorded = null
 
         when:
-        repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
+        repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('work'))
 
         then:
         1 * delegate.createTask(_, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), _) >> {
@@ -62,7 +62,7 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         String recorded = null
 
         when:
-        repository.appendDecision(TASK_ID, new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK), TaskState.atStageStart('work'))
+        repository.appendDecision(TASK_ID, new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK), StartStates.at('work'))
 
         then:
         1 * delegate.appendDecision(TASK_ID, _, _) >> {
@@ -81,10 +81,10 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         String recorded = null
 
         when:
-        repository.approveCheckpoint(TASK_ID, gate, TaskState.atStageStart('next'))
+        repository.approveCheckpoint(TASK_ID, gate, StartStates.at('next'))
 
         then:
-        1 * delegate.approveCheckpoint(TASK_ID, gate, TaskState.atStageStart('next')) >> {
+        1 * delegate.approveCheckpoint(TASK_ID, gate, StartStates.at('next')) >> {
             recorded = commitOnTaskBranch('approved')
         }
         remoteTip() == Optional.of(recorded)
@@ -99,10 +99,10 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         String recorded = null
 
         when:
-        repository.resumeFrom(TASK_ID, TaskState.atStageStart('work'))
+        repository.resumeFrom(TASK_ID, StartStates.at('work'))
 
         then:
-        1 * delegate.resumeFrom(TASK_ID, TaskState.atStageStart('work')) >> {
+        1 * delegate.resumeFrom(TASK_ID, StartStates.at('work')) >> {
             recorded = commitOnTaskBranch('resumed')
         }
         remoteTip() == Optional.of(recorded)
@@ -115,7 +115,7 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         String recorded = null
 
         when:
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Paused(TaskState.atStageStart('work'), FinalContextFixture.ANY, 'work'), TrackerWrite.OWED)
+        repository.recordOutcome(TASK_ID, new TaskOutcome.Paused(StartStates.at('work'), FinalContextFixture.ANY, 'work'), TrackerWrite.OWED)
 
         then:
         1 * delegate.recordOutcome(TASK_ID, _, TrackerWrite.OWED) >> {
@@ -132,7 +132,7 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         String recorded = null
 
         when:
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Escalated(TaskState.atStageStart('work'), FinalContextFixture.ANY,
+        repository.recordOutcome(TASK_ID, new TaskOutcome.Escalated(StartStates.at('work'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
                     UntrustedText.agent('yes'),
                     UntrustedText.agent('no')

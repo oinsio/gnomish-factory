@@ -5,7 +5,6 @@ import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -18,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
@@ -25,6 +25,7 @@ import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -50,7 +51,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
     ScriptedExecutor executor = new ScriptedExecutor([completedRound()])
 
     TaskRecord record = freshRecord()
-    TaskState recordedState = TaskState.atStageStart('build')
+    TaskState recordedState = StartStates.at('build')
     Optional<PendingVerification> pending = Optional.empty()
     /** FR6 of make-run-headless: a console a resume may print to but never read from. */
     ScriptedConsoleIO console = new ScriptedConsoleIO() {
@@ -66,7 +67,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         support.persistence() >> new InMemoryAttemptPersistence()
         support.workspace() >> new FakeWorkspace()
         support.pieces(_, _) >> null
-        support.readFinalState() >> TaskState.atStageStart('build')
+        support.readFinalState() >> StartStates.at('build')
         support.readTaskJson() >> { record }
         support.readStateOrInitial(_) >> { recordedState }
         support.pendingVerification() >> { pending }
@@ -385,7 +386,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         1 * support.disposeExistingEnvironment()
 
         then:
-        1 * taskRepository.resumeFrom('PROJ-1', TaskState.atStageStart('build'))
+        1 * taskRepository.resumeFrom('PROJ-1', StartStates.at('build'))
         0 * taskRepository.approveCheckpoint(_, _, _)
         0 * taskRepository.appendDecision(_, _, _)
 

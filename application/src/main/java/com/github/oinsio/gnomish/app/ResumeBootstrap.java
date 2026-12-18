@@ -2,8 +2,8 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.git.BasePin;
 import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch;
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import java.nio.file.Path;
 import org.jspecify.annotations.Nullable;

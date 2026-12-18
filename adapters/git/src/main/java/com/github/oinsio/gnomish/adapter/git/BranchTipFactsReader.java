@@ -12,6 +12,8 @@ import com.github.oinsio.gnomish.domain.branch.EnvelopeStatus;
 import com.github.oinsio.gnomish.domain.branch.RecordedTerminal;
 import com.github.oinsio.gnomish.domain.branch.TipRelation;
 import com.github.oinsio.gnomish.domain.engine.Position;
+import com.github.oinsio.gnomish.domain.engine.StageVisit;
+import com.github.oinsio.gnomish.domain.engine.VisitOpening;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
 import java.util.Objects;
@@ -33,9 +35,16 @@ import org.jspecify.annotations.Nullable;
  * parsing happens — how a git invocation's outcome is classified as absence versus infrastructure
  * is the tip source's own concern.
  *
+ * <p>The visit opening is read off the same commit's {@code state.json}. A state file that records
+ * no visit is a legacy record, and this is the one place its opening is inferred: no round and a
+ * decision recorded read as a visit a decision opened (design D4 of model-task-run-aggregate), the
+ * rule the classifier applied before the visit was recorded. The legacy arm is the exemption design
+ * D12 grants in {@code VisitRecordBoundarySpec}, removed by the change that raises the state file
+ * version.
+ *
  * <p>Implements FR1, FR3, FR13, FR15, NFR-R2 of harden-task-branch-contract; FR11 of
  * make-checkpoint-gate-durable (the recorded position, read from the same commit's {@code
- * state.json}); FR13, NFR-S2 of tighten-spec-contract.
+ * state.json}); FR13, NFR-S2 of tighten-spec-contract; FR3, FR4 of model-task-run-aggregate.
  */
 public final class BranchTipFactsReader {
 
@@ -88,6 +97,7 @@ public final class BranchTipFactsReader {
         Optional<TaskJsonDto> task = Optional.empty();
         Optional<StateJsonDto> state = Optional.empty();
         Optional<Position> position = Optional.empty();
+        StageVisit visit = StageVisit.UNRECORDED;
 
         EnvelopeStatus taskEnvelope;
         try {
@@ -103,11 +113,16 @@ public final class BranchTipFactsReader {
             // Mapped inside the guard: a position the domain refuses (a blank stage name) makes the
             // envelope unreadable rather than a throw (NFR-R2). FR11 of make-checkpoint-gate-durable.
             position = state.map(StateJsonDto::position).map(StateJsonMapper::fromPosition);
+            // So is a visit the state mapper refuses (FR4 of model-task-run-aggregate).
+            visit = state.map(StateJsonDto::visit)
+                    .map(StateJsonMapper::fromVisit)
+                    .orElse(StageVisit.UNRECORDED);
             stateEnvelope = statusOf(stateJson.isPresent());
         } catch (RuntimeException e) {
             stateEnvelope = faultOf(e);
         }
 
+        boolean rounds = state.map(dto -> isNotEmpty(dto.attempts())).orElse(false);
         return new BranchTipFacts(
                 taskEnvelope,
                 stateEnvelope,
@@ -115,10 +130,24 @@ public final class BranchTipFactsReader {
                         .map(BranchTipFactsReader::terminalOf)
                         .orElse(RecordedTerminal.NONE),
                 position,
-                state.map(dto -> isNotEmpty(dto.attempts())).orElse(false),
-                task.map(dto -> isNotEmpty(dto.decisions())).orElse(false),
+                rounds,
+                openingOf(
+                        visit,
+                        rounds,
+                        task.map(dto -> isNotEmpty(dto.decisions())).orElse(false)),
                 registeredCleanup,
                 relation);
+    }
+
+    /**
+     * The opening of {@code visit}; for a legacy record, which records none, the visit a decision
+     * opened when no round and a decision are recorded (design D4, D12 of model-task-run-aggregate).
+     */
+    private static VisitOpening openingOf(StageVisit visit, boolean roundsRecorded, boolean decisionsRecorded) {
+        if (visit.opening() == VisitOpening.UNRECORDED && !roundsRecorded && decisionsRecorded) {
+            return VisitOpening.DECIDED;
+        }
+        return visit.opening();
     }
 
     private static EnvelopeStatus statusOf(boolean present) {

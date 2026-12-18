@@ -21,7 +21,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
@@ -95,7 +95,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         def support = support()
         support.taskRepository().createTask(
                 new TaskContext(TASK, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+                TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         support
     }
 
@@ -134,7 +134,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
     def "a resume from a recorded park lands the denials commit before the box goes and before the resume commit"() {
         given: 'a parked task whose earlier process kept a box with an unreported denial'
         def support = createdTask()
-        support.recordPark(new TaskOutcome.Paused(TaskState.atStageStart('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.NONE)
+        support.recordPark(new TaskOutcome.Paused(StartStates.at('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.NONE)
         def parked = taskTip()
         keptBoxHoldingADenial()
 
@@ -142,7 +142,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         support.disposeExistingEnvironment()
         def afterSettlement = taskTip()
         def pushed = gitOutput(origin, 'rev-parse', 'refs/heads/gnomish/T-1').trim()
-        support.taskRepository().resumeFrom(TASK, TaskState.atStageStart('build'))
+        support.taskRepository().resumeFrom(TASK, StartStates.at('build'))
 
         then: 'the denials commit stands on the park and was the tip when the box was removed'
         subjectAt(afterSettlement) == ServiceCommitMessages.subject(TaskLifecycleEvent.INTERRUPTED_DENIALS)
@@ -250,7 +250,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
     def "a delivered task's kept guard is reported in one coded line, no commit is written, and the box goes"() {
         given: 'a delivered task, cleaned up, beside a kept box holding a denial'
         def support = createdTask()
-        support.completeAndDispose(new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY))
+        support.completeAndDispose(new TaskOutcome.Completed(StartStates.at('build'), FinalContextFixture.ANY))
         support.finishCleanup()
         def cleaned = taskTip()
         keptBoxHoldingADenial()

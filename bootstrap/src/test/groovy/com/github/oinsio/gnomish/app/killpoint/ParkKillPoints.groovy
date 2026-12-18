@@ -9,7 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -93,7 +93,7 @@ final class ParkKillPoints {
     private static void step(TakeKillPointWorld world, int index, EscalationReport escalation) {
         if (index == 0) {
             world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(
-                            TaskState.atStageStart('build'), FinalContextFixture.ANY, escalation), TrackerWrite.OWED)
+                            StartStates.at('build'), FinalContextFixture.ANY, escalation), TrackerWrite.OWED)
         } else if (index == 1) {
             world.tracker.park(world.ref, ParkReason.ESCALATION, REPORT)
         } else {

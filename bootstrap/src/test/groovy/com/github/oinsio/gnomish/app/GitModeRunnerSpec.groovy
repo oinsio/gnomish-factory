@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -49,7 +50,7 @@ class GitModeRunnerSpec extends Specification implements BareGitRepoFixture, App
     }
 
     private static TaskState initialState() {
-        TaskState.atStageStart('build')
+        StartStates.at('build')
     }
 
     /**

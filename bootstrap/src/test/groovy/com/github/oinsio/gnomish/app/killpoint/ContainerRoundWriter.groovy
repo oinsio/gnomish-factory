@@ -93,7 +93,7 @@ final class ContainerRoundWriter {
         def ports = new EnginePorts(HandAssembledCheckDispatch.routed(executor, world.definition, world.repoDir), new RecordingEventListener(), persistence,
                 VirtualTimeEquipment.on(clock), source.identity())
         new Engine().run(world.definition, context(),
-                TaskState.atStageStart(world.definition.stages().first().name()),
+                TaskState.atStart(world.definition),
                 new DirectoryWorkspace(Files.createTempDirectory(root, 'workspace')), ports)
     }
 

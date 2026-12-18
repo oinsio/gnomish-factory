@@ -8,8 +8,9 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.Stop
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import java.time.Instant
 
@@ -98,9 +99,10 @@ class HostPendingPollKillPointSpec extends HostPendingPollSpecBase {
         given: 'the build stage passed; the test stage\'s round registered its snapshot'
         def check = gate(server)
         def world = world([check], 'build', 'test')
-        world.roundCommit(TaskState.atStageStart('build').recordPassAndAdvance(AttemptRecords.of(0,
+        def buildTest = PassPipelines.auto('build', 'test')
+        world.roundCommit(StartStates.at('build').recordPassAndAdvance(AttemptRecords.of(0,
                 AttemptRecord.Result.PASSED, Instant.parse('2026-11-12T08:00:00Z'), [], ExecutorUsage.none(), [],
-                Stop.none()), new Position.AtStage('test'), ExecutorVersions.none()))
+                Stop.none()), buildTest.findStage('build'), buildTest, ExecutorVersions.none()))
         def cell = killAfterSnapshot(world.ownGit, world.worktree, TASK, 'test', 0)
         def snapshot = commitOf(world.repoDir, registerRef(TASK))
         if (recorded) {

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -69,7 +70,7 @@ class PassFindingsFeedbackSpec extends Specification {
 
         when:
         def outcome = new Engine().run(pipeline(), new TaskContext('TASK-1', UntrustedText.tracker('t'),
-                UntrustedText.tracker('b'), []), TaskState.atStageStart('build'), new FakeWorkspace(), ports())
+                UntrustedText.tracker('b'), []), StartStates.at('build'), new FakeWorkspace(), ports())
 
         then: 'the first attempt records the pass with both warnings, in the order written'
         def first = outcome.finalState().attempts()[0].checkResults()

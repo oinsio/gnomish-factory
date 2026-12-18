@@ -20,6 +20,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -82,7 +83,7 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
      * impossible-state scenario can empty it (FR1 of fix-envelope-medium).
      */
     Closure<Optional<TaskState>> stateRead = {
-        Optional.of(TaskState.atStageStart('build'))
+        Optional.of(StartStates.at('build'))
     }
 
     private GitModeRunner runner() {
@@ -104,7 +105,7 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
 
         when:
         runner.run(new RunOrder(cloneDir, null, completingPipeline(), false),
-                context(), TaskState.atStageStart('build'))
+                context(), StartStates.at('build'))
 
         then:
         attached.size() == 1
@@ -122,7 +123,7 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
         System.out = new PrintStream(captured, true, 'UTF-8')
         try {
             runner().run(new RunOrder(cloneDir, base, completingPipeline(), false),
-                    context(), TaskState.atStageStart('build'))
+                    context(), StartStates.at('build'))
         } finally {
             System.out = originalOut
         }
@@ -233,7 +234,7 @@ class GitModeRunnerFreshRunSpec extends Specification implements RunChainFakes, 
                 new TaskGit(store, branches, worktrees, new ClaimEpochBook()), registeredClone, liveConsole())
 
         when:
-        runner.run(new RunOrder(cloneDir, null, completingPipeline(), false), context(), TaskState.atStageStart('build'))
+        runner.run(new RunOrder(cloneDir, null, completingPipeline(), false), context(), StartStates.at('build'))
 
         then:
         def stop = thrown(RunParkedException)

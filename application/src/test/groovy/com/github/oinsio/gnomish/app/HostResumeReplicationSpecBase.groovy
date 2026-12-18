@@ -12,10 +12,10 @@ import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import java.nio.file.Files
 import java.nio.file.Path
@@ -70,7 +70,7 @@ abstract class HostResumeReplicationSpecBase extends Specification implements Ru
         worktrees.salvage(_) >> Stub(WorktreeSalvager)
         store.taskRepository(_) >> lifecycleStore
         store.attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
-        store.readRecordedState(_, _) >> Optional.of(TaskState.atStageStart('build'))
+        store.readRecordedState(_, _) >> Optional.of(StartStates.at('build'))
         tracker.fetchTask(_) >> heldByUs()
     }
 

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
@@ -90,7 +91,7 @@ class ExecutorVersionPinSpec extends Specification {
         passes(1)
 
         when:
-        new Engine().run(pipeline('build'), CONTEXT, TaskState.atStageStart('build'), new FakeWorkspace(), ports(acmeOnBuild('1')))
+        new Engine().run(pipeline('build'), CONTEXT, StartStates.at('build'), new FakeWorkspace(), ports(acmeOnBuild('1')))
 
         then:
         persistence.entries.size() == 1
@@ -103,7 +104,7 @@ class ExecutorVersionPinSpec extends Specification {
         passes(2)
 
         when:
-        new Engine().run(pipeline('build', 'review'), CONTEXT, TaskState.atStageStart('build'), new FakeWorkspace(), ports(acmeOnBuild('1')))
+        new Engine().run(pipeline('build', 'review'), CONTEXT, StartStates.at('build'), new FakeWorkspace(), ports(acmeOnBuild('1')))
 
         then: 'the review round recorded only its own attempts and the pin from build'
         def review = persistence.entries.last().state
@@ -132,8 +133,8 @@ class ExecutorVersionPinSpec extends Specification {
     def "a changed describe after a decision reset escalates PipelineMismatch before any round"() {
         given: 'a task whose build round pinned acme at 1, then parked and was reset by a human return'
         passes(1)
-        new Engine().run(pipeline('build', 'review'), CONTEXT, TaskState.atStageStart('build'), new FakeWorkspace(), ports(acmeOnBuild('1')))
-        def reset = persistence.entries.last().state.resetAttempts()
+        new Engine().run(pipeline('build', 'review'), CONTEXT, StartStates.at('build'), new FakeWorkspace(), ports(acmeOnBuild('1')))
+        def reset = persistence.entries.last().state.decided()
         def written = persistence.entries.size()
         passes(1)
 
@@ -182,17 +183,20 @@ class ExecutorVersionPinSpec extends Specification {
 
         where:
         rewrite | position | transition
-        'advanceTo' | new Position.AtStage('build') | { TaskState s ->
-            s.advanceTo(new Position.AtStage('review'))
+        'completed' | new Position.PipelineEnd() | { TaskState s ->
+            s.completed()
         }
-        'resetAttempts' | new Position.AtStage('build') | { TaskState s ->
-            s.resetAttempts()
+        'decided' | new Position.AtStage('build') | { TaskState s ->
+            s.decided()
+        }
+        'resumed' | new Position.AtStage('build') | { TaskState s ->
+            s.resumed()
         }
         'startOfStage' | new Position.AtStage('build') | { TaskState s ->
             s.startOfStage()
         }
-        'approveGate' | new Position.AwaitingApproval('build') | { TaskState s ->
-            s.approveGate(pipeline('build', 'review'))
+        'approved' | new Position.AwaitingApproval('build') | { TaskState s ->
+            s.approved(pipeline('build', 'review'))
         }
     }
 }

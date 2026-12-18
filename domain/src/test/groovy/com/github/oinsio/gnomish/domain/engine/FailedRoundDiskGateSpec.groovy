@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -72,7 +73,7 @@ class FailedRoundDiskGateSpec extends Specification {
         'instructions.md', [
             VerifyChecks.command('./gradlew test')
         ], new AutonomyLimits(1), AdvancementMode.AUTO)
-        new Engine().run(new PipelineDefinition('1', new AutonomyLimits(1), [stage]), CONTEXT, TaskState.atStageStart('build'),
+        new Engine().run(new PipelineDefinition('1', new AutonomyLimits(1), [stage]), CONTEXT, StartStates.at('build'),
         new FakeWorkspace(), ports)
     }
 

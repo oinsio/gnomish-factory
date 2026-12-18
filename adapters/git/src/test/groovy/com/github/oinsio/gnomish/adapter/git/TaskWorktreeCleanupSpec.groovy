@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -33,7 +34,7 @@ class TaskWorktreeCleanupSpec extends Specification implements BareGitRepoFixtur
     Path cloneDir
 
     private static TaskState sampleState() {
-        TaskState.atStageStart('build')
+        StartStates.at('build')
     }
 
     def setup() {

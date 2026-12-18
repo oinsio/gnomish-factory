@@ -18,6 +18,7 @@ import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -63,7 +64,7 @@ trait SeededCloneFixture implements BareGitRepoFixture, RegisteredBranchFixture 
         new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock()).createTask(
                 new TaskContext(taskId, UntrustedText.tracker(title), UntrustedText.tracker('Body'), []),
                 TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('implement'))
+                StartStates.at('implement'))
         registerTip(cloneDir, taskId)
         def worktree = worktreeFor(taskId)
         def persistence = HostRoundPersistence.over(runner, worktree, taskId, ClaimEpochSource.NONE)

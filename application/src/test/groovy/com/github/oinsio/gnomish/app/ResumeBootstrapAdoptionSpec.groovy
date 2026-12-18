@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -12,9 +11,10 @@ import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.domain.branch.BranchShape
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Path
 import spock.lang.Specification
 
@@ -126,7 +126,7 @@ class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes
         def support = Mock(SandboxRunSupport) {
             taskRepository() >> boxStore
             readTaskJson() >> recordWith(new RecordedOutcome.Completed())
-            readStateOrInitial(_) >> TaskState.atStageStart('build')
+            readStateOrInitial(_) >> StartStates.at('build')
         }
         def console = new ScriptedConsoleIO()
         def runner = new ContainerResumeRunner(

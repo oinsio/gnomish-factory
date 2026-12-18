@@ -12,10 +12,10 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -49,7 +49,7 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
         commitAll(cloneDir)
         registeredClone = RegisteredCloneFixture.registered(tempDir.resolve('home'), cloneDir)
         repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-        repository.createTask(new TaskContext('PROJ-1', UntrustedText.tracker('Fix the thing'), UntrustedText.tracker('Body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(new TaskContext('PROJ-1', UntrustedText.tracker('Fix the thing'), UntrustedText.tracker('Body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         registerTip(cloneDir, 'PROJ-1')
     }
 
@@ -165,7 +165,7 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
         new GitTaskRepository(runner, registeredClone, held, new VirtualClock())
                 .createTask(new TaskContext('PROJ-2', UntrustedText.tracker('Fix the other thing'), UntrustedText.tracker('Body'), []),
                 TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('implement'))
+                StartStates.at('implement'))
 
         expect:
         allRevisions('PROJ-2').every { pair ->
@@ -205,7 +205,7 @@ class BranchTipSourceSpec extends Specification implements BareGitRepoFixture, R
                 ])
         persistence.persist('PROJ-1', RoundStates.recorded(trace.key()), trace)
         registerTip(cloneDir, 'PROJ-1')
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         registerTip(cloneDir, 'PROJ-1')
         repository.finishCleanup('PROJ-1')
         registerTip(cloneDir, 'PROJ-1')

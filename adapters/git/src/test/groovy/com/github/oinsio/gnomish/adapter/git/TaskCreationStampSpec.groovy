@@ -8,7 +8,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -50,7 +50,7 @@ class TaskCreationStampSpec extends Specification implements BareGitRepoFixture 
         commitAll(clone)
         def registered = RegisteredCloneFixture.registered(tempDir.resolve('home'), clone)
         new GitTaskRepository(runner, registered, ClaimEpochSource.NONE, clock).createTask(context('HOST-1'),
-                TaskStart.commit(clone, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+                TaskStart.commit(clone, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         createdAt(gitOutput(clone, 'show', 'gnomish/HOST-1:' + EnvelopePaths.TASK_JSON_PATH))
     }
 
@@ -67,7 +67,7 @@ class TaskCreationStampSpec extends Specification implements BareGitRepoFixture 
                 clock,
                 ClaimEpochSource.NONE)
         repository.createTask(context('ENV-1'), TaskStart.commit(bare, 'refs/heads/base'),
-                new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT), TaskState.atStageStart('implement'))
+                new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT), StartStates.at('implement'))
         createdAt(gitOutput(bare, 'show', 'refs/heads/gnomish/ENV-1:' + EnvelopePaths.TASK_JSON_PATH))
     }
 

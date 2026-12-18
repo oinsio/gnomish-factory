@@ -3,7 +3,6 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.RecordedDecision
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply
 import com.github.oinsio.gnomish.app.port.tracker.InstanceId
@@ -11,8 +10,9 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
@@ -55,13 +55,14 @@ class AnsweredTipRedriveSpec extends Specification {
                 outcome, null, Path.of('/tmp/unused'), new BranchAdoption.AlreadyLocal('PROJ-1'), 'base-commit', false, BasePin.UNPINNED)
     }
 
-    // NFR-R1, D12 step 5: an Answered tip with the arbiter's decision last re-posts its note from the clone's branch read
+    // NFR-R1, D12 step 5: an Answered tip with the arbiter's decision last re-posts its note from the clone's branch read;
+    // the tip's visit a decision opened (D4 of model-task-run-aggregate; the live decision commit records it from task 6.4)
     def "NFR-R1: an Answered tip with the arbiter's decision last re-posts its advisory note"() {
         given:
         tracker.collectDecisions(REF) >> []
 
         when:
-        AnsweredTipRedrive.settle(order(), store, tip([ARBITERS]), TaskState.atStageStart('build'))
+        AnsweredTipRedrive.settle(order(), store, tip([ARBITERS]), StartStates.at('build').decided())
 
         then:
         1 * store.lastDecision(Path.of('/tmp/gnomish-clone'), 'PROJ-1') >> Optional.of(new RecordedDecision(ARBITERS, 1, COMMIT))
@@ -77,7 +78,7 @@ class AnsweredTipRedriveSpec extends Specification {
         ]
 
         when:
-        AnsweredTipRedrive.settle(order(), store, tip([HUMANS]), TaskState.atStageStart('build'))
+        AnsweredTipRedrive.settle(order(), store, tip([HUMANS]), StartStates.at('build'))
 
         then:
         1 * tracker.acknowledgeDecision(REF, _)
@@ -88,7 +89,7 @@ class AnsweredTipRedriveSpec extends Specification {
     // FR12, NFR-R1: a tip with an outcome, or with no decision, owes neither and asks the tracker nothing
     def "NFR-R1: a tip with #label owes nothing and reads nothing"() {
         when:
-        AnsweredTipRedrive.settle(order(), store, branch, TaskState.atStageStart('build'))
+        AnsweredTipRedrive.settle(order(), store, branch, StartStates.at('build'))
 
         then:
         0 * tracker._

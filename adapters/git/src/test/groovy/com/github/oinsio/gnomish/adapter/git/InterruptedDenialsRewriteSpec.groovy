@@ -28,6 +28,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -55,7 +56,7 @@ class InterruptedDenialsRewriteSpec extends Specification implements BareGitRepo
     static final Denial DENIAL = new Denial(new Finding('egress denied: paste.example.com:443', null, null),
     new DenialIdentity('0123456789abcdef0123456789abcdef', '7'))
     static final Position.AwaitingApproval GATE = new Position.AwaitingApproval('implement')
-    static final TaskState STAGE = TaskState.atStageStart('implement')
+    static final TaskState STAGE = StartStates.at('implement')
 
     @TempDir
     Path tempDir

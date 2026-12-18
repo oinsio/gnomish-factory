@@ -8,8 +8,9 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.Stop
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import java.time.Instant
 
@@ -101,7 +102,8 @@ class ContainerPendingPollKillPointSpec extends ContainerPendingPollSpecBase {
         def build = kill.killAfterSnapshot('build', 0)
         def passed = AttemptRecords.identified(TASK, 'build', build.opened(), 0, AttemptRecord.Result.PASSED,
                 Instant.parse('2026-11-12T08:00:00Z'), [], ExecutorUsage.none(), [], Stop.none())
-        kill.close(build, TaskState.atStageStart('build').recordPassAndAdvance(passed, new Position.AtStage('test'),
+        def buildTest = PassPipelines.auto('build', 'test')
+        kill.close(build, StartStates.at('build').recordPassAndAdvance(passed, buildTest.findStage('build'), buildTest,
                 ExecutorVersions.none()), 0, 'build')
         def cell = kill.killAfterSnapshot('test', 0)
         def snapshot = commitOf(world.repoDir, registerRef(TASK))

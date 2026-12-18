@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.gitobjects.MissingObjectException;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
@@ -93,7 +94,8 @@ final class ContainerTipReader {
     }
 
     /**
-     * The recorded state at the branch tip, or the initial state at {@code firstStage} when no
+     * The recorded state at the branch tip, or the start state of {@code definition} ({@link
+     * TaskState#atStart(PipelineDefinition)}, design D5 of model-task-run-aggregate) when no
      * round ever persisted one — a task killed during its very first round has only the creation
      * commit's {@code task.json} on the branch (FR6).
      *
@@ -105,11 +107,11 @@ final class ContainerTipReader {
      * twin {@code HostResumeMechanics#readFinalState} narrows the same way, on {@code
      * NoSuchFileException}, and likewise logs nothing on its legal arm.
      */
-    TaskState readStateOrInitial(String firstStage) {
+    TaskState readStateOrInitial(PipelineDefinition definition) {
         try {
             return readFinalState();
         } catch (MissingObjectException absent) {
-            return TaskState.atStageStart(firstStage);
+            return TaskState.atStart(definition);
         }
     }
 

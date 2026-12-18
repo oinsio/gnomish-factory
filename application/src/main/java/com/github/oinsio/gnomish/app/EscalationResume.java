@@ -18,10 +18,12 @@ import org.jspecify.annotations.Nullable;
  * The one place a {@code run} resume decision becomes a {@link RunnerOutcomeLoop.Resumption}
  * (design D2, D7 of make-run-headless): the operator's {@code --decision}, or its absence, meets
  * the recorded {@code Escalated} outcome here and nowhere else. A decision is appended to the task
- * context (author {@code operator}, the current stage, now) and the attempts are reset; no decision
- * resets the attempts alone — an infrastructure fix needs no message (FR3, FR4). Either way {@link
- * #land} writes the result before the engine runs: the decision commit, or the resumed commit —
- * never a reset held in memory (FR7 of make-checkpoint-gate-durable). A {@code
+ * context (author {@code operator}, the current stage, now) and the state goes through the decision
+ * transition, {@link com.github.oinsio.gnomish.domain.engine.TaskState#decided}; no decision goes
+ * through the resume transition, {@link com.github.oinsio.gnomish.domain.engine.TaskState#resumed}
+ * — an infrastructure fix needs no message (FR3, FR4; FR6 of model-task-run-aggregate). Either way
+ * {@link #land} writes the result before the engine runs: the decision commit, or the resumed
+ * commit — never a reset held in memory (FR7 of make-checkpoint-gate-durable). A {@code
  * DecisionNeeded} report resumed without a decision is refused: the question is restated on the
  * console after the task's decisions (D17 of add-decision-arbiter) and with its return-path line and {@link DecisionRequiredException} leaves the process at
  * exit 10, no attempt burned, nothing written (FR4). A {@code PipelineMismatch} cannot be resumed
@@ -80,8 +82,10 @@ public final class EscalationResume {
             throw new DecisionRequiredException(escalated, returnPath);
         }
         var finalState = escalated.finalState();
-        var resumedContext = decision == null ? context : appendDecision(context, escalated, decision);
-        return new RunnerOutcomeLoop.Resumption(resumedContext, finalState.resetAttempts());
+        if (decision == null) {
+            return new RunnerOutcomeLoop.Resumption(context, finalState.resumed());
+        }
+        return new RunnerOutcomeLoop.Resumption(appendDecision(context, escalated, decision), finalState.decided());
     }
 
     /**

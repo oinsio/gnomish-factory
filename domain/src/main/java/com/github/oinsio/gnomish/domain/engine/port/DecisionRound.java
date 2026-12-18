@@ -62,7 +62,7 @@ public interface DecisionRound {
      *
      * @param taskId the task the decision belongs to; never blank
      * @param decision the decision the consult made, built by the one decision builder; never null
-     * @param reset the state the answered stage continues from — {@link TaskState#resetAttempts()} of
+     * @param reset the state the answered stage continues from — {@link TaskState#decided()} of
      *     the state the asking round was committed in; never null
      */
     void record(String taskId, Decision decision, TaskState reset);

@@ -13,7 +13,7 @@ import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.Workspace
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
@@ -51,7 +51,7 @@ class VerificationBoxWorld implements BareGitRepoFixture {
                 OwnershipMode.MANUAL, ClaimEpochSource.NONE)
         support.taskRepository().createTask(
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskStart.commit(project, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
+                TaskStart.commit(project, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('work'))
         // The branch's first push needs no origin; project identity is derived from the URL added after it.
         addRemote(project, 'origin', 'https://example.invalid/org/verification-box-project.git')
         checks = support.pieces(null, TestLaws.empty()).checkEnvironments()

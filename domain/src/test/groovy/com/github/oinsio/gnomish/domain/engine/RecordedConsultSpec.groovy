@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 import spock.lang.Specification
@@ -153,7 +154,7 @@ class RecordedConsultSpec extends Specification {
         given:
         def record = AttemptRecords.of(0,
                 AttemptRecord.Result.DECISION_NEEDED, AT, [], ExecutorUsage.none(), [], REQUEST.consulted(cannot()))
-        def state = TaskState.atStageStart(AttemptRecords.STAGE).recordConsultedRound(record, ExecutorVersions.none())
+        def state = StartStates.at(AttemptRecords.STAGE).recordConsultedRound(record, ExecutorVersions.none())
 
         when:
         def report = StopEscalation.recorded(state).get() as EscalationReport.DecisionNeeded

@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Clock
@@ -70,8 +71,9 @@ class EscalationResumeSpec extends Specification {
         when:
         def resumption = resume.decide(new TaskOutcome.Escalated(BURNED, CONTEXT, report), decision)
 
-        then: 'the state keeps its position, with the attempts reset'
-        resumption.state() == BURNED.resetAttempts()
+        then: 'the state keeps its position, with the attempts reset, in the visit the decision or the bare return opens'
+        resumption.state() == (decision == null ? BURNED.resumed() : BURNED.decided())
+        resumption.state().visit().opening() == (decision == null ? VisitOpening.RESUMED : VisitOpening.DECIDED)
         resumption.state().attemptsUsed() == 0
         resumption.state().position() == new Position.AtStage('build')
 
@@ -178,8 +180,8 @@ class EscalationResumeSpec extends Specification {
         EscalationResume.land(repository, 'manual-1', resumption, decision)
 
         then:
-        appends * repository.appendDecision('manual-1', new Decision('patch in place', 'build', 'operator', NOW, DecisionScope.TASK), BURNED.resetAttempts())
-        resumes * repository.resumeFrom('manual-1', BURNED.resetAttempts())
+        appends * repository.appendDecision('manual-1', new Decision('patch in place', 'build', 'operator', NOW, DecisionScope.TASK), BURNED.decided())
+        resumes * repository.resumeFrom('manual-1', BURNED.resumed())
         0 * repository._
 
         where:

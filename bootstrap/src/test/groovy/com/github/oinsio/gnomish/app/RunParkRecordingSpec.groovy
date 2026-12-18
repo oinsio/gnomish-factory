@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -100,7 +101,7 @@ class RunParkRecordingSpec extends Specification implements BareGitRepoFixture, 
     // Scenario: cli/manual-run / A run park carries no pending tracker write
     def "FR1, FR10: a fresh host run that escalates records the park and exits 10"() {
         when:
-        freshRunner().run(new RunOrder(cloneDir, null, ParkPipelines.escalating(), false), context('PARK-1'), TaskState.atStageStart('build'))
+        freshRunner().run(new RunOrder(cloneDir, null, ParkPipelines.escalating(), false), context('PARK-1'), StartStates.at('build'))
 
         then:
         def stop = thrown(RunParkedException)
@@ -112,7 +113,7 @@ class RunParkRecordingSpec extends Specification implements BareGitRepoFixture, 
     // Scenario: cli/manual-run / A checkpoint ends the process with its resume command
     def "FR2, FR10: a fresh host run that reaches a checkpoint records the park and exits 11"() {
         when:
-        freshRunner().run(new RunOrder(cloneDir, null, ParkPipelines.pausing(), false), context('PARK-2'), TaskState.atStageStart('build'))
+        freshRunner().run(new RunOrder(cloneDir, null, ParkPipelines.pausing(), false), context('PARK-2'), StartStates.at('build'))
 
         then:
         def stop = thrown(RunParkedException)
@@ -127,7 +128,7 @@ class RunParkRecordingSpec extends Specification implements BareGitRepoFixture, 
         given: 'a run killed at its escalation before the park was recorded — the interrupted-run shape'
         def order = new RunOrder(cloneDir, null, ParkPipelines.escalating(), false)
         when:
-        freshRunner(true).run(order, context('PARK-3'), TaskState.atStageStart('build'))
+        freshRunner(true).run(order, context('PARK-3'), StartStates.at('build'))
         then:
         thrown(RunKills.SimulatedKill)
         tipTask('PARK-3').outcome() == null
@@ -145,7 +146,7 @@ class RunParkRecordingSpec extends Specification implements BareGitRepoFixture, 
         given: 'a run killed at its first checkpoint before the park was recorded'
         def order = new RunOrder(cloneDir, null, ParkPipelines.pausing(), false)
         when:
-        freshRunner(true).run(order, context('PARK-4'), TaskState.atStageStart('build'))
+        freshRunner(true).run(order, context('PARK-4'), StartStates.at('build'))
         then:
         thrown(RunKills.SimulatedKill)
 

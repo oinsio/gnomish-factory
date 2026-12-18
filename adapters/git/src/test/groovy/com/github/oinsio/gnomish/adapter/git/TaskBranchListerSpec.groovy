@@ -25,6 +25,7 @@ import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
@@ -74,7 +75,7 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
                 new TaskContext(taskId, UntrustedText.tracker('T'), UntrustedText.tracker('B'), []),
                 TaskStart.commit(repo, 'HEAD'),
                 TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('implement'))
+                StartStates.at('implement'))
         registerTip(repo, taskId)
     }
 
@@ -93,7 +94,7 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
     /** Records one completed round on an existing task branch, so its tip classifies as in-flight. */
     private void recordRound(String taskId, String stage = 'implement') {
         def worktree = worktreeFor(registeredClone, taskId)
-        def state = TaskState.atStageStart(stage).recordQualityFailure(AttemptRecords.of(
+        def state = StartStates.at(stage).recordQualityFailure(AttemptRecords.of(
                         0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, [],
                         ExecutorUsage.none(), [], Stop.none()), ExecutorVersions.none())
         HostRoundPersistence.over(runner, worktree, taskId, ClaimEpochSource.NONE).persist(taskId, state,
@@ -290,14 +291,14 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         given: 'a delivered branch, a freshly created one, an in-flight one and a parked one'
         def repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
         createLocalTask('DELIVERED-1')
-        repository.recordOutcome('DELIVERED-1', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.recordOutcome('DELIVERED-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         repository.finishCleanup('DELIVERED-1')
         registerTip(cloneDir, 'DELIVERED-1')
         createTaskAtHead(registeredClone, 'FRESH-1')
         createLocalTask('FLIGHT-1')
         recordRound('FLIGHT-1')
         createLocalTask('PARKED-1')
-        repository.recordOutcome('PARKED-1', new TaskOutcome.Paused(TaskState.atStageStart('verify'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.recordOutcome('PARKED-1', new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
         registerTip(cloneDir, 'PARKED-1')
 
         when:

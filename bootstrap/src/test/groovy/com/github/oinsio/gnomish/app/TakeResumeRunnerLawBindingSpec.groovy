@@ -10,7 +10,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -33,8 +33,8 @@ class TakeResumeRunnerLawBindingSpec extends TakeResumeSpecBase {
     def "resumeWithoutDecision binds the resolved tip and runs the engine"() {
         given:
         def taskId = 'PROJ-1'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
         def resolved = gitOutput(cloneDir, 'rev-parse', "gnomish/${taskId}")
         def baseRefGit = Stub(BaseRefGit)
@@ -55,8 +55,8 @@ class TakeResumeRunnerLawBindingSpec extends TakeResumeSpecBase {
     def "resumeWithoutDecision parks INFRA and never runs the engine when the ref resolves nowhere"() {
         given:
         def taskId = 'PROJ-2'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
         def baseRefGit = Stub(BaseRefGit)
         baseRefGit.resolveForResume(cloneDir, _ as String, _) >> new ResumeBaseOutcome.Refused(UntrustedText.subprocess('gone'))
@@ -79,8 +79,8 @@ class TakeResumeRunnerLawBindingSpec extends TakeResumeSpecBase {
     def "resumeWithoutDecision releases the claim when a configured origin never answers"() {
         given:
         def taskId = 'PROJ-3'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
         def baseRefGit = Stub(BaseRefGit)
         baseRefGit.resolveForResume(cloneDir, _ as String, _) >> new ResumeBaseOutcome.Unavailable(UntrustedText.subprocess('no answer'))

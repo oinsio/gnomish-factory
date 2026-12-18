@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -36,7 +37,7 @@ class TakeEngineExecutionDescribeSpec extends Specification implements RunChainF
     Path worktree
 
     Tracker tracker = Mock(Tracker)
-    TaskState state = TaskState.atStageStart('build')
+    TaskState state = StartStates.at('build')
     LawBinding binding = LawBinding.atRevision(CLONE_DIR, GitObjects.HEAD)
     List mediums = []
     List assembledWith = []

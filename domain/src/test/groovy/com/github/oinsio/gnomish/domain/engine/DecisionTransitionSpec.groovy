@@ -41,7 +41,7 @@ class DecisionTransitionSpec extends DecisionTransitionSpecBase {
         def recorded = arbiter.recorded[0]
         recorded.taskId == 'TASK-1'
         recorded.persisted == 1
-        recorded.reset == persistence.entries[0].state.resetAttempts()
+        recorded.reset == persistence.entries[0].state.decided()
 
         and: 'the decision is the chosen option with its rationale, authored by the consult executor, answering the request'
         Decision decision = recorded.decision

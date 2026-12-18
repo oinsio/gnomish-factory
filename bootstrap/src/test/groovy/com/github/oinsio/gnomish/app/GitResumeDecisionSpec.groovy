@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 
@@ -39,7 +40,7 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         gitOutput(cloneDir, 'push', 'origin', 'HEAD:refs/heads/main')
         def taskId = 'PROJ-11'
         def branch = TaskIdSanitizer.branchName(taskId)
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
@@ -88,7 +89,7 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         def taskId = 'PROJ-16'
         def branch = TaskIdSanitizer.branchName(taskId)
         def pipeline = ParkPipelines.escalating()
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def spent = new TaskState(new Position.AtStage('build'), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         persistOneRound(taskId, spent)
         repository().recordOutcome(taskId, new TaskOutcome.Escalated(spent, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
@@ -123,8 +124,8 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         given:
         def taskId = 'PROJ-14'
         def branch = TaskIdSanitizer.branchName(taskId)
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [UntrustedText.agent('yes')])
         repository().recordOutcome(taskId, new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report), TrackerWrite.OWED)
@@ -152,7 +153,7 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         given:
         def taskId = 'PROJ-15'
         def branch = TaskIdSanitizer.branchName(taskId)
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def gateState = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         persistOneRound(taskId, gateState)
         repository().recordOutcome(taskId, new TaskOutcome.Paused(gateState, FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)

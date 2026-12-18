@@ -1,9 +1,9 @@
 package com.github.oinsio.gnomish.adapter.git
 
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -74,7 +74,7 @@ class PushBestEffortAttemptPersistenceSpec extends Specification implements Bare
         def git = new GitProcessRunner()
         def delegate = Mock(AttemptPersistence)
         def persistence = new PushBestEffortAttemptPersistence(delegate, new BestEffortClosingPush(git), cloneDir)
-        def state = TaskState.atStageStart('work')
+        def state = StartStates.at('work')
 
         when:
         persistence.persistPending('T-1', state)
@@ -100,7 +100,7 @@ class PushBestEffortAttemptPersistenceSpec extends Specification implements Bare
         def persistence = new PushBestEffortAttemptPersistence(delegate, new BestEffortClosingPush(git), cloneDir)
 
         when:
-        persistence.persistPending('T-1', TaskState.atStageStart('work'))
+        persistence.persistPending('T-1', StartStates.at('work'))
 
         then:
         1 * delegate.persistPending(_, _) >> {

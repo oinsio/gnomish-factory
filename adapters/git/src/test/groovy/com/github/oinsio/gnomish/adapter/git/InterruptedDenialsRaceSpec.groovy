@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -52,7 +53,7 @@ class InterruptedDenialsRaceSpec extends Specification implements BareGitRepoFix
     static final BasePin PIN = new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT)
     static final Denial DENIAL = new Denial(new Finding('egress denied: paste.example.com:443', null, null),
     new DenialIdentity('0123456789abcdef0123456789abcdef', '7'))
-    static final TaskState STAGE = TaskState.atStageStart('implement')
+    static final TaskState STAGE = StartStates.at('implement')
 
     @TempDir
     Path tempDir

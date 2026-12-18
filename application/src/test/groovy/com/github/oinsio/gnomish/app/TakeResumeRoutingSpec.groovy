@@ -11,7 +11,6 @@ import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -31,6 +30,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -38,6 +38,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
@@ -75,7 +76,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     Path worktree
 
     /** The state.json a scenario wants read back; assignable, since setup() stubs the port once. */
-    TaskState recordedState = TaskState.atStageStart('build')
+    TaskState recordedState = StartStates.at('build')
 
     /**
      * How the state.json read behaves — a closure rather than a value, so a scenario can make the
@@ -155,7 +156,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         store.readTaskRecord(_, _) >> Optional.empty()
         tracker.fetchTask(_) >> heldByUs()
         branches.readDelivered(_, _) >> new DeliveredBranchState(
-                new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskState.atStageStart('build'))
+                new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), StartStates.at('build'))
 
         when:
         def result = resume(resumeChain(executor))
@@ -367,6 +368,37 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         result instanceof TakeResult.Delivered
     }
 
+    // FR3 of model-task-run-aggregate (design D4): the tip a bare return left — a visit opened
+    // resumed, no round, a decision from an earlier visit — is Created now, not Answered, and the
+    // pickup takes the same route either way: the recorded stage resumes, with the branch's
+    // decision neither appended again nor acknowledged again.
+    // Scenario: lifecycle/task-branch-contract / The corrected state takes the same resume route
+    def "a #label tip resumes at the recorded stage"() {
+        given:
+        def executor = new ScriptedExecutor([completedRound()])
+        recordedState = state
+        store.readTaskRecord(_, _) >> Optional.of(recordWithDecision('an earlier answer'))
+        tracker.fetchTask(_) >> heldByUs()
+        tracker.collectDecisions(REF) >> []
+
+        when:
+        def run = new RunOrder(CLONE_DIR, null, completingPipeline(), false)
+        def result = resumeChain(executor).resumeExisting(takeOrder(heldByUs(), tracker, run), shape)
+
+        then: 'the engine ran the recorded stage'
+        executor.requests.first().stage().name() == 'build'
+        result instanceof TakeResult.Delivered
+
+        and: 'the decision on the branch is neither appended nor acknowledged again'
+        0 * lifecycleStore.appendDecision(_, _, _)
+        0 * tracker.acknowledgeDecision(_, _)
+
+        where:
+        label | shape | state
+        'Created (a bare return\'s visit, an older decision)' | new BranchShape.Created() | StartStates.at('build').resumed()
+        'Answered (a decision\'s visit)' | new BranchShape.Answered() | StartStates.at('build').decided()
+    }
+
     // FR9, FR12, D3: with a reply present the decision is acknowledged on the tracker and appended
     // to the task's own decision history (author "tracker" — it came from a comment, not a
     // console), then the engine resumes carrying it.
@@ -415,7 +447,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         result instanceof TakeResult.Delivered
 
         and: 'FR7 of make-checkpoint-gate-durable: the reset lands through the resumed write first'
-        1 * lifecycleStore.resumeFrom('PROJ-1', recordedState.resetAttempts())
+        1 * lifecycleStore.resumeFrom('PROJ-1', recordedState.resumed())
 
         where:
         report << [
@@ -437,7 +469,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         def result = resume(resumeChain())
 
         then:
-        1 * lifecycleStore.resumeFrom('PROJ-1', recordedState.resetAttempts())
+        1 * lifecycleStore.resumeFrom('PROJ-1', recordedState.resumed())
         0 * tracker.collectDecisions(_)
         1 * tracker.finish(REF, _)
         result instanceof TakeResult.Delivered
@@ -517,7 +549,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
 
         where:
         finalState || expectedStage
-        TaskState.atStageStart('build') || 'build'
+        StartStates.at('build') || 'build'
         new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()) || null
     }
 

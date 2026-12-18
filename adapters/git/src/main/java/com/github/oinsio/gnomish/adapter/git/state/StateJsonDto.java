@@ -34,9 +34,14 @@ import org.jspecify.annotations.Nullable;
  * document written before the field existed and in every stage no arbiter was consulted in, and an
  * absent field reads as zero.
  *
+ * <p>{@code visit} is the current stage visit ({@link StateVisitDto}; design D3 of
+ * model-task-run-aggregate). Additive under contract v1 and written only when the state records a
+ * visit: absent in every document written before the field existed, and an absent field reads as
+ * a state that records none.
+ *
  * <p>Implements FR3, FR4 of add-git-workflow; FR13 of define-executor-contract; FR2, FR20 of
  * migrate-verify-to-executor-contract; FR6, NFR-C1 of add-decision-arbiter; FR10 of
- * fix-egress-denial-channel.
+ * fix-egress-denial-channel; FR1 of model-task-run-aggregate.
  *
  * @param version the state-file contract version, {@code 1}
  * @param position where the task sits in its pipeline
@@ -50,6 +55,7 @@ import org.jspecify.annotations.Nullable;
  *     written before the field existed, which reads as no pin
  * @param pendingPolls the open round's pending polls; {@code null} (omitted) when there is none
  * @param consultsUsed the current stage's recorded arbiter consults; omitted when zero
+ * @param visit the current stage visit; {@code null} (omitted) when the state records none
  */
 public record StateJsonDto(
         int version,
@@ -59,4 +65,5 @@ public record StateJsonDto(
         UsageSnapshotDto totals,
         @Nullable Map<String, String> executorVersions,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<StatePendingPollDto> pendingPolls,
-        @JsonInclude(JsonInclude.Include.NON_DEFAULT) int consultsUsed) {}
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) int consultsUsed,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable StateVisitDto visit) {}

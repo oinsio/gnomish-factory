@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -26,7 +27,7 @@ class PersistenceOrderingSpec extends PersistenceOrderingSpecBase {
         executor.scripted << completed()
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the round was persisted exactly once with the final new state'
         persistence.entries.size() == 1
@@ -58,7 +59,7 @@ class PersistenceOrderingSpec extends PersistenceOrderingSpecBase {
         executor.scripted << completed()
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'both rounds were persisted, in round order'
         persistence.entries.size() == 2
@@ -97,7 +98,7 @@ class PersistenceOrderingSpec extends PersistenceOrderingSpecBase {
         executor.scripted << completed()
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the round was persisted once and no attempt was burned'
         persistence.entries.size() == 1

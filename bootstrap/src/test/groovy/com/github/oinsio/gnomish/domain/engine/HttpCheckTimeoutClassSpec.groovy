@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
@@ -75,7 +76,7 @@ class HttpCheckTimeoutClassSpec extends Specification {
                 new PendingPoll(rounds, persistence, time, listener))
         def workspace = new RecordedAttemptCommitWorkspace(ClosedRounds.at(platform.greenSha))
         def round = new PendingRound(VerifyingStages.of([check]), new TaskContext('TO-1', UntrustedText.tracker('t'),
-        UntrustedText.tracker('b'), []), workspace, new AttemptKey('TO-1', 'verify', 0), TaskState.atStageStart('verify'), null)
+        UntrustedText.tracker('b'), []), workspace, new AttemptKey('TO-1', 'verify', 0), StartStates.at('verify'), null)
 
         when:
         def verdict = checkRounds.answer(check, DescribedExecutors.none().executorOf(check), CheckRef.of(0, check), round).answer()

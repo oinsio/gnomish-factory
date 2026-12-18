@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -105,7 +106,7 @@ class EnginePreflightRecordedStopSpec extends Specification {
     def "a lost park after a #kind round re-escalates from the record with identical content"() {
         given: 'a live run whose round ends in the stop and persists its round commit'
         script.call(this)
-        def live = new Engine().run(pipeline(3), CONTEXT, TaskState.atStageStart('build'), new FakeWorkspace(), livePorts())
+        def live = new Engine().run(pipeline(3), CONTEXT, StartStates.at('build'), new FakeWorkspace(), livePorts())
         def persisted = persistence.entries.last().state
 
         when: 'the next run starts from the persisted state, with every port throwing'
@@ -145,7 +146,7 @@ class EnginePreflightRecordedStopSpec extends Specification {
         }
     }
 
-    // FR6: a consumed stop — the history emptied by resetAttempts(), or a later round without a
+    // FR6: a consumed stop — the history emptied by the decision transition, or a later round without a
     //      stop — is not re-raised: the stage runs from the recorded history
     // Scenario: pipeline/stage-engine / A consumed stop is not re-raised
     // Scenario: pipeline/stage-engine / Stops without a recorded round are unchanged
@@ -163,8 +164,8 @@ class EnginePreflightRecordedStopSpec extends Specification {
 
         where:
         history | state
-        'reset by resetAttempts()' | stopped(DECISION_STOP).resetAttempts()
-        'reset by startOfStage()' | stopped(DECISION_STOP).resetAttempts().startOfStage()
+        'reset by decided()' | stopped(DECISION_STOP).decided()
+        'reset by startOfStage()' | stopped(DECISION_STOP).decided().startOfStage()
         'a later round without stop' | new TaskState(new Position.AtStage('build'), 1, [
             round(0, AttemptRecord.Result.DECISION_NEEDED, DECISION_STOP),
             round(1, AttemptRecord.Result.QUALITY_FAILURE, Stop.none())

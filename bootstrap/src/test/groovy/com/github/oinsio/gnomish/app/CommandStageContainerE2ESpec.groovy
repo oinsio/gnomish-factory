@@ -3,7 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.e2e.gitea.GiteaContainerFixture
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
 import com.github.oinsio.gnomish.sandbox.BindingNames
@@ -91,7 +91,7 @@ class CommandStageContainerE2ESpec extends Specification implements BareGitRepoF
         when:
         runner.run(new RunOrder(cloneDir, null, CommandStagePipeline.law(), false),
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
 
         then: 'each command round was harvested from the box like an agent round'
         [0, 1].every { int round -> snapshotOf('build', round) }

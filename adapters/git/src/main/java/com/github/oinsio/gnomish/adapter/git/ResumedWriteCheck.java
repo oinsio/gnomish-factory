@@ -1,8 +1,8 @@
 package com.github.oinsio.gnomish.adapter.git;
 
 import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException;
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

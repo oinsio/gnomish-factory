@@ -67,8 +67,7 @@ final class TakeFreshClaim {
         git.branches().requireRefFormat(cloneDir);
         git.worktrees().pruneWorktrees(cloneDir);
 
-        TaskState notYetStarted = TaskState.atStageStart(
-                order.run().definition().stages().getFirst().name());
+        TaskState notYetStarted = TaskState.atStart(order.run().definition());
         var baseRequest =
                 new FreshClaimBaseBinding.Request(order.run().base(), order.trackerTask(), wiring.trustedBase());
         return FreshClaimBaseBinding.resolve(

@@ -70,7 +70,7 @@ class HostContinuationMedium implements ContinuationMedium, BareGitRepoFixture, 
         RunParkedException parked = null
         try {
             new GitModeRunner(assembly(scenario), TaskGitFixture.real(), registeredClone, LiveConsoleIO.onStdout())
-                    .run(order(definition), context(taskId), TaskState.atStageStart(definition.stages().first().name()))
+                    .run(order(definition), context(taskId), TaskState.atStart(definition))
         } catch (RunParkedException e) {
             parked = e
         }

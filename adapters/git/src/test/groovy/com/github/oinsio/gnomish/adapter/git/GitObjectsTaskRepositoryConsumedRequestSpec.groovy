@@ -87,13 +87,13 @@ class GitObjectsTaskRepositoryConsumedRequestSpec extends Specification implemen
     private void write(String kind) {
         switch (kind) {
             case 'appendDecision':
-                repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'op', null, DecisionScope.TASK), gated().resetAttempts())
+                repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'op', null, DecisionScope.TASK), gated().decided())
                 break
             case 'approveCheckpoint':
                 repository.approveCheckpoint('PROJ-1', GATE, pastGate())
                 break
             case 'resumeFrom':
-                repository.resumeFrom('PROJ-1', gated().resetAttempts())
+                repository.resumeFrom('PROJ-1', gated().resumed())
                 break
         }
     }

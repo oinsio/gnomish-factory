@@ -5,7 +5,7 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -112,7 +112,7 @@ class GitModeRunCloneUntouchedSpec extends Specification implements BareGitRepoF
 
         when:
         runner.run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskContext('CLONE-1'), TaskState.atStageStart('build'))
+                taskContext('CLONE-1'), StartStates.at('build'))
 
         then: 'the work actually landed: the task branch and its round commit exist'
         gitExitCode(cloneDir, 'rev-parse', '--verify', 'gnomish/CLONE-1') == 0
@@ -158,7 +158,7 @@ class GitModeRunCloneUntouchedSpec extends Specification implements BareGitRepoF
 
         when:
         runner.run(new RunOrder(cloneDir, null, pipeline(), false),
-                taskContext(taskId), TaskState.atStageStart('build'))
+                taskContext(taskId), StartStates.at('build'))
 
         then:
         thrown(AbortedException)

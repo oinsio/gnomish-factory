@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -90,7 +91,7 @@ class QualityFailureSpec extends Specification {
         executor.scripted << completed()
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the executor was invoked twice — the Fail round retried the same stage'
         executor.requests.size() == 2
@@ -127,7 +128,7 @@ class QualityFailureSpec extends Specification {
         executor.scripted << completed()
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the run reached the wired CannotVerify terminal after three rounds'
         outcome instanceof TaskOutcome.Escalated

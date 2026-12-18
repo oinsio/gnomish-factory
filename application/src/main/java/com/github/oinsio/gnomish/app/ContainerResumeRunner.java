@@ -4,11 +4,11 @@ import com.github.oinsio.gnomish.app.branch.ForeignRangeGate;
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption;
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState;
 import com.github.oinsio.gnomish.app.port.git.LocalTaskBranch;
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
 import com.github.oinsio.gnomish.domain.engine.Position;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
@@ -131,8 +131,7 @@ final class ContainerResumeRunner {
         TaskRecord taskJson = support.readTaskJson();
         String recordedTaskId = taskJson.context().taskId();
         MDC.put(taskIdMdcKey, recordedTaskId);
-        TaskState state =
-                support.readStateOrInitial(definition.stages().getFirst().name());
+        TaskState state = support.readStateOrInitial(definition);
 
         RecordedOutcome outcome = taskJson.outcome();
         ResumeDecisionGuard.requireEscalatedFor(recordedTaskId, outcome, state.position(), decision);

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -65,7 +66,7 @@ abstract class DecisionTransitionSpecBase extends Specification {
         killing.outcomes << outcome
         executor.scripted << asks()
         try {
-            new Engine().run(pipeline(stage), CONTEXT, TaskState.atStageStart(stage.name()), WORKSPACE, portsWith(killing))
+            new Engine().run(pipeline(stage), CONTEXT, StartStates.at(stage.name()), WORKSPACE, portsWith(killing))
             assert false: 'the live run was not killed at the decision append'
         } catch (Kill ignored) {
             // the kill: the asking round is committed, the decision is not
@@ -100,7 +101,7 @@ abstract class DecisionTransitionSpecBase extends Specification {
         new PipelineDefinition('1', new AutonomyLimits(5), stages.toList())
     }
 
-    TaskOutcome run(PipelineDefinition definition, TaskState state = TaskState.atStageStart(definition.stages()[0].name())) {
+    TaskOutcome run(PipelineDefinition definition, TaskState state = TaskState.atStart(definition)) {
         new Engine().run(definition, CONTEXT, state, WORKSPACE, ports())
     }
 

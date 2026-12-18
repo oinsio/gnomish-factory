@@ -15,6 +15,8 @@ import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -170,8 +172,9 @@ final class GateKillPoints {
 
     /** The round commit of a {@code manual} pass: the pass recorded, the position at the gate. */
     static TaskState gated() {
-        TaskState.atStageStart(GATE).recordPassAndAdvance(round(AttemptRecord.Result.PASSED, Stop.none()),
-                new Position.AwaitingApproval(GATE), ExecutorVersions.none())
+        def pipeline = PassPipelines.gated(GATE)
+        StartStates.at(GATE).recordPassAndAdvance(round(AttemptRecord.Result.PASSED, Stop.none()),
+                pipeline.findStage(GATE), pipeline, ExecutorVersions.none())
     }
 
     private static TaskState asked() {
@@ -179,7 +182,7 @@ final class GateKillPoints {
             UntrustedText.agent('pg'),
             UntrustedText.agent('sqlite')
         ])
-        TaskState.atStageStart(GATE).recordUnburnedRound(round(AttemptRecord.Result.DECISION_NEEDED, stop), ExecutorVersions.none())
+        StartStates.at(GATE).recordUnburnedRound(round(AttemptRecord.Result.DECISION_NEEDED, stop), ExecutorVersions.none())
     }
 
     private static AttemptRecord round(AttemptRecord.Result result, Stop stop) {

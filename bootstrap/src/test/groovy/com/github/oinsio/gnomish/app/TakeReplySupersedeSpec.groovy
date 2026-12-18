@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -55,8 +56,8 @@ class TakeReplySupersedeSpec extends TakeResumeSpecBase {
         given: 'a task whose third decision an arbiter made, parked on a new decision request'
         def taskId = 'PROJ-1'
         repository().createTask(threeRecorded(taskId), TaskStart.commit(cloneDir, resumableBaseRef()),
-                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),

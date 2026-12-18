@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import com.github.oinsio.gnomish.domain.engine.port.Workspace;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
 import java.util.List;
@@ -178,11 +179,12 @@ public interface SandboxRunSupport {
     TaskState readFinalState();
 
     /**
-     * The recorded state at the branch tip, or the initial state at {@code firstStage} when no round
+     * The recorded state at the branch tip, or the start state of {@code definition} ({@link
+     * TaskState#atStart(PipelineDefinition)}, design D5 of model-task-run-aggregate) when no round
      * ever persisted one — a task killed during its very first round has only the creation commit
      * (FR6).
      */
-    TaskState readStateOrInitial(String firstStage);
+    TaskState readStateOrInitial(PipelineDefinition definition);
 
     /**
      * The task record at the branch tip — context, outcome, escalation (FR17).

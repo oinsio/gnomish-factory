@@ -40,7 +40,7 @@ class StateAttemptResultWireSpec extends Specification {
         given:
         def a = written(AttemptRecord.Result.PASSED).attempts()[0]
         def unknown = new StateAttemptDto(a.taskId(), a.stage(), a.roundToken(), a.round(), 'failed',
-                a.startedAt(), a.checks(), a.denials(), a.usage(), a.stop())
+                a.startedAt(), a.checks(), a.denials(), a.usage(), a.stop(), a.visit())
 
         when:
         StateJsonMapper.fromAttempt(unknown)

@@ -14,10 +14,10 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -46,7 +46,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
         support.persistence() >> new InMemoryAttemptPersistence()
         support.workspace() >> new FakeWorkspace()
         support.pieces(_, _) >> null
-        support.readFinalState() >> TaskState.atStageStart('build')
+        support.readFinalState() >> StartStates.at('build')
     }
 
     private String run(String base = null) {
@@ -59,7 +59,7 @@ class ContainerGitModeRunnerSpec extends Specification implements RunChainFakes,
         def captured = new ByteArrayOutputStream()
         System.out = new PrintStream(captured, true, 'UTF-8')
         try {
-            runner.run(new RunOrder(CLONE_DIR, base, completingPipeline(), false), CONTEXT, TaskState.atStageStart('build'))
+            runner.run(new RunOrder(CLONE_DIR, base, completingPipeline(), false), CONTEXT, StartStates.at('build'))
         } finally {
             System.out = originalOut
         }

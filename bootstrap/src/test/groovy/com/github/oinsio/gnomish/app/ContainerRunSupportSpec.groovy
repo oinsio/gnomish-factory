@@ -39,8 +39,8 @@ import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -116,7 +116,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
     }
 
     private void createTask(ContainerRunSupport support, String taskId = 'T-1') {
-        support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        support.taskRepository().createTask(new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
     }
 
     // D19: the aborted boundary commits the outcome on the branch tip and pushes it best-effort.
@@ -127,7 +127,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when:
         support.recordAborted(new TaskOutcome.Aborted(
-                        TaskState.atStageStart('build'), FinalContextFixture.ANY, new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
+                        StartStates.at('build'), FinalContextFixture.ANY, new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
 
         then: 'the branch tip carries the aborted outcome'
         gitOutput(cloneDir, 'show', 'gnomish/T-1:.gnomish-task/task.json').contains('"aborted"')
@@ -156,7 +156,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when: 'the whole boundary runs, as both drives run it: record, then keep the box stopped'
         support.recordAborted(new TaskOutcome.Aborted(
-                        TaskState.atStageStart('build'), FinalContextFixture.ANY, new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
+                        StartStates.at('build'), FinalContextFixture.ANY, new AttemptKey('T-1', 'build', 0), UntrustedText.subprocess('durability broke')))
         support.keepStopped()
 
         then: 'origin still ends at the local tip — delivered by the reconciliation, not the push'
@@ -214,7 +214,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         rejectFirstPush()
 
         when:
-        support.completeAndDispose(new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY))
+        support.completeAndDispose(new TaskOutcome.Completed(StartStates.at('build'), FinalContextFixture.ANY))
 
         then: 'the cleanup tip reached origin through the reconciliation'
         gitOutput(origin, 'rev-parse', 'refs/heads/gnomish/T-1') == gitOutput(cloneDir, 'rev-parse', 'gnomish/T-1')
@@ -231,7 +231,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         createTask(support)
 
         when: 'the park\'s durable intent lands'
-        support.recordPark(new TaskOutcome.Paused(TaskState.atStageStart('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
+        support.recordPark(new TaskOutcome.Paused(StartStates.at('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
 
         then: 'the branch records the outcome and says the tracker write is still owed'
         def parked = support.readTaskJson()
@@ -257,7 +257,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         registerTip(cloneDir, 'T-1')
 
         expect:
-        (support.readStateOrInitial('build').position() as Position.AtStage).name() == 'build'
+        (support.readStateOrInitial(StartStates.declaring('build')).position() as Position.AtStage).name() == 'build'
     }
 
     // The other half of the same distinction: "no state.json recorded yet" is a legal branch shape
@@ -272,7 +272,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         commitStateJson('{ "position": ')
 
         when:
-        support.readStateOrInitial('build')
+        support.readStateOrInitial(StartStates.declaring('build'))
 
         then:
         thrown(RuntimeException)
@@ -288,7 +288,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         gitOutput(cloneDir, 'update-ref', '-d', 'refs/gnomish-factory/T-1')
 
         when:
-        support.readStateOrInitial('build')
+        support.readStateOrInitial(StartStates.declaring('build'))
 
         then:
         def ex = thrown(IllegalStateException)
@@ -312,7 +312,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         def beforePark = tipOfTaskBranch()
 
         when: 'the park lands its durable intent, then its receipt, and the box is kept'
-        support.recordPark(new TaskOutcome.Paused(TaskState.atStageStart('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
+        support.recordPark(new TaskOutcome.Paused(StartStates.at('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
         def afterIntent = tipOfTaskBranch()
         support.confirmTerminalWrite()
         def afterReceipt = tipOfTaskBranch()
@@ -399,7 +399,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         given: 'a task branch carrying a committed state.json alongside task.json'
         def support = support()
         createTask(support)
-        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
+        commitState(StateJsonMapper.toDto(StartStates.at('build')))
 
         when:
         def state = support.readFinalState()
@@ -424,7 +424,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         createTask(support)
 
         and: 'a tip recording that denial under its (start, seq) identity'
-        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build').recordUnburnedRound(
+        commitState(StateJsonMapper.toDto(StartStates.at('build').recordUnburnedRound(
                         AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.parse('2026-08-19T09:00:00Z'), [],
                         ExecutorUsage.none(), [
                             new Denial(
@@ -475,7 +475,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         when:
         support.recordPark(new TaskOutcome.Escalated(
-                        TaskState.atStageStart('build'), FinalContextFixture.ANY,
+                        StartStates.at('build'), FinalContextFixture.ANY,
                         new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [
                             Denial.unidentified(new Finding('egress denied: paste.example.com:443', null, null))
                         ])), TrackerWrite.OWED)
@@ -500,7 +500,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         def support = support()
         createTask(support)
         def mapper = TaskStateJson.mapper()
-        def state = mapper.readTree(mapper.writeValueAsString(StateJsonMapper.toDto(TaskState.atStageStart('build'))))
+        def state = mapper.readTree(mapper.writeValueAsString(StateJsonMapper.toDto(StartStates.at('build'))))
         state.putObject('egressCursor')
                 .put('source', 'sha256:guard-container')
                 .put('position', '2026-08-19T10:00:00.000000001Z')
@@ -562,7 +562,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         given: 'a recorded state behind a git binary that does not exist'
         def support = support()
         createTask(support)
-        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
+        commitState(StateJsonMapper.toDto(StartStates.at('build')))
         Set restoration = null
 
         when:
@@ -589,7 +589,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         createTask(support)
 
         and: 'a tip recording that denial under an attempt, by its (start, seq) identity'
-        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build').recordUnburnedRound(
+        commitState(StateJsonMapper.toDto(StartStates.at('build').recordUnburnedRound(
                         AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.parse('2026-08-19T09:00:00Z'), [],
                         ExecutorUsage.none(), [
                             new Denial(
@@ -623,7 +623,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         docker.guardRecords = ScriptedSandboxDocker.PROBE_RECORD + DENY_RECORD
         def support = support()
         createTask(support)
-        commitState(StateJsonMapper.toDto(TaskState.atStageStart('build')))
+        commitState(StateJsonMapper.toDto(StartStates.at('build')))
 
         when:
         def denials = support.roundBox().first(TestLaws.empty()).readDenials()
@@ -718,7 +718,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         support.roundBox().first(TestLaws.empty())
 
         when:
-        support.completeAndDispose(new TaskOutcome.Completed(TaskState.atStageStart('build'), FinalContextFixture.ANY))
+        support.completeAndDispose(new TaskOutcome.Completed(StartStates.at('build'), FinalContextFixture.ANY))
 
         then: 'the round box was force-removed too — disposed, not merely stopped (RoundBox::dispose)'
         docker.runs.contains([

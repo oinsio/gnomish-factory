@@ -25,9 +25,9 @@ import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -76,7 +76,7 @@ class RoundTokenIdentitySpec extends Specification implements BareGitRepoFixture
         // Converged on purpose: the subject is the round's identity, not base resolution.
         origin = addConvergedOrigin(clone, tempDir)
         repositoryOver(clone).createTask(FakeAgentSupport.defaultTaskContext(), TaskStart.commit(clone, 'HEAD'),
-                TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+                TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         request = FakeAgentSupport.requestFor(Files.createDirectories(tempDir.resolve('workspace')))
     }
 
@@ -104,9 +104,9 @@ class RoundTokenIdentitySpec extends Specification implements BareGitRepoFixture
 
         when: 'the operator answers — the stage restarts at attempt 0, the asking round\'s key'
         def repository = repositoryOver(clone)
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('build'), FinalContextFixture.ANY,
+        repository.recordOutcome(TASK, new TaskOutcome.Escalated(StartStates.at('build'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(result.answer().question(), result.answer().options())), TrackerWrite.OWED)
-        repository.appendDecision(TASK, new Decision('refactor', null, null, null, DecisionScope.TASK), TaskState.atStageStart('build'))
+        repository.appendDecision(TASK, new Decision('refactor', null, null, null, DecisionScope.TASK), StartStates.at('build'))
         push(clone)
         String answered = tip(origin)
         def next = source.openRound(request)

@@ -3,7 +3,7 @@ package com.github.oinsio.gnomish.adapter.git
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson
 import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Path
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
@@ -30,7 +30,7 @@ class UsageHistoryWalkerTerminationSpec extends Specification {
 
     /** The state.json the envelope revision answers with: the tip's recorded totals, empty. */
     private static final String STATE_JSON = TaskStateJson.mapper().writeValueAsString(
-    StateJsonMapper.toDto(TaskState.atStageStart('build')))
+    StateJsonMapper.toDto(StartStates.at('build')))
 
     /** The one commit the history listing names, apart from the registered commit. */
     private static final String LISTED = 'c' * 40

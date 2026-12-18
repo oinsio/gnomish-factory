@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -55,7 +56,7 @@ class DecisionCommitWalkSpec extends Specification implements BareGitRepoFixture
     }
 
     private static TaskState state() {
-        TaskState.atStageStart('implement')
+        StartStates.at('implement')
     }
 
     private Medium host() {

@@ -7,9 +7,9 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
@@ -40,12 +40,12 @@ class PickupHolderSpec extends Specification {
 
     private static EngineEvent.TaskFinished escalated(String taskId, EscalationReport report) {
         new EngineEvent.TaskFinished(taskId,
-                new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, report))
+                new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report))
     }
 
     private static EngineEvent.TaskFinished completed(String taskId) {
         new EngineEvent.TaskFinished(taskId,
-                new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY))
+                new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY))
     }
 
     // FR5, D2: a task with no entry had no engine run in this pickup — its baseline is the

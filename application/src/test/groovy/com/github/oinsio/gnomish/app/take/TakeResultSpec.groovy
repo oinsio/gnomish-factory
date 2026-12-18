@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app.take
 
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
 
@@ -14,7 +15,7 @@ import spock.lang.Specification
  */
 class TakeResultSpec extends Specification {
 
-    private static final TaskState STATE = TaskState.atStageStart('implement')
+    private static final TaskState STATE = StartStates.at('implement')
 
     // D2, D3: Delivered exposes its final state and summary exactly as constructed
     def "Delivered exposes finalState and summary exactly as constructed"() {

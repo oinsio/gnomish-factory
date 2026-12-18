@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.domain.engine.port.VerifyChainEnd
@@ -193,7 +194,7 @@ class ThreeProviderVerifyChainSpec extends Specification {
                 listener,
                 VerifyChainEnd.unscoped())
         def ref = ClosedRounds.at(sha)
-        orchestrator.verify(VerifyingStages.of(checks), CONTEXT, new RecordedAttemptCommitWorkspace(ref), KEY, TaskState.atStageStart('build'), null)
+        orchestrator.verify(VerifyingStages.of(checks), CONTEXT, new RecordedAttemptCommitWorkspace(ref), KEY, StartStates.at('build'), null)
     }
 
     private static VerifyCheck.Executor command() {

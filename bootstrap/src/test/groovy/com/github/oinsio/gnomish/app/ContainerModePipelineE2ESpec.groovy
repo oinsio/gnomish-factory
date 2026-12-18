@@ -4,7 +4,7 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -137,7 +137,7 @@ class ContainerModePipelineE2ESpec extends Specification implements BareGitRepoF
 
         when:
         runner.run(new RunOrder(cloneDir, null, pipeline(), false), new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'),
-                List.<Decision> of()), TaskState.atStageStart('work'))
+                List.<Decision> of()), StartStates.at('work'))
 
         then: 'the snapshot-first protocol is on the branch: snapshot commit, then the state commit on top'
         def branch = "gnomish/${taskId}"
@@ -188,7 +188,7 @@ class ContainerModePipelineE2ESpec extends Specification implements BareGitRepoF
         when:
         runner.run(new RunOrder(cloneDir, null, new PipelineDefinition('1', new AutonomyLimits(1), [judgedStage()]),
         false), new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'),
-        List.<Decision> of()), TaskState.atStageStart('work'))
+        List.<Decision> of()), StartStates.at('work'))
 
         then: 'the executor round captured exactly one argv, harvested with the snapshot — never an empty file'
         def branch = "gnomish/${taskId}"

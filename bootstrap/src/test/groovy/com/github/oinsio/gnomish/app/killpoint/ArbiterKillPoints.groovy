@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app.killpoint
 
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.*
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -133,7 +134,7 @@ final class ArbiterKillPoints {
             world.roundCommit(asking)
         } else if (index == 2) {
             def stop = asking.attempts().last().stop() as Stop.DecisionNeeded
-            world.store.appendDecision(world.taskId, DecisionBuilder.consulted(STAGE, stop).get(), asking.resetAttempts())
+            world.store.appendDecision(world.taskId, DecisionBuilder.consulted(STAGE, stop).get(), asking.decided())
         }
     }
 
@@ -143,7 +144,7 @@ final class ArbiterKillPoints {
         def round = AttemptRecords.identified(taskId, STAGE, AttemptRecords.TOKEN, 0,
                 AttemptRecord.Result.DECISION_NEEDED, AT, [], ExecutorUsage.none(), [], REQUEST)
                 .consulted(Participants.decision(author(), ExecutorUsage.none()), stop)
-        TaskState.atStageStart(STAGE).recordConsultedRound(round, ExecutorVersions.none())
+        StartStates.at(STAGE).recordConsultedRound(round, ExecutorVersions.none())
     }
 
     private static String author() {

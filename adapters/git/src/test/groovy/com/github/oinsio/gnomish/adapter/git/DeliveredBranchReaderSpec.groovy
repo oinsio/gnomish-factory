@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -69,7 +70,7 @@ class DeliveredBranchReaderSpec extends Specification implements BareGitRepoFixt
     // recovers the delivered context + finalState from the cleanup commit's parent.
     def "reads the delivered context and final state from the pre-cleanup commit"() {
         given: 'a branch delivered via recordOutcome(Completed), whose tip no longer carries the files'
-        repository.createTask(context('PROJ-1'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(context('PROJ-1'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def finalState = RoundStates.recorded('PROJ-1', 'implement', 0)
         persistOneRound('PROJ-1', finalState)
         repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(finalState, FinalContextFixture.ANY), TrackerWrite.OWED)
@@ -94,7 +95,7 @@ class DeliveredBranchReaderSpec extends Specification implements BareGitRepoFixt
         def bare = initBareRepo(tempDir, 'origin.git')
         FixtureGitConfig.addRemote(cloneDir, 'origin', bare.toString())
         runner.run(cloneDir, 'push', 'origin', 'HEAD:refs/heads/main')
-        repository.createTask(context('PROJ-6'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(context('PROJ-6'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def finalState = RoundStates.recorded('PROJ-6', 'implement', 0)
         persistOneRound('PROJ-6', finalState)
         repository.recordOutcome('PROJ-6', new TaskOutcome.Completed(finalState, FinalContextFixture.ANY), TrackerWrite.OWED)
@@ -143,8 +144,8 @@ class DeliveredBranchReaderSpec extends Specification implements BareGitRepoFixt
     // FR13 of tighten-spec-contract: delivery is read at the register; with none, nothing to recover.
     def "throws BranchStateFileMissingException when the task has no factory register"() {
         given: 'a Completed branch the register never named'
-        repository.createTask(context('PROJ-5'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        repository.recordOutcome('PROJ-5', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.createTask(context('PROJ-5'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
+        repository.recordOutcome('PROJ-5', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         assert runner.run(cloneDir, 'update-ref', '-d', 'refs/gnomish-factory/PROJ-5').exitCode() == 0
 
         when:
@@ -162,7 +163,7 @@ class DeliveredBranchReaderSpec extends Specification implements BareGitRepoFixt
     // Scenario: tracker/tracker-take / The delivered state never comes from a commit after the cleanup
     def "reads the delivered state from the Completed commit when the branch gained commits after cleanup"() {
         given: 'a delivered branch whose cleanup commit is no longer the tip'
-        repository.createTask(context('PROJ-3'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository.createTask(context('PROJ-3'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def finalState = RoundStates.recorded('PROJ-3', 'implement', 0)
         persistOneRound('PROJ-3', finalState)
         repository.recordOutcome('PROJ-3', new TaskOutcome.Completed(finalState, FinalContextFixture.ANY), TrackerWrite.OWED)
@@ -184,9 +185,9 @@ class DeliveredBranchReaderSpec extends Specification implements BareGitRepoFixt
     // Scenario: tracker/tracker-take / Delivered state is read at the tip while the envelope is still there
     def "reads at the tip when the tip still carries the envelope"() {
         given: 'a Completed tip whose cleanup commit never landed, carrying a state its parent lacks'
-        repository.createTask(context('PROJ-4'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        persistOneRound('PROJ-4', TaskState.atStageStart('implement'))
-        def deliveredState = TaskState.atStageStart('review')
+        repository.createTask(context('PROJ-4'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
+        persistOneRound('PROJ-4', StartStates.at('implement'))
+        def deliveredState = StartStates.at('review')
         repository.recordOutcome('PROJ-4', new TaskOutcome.Completed(deliveredState, FinalContextFixture.ANY), TrackerWrite.OWED)
         // A registered Completed tip whose state its parent lacks: written and registered by hand,
         // since every factory writer restores the state file from the register before it stages.

@@ -29,7 +29,7 @@ import org.slf4j.LoggerFactory;
  * branch records, stage by stage (FR24, design D5 as amended 2026-12-05 of harden-verification-integrity), and one appended
  * line naming the task branch (D11). The rounds are read through {@link RecordedRoundsRead}, a field
  * of this exit: never from the completed state, whose round list the engine emptied at the
- * pipeline's end ({@code TaskState.advanceTo}), so a fresh finish and a recovered one ({@link
+ * pipeline's end ({@code TaskState.completed}), so a fresh finish and a recovered one ({@link
  * TakeReconcileFinish}) read the same history through the same parse and post the same text.
  *
  * <p>Scope note: only the {@code Completed} case is closed here. {@code Escalated} → {@code park}

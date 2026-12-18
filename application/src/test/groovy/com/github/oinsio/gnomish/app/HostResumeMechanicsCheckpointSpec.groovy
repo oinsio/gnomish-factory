@@ -6,7 +6,6 @@ import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -14,7 +13,9 @@ import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import java.nio.file.Path
@@ -63,7 +64,7 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
     }
 
     // FR3: the approval opens the gate the tip records — one repository write naming that gate, the
-    //      state past it computed through approveGate against the pinned definition — and hands the
+    //      state past it computed through TaskState.approved against the pinned definition — and hands the
     //      continuation the approved state
     def "FR3: approveCheckpoint writes the approval once and returns the approved state"() {
         when:
@@ -71,7 +72,7 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
 
         then: 'one approval names the gate read off the tip and the state past it'
         1 * repository.approveCheckpoint('PROJ-1', new Position.AwaitingApproval('build'),
-                recorded.approveGate(CheckpointMechanicsFixtures.gatedPipeline()))
+                recorded.approved(CheckpointMechanicsFixtures.gatedPipeline()))
         0 * repository._
 
         and: 'the continuation runs from the next stage, attempt history untouched'
@@ -98,7 +99,7 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
     // FR3: a tip that is not at a gate has nothing to approve — refused before any write
     def "FR3: a tip that is not at a gate writes nothing"() {
         given:
-        recorded = TaskState.atStageStart('test')
+        recorded = StartStates.at('test')
 
         when:
         mechanics().approveCheckpoint(order(), branch())
@@ -111,7 +112,7 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
     // FR7: the resumed write hands the reset state to the repository in one call
     def "FR7: resumeFrom writes the reset state once"() {
         given:
-        def reset = TaskState.atStageStart('build')
+        def reset = StartStates.at('build')
 
         when:
         mechanics().resumeFrom(order(), branch(), reset)
@@ -128,7 +129,7 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
         repository.resumeFrom(*_) >> { throw refusal }
 
         when:
-        mechanics().resumeFrom(order(), branch(), TaskState.atStageStart('build'))
+        mechanics().resumeFrom(order(), branch(), StartStates.at('build'))
 
         then:
         def thrown = thrown(ResumedWriteRefusedException)

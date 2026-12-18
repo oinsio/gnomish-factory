@@ -217,7 +217,8 @@ never uses it, and the change that renames the last holder deletes the part.
 - **Pickup** — one handling of a task by one factory process, from taking it
   (a claim under `take` and `serve`, the start of `run`) to its terminal
   result. It is the middle of the three scopes an operator-facing number
-  belongs to: a stage visit (the **attempt** counter), a pickup, or the task.
+  belongs to: a **stage visit** (the **attempt** counter), a pickup, or the
+  task.
   A task delivered after an escalation and a resume has had two pickups, and
   each spends its own part of the task's usage: the task's totals at the
   terminal result less the totals the pickup's first engine run started from
@@ -301,9 +302,7 @@ never uses it, and the change that renames the last holder deletes the part.
   candidate) join it rather than becoming new root keys (D16 of
   `add-base-ref-resolution`).
 - **State file** — the machine-readable task state committed to the task
-  branch after every attempt.
-- **Round** — one iteration of the factory's execution loop for a task; round
-  boundaries are where claim-loss and staleness decisions take effect.
+  branch after every **round**.
 - **Provider hold** — what an executor reports when its model provider refuses
   the request for the account itself: a `failed/infrastructure` result whose
   reason is `quota` (a usage limit reached) or `credit` (no balance left),
@@ -670,7 +669,7 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
 - **Gate** — a stop that a durable write records and only a later durable
   write may open: whatever the **registered commit** of a task branch
   records, a pickup may do no more than that commit allows, so the gate lives in the record of the step
-  that reaches it, never in the step that follows. The `manual` checkpoint is
+  that reaches it, never in the step that follows. The **checkpoint** is
   the gate this vocabulary was introduced for: its passing round commit already
   records **awaiting approval**, and only the **approval** moves past it
   (`.claude/rules/crash-consistency.md`, item 12; introduced by
@@ -763,6 +762,51 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   declaratively in the target repo under `.gnomish/`.
 - **Stage** — one pipeline step, described as IDEF0/ICOM + Quality Control
   (see `.claude/rules/stage-description.md`).
+- **Checkpoint** — a **stage** with `manual` **advancement**. When it passes,
+  the task stops there, and that stop is a **gate**: the passing round commit
+  records the **position** **awaiting approval**, and only the **approval**
+  moves past it. Introduced by `model-task-run-aggregate` (design D10).
+- **Position** — where a task stands in its pipeline: at a stage, awaiting
+  approval of a stage, or at the pipeline end. The task branch records it in
+  `state.json`, and the transitions of the **task run** are the only writers
+  that move it. Type: `Position` (`AtStage`, `AwaitingApproval`,
+  `PipelineEnd`). Introduced by `model-task-run-aggregate` (design D10).
+  *Not:* a round number or a visit number.
+- **Stage visit** — one run of a stage's **attempt** counter from zero. It
+  begins at the commit that opens it and ends at the next commit that opens a
+  visit. It is identified by its visit number, which counts from one for the
+  task and grows by one at each opening, so no later visit repeats it. Each
+  **round** record names the visit it ran in. The **visit opening** says which
+  event began it. Recorded in `state.json` as `visit` (`number`, `openedBy`);
+  a state file without it is read as before, with visit number 0. Introduced
+  by `model-task-run-aggregate` (design D1, D2, D3, D10). *Not:* a
+  **pickup**, since one pickup may visit several stages and one visit may span
+  two pickups. *Not:* a **round**, since one visit holds every round its
+  stage ran until the next opening.
+- **Visit opening** — which of five events began a **stage visit**:
+  `started` (the task started), `advanced` (the previous stage passed),
+  `approved` (an **approval** opened a gate), `decided` (a **decision** was
+  recorded, by a human or by the **arbiter**) or `resumed` (a **resumed
+  write** returned the task with no reply). A state file written before the
+  visit was recorded reads as `unrecorded`. Recorded in `state.json` as
+  `visit.openedBy`. Introduced by `model-task-run-aggregate` (design D1, D3,
+  D10).
+- **Task run** — everything a task's branch records about its progress: the
+  **position**, the current **stage visit**, the counters, the **rounds**,
+  the **decisions** and the recorded outcome. They change together, one
+  commit per transition, and each transition is named after the event that
+  causes it. `TaskState` is the root of the progress part; the task context
+  and the recorded outcome change with it in the same commit. Introduced by
+  `model-task-run-aggregate` (design D6, D10). *Not:* the `run` command, nor
+  a **pickup**, which is one process's handling of the task.
+- **Round** — one execution of a stage's executor and its verification,
+  inside one **stage visit**, identified by its **round token**. Round
+  boundaries are where claim-loss and staleness decisions take effect. A round
+  burns an **attempt** only on a **quality failure**. Corrected by
+  `model-task-run-aggregate` (design D10). *Legacy:* `AttemptRecord` (the
+  record of one round), `AttemptKey.attempt` (the number that keys a round's
+  record) and the `attempts` field of `state.json` (the list of round records).
+  They still carry these names; a reader who meets them reads round.
 - **The law** — the `.gnomish/` pipeline definition and rules, taken from the
   factory's trusted clone; the gnome cannot edit its own acceptance criteria.
 - **Law directory** — the law tree sealed into one environment: every file of
@@ -832,17 +876,17 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   executors by `migrate-verify-to-executor-contract` (design D1); the agent
   CLI and the judge as executors, and the one executor block, by
   `extract-agent-round-runner` (design D1, D2, D12).
-- **Attempt** — one counted try of a stage; only quality failures burn
-  attempts, and every attempt is committed to the task branch. Its number
-  counts within one visit of a stage and restarts at zero on every reset (an
-  answer, an advancement, the resume of a killed round), so the same stage and
-  attempt number repeat across visits — it identifies no round; the **round
-  token** does. A visit of a stage is not a **pickup**: one pickup may visit
-  several stages, and one visit may span two pickups, so an attempt count
-  names its scope as `stageAttempts`.
-  *Never:* retry
-  for this counted unit (a **retry** is the uncounted repeat of one request;
-  see **Retry**).
+- **Attempt** — one **round** counted against the stage's attempt limit. Only
+  a **quality failure** burns an attempt. Its number counts within one
+  **stage visit** and restarts at zero when a new visit opens (see **visit
+  opening**), so the same stage and attempt number repeat across visits. It
+  therefore identifies no round; the **round token** does. A visit of a stage
+  is not a **pickup**: one pickup may visit several stages, and one visit may
+  span two pickups, so an attempt count names its scope as `stageAttempts`.
+  Corrected by `model-task-run-aggregate` (design D10). *Not:* a round that
+  burned no attempt (a passing round, an infrastructure or limit failure, a
+  round stopped on a decision request). *Never:* retry for this counted unit
+  (a **retry** is the uncounted repeat of one request; see **Retry**).
 - **Retry** — the uncounted repeat of a `verdict` or `decision` request whose
   box the factory saw fail: the request's result is `failed/infrastructure`
   with the **infrastructure reason** `environment`, and one owner,
@@ -981,7 +1025,7 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   decision 4. *Not:* a quality failure — the work was not judged; nor an
   infrastructure failure — a verdict was not sought.
 - **Advancement** — what happens after a stage verifies: `auto` (proceed) or
-  `manual` (park at a checkpoint until a human returns the task).
+  `manual` (park at a **checkpoint** until a human returns the task).
 - **Reference pipeline** — a public repository whose `.gnomish/` tree is a
   working pipeline for one technology stack, listed in
   `docs/reference-pipelines.md` with a maturity level (`sketch`, `runs`,

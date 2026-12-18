@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.app.workspace.RecordedAttemptCommitWorkspace
 import com.github.oinsio.gnomish.app.workspace.fake.ClosedRounds
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
@@ -136,7 +137,7 @@ class GiteaActionsStageVerifyE2ESpec extends Specification implements BareGitRep
         def workspace = workspaceAt(greenSha)
 
         when: 'the engine runs the verify chain, its poll loop blocking on the real runner'
-        def result = orchestrator().verify(VerifyingStages.of([check()]), CONTEXT, workspace, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator().verify(VerifyingStages.of([check()]), CONTEXT, workspace, KEY, StartStates.at('build'), null)
 
         then: 'the single external check reached a stage Pass'
         result.results.size() == 1
@@ -150,7 +151,7 @@ class GiteaActionsStageVerifyE2ESpec extends Specification implements BareGitRep
         def workspace = workspaceAt(redSha)
 
         when: 'the engine runs the verify chain, its poll loop blocking on the real runner'
-        def result = orchestrator().verify(VerifyingStages.of([check()]), CONTEXT, workspace, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator().verify(VerifyingStages.of([check()]), CONTEXT, workspace, KEY, StartStates.at('build'), null)
 
         then: 'the single external check reached a stage Fail carrying findings'
         result.results.size() == 1

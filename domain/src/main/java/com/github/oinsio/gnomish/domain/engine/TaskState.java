@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -11,7 +12,8 @@ import java.util.List;
  * FR13). A fresh state is produced for every round; git history keeps the archive (FR14).
  *
  * <p>Transitions build a fresh state and never mutate {@code this}; they append rounds mechanically
- * and neither interpret nor renumber them ({@link #approveGate} asks {@link Advancement}).
+ * and neither interpret nor renumber them ({@link #recordPassAndAdvance} and {@link #approved} ask
+ * {@link Advancement}).
  *
  * <p>{@code totals} (every recorded round's participant entries folded through {@link UsageFold}, the
  * one fold, which refuses a round with none; FR13, NFR-C1, D5; FR17, D15 of define-executor-contract)
@@ -27,14 +29,26 @@ import java.util.List;
  *
  * <p>{@code consultsUsed}, the stage's recorded arbiter consults that answered — decided or could not
  * decide — which the {@code maxDecisions} wall reads, is raised only by {@link #recordConsultedRound},
- * zeroed only by a move to another stage, and carried by the attempt reset (FR6, NFR-C1, D12 of
+ * zeroed only by a move to another stage, and carried by {@link #decided} and {@link #resumed} (FR6, NFR-C1, D12 of
  * add-decision-arbiter). A consult that could not be consulted is not counted: its asking round is
  * recorded by {@link #recordUnburnedRound} (NFR-R2, D14).
  *
+ * <p>{@code visit} is the current {@link StageVisit} (design D1 of model-task-run-aggregate): the
+ * transitions that open a visit — {@link #atStart} ({@code started}), {@link
+ * #recordPassAndAdvance} to a stage ({@code advanced}), {@link #approved} ({@code approved}),
+ * {@link #decided} and {@link #resumed} — raise its number by one and name their opening in the
+ * same value; every other transition carries it. Each round writer stamps the recorded round with
+ * the current visit's number ({@link AttemptRecord#inVisit}, design D2), the pass commit under the
+ * visit it closes. A state built without one records {@link StageVisit#UNRECORDED}, as a state file
+ * written before the visit was recorded reads (design D3).
+ *
  * <p>Implements FR8, FR13, FR14, NFR-C1 of add-stage-engine; FR13, FR17 of define-executor-contract;
- * FR2, FR20 of migrate-verify-to-executor-contract; FR6, NFR-C1, NFR-R2 of add-decision-arbiter.
+ * FR2, FR20 of migrate-verify-to-executor-contract; FR6, NFR-C1, NFR-R2 of add-decision-arbiter;
+ * FR1, FR2, FR7 of model-task-run-aggregate.
  *
  * @param position     where the task sits in its pipeline; never null
+ * @param visit        the current stage visit; never null, {@link StageVisit#UNRECORDED} when none
+ *                     is recorded
  * @param attemptsUsed quality failures burned in the current stage; never negative
  * @param attempts     every executed round of the current stage, in order; defensively
  *                     copied, unmodifiable, possibly empty
@@ -45,6 +59,7 @@ import java.util.List;
  */
 public record TaskState(
         Position position,
+        StageVisit visit,
         int attemptsUsed,
         List<AttemptRecord> attempts,
         UsageSnapshot totals,
@@ -59,7 +74,34 @@ public record TaskState(
         consultsUsed = requireNonNegative(consultsUsed, "consultsUsed");
     }
 
-    /** A state with no pending poll and no consult: the starting form of a stage (D21). */
+    /**
+     * A state that records no visit ({@link StageVisit#UNRECORDED}), as a state file written before
+     * the visit was recorded reads (design D3 of model-task-run-aggregate).
+     */
+    public TaskState(
+            Position position,
+            int attemptsUsed,
+            List<AttemptRecord> attempts,
+            UsageSnapshot totals,
+            ExecutorVersions executorVersions,
+            List<PendingPollRecord> pendingPolls,
+            int consultsUsed) {
+        this(
+                position,
+                StageVisit.UNRECORDED,
+                attemptsUsed,
+                attempts,
+                totals,
+                executorVersions,
+                pendingPolls,
+                consultsUsed);
+    }
+
+    /**
+     * A state with no pending poll, no consult and no recorded visit: the starting form of a stage
+     * (D21) as a state file written before the visit was recorded reads (design D3 of
+     * model-task-run-aggregate).
+     */
     public TaskState(
             Position position,
             int attemptsUsed,
@@ -76,17 +118,36 @@ public record TaskState(
      * #startOfStage} (D22); an entry is judged live by its round token, never by the list's presence.
      */
     public TaskState withPendingPolls(List<PendingPollRecord> polls) {
-        return new TaskState(position, attemptsUsed, attempts, totals, executorVersions, polls, consultsUsed);
+        return new TaskState(position, visit, attemptsUsed, attempts, totals, executorVersions, polls, consultsUsed);
     }
 
     /**
-     * The starting state of a new task at {@code stageName}: nothing burned, recorded or pinned (FR8, FR14).
+     * The starting state of a new task, at the start position {@link Advancement#start} chooses for
+     * {@code definition}, its first stage: nothing burned, recorded or pinned (FR8, FR14), in the
+     * task's first visit, opened by the start (row 1; D1, D5 of model-task-run-aggregate).
      *
-     * @param stageName the stage to start at; never blank
+     * @param definition the pipeline the task runs; never null
      */
-    public static TaskState atStageStart(String stageName) {
+    public static TaskState atStart(PipelineDefinition definition) {
+        return started(Advancement.start(definition));
+    }
+
+    /**
+     * The starting state of a manual run that names {@code stageName}, at the start position {@link
+     * Advancement#start(PipelineDefinition, String)} chooses: as {@link #atStart(PipelineDefinition)}
+     * otherwise (FR8; D5 of model-task-run-aggregate).
+     *
+     * @param definition the pipeline the task runs; never null
+     * @param stageName the stage the run names; must be a stage of {@code definition}
+     * @throws IllegalArgumentException if {@code definition} declares no stage of that name
+     */
+    public static TaskState atStart(PipelineDefinition definition, String stageName) {
+        return started(Advancement.start(definition, stageName));
+    }
+
+    private static TaskState started(Position.AtStage start) {
         return new TaskState(
-                new Position.AtStage(stageName), 0, List.of(), UsageSnapshot.EMPTY, ExecutorVersions.none());
+                start, StageVisit.first(), 0, List.of(), UsageSnapshot.EMPTY, ExecutorVersions.none(), List.of(), 0);
     }
 
     /**
@@ -98,7 +159,7 @@ public record TaskState(
      * @param ran the describe versions of the executors that ran the round, pinned on first use; never null
      */
     public TaskState recordUnburnedRound(AttemptRecord round, ExecutorVersions ran) {
-        return recorded(position, attemptsUsed, round, ran, consultsUsed);
+        return recorded(position, visit, attemptsUsed, round, ran, consultsUsed);
     }
 
     /**
@@ -108,7 +169,7 @@ public record TaskState(
      * {@link #recordUnburnedRound} instead (NFR-R2, D14).
      */
     public TaskState recordConsultedRound(AttemptRecord round, ExecutorVersions ran) {
-        return recorded(position, attemptsUsed, round, ran, consultsUsed + 1);
+        return recorded(position, visit, attemptsUsed, round, ran, consultsUsed + 1);
     }
 
     /**
@@ -118,110 +179,206 @@ public record TaskState(
      * @param ran the describe versions of the executors that ran the round, pinned on first use; never null
      */
     public TaskState recordQualityFailure(AttemptRecord round, ExecutorVersions ran) {
-        return recorded(position, attemptsUsed + 1, round, ran, consultsUsed);
+        return recorded(position, visit, attemptsUsed + 1, round, ran, consultsUsed);
     }
 
     /**
-     * Returns a new state at {@code next} with the history emptied and {@code attemptsUsed} zero,
-     * because the attempt history covers only the current stage (FR14); the engine picks the target,
-     * so this accepts any {@link Position} (design D4). {@code totals} and the version pin are
-     * carried (FR13, NFR-C1, design D5).
+     * The state a completed run ends with: this pass commit's state at {@link Position.PipelineEnd},
+     * with the history emptied and {@code attemptsUsed}, the consult count and the pending polls
+     * zero, because the attempt history covers only the current stage (FR14). The position, the
+     * visit, {@code totals} and the version pin are carried (FR13, NFR-C1): completion opens no
+     * visit and moves nowhere — the pass transition already recorded the pipeline end (row 3 of
+     * model-task-run-aggregate's state table). It takes no position, so no caller hands it one
+     * (design D6, D12 of model-task-run-aggregate; FR5, FR6).
      *
-     * @param next the position to advance to; never null
+     * @return the completed state; never null
+     * @throws IllegalStateException when the position is not the pipeline end
      */
-    public TaskState advanceTo(Position next) {
-        return rewrite(next, 0, List.of(), 0);
+    public TaskState completed() {
+        if (!(position instanceof Position.PipelineEnd)) {
+            throw new IllegalStateException("TaskState.completed: the position is not the pipeline end");
+        }
+        return rewrite(position, visit, 0, List.of(), 0);
     }
 
     /**
-     * Returns a new state that appends a <em>passing</em> {@code round} and, in the same value,
-     * advances the position to {@code next} with {@code attemptsUsed} reset (FR4 of
+     * Returns a new state that appends a <em>passing</em> {@code round} of {@code stage} and, in the
+     * same value, moves the position to the one {@link Advancement#positionAfter} chooses for that
+     * stage of {@code definition}, with {@code attemptsUsed} reset (FR4 of
      * harden-task-branch-contract): true only together, so a kill after the round's commit never
      * pays for the green stage twice. The round stays in {@code attempts}, where the usage walk reads
      * it; the next stage's first round replaces the list.
      *
+     * <p>No caller hands this a position: the transition asks {@link Advancement}, the one chooser of
+     * the next position, itself (design D6 of model-task-run-aggregate; FR5, FR6). An {@code auto}
+     * stage that is not last moves to the next stage, the last one to the pipeline end, a {@code
+     * manual} stage to its gate, never past it (FR1 of make-checkpoint-gate-durable).
+     *
+     * <p>The round is stamped with the visit it closes. A pass to a stage opens the next visit,
+     * {@code advanced} (row 2 of model-task-run-aggregate's state table); a pass to the pipeline end
+     * or to the stage's gate opens none (rows 3 and 4), the approval opens the gate's.
+     *
      * @param round the passing round to record; never null
-     * @param next  the position the pass advances to; never null
+     * @param stage the stage that passed; never null
+     * @param definition the pipeline the stage is resolved against; never null
      * @param ran the describe versions of the executors that ran the round, pinned on first use; never null
      */
-    public TaskState recordPassAndAdvance(AttemptRecord round, Position next, ExecutorVersions ran) {
-        return recorded(next, 0, round, ran, 0);
+    public TaskState recordPassAndAdvance(
+            AttemptRecord round, StageDefinition stage, PipelineDefinition definition, ExecutorVersions ran) {
+        var next = Advancement.positionAfter(definition, stage);
+        var opened = next instanceof Position.AtStage ? visit.next(VisitOpening.ADVANCED) : visit;
+        return recorded(next, opened, 0, round, ran, 0);
     }
 
     /**
-     * The state a <em>resume</em> starts the position's stage from. A recorded round that PASSED
-     * belongs to the stage that passed — its commit already advanced the position (FR4 of
-     * harden-task-branch-contract) — so the resumed stage starts with an empty attempt list at round
-     * zero: the live advance's normalization for a state read off the branch, idempotent.
+     * The state a <em>resume</em> starts the position's stage from: the rounds whose visit number is
+     * the state's (design D2 of model-task-run-aggregate). A round of an earlier visit belongs to the
+     * visit that closed — the pass commit records its round under the visit it closes and opens the
+     * next (FR4 of harden-task-branch-contract) — so the resumed visit starts without it, at round
+     * zero, with the closed visit's counters zeroed: the live advance's normalization for a state
+     * read off the branch, idempotent.
      *
-     * <p>A state at a gate, {@link Position.AwaitingApproval}, is returned unchanged: its passing
-     * round belongs to the gate's own stage, and a pickup that pauses again carries it (FR1, FR12 of
+     * <p>A state at a gate, {@link Position.AwaitingApproval}, keeps its passing round: the pass to
+     * the gate opens no visit, so the round is the current visit's, and a pickup that pauses again
+     * carries it; the approval opens the next visit, which starts without it (FR1, FR12 of
      * make-checkpoint-gate-durable).
      *
-     * <p>Implements FR4, NFR-C1 of harden-task-branch-contract; FR1 of make-checkpoint-gate-durable.
+     * <p>A state that records no visit, {@link StageVisit#UNRECORDED}, is a legacy record and goes
+     * through the same filter: its rounds carry visit 0 and are kept, unless the state mapper's
+     * legacy read stamped them as the rounds of the visit the record closed ({@link
+     * AttemptRecord#CLOSED_UNRECORDED_VISIT}, design D3 of model-task-run-aggregate), which this
+     * filter drops. Whether the last round passed is never asked here.
      *
-     * @return this state with a finished stage's attempts dropped; never null
+     * <p>Implements FR4, NFR-C1 of harden-task-branch-contract; FR1 of make-checkpoint-gate-durable;
+     * FR3, FR4 of model-task-run-aggregate.
+     *
+     * @return this state with the rounds of closed visits dropped, or {@code this} when it has none;
+     *     never null
      */
     public TaskState startOfStage() {
-        if (position instanceof Position.AwaitingApproval
-                || attempts.isEmpty()
-                || attempts.getLast().result() != AttemptRecord.Result.PASSED) {
+        var current = attempts.stream()
+                .filter(round -> round.visit() == visit.number())
+                .toList();
+        if (current.size() == attempts.size()) {
             return this;
         }
-        return advanceTo(position);
+        return rewrite(position, visit, 0, current, 0);
     }
 
     /**
-     * The state a human decision resumes into: the same position, {@code attemptsUsed} back to
-     * zero and the attempt history emptied, with the cumulative {@code totals} preserved — the
-     * answered stage starts its budget over, it does not restart the task (FR4 of
-     * harden-task-branch-contract). The stage's consult count is carried, not reset, so the decision
-     * cap still bounds the resets (D12 of add-decision-arbiter).
+     * The decision transition: the state a recorded decision — the arbiter's or a human's — continues
+     * the stage from (rows 7 and 9 of model-task-run-aggregate's state table; D1, D6). The same
+     * position, {@code attemptsUsed} back to zero and the attempt history emptied, with the
+     * cumulative {@code totals} preserved — the answered stage starts its budget over, it does not
+     * restart the task (FR4 of harden-task-branch-contract) — in the next visit, opened {@code
+     * decided}. The stage's consult count is carried, not reset, so the decision cap still bounds
+     * the restarts (D12 of add-decision-arbiter).
      *
-     * <p>One formula, one home: the reset rides the decision's own commit, so every caller that
-     * appends a decision hands this exact state to {@code TaskRepository#appendDecision} rather
-     * than spelling the reset out again. Two facts that are only true together land together.
+     * <p>The state rides the decision's own commit: every caller that appends a decision hands this
+     * exact state to {@code TaskRepository#appendDecision}, so the decision and the visit it opens
+     * land together.
      *
-     * @return the reset state to resume from; never null
+     * <p>Implements FR1, FR6 of model-task-run-aggregate.
+     *
+     * @return the reset state in a new visit; never null
      */
-    public TaskState resetAttempts() {
-        return rewrite(position, 0, List.of(), consultsUsed);
+    public TaskState decided() {
+        return rewrite(position, visit.next(VisitOpening.DECIDED), 0, List.of(), consultsUsed);
     }
 
     /**
-     * The state the approval of this gate writes: the position after the {@code manual} stage, via
+     * Whether a decision opened the current visit and no round of it has run: the visit's opening is
+     * {@code decided} and no recorded round carries the visit's number (design D4 of
+     * model-task-run-aggregate). The opening is read from the visit record alone, so a visit a bare
+     * return opened ({@code resumed}) answers {@code false} whatever decisions the task records, and
+     * so does a state that records no visit ({@link StageVisit#UNRECORDED}): no rule here infers an
+     * opening from the decisions.
+     *
+     * <p>Implements FR3 of model-task-run-aggregate.
+     *
+     * @return {@code true} only for a visit opened {@code decided} with no round of it recorded
+     */
+    public boolean decisionOpenedVisitWithNoRound() {
+        return visit.opening() == VisitOpening.DECIDED
+                && attempts.stream().noneMatch(round -> round.visit() == visit.number());
+    }
+
+    /**
+     * Whether the stage's attempt limit is exhausted: the quality failures burned in the current
+     * stage have reached {@code limit}, the limit the stage resolves. The one rule of exhaustion,
+     * asked on entry to a stage by {@code EnginePreflight} and after a failed round by {@code
+     * StageAttemptLoop}, so both raise the same escalation (design D7 of model-task-run-aggregate).
+     * The consult cap is another budget and is not judged here.
+     *
+     * <p>Implements FR5 of add-stage-engine; FR7 of model-task-run-aggregate.
+     *
+     * @param limit the stage's resolved attempt limit
+     * @return {@code true} when {@code attemptsUsed} is at or past {@code limit}
+     */
+    public boolean attemptsExhausted(int limit) {
+        return attemptsUsed >= limit;
+    }
+
+    /**
+     * The resume transition: the state an escalated task returned with no reply continues the stage
+     * from (row 10 of model-task-run-aggregate's state table; D1, D6) — as {@link #decided}, the
+     * attempts reset and the consult count carried, in the next visit, opened {@code resumed}. A
+     * return of an outcome that is no escalation (an abort retried, a legacy pause past its stage)
+     * opens no visit and does not call it (row 14).
+     *
+     * <p>Implements FR1, FR6 of model-task-run-aggregate.
+     *
+     * @return the reset state in a new visit; never null
+     */
+    public TaskState resumed() {
+        return rewrite(position, visit.next(VisitOpening.RESUMED), 0, List.of(), consultsUsed);
+    }
+
+    /**
+     * The approval transition: the state the approval of this gate writes, the position after the {@code manual} stage, via
      * {@link Advancement#afterGate} (the one owner of "what follows a stage"), attempt history
-     * untouched — a checkpoint resets nothing (FR3 of make-checkpoint-gate-durable, D2, D7).
+     * untouched — a checkpoint resets nothing (FR3 of make-checkpoint-gate-durable, D2, D7) — in the
+     * next visit, opened {@code approved}, at the next stage or at the pipeline end alike (row 11 of
+     * model-task-run-aggregate's state table; D1, D6). No caller hands it a position.
+     *
+     * <p>Implements FR1, FR6 of model-task-run-aggregate.
      *
      * @param definition the pinned pipeline the gate's stage is resolved against; never null
      * @return this state moved past the gate; never null and never itself a gate
      * @throws IllegalStateException when not at a gate, or the gate's stage is not declared
      */
-    public TaskState approveGate(PipelineDefinition definition) {
+    public TaskState approved(PipelineDefinition definition) {
         if (!(position instanceof Position.AwaitingApproval(var gate))) {
-            throw new IllegalStateException("TaskState.approveGate: the position is not a gate");
+            throw new IllegalStateException("TaskState.approved: the position is not a gate");
         }
         var stage = definition.findStage(gate);
         if (stage == null) {
-            throw new IllegalStateException("TaskState.approveGate: the gate's stage is not declared");
+            throw new IllegalStateException("TaskState.approved: the gate's stage is not declared");
         }
-        return rewrite(Advancement.afterGate(definition, stage), attemptsUsed, attempts, consultsUsed);
+        return rewrite(
+                Advancement.afterGate(definition, stage),
+                visit.next(VisitOpening.APPROVED),
+                attemptsUsed,
+                attempts,
+                consultsUsed);
     }
 
     /** A lifecycle rewrite: both carried fields, {@code totals} and the version pin, pass unchanged. */
-    private TaskState rewrite(Position next, int used, List<AttemptRecord> history, int consults) {
-        return new TaskState(next, used, history, totals, executorVersions, List.of(), consults);
+    private TaskState rewrite(Position next, StageVisit in, int used, List<AttemptRecord> history, int consults) {
+        return new TaskState(next, in, used, history, totals, executorVersions, List.of(), consults);
     }
 
     /**
-     * A round writer: appends {@code round}, folds its usage through {@link UsageFold} and pins the
-     * first version per executor.
+     * A round writer: appends {@code round} stamped with the current visit's number (design D2 of
+     * model-task-run-aggregate), folds its usage through {@link UsageFold} and pins the first version
+     * per executor; {@code in} is the visit of the state it writes.
      */
-    private TaskState recorded(Position next, int used, AttemptRecord round, ExecutorVersions ran, int consults) {
+    private TaskState recorded(
+            Position next, StageVisit in, int used, AttemptRecord round, ExecutorVersions ran, int consults) {
         var history = new ArrayList<>(attempts);
-        history.add(round);
+        history.add(round.inVisit(visit.number()));
         var folded = UsageFold.fold(totals, round);
-        return new TaskState(next, used, history, folded, executorVersions.pinFirstUse(ran), List.of(), consults);
+        return new TaskState(next, in, used, history, folded, executorVersions.pinFirstUse(ran), List.of(), consults);
     }
 
     /**

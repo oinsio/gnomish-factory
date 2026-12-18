@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.pendingkey.PendingKey
@@ -80,7 +81,7 @@ trait InBoxPendingRound implements BareGitRepoFixture {
     }
 
     TaskState pendingState(String... keys) {
-        TaskState.atStageStart('implement').withPendingPolls(keys.toList().withIndex().collect { String key, int i ->
+        StartStates.at('implement').withPendingPolls(keys.toList().withIndex().collect { String key, int i ->
             new PendingPollRecord(new PendingSubject.Check(new CheckRef(i, UntrustedText.factory('executor:ci'))), 1, rounds.opened(),
             new PendingKey(key), Instant.parse('2026-11-12T09:00:00Z'), [])
         })
@@ -88,7 +89,7 @@ trait InBoxPendingRound implements BareGitRepoFixture {
 
     /** The round's own pending write (design D11 of extract-agent-round-runner): one {@code Round} entry. */
     TaskState roundPendingState(String key) {
-        TaskState.atStageStart('implement').withPendingPolls([
+        StartStates.at('implement').withPendingPolls([
             new PendingPollRecord(PendingSubject.ROUND, 1, rounds.opened(), new PendingKey(key), Instant.parse('2026-11-24T09:00:00Z'), [])
         ])
     }

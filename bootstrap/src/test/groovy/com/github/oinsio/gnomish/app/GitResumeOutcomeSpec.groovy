@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Files
 /**
  * FR5, FR8, FR10, UX2 of add-git-workflow (task 4.7): {@code run()}'s outcome-driven
@@ -28,8 +29,8 @@ class GitResumeOutcomeSpec extends GitResumeSpecBase {
     def "run() with outcome null continues from the recorded position and records Completed"() {
         given: 'a task with one persisted round but no recorded outcome — the process died mid-visit'
         def taskId = 'PROJ-10'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        persistOneRound(taskId, TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        persistOneRound(taskId, StartStates.at('build'))
 
         when: 'resuming drives one more fake-agent round to completion'
         newResumeRunner(new ByteArrayInputStream(new byte[0]), System.out)
@@ -46,8 +47,8 @@ class GitResumeOutcomeSpec extends GitResumeSpecBase {
     def "run() without --discard-work salvages an interrupted round's uncommitted leftovers as a service commit"() {
         given: 'a task with one persisted round, then leftovers from a process that died mid-round'
         def taskId = 'PROJ-30'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        persistOneRound(taskId, TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        persistOneRound(taskId, StartStates.at('build'))
         def worktree = expectedWorktree(taskId)
         Files.writeString(worktree.resolve('half-done.txt'), 'interrupted work')
 
@@ -68,8 +69,8 @@ class GitResumeOutcomeSpec extends GitResumeSpecBase {
     def "run() with --discard-work discards an interrupted round's uncommitted leftovers, no salvage commit"() {
         given: 'a task with one persisted round, then leftovers from a process that died mid-round'
         def taskId = 'PROJ-31'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        persistOneRound(taskId, TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        persistOneRound(taskId, StartStates.at('build'))
         def worktree = expectedWorktree(taskId)
         Files.writeString(worktree.resolve('half-done.txt'), 'interrupted work')
 
@@ -92,8 +93,8 @@ class GitResumeOutcomeSpec extends GitResumeSpecBase {
     def "run() with --discard-work removes uncommitted leftovers from the worktree before continuing"() {
         given: 'a task with one persisted round, then leftovers from a process that died mid-round'
         def taskId = 'PROJ-32'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        persistOneRound(taskId, TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        persistOneRound(taskId, StartStates.at('build'))
         def worktree = expectedWorktree(taskId)
         Files.writeString(worktree.resolve('half-done.txt'), 'interrupted work')
         assert Files.exists(worktree.resolve('half-done.txt'))
@@ -114,7 +115,7 @@ class GitResumeOutcomeSpec extends GitResumeSpecBase {
     def "run() with outcome paused at a gate approves it in one commit and continues to completion without a checkpoint line"() {
         given: 'a task paused after "build" passed — its recorded position the gate of "build"'
         def taskId = 'PROJ-12'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def gateState = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         persistOneRound(taskId, gateState)
         repository().recordOutcome(taskId, new TaskOutcome.Paused(gateState, FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
@@ -151,8 +152,8 @@ class GitResumeOutcomeSpec extends GitResumeSpecBase {
     def "run() with outcome completed lands a lost cleanup, removes the worktree and reports, and a second resume writes nothing"() {
         given: 'a task whose task.json already records Completed, before its cleanup commit landed'
         def taskId = 'PROJ-13'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def finalState = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def finalState = StartStates.at('build')
         persistOneRound(taskId, finalState)
         writeCompletedTaskJson(taskId)
         def tipBefore = gitOutput(cloneDir, 'rev-parse', "gnomish/${taskId}")
@@ -200,8 +201,8 @@ class GitResumeOutcomeSpec extends GitResumeSpecBase {
     def "run() with outcome null records an Aborted outcome and keeps the worktree when the round-boundary protocol is violated"() {
         given: 'a task with one persisted round, resumed onto a worktree checked out to the wrong branch'
         def taskId = 'PROJ-33'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        persistOneRound(taskId, TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        persistOneRound(taskId, StartStates.at('build'))
         def worktree = expectedWorktree(taskId)
         gitExitCode(cloneDir, 'worktree', 'remove', '--force', worktree.toString())
 

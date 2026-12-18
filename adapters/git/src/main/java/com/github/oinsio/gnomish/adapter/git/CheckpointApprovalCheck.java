@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p>The rule is decided on what the tip alone shows — the repositories hold no pipeline
  * definition: the tip must be at exactly the gate the caller named, and the state the caller
- * computed through {@code TaskState.approveGate} must not be at a gate itself. A position the
+ * computed through {@code TaskState.approved} must not be at a gate itself. A position the
  * caller read from an earlier tip therefore never opens a gate the task has since reached, and an
  * approval repeated over a tip it already moved refuses rather than writing twice (NFR-R2).
  *

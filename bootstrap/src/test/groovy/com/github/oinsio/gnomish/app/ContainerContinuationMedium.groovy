@@ -109,7 +109,7 @@ class ContainerContinuationMedium implements ContinuationMedium, BareGitRepoFixt
     @Override
     void park(String taskId, PipelineDefinition definition, String scenario) {
         def objects = objects()
-        def first = TaskState.atStageStart(definition.stages().first().name())
+        def first = TaskState.atStart(definition)
         new PushBestEffortTaskLifecycleStore(
                 new GitObjectsTaskRepository(objects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')), ClaimEpochSource.NONE),
                 runner, cloneDir, VirtualTimeGitRetries.gitInfrastructure(), new VirtualClock()).createTask(context(taskId),

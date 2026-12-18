@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.ObjectId
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -97,7 +98,7 @@ class TaskRepositorySpec extends Specification {
         def context = new TaskContext('TASK-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('Body text'), [])
 
         when: 'the task is created from a base ref'
-        repository.createTask(context, START_POINT, PIN, TaskState.atStageStart('build'))
+        repository.createTask(context, START_POINT, PIN, StartStates.at('build'))
 
         then: 'the base ref is durably associated with the task'
         repository.startPoints['TASK-1'] == START_POINT
@@ -111,7 +112,7 @@ class TaskRepositorySpec extends Specification {
         given: 'a repository and a fresh task context'
         def repository = new FakeTaskRepository()
         def context = new TaskContext('TASK-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('Body text'), [])
-        def initialState = TaskState.atStageStart('build')
+        def initialState = StartStates.at('build')
 
         when: 'the task is created'
         repository.createTask(context, START_POINT, PIN, initialState)
@@ -124,11 +125,11 @@ class TaskRepositorySpec extends Specification {
         given: 'a repository with an existing task'
         def repository = new FakeTaskRepository()
         def context = new TaskContext('TASK-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('Body text'), [])
-        repository.createTask(context, START_POINT, PIN, TaskState.atStageStart('build'))
+        repository.createTask(context, START_POINT, PIN, StartStates.at('build'))
 
         when: 'a resume decision is appended'
         def decision = new Decision('proceed with plan B', 'build', 'operator', null, DecisionScope.TASK)
-        repository.appendDecision('TASK-1', decision, TaskState.atStageStart('build'))
+        repository.appendDecision('TASK-1', decision, StartStates.at('build'))
 
         then: 'the decision is retained for the task, in order'
         repository.decisions['TASK-1'] == [decision]
@@ -138,8 +139,8 @@ class TaskRepositorySpec extends Specification {
         given: 'a task escalated in a prior visit'
         def repository = new FakeTaskRepository()
         def context = new TaskContext('TASK-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('Body text'), [])
-        repository.createTask(context, START_POINT, PIN, TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository.createTask(context, START_POINT, PIN, StartStates.at('build'))
+        def state = StartStates.at('build')
         def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('needs input'), [])
         repository.recordOutcome('TASK-1', new TaskOutcome.Escalated(state, FinalContextFixture.ANY, escalation), TrackerWrite.OWED)
 
@@ -147,7 +148,7 @@ class TaskRepositorySpec extends Specification {
         repository.outcomes['TASK-1'] != null
 
         when: 'the human decision that resumes the task is appended'
-        repository.appendDecision('TASK-1', new Decision('proceed', null, null, null, DecisionScope.TASK), TaskState.atStageStart('build'))
+        repository.appendDecision('TASK-1', new Decision('proceed', null, null, null, DecisionScope.TASK), StartStates.at('build'))
 
         then: 'the outcome is reset to null for the new visit'
         !repository.outcomes.containsKey('TASK-1')
@@ -160,14 +161,14 @@ class TaskRepositorySpec extends Specification {
         given: 'a task whose stage burned its attempts before parking'
         def repository = new FakeTaskRepository()
         def context = new TaskContext('TASK-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('Body text'), [])
-        repository.createTask(context, START_POINT, PIN, TaskState.atStageStart('build'))
-        def exhausted = TaskState.atStageStart('build').recordQualityFailure(AttemptRecords.of(
+        repository.createTask(context, START_POINT, PIN, StartStates.at('build'))
+        def exhausted = StartStates.at('build').recordQualityFailure(AttemptRecords.of(
                         0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, [],
                         ExecutorUsage.none(), [], Stop.none()), ExecutorVersions.none())
 
         when: 'the human answer is appended'
         repository.appendDecision('TASK-1', new Decision('proceed', 'build', 'operator', null, DecisionScope.TASK),
-                exhausted.resetAttempts())
+                exhausted.decided())
 
         then: 'the reset landed with it — same position, nothing burned'
         repository.resetStates['TASK-1'].attemptsUsed() == 0
@@ -178,8 +179,8 @@ class TaskRepositorySpec extends Specification {
         given: 'a repository with an existing task'
         def repository = new FakeTaskRepository()
         def context = new TaskContext('TASK-1', UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('Body text'), [])
-        repository.createTask(context, START_POINT, PIN, TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+        repository.createTask(context, START_POINT, PIN, StartStates.at('build'))
+        def state = StartStates.at('build')
 
         when: 'the task completes'
         def outcome = new TaskOutcome.Completed(state, FinalContextFixture.ANY)

@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.UsageHistoryResult
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.status.UsageMarkdownRenderer
 import com.github.oinsio.gnomish.usage.json.UsageReportJsonMapper
@@ -42,7 +42,7 @@ class UsageCommandSpec extends Specification implements SeededCloneFixture, Stdo
     def "FR14: text render prints the stage/round table and a totals line"() {
         given:
         def passed = round('PROJ-1', 'implement', 0, AttemptRecord.Result.PASSED, 1000, 100)
-        persistRound('PROJ-1', TaskState.atStageStart('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
+        persistRound('PROJ-1', StartStates.at('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
         def args = new DefaultApplicationArguments('usage', '--dir=' + cloneDir, 'PROJ-1')
 
         when:
@@ -58,7 +58,7 @@ class UsageCommandSpec extends Specification implements SeededCloneFixture, Stdo
     def "FR14, NFR-C1: --json render prints the own version:1 mini-contract with full granularity"() {
         given:
         def passed = round('PROJ-2', 'implement', 0, AttemptRecord.Result.PASSED, 1000, 100)
-        persistRound('PROJ-2', TaskState.atStageStart('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
+        persistRound('PROJ-2', StartStates.at('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
         def args = new DefaultApplicationArguments('usage', '--dir=' + cloneDir, 'PROJ-2', '--json')
 
         when:
@@ -74,7 +74,7 @@ class UsageCommandSpec extends Specification implements SeededCloneFixture, Stdo
     def "FR20: --markdown prints the Markdown report on the human path, elapsed up to the command's clock"() {
         given:
         def passed = round('PROJ-4', 'implement', 0, AttemptRecord.Result.PASSED, 1000, 100)
-        persistRound('PROJ-4', TaskState.atStageStart('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
+        persistRound('PROJ-4', StartStates.at('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
         def args = new DefaultApplicationArguments('usage', '--dir=' + cloneDir, 'PROJ-4', '--markdown')
         def clock = new VirtualClock(passed.startedAt().plusSeconds(125))
 
@@ -119,7 +119,7 @@ class UsageCommandSpec extends Specification implements SeededCloneFixture, Stdo
     // Scenario: cli/task-inspection / Deleted branch after merge
     def "FR13, UX3, D15: 'Deleted branch after merge' — a branch that existed and was deleted reports not-found the same as a never-existing task"() {
         given: 'a task branch created, its worktree removed, then the branch deleted — mirroring a merged-and-cleaned-up PR'
-        persistRound('PROJ-3', TaskState.atStageStart('implement').recordUnburnedRound(round('PROJ-3', 'implement', 0, AttemptRecord.Result.PASSED, 500, 10), ExecutorVersions.none()), 'implement', 0)
+        persistRound('PROJ-3', StartStates.at('implement').recordUnburnedRound(round('PROJ-3', 'implement', 0, AttemptRecord.Result.PASSED, 500, 10), ExecutorVersions.none()), 'implement', 0)
         def worktree = worktreeFor('PROJ-3')
         runner.run(cloneDir, 'worktree', 'remove', '--force', worktree.toString())
         runner.run(cloneDir, 'branch', '-D', 'gnomish/PROJ-3')
@@ -139,7 +139,7 @@ class UsageCommandSpec extends Specification implements SeededCloneFixture, Stdo
     def "FR3: usage reads the registered clone, not the directory --dir names"() {
         given:
         def passed = round('PROJ-9', 'implement', 0, AttemptRecord.Result.PASSED, 1000, 100)
-        persistRound('PROJ-9', TaskState.atStageStart('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
+        persistRound('PROJ-9', StartStates.at('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
         def elsewhere = Files.createDirectory(tempDir.resolve('elsewhere'))
         def args = new DefaultApplicationArguments('usage', '--dir=' + elsewhere, 'PROJ-9')
 
@@ -154,7 +154,7 @@ class UsageCommandSpec extends Specification implements SeededCloneFixture, Stdo
     //     usage report is the empty one, as before the walk told the case apart
     def "FR14: a task branch with no factory register prints that no round is recorded"() {
         given:
-        persistRound('PROJ-4', TaskState.atStageStart('implement').recordUnburnedRound(round('PROJ-4', 'implement', 0, AttemptRecord.Result.PASSED, 500, 10), ExecutorVersions.none()), 'implement', 0)
+        persistRound('PROJ-4', StartStates.at('implement').recordUnburnedRound(round('PROJ-4', 'implement', 0, AttemptRecord.Result.PASSED, 500, 10), ExecutorVersions.none()), 'implement', 0)
         assert runner.run(cloneDir, 'update-ref', '-d', 'refs/gnomish-factory/PROJ-4').exitCode() == 0
         def args = new DefaultApplicationArguments('usage', '--dir=' + cloneDir, 'PROJ-4')
 
@@ -183,7 +183,7 @@ class UsageCommandSpec extends Specification implements SeededCloneFixture, Stdo
     def "FR5, UX3: the --json mini-contract goes out on the machine path, byte for byte"() {
         given:
         def passed = round('MACHINE-1', 'implement', 0, AttemptRecord.Result.PASSED, 1000, 100)
-        persistRound('MACHINE-1', TaskState.atStageStart('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
+        persistRound('MACHINE-1', StartStates.at('implement').recordUnburnedRound(passed, ExecutorVersions.none()), 'implement', 0)
         def found = TaskGitFixture.realClaimless().store().usageHistory(cloneDir, 'MACHINE-1') as UsageHistoryResult.Found
         def expected = new UsageReportJsonMapper().serialize('MACHINE-1', found.rows(), found.recordedTotals()) +
                 ConsoleIO.LINE_END

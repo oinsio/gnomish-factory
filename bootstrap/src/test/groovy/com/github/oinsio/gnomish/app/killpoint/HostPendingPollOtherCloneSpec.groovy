@@ -7,11 +7,11 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
-import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import java.nio.file.Files
 import java.time.Instant
 
@@ -176,8 +176,10 @@ class HostPendingPollOtherCloneSpec extends HostPendingPollSpecBase {
         Files.delete(world.worktree.resolve(RESIDUE))
         def record = AttemptRecords.identified(TASK, 'build', cell.opened(), 0, AttemptRecord.Result.PASSED,
                 Instant.parse('2026-11-12T09:00:00Z'), [], ExecutorUsage.none(), [], Stop.none())
+        def pipeline = PassPipelines.auto('build')
         world.ownGit.store().attemptPersistence(world.worktree, TASK, cell).persist(TASK, at(world.repoDir, pending)
-                .withPendingPolls([]).recordPassAndAdvance(record, new Position.PipelineEnd(), ExecutorVersions.none()),
+                .withPendingPolls([]).recordPassAndAdvance(record, pipeline.findStage('build'), pipeline,
+                ExecutorVersions.none()),
                 new ToolTrace(new AttemptKey(TASK, 'build', 0), []))
         def close = commitOf(world.repoDir, registerRef(TASK))
         def other = world.secondOnAnotherClone.call(tempDir.resolve('b'))

@@ -24,10 +24,10 @@ import com.github.oinsio.gnomish.domain.engine.PendingRound
 import com.github.oinsio.gnomish.domain.engine.PendingState
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -115,7 +115,7 @@ class PendingPollCheckRoundSpec extends Specification {
                 new PendingPoll(noting, persistence, time, listener))
         def round = new PendingRound(VerifyingStages.of([check]), new TaskContext('TASK-1', UntrustedText.tracker('t'),
         UntrustedText.tracker('b'), []), AttemptCommitWorkspaces.at(SHA), new AttemptKey('TASK-1', 'build', 0),
-        TaskState.atStageStart('build'), RoundToken.of('c' * 40))
+        StartStates.at('build'), RoundToken.of('c' * 40))
         checkRounds.answer(check, DescribedExecutors.none().executorOf(check), CheckRef.of(0, check), round).answer()
     }
 

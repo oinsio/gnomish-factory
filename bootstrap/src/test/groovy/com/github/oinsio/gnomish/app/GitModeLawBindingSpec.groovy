@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -95,7 +95,7 @@ class GitModeLawBindingSpec extends Specification implements BareGitRepoFixture,
 
         when: 'a fresh git-mode run: attempt 1 tampers + fails files_exist, attempt 2 completes'
         runner.run(new RunOrder(cloneDir, null, pipeline(), false),
-                context, TaskState.atStageStart('build'))
+                context, StartStates.at('build'))
 
         then: 'the run reached Completed and left the delivered branch behind'
         gitExitCode(cloneDir, 'rev-parse', '--verify', 'gnomish/LAW-1') == 0

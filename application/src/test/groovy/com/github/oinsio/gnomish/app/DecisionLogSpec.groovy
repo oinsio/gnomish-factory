@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.take.AdvisoryNote
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import spock.lang.Specification
 
 /**
@@ -15,7 +16,7 @@ import spock.lang.Specification
 class DecisionLogSpec extends Specification {
 
     static final Decision DECISION = new Decision('keep it', 'build', 'claude@built-in', null, DecisionScope.TASK)
-    static final TaskState RESET = TaskState.atStageStart('build')
+    static final TaskState RESET = StartStates.at('build')
 
     TaskRepository repository = Mock()
     AdvisoryNote note = Mock()

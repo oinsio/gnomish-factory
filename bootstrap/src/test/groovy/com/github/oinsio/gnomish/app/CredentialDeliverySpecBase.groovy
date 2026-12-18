@@ -20,8 +20,8 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.VerdictAnswer
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.AttemptCommitWorkspace
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
@@ -104,7 +104,7 @@ abstract class CredentialDeliverySpecBase extends Specification implements BareG
         def support = ContainerSupportFixture.directFor(project, taskId, sandbox, new FactoryProperties(null, null, null, null, null, null, null, null, new EgressProperties(['example.com'], [])), ClaimEpochSource.NONE, installation, law)
         support.taskRepository().createTask(
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskStart.commit(project, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
+                TaskStart.commit(project, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('work'))
         addRemote(project, 'origin', 'https://example.invalid/org/program-credential-project.git')
         support
     }

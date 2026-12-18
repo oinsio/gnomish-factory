@@ -89,7 +89,7 @@ public interface ResumeMechanics<B extends ResumedBranch> {
      * Opens the gate the branch tip is held at — the <em>approval</em>, the pivot write a returned
      * checkpoint is continued through (FR3, design D2, D6 of make-checkpoint-gate-durable). Reads
      * the tip's state, derives the position past the gate through {@link
-     * TaskState#approveGate} against the order's pinned definition, and hands both the gate read
+     * TaskState#approved} against the order's pinned definition, and hands both the gate read
      * off the tip and that state to {@code TaskRepository#approveCheckpoint} — one commit,
      * landed before any environment is materialized (in container mode the kept box is disposed
      * first, as for {@link #appendDecision}).

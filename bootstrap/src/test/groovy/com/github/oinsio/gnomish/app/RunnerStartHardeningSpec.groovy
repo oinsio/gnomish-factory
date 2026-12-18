@@ -18,7 +18,7 @@ import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -116,12 +116,12 @@ class RunnerStartHardeningSpec extends Specification implements BareGitRepoFixtu
         switch (path) {
             case 'GitModeRunner':
                 new GitModeRunner(newAssembly(props), git, registered(clone), LiveConsoleIO.onStdout())
-                .run(order, context('H-1'), TaskState.atStageStart('build'))
+                .run(order, context('H-1'), StartStates.at('build'))
                 break
             case 'ContainerGitModeRunner':
                 new ContainerGitModeRunner(newAssembly(props), git,
                 ContainerSupportFixture.real(git.epochs(), sandboxProperties(), props), LiveConsoleIO.onStdout())
-                .run(order, context('C-1'), TaskState.atStageStart('build'))
+                .run(order, context('C-1'), StartStates.at('build'))
                 break
             case 'ContainerResumeRunner':
                 new ContainerResumeRunner(newAssembly(props), git, 'taskId',

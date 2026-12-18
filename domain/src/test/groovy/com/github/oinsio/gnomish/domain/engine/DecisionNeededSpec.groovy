@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -102,7 +103,7 @@ class DecisionNeededSpec extends Specification {
         ], usage, trace, [])
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Escalated(DecisionNeeded) carrying the exact question and options'
         outcome instanceof TaskOutcome.Escalated
@@ -141,7 +142,7 @@ class DecisionNeededSpec extends Specification {
         executor.scripted << decisionNeeded('which db?', ['postgres', 'mysql'])
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the round was persisted exactly once with the final state'
         persistence.entries.size() == 1
@@ -168,7 +169,7 @@ class DecisionNeededSpec extends Specification {
         persistence.failOnCall = 1
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Aborted at the decision round key, not an escalation'
         outcome instanceof TaskOutcome.Aborted
@@ -203,7 +204,7 @@ class DecisionNeededSpec extends Specification {
         executor.scripted << decisionNeeded('which db?', ['postgres', 'mysql'])
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Escalated(DecisionNeeded)'
         outcome instanceof TaskOutcome.Escalated

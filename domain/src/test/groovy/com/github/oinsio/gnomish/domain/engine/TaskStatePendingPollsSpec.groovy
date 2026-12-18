@@ -1,7 +1,9 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -23,6 +25,8 @@ class TaskStatePendingPollsSpec extends Specification {
         poll(0, 'run-1'),
         poll(2, 'run-2')
     ]
+    /** A pipeline whose stage {@code build} is followed by {@code test}. */
+    static final PipelineDefinition BUILD_TEST = PassPipelines.auto('build', 'test')
     static final def DEFINITION = AdvancementSpec.pipeline(
     AdvancementSpec.stage('build', AdvancementMode.MANUAL, []),
     AdvancementSpec.stage('test', AdvancementMode.AUTO, []))
@@ -39,6 +43,18 @@ class TaskStatePendingPollsSpec extends Specification {
     /** A state of the open round with two pending polls, at {@code position}, after one {@code last} round. */
     static TaskState pendingAt(Position position, AttemptRecord.Result last) {
         new TaskState(position, 1, [round(last)], UsageSnapshot.EMPTY, ExecutorVersions.none()).withPendingPolls(POLLS)
+    }
+
+    /**
+     * A pending state at {@code position} in visit 2, which the previous stage's pass opened: the
+     * passing round is visit 1's, as the pass commit records it (D2 of model-task-run-aggregate).
+     */
+    static TaskState pendingAfterPass(Position position) {
+        new TaskState(position, new StageVisit(2, VisitOpening.ADVANCED), 0,
+                [
+                    round(AttemptRecord.Result.PASSED).inVisit(1)
+                ], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
+                .withPendingPolls(POLLS)
     }
 
     // D21: the one writer sets the list and leaves position, attempts, counter and carried fields as they were
@@ -80,7 +96,7 @@ class TaskStatePendingPollsSpec extends Specification {
 
         where:
         writer | build
-        'atStageStart' | { TaskState.atStageStart('build') }
+        'atStart' | { TaskState.atStart(AdvancementStartSpec.DEFINITION) }
         'the short constructor' | {
             new TaskState(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         }
@@ -94,21 +110,23 @@ class TaskStatePendingPollsSpec extends Specification {
         }
         'recordPassAndAdvance' | {
             pendingAt(new Position.AtStage('build'), AttemptRecord.Result.QUALITY_FAILURE)
-            .recordPassAndAdvance(round(AttemptRecord.Result.PASSED), new Position.AtStage('test'),
+            .recordPassAndAdvance(round(AttemptRecord.Result.PASSED), BUILD_TEST.findStage('build'), BUILD_TEST,
             ExecutorVersions.none())
         }
-        'advanceTo' | {
-            pendingAt(new Position.AtStage('build'), AttemptRecord.Result.QUALITY_FAILURE)
-            .advanceTo(new Position.AtStage('test'))
+        'completed' | {
+            pendingAt(new Position.PipelineEnd(), AttemptRecord.Result.PASSED).completed()
         }
         'startOfStage over a passed stage' | {
-            pendingAt(new Position.AtStage('test'), AttemptRecord.Result.PASSED).startOfStage()
+            pendingAfterPass(new Position.AtStage('test')).startOfStage()
         }
-        'resetAttempts' | {
-            pendingAt(new Position.AtStage('build'), AttemptRecord.Result.DECISION_NEEDED).resetAttempts()
+        'decided' | {
+            pendingAt(new Position.AtStage('build'), AttemptRecord.Result.DECISION_NEEDED).decided()
         }
-        'approveGate' | {
-            pendingAt(new Position.AwaitingApproval('build'), AttemptRecord.Result.PASSED).approveGate(DEFINITION)
+        'resumed' | {
+            pendingAt(new Position.AtStage('build'), AttemptRecord.Result.DECISION_NEEDED).resumed()
+        }
+        'approved' | {
+            pendingAt(new Position.AwaitingApproval('build'), AttemptRecord.Result.PASSED).approved(DEFINITION)
         }
     }
 

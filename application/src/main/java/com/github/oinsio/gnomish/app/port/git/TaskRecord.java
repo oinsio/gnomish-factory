@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app.port.git;
 
 import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import java.time.Instant;
 import java.util.List;

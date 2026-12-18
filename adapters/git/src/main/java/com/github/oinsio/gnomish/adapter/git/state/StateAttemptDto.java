@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import com.github.oinsio.gnomish.executorcontract.usagewire.ParticipantUsageDto;
@@ -39,8 +40,14 @@ import org.jspecify.annotations.Nullable;
  * role-named {@code executorUsage} and {@code judgeUsage} slots. An attempt without the field reads
  * as an empty list, never as null.
  *
+ * <p>{@code visit} is the number of the stage visit the round ran in (design D2, D3 of
+ * model-task-run-aggregate). Additive under contract v1 and written only when not zero: absent in
+ * every document written before the field existed and on a round no visit was stamped on, and an
+ * absent field reads as zero.
+ *
  * <p>Implements FR3, FR4 of add-git-workflow; FR4 of fix-denial-report-attachment; FR10 of
- * make-checkpoint-gate-durable; FR14, FR15, FR16, FR21 of define-executor-contract.
+ * make-checkpoint-gate-durable; FR14, FR15, FR16, FR21 of define-executor-contract; FR2 of
+ * model-task-run-aggregate.
  *
  * @param taskId the task the round belongs to; required
  * @param stage the stage that ran the round; required
@@ -55,6 +62,7 @@ import org.jspecify.annotations.Nullable;
  * @param usage the round's participant entries
  * @param stop the stop the round raised; {@code none} when it raised none or the document
  *     predates the field
+ * @param visit the number of the stage visit the round ran in; omitted when zero
  */
 public record StateAttemptDto(
         String taskId,
@@ -66,7 +74,8 @@ public record StateAttemptDto(
         List<StateCheckDto> checks,
         List<StateDenialDto> denials,
         @JsonSetter(nulls = Nulls.AS_EMPTY) List<ParticipantUsageDto> usage,
-        StateStopDto stop) {
+        StateStopDto stop,
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT) int visit) {
 
     public StateAttemptDto {
         denials = StateDenialMapper.absentAsEmpty(denials);

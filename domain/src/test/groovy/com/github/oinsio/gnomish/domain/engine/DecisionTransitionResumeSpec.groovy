@@ -34,7 +34,7 @@ class DecisionTransitionResumeSpec extends DecisionTransitionSpecBase {
         and: 'the decision the record carries was recorded once, with the reset state and the count as recorded'
         arbiter.recorded.size() == 1
         arbiter.recorded[0].decision == DecisionBuilder.consulted('plan', asked).get()
-        arbiter.recorded[0].reset == frozen.resetAttempts()
+        arbiter.recorded[0].reset == frozen.decided()
         arbiter.recorded[0].reset.consultsUsed() == 1
         arbiter.recorded[0].reset.attempts().isEmpty()
 
@@ -76,7 +76,7 @@ class DecisionTransitionResumeSpec extends DecisionTransitionSpecBase {
         builtinRunner.scripted << new Verdict.Pass(null, [])
 
         when:
-        def outcome = new Engine().run(pipeline(stage('plan')), CONTEXT.withDecision(decision), frozen.resetAttempts(),
+        def outcome = new Engine().run(pipeline(stage('plan')), CONTEXT.withDecision(decision), frozen.decided(),
                 WORKSPACE, ports())
 
         then:
@@ -118,8 +118,8 @@ class DecisionTransitionResumeSpec extends DecisionTransitionSpecBase {
     def "NFR-R1: a rolled-forward decision admits the stage from the reset state, a spent attempt limit no longer blocking"() {
         given: 'a recorded decided consult on a state whose attempt counter is spent'
         def frozen = killedAtDecisionCommit(stage('plan'), decided())
-        def spent = new TaskState(frozen.position(), 5, frozen.attempts(), frozen.totals(), frozen.executorVersions(),
-                [], frozen.consultsUsed())
+        def spent = new TaskState(frozen.position(), frozen.visit(), 5, frozen.attempts(), frozen.totals(),
+                frozen.executorVersions(), [], frozen.consultsUsed())
         executor.scripted << completed()
         builtinRunner.scripted << new Verdict.Pass(null, [])
 

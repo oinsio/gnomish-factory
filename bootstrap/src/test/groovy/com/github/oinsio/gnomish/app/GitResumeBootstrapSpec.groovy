@@ -3,15 +3,15 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.DivergedBranchException
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.UnsupportedStateFileVersionException
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 
@@ -26,7 +26,7 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
     // task.json is loaded back into the handoff bundle.
     def "bootstrap() finds a local branch, materializes the worktree, and loads task.json"() {
         given: 'a task started (but not completed) via the git task repository'
-        repository().createTask(context('PROJ-1'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository().createTask(context('PROJ-1'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
 
         when:
         def bundle = newResumeRunner(new ByteArrayInputStream(new byte[0]), System.out).bootstrap(cloneDir, 'PROJ-1').get()
@@ -48,12 +48,12 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
     def "bootstrap() surfaces a recorded outcome and lastEscalation"() {
         given:
         def repo = repository()
-        repo.createTask(context('PROJ-2'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repo.createTask(context('PROJ-2'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        repo.recordOutcome('PROJ-2', new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repo.recordOutcome('PROJ-2', new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
 
         when:
         def bundle = newResumeRunner(new ByteArrayInputStream(new byte[0]), System.out).bootstrap(cloneDir, 'PROJ-2').get()
@@ -75,7 +75,7 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
     // fresh from the branch.
     def "bootstrap() materializes a fresh worktree when none exists locally yet"() {
         given:
-        repository().createTask(context('PROJ-3'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository().createTask(context('PROJ-3'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def worktree = expectedWorktree('PROJ-3')
         gitOutput(cloneDir, 'worktree', 'remove', '--force', worktree.toString())
         assert !Files.exists(worktree)
@@ -103,7 +103,7 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
     // stack trace surfaced past this bootstrap step.
     def "bootstrap() throws UnsupportedStateFileVersionException naming task.json and the found version"() {
         given:
-        repository().createTask(context('PROJ-4'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository().createTask(context('PROJ-4'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def taskJson = expectedWorktree('PROJ-4').resolve('.gnomish-task').resolve('task.json')
         def rewritten = Files.readString(taskJson).replaceFirst(/"version"\s*:\s*1/, '"version":2')
         gitOutput(expectedWorktree('PROJ-4'), 'worktree', 'remove', '--force', expectedWorktree('PROJ-4').toString())
@@ -133,7 +133,7 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
         def bare = initBareRepo(tempDir, 'origin.git')
         addRemote(cloneDir, 'origin', bare.toString())
         gitOutput(cloneDir, 'push', 'origin', 'HEAD:refs/heads/main')
-        repository().createTask(context('PROJ-20'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository().createTask(context('PROJ-20'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         gitOutput(cloneDir, 'push', 'origin', 'gnomish/PROJ-20')
         def worktree = expectedWorktree('PROJ-20')
 
@@ -166,7 +166,7 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
         def bare = initBareRepo(tempDir, 'origin.git')
         addRemote(cloneDir, 'origin', bare.toString())
         gitOutput(cloneDir, 'push', 'origin', 'HEAD:refs/heads/main')
-        repository().createTask(context('PROJ-21'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository().createTask(context('PROJ-21'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         gitOutput(cloneDir, 'push', 'origin', 'gnomish/PROJ-21')
         def worktree = expectedWorktree('PROJ-21')
         Files.writeString(worktree.resolve('unpushed.txt'), 'local only')
@@ -192,7 +192,7 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
         def bare = initBareRepo(tempDir, 'origin.git')
         addRemote(cloneDir, 'origin', bare.toString())
         gitOutput(cloneDir, 'push', 'origin', 'HEAD:refs/heads/main')
-        repository().createTask(context('PROJ-22'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository().createTask(context('PROJ-22'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         gitOutput(cloneDir, 'push', 'origin', 'gnomish/PROJ-22')
         def worktree = expectedWorktree('PROJ-22')
 
@@ -237,7 +237,7 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
         def bare = initBareRepo(tempDir, 'origin.git')
         addRemote(cloneDir, 'origin', bare.toString())
         gitOutput(cloneDir, 'push', 'origin', 'HEAD:refs/heads/main')
-        repository().createTask(context('PROJ-23'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        repository().createTask(context('PROJ-23'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         gitOutput(cloneDir, 'push', 'origin', 'gnomish/PROJ-23')
         def worktree = expectedWorktree('PROJ-23')
 

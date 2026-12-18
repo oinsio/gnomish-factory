@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.branch;
 
 import com.github.oinsio.gnomish.domain.engine.Position;
+import com.github.oinsio.gnomish.domain.engine.VisitOpening;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -49,7 +50,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Implements FR1, FR2, FR3, FR13, FR15, NFR-R2 of harden-task-branch-contract; FR1, FR2 of
  * fix-claim-epoch-fence; FR11 of make-checkpoint-gate-durable; FR13, NFR-S2 of
  * tighten-spec-contract; FR10 of fix-terminal-receipt-convergence; FR23 of
- * harden-verification-integrity.
+ * harden-verification-integrity; FR3, FR4 of model-task-run-aggregate.
  */
 public final class BranchShapeClassifier {
 
@@ -156,15 +157,16 @@ public final class BranchShapeClassifier {
     }
 
     /**
-     * With no outcome recorded, the attempt history separates the three resumable shapes: a
-     * decision with no round run since it is {@link BranchShape.Answered} (the decision commit
-     * resets the attempt counter in the same commit), any recorded round is {@link
-     * BranchShape.InProgress}, and neither is {@link BranchShape.Created}.
+     * With no outcome recorded, the rounds and the visit opening separate the three resumable
+     * shapes: any recorded round is {@link BranchShape.InProgress}, a visit a decision opened with
+     * no round since is {@link BranchShape.Answered}, and anything else is {@link
+     * BranchShape.Created} — a bare return included, whatever older decisions the task holds
+     * (design D4 of model-task-run-aggregate).
      */
     private static BranchShape resumable(BranchTipFacts facts) {
         if (facts.roundsRecorded()) {
             return new BranchShape.InProgress();
         }
-        return facts.decisionsRecorded() ? new BranchShape.Answered() : new BranchShape.Created();
+        return facts.visitOpening() == VisitOpening.DECIDED ? new BranchShape.Answered() : new BranchShape.Created();
     }
 }

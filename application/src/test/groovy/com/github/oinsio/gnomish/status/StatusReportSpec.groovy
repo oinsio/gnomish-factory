@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -44,7 +45,7 @@ class StatusReportSpec extends Specification {
     // FR11: a task positioned AtStage produces a non-null currentStage matching the stage name
     def "produces a non-null currentStage matching the stage name for a task AtStage"() {
         given: 'a state positioned at a named stage'
-        def state = TaskState.atStageStart('implement')
+        def state = StartStates.at('implement')
 
         when: 'a report is built from the state alone'
         def report = StatusReport.build(context(), state, null, null, [])
@@ -57,7 +58,7 @@ class StatusReportSpec extends Specification {
     // Scenario: observability/status-report / No current stage at the pipeline end
     def "produces a null currentStage for a task at pipelineEnd"() {
         given: 'a state advanced to the pipeline end'
-        def state = TaskState.atStageStart('implement').advanceTo(new Position.PipelineEnd())
+        def state = new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when: 'a report is built'
         def report = StatusReport.build(context(), state, null, null, [])
@@ -91,7 +92,7 @@ class StatusReportSpec extends Specification {
                 new Verdict.Fail([]), Duration.ofSeconds(5), Severity.BLOCKING, [])
         def round = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, STARTED, [failedCheck],
         new ExecutorUsage(Duration.ofSeconds(5), [], [:]), [], Stop.none())
-        def state = TaskState.atStageStart('implement').recordQualityFailure(round, ExecutorVersions.none())
+        def state = StartStates.at('implement').recordQualityFailure(round, ExecutorVersions.none())
         def decision = new Decision('patch in place', 'plan', 'operator', STARTED, DecisionScope.TASK)
         def ctx = context([decision])
 
@@ -103,7 +104,7 @@ class StatusReportSpec extends Specification {
         report.title() == ctx.title()
         report.body() == ctx.body()
         report.attemptsUsed() == 1
-        report.attempts() == [round]
+        report.attempts() == [round.inVisit(1)]
         report.decisions() == [decision]
         report.totals() == state.totals()
     }
@@ -117,7 +118,7 @@ class StatusReportSpec extends Specification {
         def ctx = context([first, second])
 
         when: 'a report is built'
-        def report = StatusReport.build(ctx, TaskState.atStageStart('implement'), null, null, [])
+        def report = StatusReport.build(ctx, StartStates.at('implement'), null, null, [])
 
         then: 'lastDecision is the most recent one'
         report.lastDecision() == second
@@ -127,7 +128,7 @@ class StatusReportSpec extends Specification {
     // Scenario: observability/status-report / The last escalation and the last decision
     def "resolves lastDecision to null when decisions is empty"() {
         when: 'a report is built with no decisions'
-        def report = StatusReport.build(context(), TaskState.atStageStart('implement'), null, null, [])
+        def report = StatusReport.build(context(), StartStates.at('implement'), null, null, [])
 
         then: 'lastDecision is null'
         report.lastDecision() == null
@@ -137,7 +138,7 @@ class StatusReportSpec extends Specification {
     // no recorded outcome and no escalation
     def "a report built from the state alone has no outcome and no lastEscalation"() {
         when: 'a report is built with nothing recorded beside the state'
-        def report = StatusReport.build(context(), TaskState.atStageStart('implement'), null, null, [])
+        def report = StatusReport.build(context(), StartStates.at('implement'), null, null, [])
 
         then: 'the recorded fields are absent'
         report.outcome() == null
@@ -147,7 +148,7 @@ class StatusReportSpec extends Specification {
     // D7 of add-manual-run; FR6 of make-run-headless: a recorded escalation surfaces on the report
     def "surfaces a recorded escalation report on the built StatusReport"() {
         given: 'a state and a recorded escalation report'
-        def state = TaskState.atStageStart('implement')
+        def state = StartStates.at('implement')
         def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), [
             UntrustedText.agent('refactor'),
             UntrustedText.agent('patch')
@@ -166,7 +167,7 @@ class StatusReportSpec extends Specification {
     // Scenario: observability/status-report / The last escalation and the last decision
     def "surfaces each of the six escalation kinds: #escalation.class.simpleName"() {
         expect:
-        StatusReport.build(context(), TaskState.atStageStart('implement'), escalation, null, []).lastEscalation() == escalation
+        StatusReport.build(context(), StartStates.at('implement'), escalation, null, []).lastEscalation() == escalation
 
         and:
         EscalationReport.permittedSubclasses*.simpleName as Set == [
@@ -185,7 +186,7 @@ class StatusReportSpec extends Specification {
     // D7 of add-manual-run; FR6 of make-run-headless: a recorded terminal outcome surfaces on the report
     def "surfaces a recorded outcome on the built StatusReport"() {
         when: 'a report is built with a recorded Completed outcome'
-        def report = StatusReport.build(context(), TaskState.atStageStart('implement'), null, new Outcome.Completed(), [])
+        def report = StatusReport.build(context(), StartStates.at('implement'), null, new Outcome.Completed(), [])
 
         then: 'the outcome is surfaced and no escalation is invented'
         report.outcome() == new Outcome.Completed()
@@ -222,7 +223,7 @@ class StatusReportSpec extends Specification {
     // FR11, D7: StatusReport is inert value data compared by content
     def "is value-equal by content"() {
         given: 'a state and context'
-        def state = TaskState.atStageStart('implement')
+        def state = StartStates.at('implement')
         def ctx = context()
 
         expect: 'two reports built from equal inputs are equal'
@@ -230,6 +231,6 @@ class StatusReportSpec extends Specification {
 
         and: 'a differing currentStage makes them unequal'
         StatusReport.build(ctx, state, null, null, []) !=
-        StatusReport.build(ctx, TaskState.atStageStart('other'), null, null, [])
+        StatusReport.build(ctx, StartStates.at('other'), null, null, [])
     }
 }

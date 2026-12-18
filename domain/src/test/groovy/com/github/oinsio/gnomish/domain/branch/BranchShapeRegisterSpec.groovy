@@ -20,7 +20,7 @@ class BranchShapeRegisterSpec extends Specification {
 
     private static BranchTipFacts withRelation(BranchTipFacts facts, TipRelation relation) {
         new BranchTipFacts(facts.taskEnvelope(), facts.stateEnvelope(), facts.recordedOutcome(),
-                facts.recordedPosition(), facts.roundsRecorded(), facts.decisionsRecorded(),
+                facts.recordedPosition(), facts.roundsRecorded(), facts.visitOpening(),
                 facts.registeredCleanup(), relation)
     }
 

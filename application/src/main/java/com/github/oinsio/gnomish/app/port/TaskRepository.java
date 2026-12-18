@@ -95,7 +95,7 @@ public interface TaskRepository {
      * @param taskId the task the decision belongs to; never blank
      * @param decision the human decision to append; never null
      * @param resetState the state the answered task resumes into — {@link
-     *     TaskState#resetAttempts()} of the state the park was produced from; never null
+     *     TaskState#decided()} of the state the park was produced from; never null
      */
     void appendDecision(String taskId, Decision decision, TaskState resetState);
 
@@ -108,7 +108,7 @@ public interface TaskRepository {
      * so no tip shows one without the other.
      *
      * <p>The repository holds no pipeline definition and computes nothing: the caller holding the
-     * pinned definition derived {@code approved} through {@code TaskState.approveGate}, the one
+     * pinned definition derived {@code approved} through {@code TaskState.approved}, the one
      * owner of "what follows a stage". The implementation refuses — writing nothing, on what the
      * branch tip alone shows — unless the tip's position equals {@code gate} and {@code approved}'s
      * position is not itself a gate. Naming the gate is what makes a stale approval harmless: an
@@ -119,7 +119,7 @@ public interface TaskRepository {
      *
      * @param taskId the task whose gate is opened; never blank
      * @param gate the gate the caller read off the tip and asks to open; never null
-     * @param approved the state past the gate — {@code TaskState.approveGate} of the gated state,
+     * @param approved the state past the gate — {@code TaskState.approved} of the gated state,
      *     attempt history untouched; never null and never itself at a gate
      * @throws CheckpointApprovalRefusedException when the tip is not at {@code gate}, or {@code
      *     approved} is at a gate; nothing was written
@@ -143,8 +143,8 @@ public interface TaskRepository {
      * <p>Implements FR7, FR8, NFR-O1, NFR-R2 of make-checkpoint-gate-durable.
      *
      * @param taskId the task whose recorded outcome is consumed; never blank
-     * @param reset the state the continued task resumes into — {@link TaskState#resetAttempts()} of
-     *     the state the park was produced from; never null
+     * @param reset the state the continued task resumes into — {@link TaskState#resumed()} of
+     *     an escalated park, or the recorded state of any other outcome; never null
      * @throws ResumedWriteRefusedException when the tip records no outcome; nothing was written
      */
     void resumeFrom(String taskId, TaskState reset);

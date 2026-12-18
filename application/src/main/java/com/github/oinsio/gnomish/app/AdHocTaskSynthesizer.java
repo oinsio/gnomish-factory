@@ -78,13 +78,12 @@ public final class AdHocTaskSynthesizer {
         }
         String text = readDescription(taskSource);
         Split split = splitTitleAndBody(text);
-        String startStage = resolveStartStage(args.fromStage(), definition);
 
         // A task file stands in for the tracker on this path, so its title and body enter as
         // the same TRACKER carriers a fetched issue would (design D3 of type-untrusted-text).
         TaskContext context = new TaskContext(
                 taskId, UntrustedText.tracker(split.title()), UntrustedText.tracker(split.body()), List.of());
-        TaskState initialState = TaskState.atStageStart(startStage);
+        TaskState initialState = startState(args.fromStage(), definition);
         return new SynthesizedTask(context, initialState);
     }
 
@@ -129,18 +128,24 @@ public final class AdHocTaskSynthesizer {
         return new Split(title, body);
     }
 
-    private static String resolveStartStage(@Nullable String fromStage, PipelineDefinition definition) {
-        List<StageDefinition> stages = definition.stages();
+    /**
+     * The new task's start state, at the start position {@code Advancement} chooses: the pipeline's
+     * first stage, or the stage {@code --from-stage} names (FR8, design D5 of
+     * model-task-run-aggregate). A name the pipeline does not declare is the operator's usage error,
+     * reported here with the known stage names before the owner is asked (D4 of add-manual-run).
+     */
+    private static TaskState startState(@Nullable String fromStage, PipelineDefinition definition) {
         if (fromStage == null) {
-            return stages.getFirst().name();
+            return TaskState.atStart(definition);
         }
+        List<StageDefinition> stages = definition.stages();
         boolean known = stages.stream().anyMatch(stage -> stage.name().equals(fromStage));
         if (!known) {
             String knownNames = stages.stream().map(StageDefinition::name).collect(Collectors.joining(", "));
             throw new UsageException(
                     "--from-stage=" + fromStage + " names an unknown stage; known stages: " + knownNames);
         }
-        return fromStage;
+        return TaskState.atStart(definition, fromStage);
     }
 
     private record Split(String title, String body) {}

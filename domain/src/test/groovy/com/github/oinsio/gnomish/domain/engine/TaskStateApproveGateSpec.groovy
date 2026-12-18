@@ -8,7 +8,7 @@ import java.time.Instant
 import spock.lang.Specification
 
 /**
- * {@code TaskState.approveGate(definition)}: the state the approval of a gate writes — the
+ * {@code TaskState.approved(definition)}: the state the approval of a gate writes — the
  * position following the gate's stage in the pinned pipeline, computed through {@code
  * Advancement.afterGate}, with the attempt history, the burn count and the totals untouched (a
  * checkpoint resets nothing). Refuses a state that is not at a gate, and a gate whose stage the
@@ -31,12 +31,12 @@ class TaskStateApproveGateSpec extends Specification {
 
     // FR3: the approved position is the one following the gate's stage — the next stage in the
     //      middle, the pipeline end after the last — never the gate itself, whatever its mode
-    def "approveGate moves the position past the gate and leaves everything else untouched"() {
+    def "the approval transition moves the position past the gate and leaves everything else untouched"() {
         given: 'a state held at the gate of a stage'
         def gate = gateAt(stage)
 
         when: 'the gate is approved against the pinned pipeline'
-        def approved = gate.approveGate(DEFINITION)
+        def approved = gate.approved(DEFINITION)
 
         then: 'the position is the one following the stage'
         approved.position() == expected
@@ -53,9 +53,9 @@ class TaskStateApproveGateSpec extends Specification {
     }
 
     // FR3: only a gate can be approved — any other position is refused, no state produced
-    def "approveGate refuses a state that is not at a gate"() {
+    def "the approval transition refuses a state that is not at a gate"() {
         when: 'a state at a stage or at the pipeline end is approved'
-        new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()).approveGate(DEFINITION)
+        new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()).approved(DEFINITION)
 
         then: 'the approval is refused'
         def failure = thrown(IllegalStateException)
@@ -69,9 +69,9 @@ class TaskStateApproveGateSpec extends Specification {
     }
 
     // FR3: a gate whose stage the pinned pipeline does not declare cannot be approved
-    def "approveGate refuses a gate whose stage the pipeline does not declare"() {
+    def "the approval transition refuses a gate whose stage the pipeline does not declare"() {
         when: 'a gate on an undeclared stage is approved'
-        gateAt('deploy').approveGate(DEFINITION)
+        gateAt('deploy').approved(DEFINITION)
 
         then: 'the approval is refused'
         def failure = thrown(IllegalStateException)
@@ -89,7 +89,7 @@ class TaskStateApproveGateSpec extends Specification {
         gate.startOfStage().is(gate)
 
         and: 'past the approved gate the passing round is the finished stage history'
-        def started = gate.approveGate(DEFINITION).startOfStage()
+        def started = gate.approved(DEFINITION).startOfStage()
         started.position() == new Position.AtStage('test')
         started.attempts().isEmpty()
         started.attemptsUsed() == 0

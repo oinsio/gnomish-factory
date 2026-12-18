@@ -11,10 +11,10 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -57,7 +57,7 @@ class TaskJsonChannelSpec extends Specification implements BareGitRepoFixture {
         def repository = new GitObjectsTaskRepository(gitObjects, new GitProcessRunner(), cloneDir, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')),
                 ClaimEpochSource.NONE)
         repository.createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def box = new LocalBoxEnvironment(cloneDir, Files.createDirectories(tempDir.resolve('box'))) {
                     @Override
                     void putFile(String path, byte[] content) {
@@ -86,7 +86,7 @@ class TaskJsonChannelSpec extends Specification implements BareGitRepoFixture {
         ]).key()), new ToolTrace(new AttemptKey(TASK, 'implement', 0), [
             new ToolCall(0, 'bash', Instant.parse('2026-08-08T09:00:00Z'), Duration.ofMillis(100))
         ]))
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
+        repository.recordOutcome(TASK, new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
                 new EscalationReport.AttemptsExhausted(3)), TrackerWrite.OWED)
 
         then: 'the factory branch carries the changed task.json, committed factory-side'

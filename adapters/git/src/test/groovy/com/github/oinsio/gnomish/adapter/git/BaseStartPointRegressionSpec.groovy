@@ -9,7 +9,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -83,7 +83,7 @@ class BaseStartPointRegressionSpec extends Specification implements BareGitRepoF
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
                 ObjectId.of(commit),
                 new BasePin(baseName, (refreshed as BaseRefreshOutcome.Refreshed).kind(), BaseRule.CONFIGURED_DEFAULT),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
         commit
     }
 

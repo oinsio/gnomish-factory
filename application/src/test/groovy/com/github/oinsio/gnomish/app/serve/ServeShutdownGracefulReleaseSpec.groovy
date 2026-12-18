@@ -18,6 +18,7 @@ import com.github.oinsio.gnomish.app.take.RevocationHandler
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import java.nio.file.Files
 import java.nio.file.Path
@@ -37,7 +38,7 @@ import spock.lang.Timeout
 class ServeShutdownGracefulReleaseSpec extends ServeShutdownSpecBase implements BareGitRepoFixture {
 
     private static final InstanceId INSTANCE = new InstanceId('gnomish', 'ab12cd')
-    private static final TaskState STATE = TaskState.atStageStart('implement')
+    private static final TaskState STATE = StartStates.at('implement')
     private static final TaskRef FIRST = new TaskRef('PROJ-A')
     private static final TaskRef SECOND = new TaskRef('PROJ-B')
 

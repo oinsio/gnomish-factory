@@ -14,7 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.status.TrackerCommentLimit
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -68,7 +68,7 @@ class ParkDeliveryNoteBudgetSpec extends Specification {
         String posted = null
 
         when:
-        def result = TakeEscalationExit.exit(new TaskOutcome.Escalated(TaskState.atStageStart('build'), DECIDED, question),
+        def result = TakeEscalationExit.exit(new TaskOutcome.Escalated(StartStates.at('build'), DECIDED, question),
                 TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE), VirtualTimeRetries.terminalWrite(), pushFailed())
 
         then: 'the decision list made room; the note follows the return path whole'
@@ -94,7 +94,7 @@ class ParkDeliveryNoteBudgetSpec extends Specification {
 
         when:
         def result = new TakePauseExit(RecordedHistoryFixtures.none()).finish(
-                new TaskOutcome.Paused(TaskState.atStageStart('verify'), DECIDED, 'build'),
+                new TaskOutcome.Paused(StartStates.at('verify'), DECIDED, 'build'),
                 'gnomish/PROJ-1',
                 TrackerTaskFixtures.orderFor(REF, tracker, INSTANCE),
                 VirtualTimeRetries.terminalWrite(),

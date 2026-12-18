@@ -15,9 +15,9 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -259,7 +259,7 @@ class RunExceptionReportingSpec extends Specification implements StdoutCaptureFi
         def logs = LogCaptureSupport.attach(RunExceptionReportingSpec)
         def returnPath = new TerminalOutcomeRender.ReturnPath(Path.of('/work/clone'), 'manual-7')
         def stop = new RunParkedException(
-                new TaskOutcome.Escalated(TaskState.atStageStart('build'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), returnPath)
+                new TaskOutcome.Escalated(StartStates.at('build'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), returnPath)
 
         when:
         def output = reportOf({
@@ -288,7 +288,7 @@ class RunExceptionReportingSpec extends Specification implements StdoutCaptureFi
         def logs = LogCaptureSupport.attach(RunExceptionReportingSpec)
         def returnPath = new TerminalOutcomeRender.ReturnPath(Path.of('/work/clone'), 'manual-7')
         def refused = new DecisionRequiredException(
-                new TaskOutcome.Escalated(TaskState.atStageStart('build'), FinalContextFixture.ANY,
+                new TaskOutcome.Escalated(StartStates.at('build'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [])), returnPath)
 
         when:

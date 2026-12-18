@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.branch
 
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import spock.lang.Specification
 
 /**
@@ -47,11 +48,11 @@ class BranchShapeClassifierPropertySpec extends Specification {
                 for (outcome in RecordedTerminal.values()) {
                     for (position in POSITIONS) {
                         for (rounds in [true, false]) {
-                            for (decisions in [true, false]) {
+                            for (opening in VisitOpening.values()) {
                                 for (cleanup in [true, false]) {
                                     for (relation in RELATIONS) {
                                         tips << new BranchTipFacts(taskEnvelope, stateEnvelope, outcome,
-                                                position, rounds, decisions, cleanup, relation)
+                                                position, rounds, opening, cleanup, relation)
                                     }
                                 }
                             }
@@ -75,7 +76,7 @@ class BranchShapeClassifierPropertySpec extends Specification {
         def shapes = tips.collect { classifier.classify(it) }
 
         then: 'the space really was enumerated, not silently emptied'
-        tips.size() == ENVELOPES.size()**2 * RecordedTerminal.values().length * POSITIONS.size() * 8 * RELATIONS.size()
+        tips.size() == ENVELOPES.size()**2 * RecordedTerminal.values().length * POSITIONS.size() * 2 * VisitOpening.values().length * 2 * RELATIONS.size()
 
         and: 'each verdict is one shape of the closed set, with an owner and a disposition'
         shapes.every { it != null }

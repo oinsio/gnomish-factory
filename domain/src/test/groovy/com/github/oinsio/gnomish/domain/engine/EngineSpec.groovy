@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -81,7 +82,7 @@ class EngineSpec extends Specification {
     // Scenario: pipeline/stage-engine / Stale position
     def "escalates a stale AtStage position as PipelineMismatch"() {
         given: 'a state at a stage the pipeline no longer declares'
-        def state = TaskState.atStageStart('gone')
+        def state = StartStates.at('gone')
 
         when: 'the run is driven against a pipeline without that stage'
         def outcome = new Engine().run(pipeline(stage('build', 3)), CONTEXT, state, WORKSPACE, ports())
@@ -182,7 +183,7 @@ class EngineSpec extends Specification {
                 new ToolTrace(new AttemptKey('TASK-1', 'build', 0), []), [])
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(manual), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(manual), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Paused carrying the very state the round persisted'
         outcome instanceof TaskOutcome.Paused

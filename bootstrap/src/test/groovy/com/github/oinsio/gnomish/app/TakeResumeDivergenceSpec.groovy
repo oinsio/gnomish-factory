@@ -12,7 +12,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -38,8 +38,8 @@ class TakeResumeDivergenceSpec extends TakeResumeSpecBase implements SeedTransfe
 
     /** A started task with one recorded round, its branch pushed to origin. */
     private Path startedAndPushed() {
-        repository().createTask(context(TASK), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        persistOneRound(TASK, TaskState.atStageStart('build'))
+        repository().createTask(context(TASK), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        persistOneRound(TASK, StartStates.at('build'))
         gitOutput(cloneDir, 'push', 'origin', "${BRANCH}:refs/heads/${BRANCH}")
         expectedWorktree(TASK)
     }

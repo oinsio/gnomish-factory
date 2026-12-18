@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.branch
 
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import spock.lang.Specification
 
 /**
@@ -20,7 +21,7 @@ class BranchShapeClassifierSpec extends Specification {
             recordedOutcome: RecordedTerminal.NONE,
             recordedPosition: Optional.empty(),
             roundsRecorded: false,
-            decisionsRecorded: false,
+            visitOpening: VisitOpening.UNRECORDED,
             registeredCleanup: false,
             tipRelation: new TipRelation.AtRegister()
         ] + overrides
@@ -30,7 +31,7 @@ class BranchShapeClassifierSpec extends Specification {
                 base.recordedOutcome as RecordedTerminal,
                 base.recordedPosition as Optional<Position>,
                 base.roundsRecorded as boolean,
-                base.decisionsRecorded as boolean,
+                base.visitOpening as VisitOpening,
                 base.registeredCleanup as boolean,
                 base.tipRelation as TipRelation)
     }
@@ -55,7 +56,7 @@ class BranchShapeClassifierSpec extends Specification {
         [:] || new BranchShape.Created()
         [roundsRecorded: true] || new BranchShape.InProgress()
         [recordedOutcome: RecordedTerminal.PARKED, roundsRecorded: true] || new BranchShape.Parked()
-        [decisionsRecorded: true] || new BranchShape.Answered()
+        [visitOpening: VisitOpening.DECIDED] || new BranchShape.Answered()
         [recordedOutcome: RecordedTerminal.COMPLETED, roundsRecorded: true] || new BranchShape.CompletedUncleaned()
         [registeredCleanup: true, taskEnvelope: new EnvelopeStatus.Absent(),
             stateEnvelope: new EnvelopeStatus.Absent()] || new BranchShape.Delivered()
@@ -75,7 +76,26 @@ class BranchShapeClassifierSpec extends Specification {
     // Scenario: lifecycle/task-branch-contract / A run underway is InProgress
     def "a decision with a round recorded since is InProgress"() {
         expect:
-        classifier.classify(facts(decisionsRecorded: true, roundsRecorded: true)) == new BranchShape.InProgress()
+        classifier.classify(facts(visitOpening: VisitOpening.DECIDED, roundsRecorded: true)) == new BranchShape.InProgress()
+    }
+
+    // FR3 of model-task-run-aggregate (design D4): with no round recorded, the opening of the
+    // current visit alone separates Answered from Created — only a visit a decision opened is
+    // answered, so a bare return is Created whatever older decisions the task holds.
+    // Scenario: lifecycle/task-branch-contract / A visit a decision opened with no round is Answered
+    // Scenario: lifecycle/task-branch-contract / A visit a bare return opened is Created though an older decision exists
+    def "a visit opened #opening with no round is #expected"() {
+        expect:
+        classifier.classify(facts(visitOpening: opening)) == expected
+
+        where:
+        opening || expected
+        VisitOpening.DECIDED || new BranchShape.Answered()
+        VisitOpening.RESUMED || new BranchShape.Created()
+        VisitOpening.STARTED || new BranchShape.Created()
+        VisitOpening.ADVANCED || new BranchShape.Created()
+        VisitOpening.APPROVED || new BranchShape.Created()
+        VisitOpening.UNRECORDED || new BranchShape.Created()
     }
 
     // FR1: delivery is searched for in history, so a commit made after cleanup does not hide it —
@@ -174,13 +194,13 @@ class BranchShapeClassifierSpec extends Specification {
                         recordedPosition: Optional.of(new Position.AwaitingApproval('review')),
                         roundsRecorded: true,
                         recordedOutcome: outcome,
-                        decisionsRecorded: decisions)) == new BranchShape.AwaitingApproval()
+                        visitOpening: opening)) == new BranchShape.AwaitingApproval()
 
         where:
-        variant | outcome | decisions
-        'no outcome (park lost)' | RecordedTerminal.NONE | false
-        'the paused outcome (park landed)' | RecordedTerminal.PARKED | false
-        'a stale earlier outcome' | RecordedTerminal.COMPLETED | true
+        variant | outcome | opening
+        'no outcome (park lost)' | RecordedTerminal.NONE | VisitOpening.STARTED
+        'the paused outcome (park landed)' | RecordedTerminal.PARKED | VisitOpening.STARTED
+        'a stale earlier outcome' | RecordedTerminal.COMPLETED | VisitOpening.DECIDED
     }
 
     // FR11 of make-checkpoint-gate-durable: only the gate position reroutes — a tip at a stage or

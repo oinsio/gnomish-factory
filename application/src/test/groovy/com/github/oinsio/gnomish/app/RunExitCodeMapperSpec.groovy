@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.ModelScope
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.executorcontract.InfrastructureReason
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -24,7 +25,7 @@ import spock.lang.Specification
  */
 class RunExitCodeMapperSpec extends Specification {
 
-    private static final TaskState STATE = TaskState.atStageStart('build')
+    private static final TaskState STATE = StartStates.at('build')
     private static final TerminalOutcomeRender.ReturnPath RETURN_PATH =
     new TerminalOutcomeRender.ReturnPath(Path.of('/work/clone'), 'manual-1')
 

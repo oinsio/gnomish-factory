@@ -5,7 +5,7 @@ import com.github.oinsio.gnomish.app.branch.BranchQuarantineException
 import com.github.oinsio.gnomish.app.port.run.ProviderHoldLine
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.branch.BranchShape
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.ZoneOffset
@@ -53,7 +53,7 @@ class RunResumeForeignRangeSpec extends Specification implements OperatorPushFix
         def order = new RunOrder(cloneDir, null, ParkPipelines.escalating(), false)
         try {
             new GitModeRunner(assembly(), TaskGitFixture.real(), registeredClone, LiveConsoleIO.onStdout())
-                    .run(order, context(TASK), TaskState.atStageStart('build'))
+                    .run(order, context(TASK), StartStates.at('build'))
         } catch (RunParkedException ignored) {
             // the park this scenario starts from
         }

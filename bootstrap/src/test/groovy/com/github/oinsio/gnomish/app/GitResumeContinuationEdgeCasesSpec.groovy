@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Files
 
 /**
@@ -40,8 +40,8 @@ class GitResumeContinuationEdgeCasesSpec extends GitResumeSpecBase {
     def "run() with outcome escalated and no --decision resumes without appending a decision"() {
         given: 'a task escalated after one persisted round'
         def taskId = 'PROJ-40'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         // An AttemptsExhausted park: the one escalation kind a resume may continue without a
         // decision (a DecisionNeeded without one is refused — GitResumeDecisionSpec).
@@ -78,8 +78,8 @@ class GitResumeContinuationEdgeCasesSpec extends GitResumeSpecBase {
     def "run() with --discard-work never commits the discarded leftover to branch history"() {
         given: 'a task with one persisted round, then leftovers from a process that died mid-round'
         def taskId = 'PROJ-41'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        persistOneRound(taskId, TaskState.atStageStart('build'))
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        persistOneRound(taskId, StartStates.at('build'))
         def worktree = expectedWorktree(taskId)
         Files.writeString(worktree.resolve('half-done.txt'), 'interrupted work')
 

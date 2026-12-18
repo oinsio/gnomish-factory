@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.ModelUsage
 import com.github.oinsio.gnomish.domain.engine.Participants
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
@@ -13,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.ToolUsage
 import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.UsageProvenance
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -42,8 +44,14 @@ class StateUsageRoundTripSpec extends Specification {
         AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [], [executor, unpriced, absent], [], Stop.none())
     }
 
+    /**
+     * A state recording {@code record} in visit 1: a recorded visit, so its passing round reads back as
+     * written (in a state that records none, a last pass reads as the closed visit's, D3 of
+     * model-task-run-aggregate).
+     */
     static TaskState written(AttemptRecord record, UsageSnapshot totals) {
-        new TaskState(new Position.AtStage('review'), 0, [record], totals, ExecutorVersions.none())
+        new TaskState(new Position.AtStage('review'), new StageVisit(1, VisitOpening.STARTED), 0, [record.inVisit(1)],
+        totals, ExecutorVersions.none(), [], 0)
     }
 
     /** {@code state} written to the document text and read back through the pickup's reader. */
@@ -62,7 +70,7 @@ class StateUsageRoundTripSpec extends Specification {
         def read = readBack(written(record, UsageSnapshot.EMPTY)).attempts()[0]
 
         then: 'the read record equals the written one'
-        read == record
+        read == record.inVisit(1)
 
         and: 'the missing cost stays absent, and the ABSENT entry carries no model'
         read.usage()[1].byModel()['claude-j'].costUsd() == null

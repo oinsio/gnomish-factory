@@ -14,10 +14,10 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedConsult
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -70,7 +70,7 @@ abstract class EngineEventListenerContract extends Specification implements Port
     /** One of each of the ten sealed {@link EngineEvent} variants, in a fixed order. */
     static List<EngineEvent> everyVariant() {
         def key = new AttemptKey('TASK-1', 'build', 0)
-        def state = TaskState.atStageStart('build')
+        def state = StartStates.at('build')
         def trace = new ToolTrace(key, [])
         [
             new EngineEvent.RunStarted('TASK-1', new Position.AtStage('build'), 0, UsageSnapshot.EMPTY),

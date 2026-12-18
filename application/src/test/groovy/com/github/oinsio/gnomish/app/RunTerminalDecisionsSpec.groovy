@@ -26,6 +26,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -118,7 +119,7 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
         def checks = new ScriptedCheckRounds([new Verdict.Pass(null, [])])
 
         when:
-        def outcome = loop.run(arbitered(), CONTEXT, TaskState.atStageStart('build'), new FakeWorkspace(),
+        def outcome = loop.run(arbitered(), CONTEXT, StartStates.at('build'), new FakeWorkspace(),
                 ports(executor, checks), RETURN_PATH)
 
         then: 'the run finished'
@@ -131,7 +132,7 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
 
     def "D17: a checkpoint's terminal text lists the decisions before the checkpoint line and ends with the return path"() {
         given:
-        def outcome = new TaskOutcome.Paused(TaskState.atStageStart('deploy'), DECIDED_CONTEXT, 'build')
+        def outcome = new TaskOutcome.Paused(StartStates.at('deploy'), DECIDED_CONTEXT, 'build')
 
         when:
         loop.dispatch(outcome, RETURN_PATH)
@@ -146,7 +147,7 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
     def "D17: an escalation's terminal text lists the decisions before the report and ends with the return path"() {
         given:
         def report = new EscalationReport.AttemptsExhausted(3)
-        def outcome = new TaskOutcome.Escalated(TaskState.atStageStart('build'), DECIDED_CONTEXT, report)
+        def outcome = new TaskOutcome.Escalated(StartStates.at('build'), DECIDED_CONTEXT, report)
 
         when:
         loop.dispatch(outcome, RETURN_PATH)
@@ -166,7 +167,7 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
         def resume = new EscalationResume(new DialogConsole(io), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), RETURN_PATH)
 
         when:
-        resume.decide(new TaskOutcome.Escalated(TaskState.atStageStart('build'), DECIDED_CONTEXT, asked), null)
+        resume.decide(new TaskOutcome.Escalated(StartStates.at('build'), DECIDED_CONTEXT, asked), null)
 
         then:
         thrown(DecisionRequiredException)

@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TrackerTaskSynthesizer;
+import com.github.oinsio.gnomish.domain.engine.Advancement;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
@@ -55,8 +56,7 @@ final class TakeContainerFreshClaim {
         // ref or worktree-registry write (design D4 of own-git-invocation-policy).
         git.branches().requireRefFormat(cloneDir);
 
-        TaskState notYetStarted = TaskState.atStageStart(
-                order.run().definition().stages().getFirst().name());
+        TaskState notYetStarted = TaskState.atStart(order.run().definition());
         var baseRequest =
                 new FreshClaimBaseBinding.Request(order.run().base(), order.trackerTask(), wiring.trustedBase());
         return FreshClaimBaseBinding.resolve(
@@ -106,7 +106,7 @@ final class TakeContainerFreshClaim {
         // live before the engine, so an operator precondition refusal ends this claim with its typed
         // result rather than a park.
         var opened = wiring.assembly().openLaw(bound.lawBinding());
-        FirstBoxStep.makeLive(support, taskDefinition.stages().getFirst().name(), opened.environmentLaw());
+        FirstBoxStep.makeLive(support, Advancement.start(taskDefinition).name(), opened.environmentLaw());
 
         var execution = new TakeContainerEngineExecution(
                 wiring.assembly(),

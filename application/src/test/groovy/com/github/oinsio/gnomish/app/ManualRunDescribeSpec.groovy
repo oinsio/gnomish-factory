@@ -3,7 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.domain.engine.DescribedExecutors
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -51,7 +51,7 @@ class ManualRunDescribeSpec extends Specification implements RunChainFakes {
         when:
         ContainerTerminalDrive.run(describing(new LawDescription.Refused([ERROR])), support, runOrder(completingPipeline()),
         new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        TaskState.atStageStart('build'), LAW, null)
+        StartStates.at('build'), LAW, null)
 
         then:
         thrown(PipelineLoadFailedException)

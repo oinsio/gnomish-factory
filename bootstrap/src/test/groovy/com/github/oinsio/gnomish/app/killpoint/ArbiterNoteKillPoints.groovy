@@ -38,7 +38,7 @@ final class ArbiterNoteKillPoints {
                         w.roundCommit(asking)
                     } else {
                         def stop = asking.attempts().last().stop() as Stop.DecisionNeeded
-                        pickup.append(w, DecisionBuilder.consulted(ArbiterKillPoints.STAGE, stop).get(), asking.resetAttempts())
+                        pickup.append(w, DecisionBuilder.consulted(ArbiterKillPoints.STAGE, stop).get(), asking.decided())
                     }
                 },
                 shape: { TakeKillPointWorld w -> w.shape() },

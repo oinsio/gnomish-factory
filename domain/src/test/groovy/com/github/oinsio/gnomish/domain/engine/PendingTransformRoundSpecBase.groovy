@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -69,7 +70,7 @@ abstract class PendingTransformRoundSpecBase extends Specification {
                 listener, persistence, VirtualTimeEquipment.on(clock, sleeper), AttemptDelivery.assumedDelivered(),
                 described, identity, BOUNDS)
         new Engine().run(new PipelineDefinition('1', new AutonomyLimits(5), [STAGE]), CONTEXT,
-        TaskState.atStageStart('build'), new FakeWorkspace(), ports)
+        StartStates.at('build'), new FakeWorkspace(), ports)
     }
 
     static ExecutionResult pending(String key, Duration hint = null, long tokens = 0) {

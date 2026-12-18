@@ -14,7 +14,6 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
@@ -23,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
@@ -93,7 +93,7 @@ class TakeFinishReportAdvisorySpec extends Specification {
                 new ScriptedCheckRounds([lintVerdict]), new ScriptedCheckRounds()), new RecordingEventListener(),
                 persistence, VirtualTimeEquipment.on(new VirtualClock()), RoundIdentity.inPlace())
         new Engine().run(new PipelineDefinition('1', new AutonomyLimits(5), stages), CONTEXT,
-                TaskState.atStageStart('lint'), new FakeWorkspace(), ports)
+                StartStates.at('lint'), new FakeWorkspace(), ports)
     }
 
     private static StageDefinition stage(String name, List<VerifyCheck> checks, AdvancementMode advancement) {

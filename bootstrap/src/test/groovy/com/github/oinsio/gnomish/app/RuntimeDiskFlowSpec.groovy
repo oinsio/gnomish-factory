@@ -22,7 +22,7 @@ import com.github.oinsio.gnomish.app.take.TakeExitCodeMapper
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.RuntimeDiskRefusedException
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -96,7 +96,7 @@ class RuntimeDiskFlowSpec extends Specification implements BareGitRepoFixture, A
         new ContainerGitModeRunner(
                 newAssembly(new ByteArrayInputStream(new byte[0]), sink(), FakeAgentSupport.propertiesFor('plain-round')),
                 git, factory(), LiveConsoleIO.onStdout())
-                .run(new RunOrder(cloneDir, null, pipeline([]), false), context('T-FRESH'), TaskState.atStageStart('build'))
+                .run(new RunOrder(cloneDir, null, pipeline([]), false), context('T-FRESH'), StartStates.at('build'))
 
         then: 'the refusal itself, on the code of an unmet operator precondition'
         def refused = thrown(RuntimeDiskRefusedException)

@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app.take
 import com.github.oinsio.gnomish.app.port.tracker.TaskSnapshot
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.ArtifactInput
 import com.github.oinsio.gnomish.domain.pipeline.ArtifactOutput
@@ -89,7 +90,7 @@ class TrackerTaskSynthesizerSpec extends Specification {
         def synthesized = TrackerTaskSynthesizer.synthesize(snapshot, definition)
 
         then: 'the initial state is at the first stage with no attempts burned'
-        synthesized.initialState() == TaskState.atStageStart('plan')
+        synthesized.initialState() == StartStates.at('plan')
     }
 
     // FR11, D4: declaration order determines the start stage, not any other
@@ -107,7 +108,7 @@ class TrackerTaskSynthesizerSpec extends Specification {
         def synthesized = TrackerTaskSynthesizer.synthesize(snapshot, definition)
 
         then:
-        synthesized.initialState() == TaskState.atStageStart('review')
+        synthesized.initialState() == StartStates.at('review')
     }
 
     // FR11: an empty snapshot body is a legal, verbatim case — TaskContext

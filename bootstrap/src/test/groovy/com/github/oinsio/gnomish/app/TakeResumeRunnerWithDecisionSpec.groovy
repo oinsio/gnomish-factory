@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -31,8 +32,8 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
     def "an ESCALATION resume appends the decision text durably via GitTaskRepository"() {
         given: 'a task escalated after one persisted round, needing a human decision'
         def taskId = 'PROJ-1'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
@@ -45,9 +46,9 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def bootstrap = runner.bootstrap(cloneDir, taskId)
 
         when:
-        def decided = runner.appendDecision(bootstrap, escalatedState, escalatedState.resetAttempts(), 'go ahead')
+        def decided = runner.appendDecision(bootstrap, escalatedState, escalatedState.decided(), 'go ahead')
         runner.resumeDecided(
-                resumeOrder(pipeline(), taskId), bootstrap, decided, escalatedState.resetAttempts())
+                resumeOrder(pipeline(), taskId), bootstrap, decided, escalatedState.decided())
 
         then: 'the answered decision text was committed via GitTaskRepository#appendDecision'
         def historicalTaskJsons = gitOutput(cloneDir, 'log', "gnomish/${taskId}", '--format=%H')
@@ -75,8 +76,8 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
     def "an ESCALATION resume resets the attempt counter so a previously-exhausted stage can run again"() {
         given: 'a stage with attempt limit 1, already exhausted (attemptsUsed == 1) before resume'
         def taskId = 'PROJ-2'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def exhaustedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
         def report = new EscalationReport.AttemptsExhausted(1)
@@ -87,9 +88,9 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def limitOnePipeline = new PipelineDefinition('1', new AutonomyLimits(1), [stage()])
 
         when:
-        def decided = runner.appendDecision(bootstrap, exhaustedState, exhaustedState.resetAttempts(), 'try again')
+        def decided = runner.appendDecision(bootstrap, exhaustedState, exhaustedState.decided(), 'try again')
         def result = runner.resumeDecided(
-                resumeOrder(limitOnePipeline, taskId), bootstrap, decided, exhaustedState.resetAttempts())
+                resumeOrder(limitOnePipeline, taskId), bootstrap, decided, exhaustedState.decided())
 
         then: 'the run reached completion rather than re-escalating immediately as AttemptsExhausted'
         result instanceof TakeResult.Delivered
@@ -100,8 +101,8 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
     def "an ESCALATION resume runs the engine once and maps a Completed outcome to Delivered"() {
         given:
         def taskId = 'PROJ-3'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
@@ -114,9 +115,9 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def bootstrap = runner.bootstrap(cloneDir, taskId)
 
         when:
-        def decided = runner.appendDecision(bootstrap, escalatedState, escalatedState.resetAttempts(), 'go ahead')
+        def decided = runner.appendDecision(bootstrap, escalatedState, escalatedState.decided(), 'go ahead')
         def result = runner.resumeDecided(
-                resumeOrder(pipeline(), taskId), bootstrap, decided, escalatedState.resetAttempts())
+                resumeOrder(pipeline(), taskId), bootstrap, decided, escalatedState.decided())
 
         then:
         result instanceof TakeResult.Delivered

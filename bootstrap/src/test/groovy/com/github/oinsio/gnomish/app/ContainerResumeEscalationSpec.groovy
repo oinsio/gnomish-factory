@@ -7,7 +7,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -25,7 +25,7 @@ class ContainerResumeEscalationSpec extends ContainerResumeSpecBase {
     new EscalationReport.DecisionNeeded(UntrustedText.agent('how?'), [UntrustedText.agent('a')])
 
     private void recordEscalated(String taskId, EscalationReport report = QUESTION) {
-        repository.createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository.createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         repository.recordOutcome(taskId, new TaskOutcome.Escalated(pipelineEndState(), FinalContextFixture.ANY, report), TrackerWrite.OWED)
         commitStateAtPipelineEnd(taskId)
     }
@@ -91,7 +91,7 @@ class ContainerResumeEscalationSpec extends ContainerResumeSpecBase {
     // before any branch write or box.
     def "a --decision over a task paused at a gate is a usage error that writes nothing"() {
         given:
-        repository.createTask(context('T-PAUSED-D'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository.createTask(context('T-PAUSED-D'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         commitStateAtGate('T-PAUSED-D')
         repository.recordOutcome('T-PAUSED-D', new TaskOutcome.Paused(gateState(), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
         def tipBefore = tipOf('T-PAUSED-D')
@@ -114,7 +114,7 @@ class ContainerResumeEscalationSpec extends ContainerResumeSpecBase {
     // an internal error naming the task, never a resolution over a missing report.
     def "an escalated outcome without a recorded escalation is an internal error"() {
         given:
-        repository.createTask(context('T-NOREP'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository.createTask(context('T-NOREP'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         commitTaskJson('T-NOREP', new TaskOutcome.Escalated(pipelineEndState(), FinalContextFixture.ANY, QUESTION), null)
 
         when:

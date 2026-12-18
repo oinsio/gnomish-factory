@@ -4,7 +4,7 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
@@ -34,8 +34,8 @@ class TakeProgramPlacementRefusalSpec extends TakeResumeSpecBase {
         given: 'a task with one persisted round, its law naming the program on a check, on the host'
         def taskId = 'PROJ-9'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()),
-                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def state = TaskState.atStageStart('build')
+                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def state = StartStates.at('build')
         persistOneRound(taskId, state)
         def program = StandIn.recording(Files.createDirectories(cloneDir.resolveSibling('bin-9')), 'reference-recorded')
         def check = new VerifyCheck.Executor(VerifyCheck.Token.EXECUTOR, 'acme', 'lint', [:],

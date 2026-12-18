@@ -24,10 +24,10 @@ import com.github.oinsio.gnomish.domain.engine.Engine
 import com.github.oinsio.gnomish.domain.engine.EnginePorts
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
@@ -85,7 +85,7 @@ abstract class RoundFlowSpecBase extends Specification implements BareGitRepoFix
         new GitObjectsTaskRepository(objects(), new GitProcessRunner(), clone, new VirtualClock(Instant.parse('2026-01-01T00:00:00Z')),
                 ClaimEpochSource.NONE)
                 .createTask(FakeAgentSupport.defaultTaskContext(), TaskStart.commit(clone, 'HEAD'),
-                TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+                TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
     }
 
     /** A box over a real clone of the task branch, observed. */
@@ -180,7 +180,7 @@ abstract class RoundFlowSpecBase extends Specification implements BareGitRepoFix
     static TaskOutcome engine(PipelineDefinition definition, StageExecutor port, AttemptPersistence persistence,
             Path workspace, RoundIdentity identity) {
         def ports = new EnginePorts(port, new RecordingEventListener(), persistence, VirtualTimeEquipment.on(new VirtualClock()), identity)
-        new Engine().run(definition, FakeAgentSupport.defaultTaskContext(), TaskState.atStageStart('build'),
+        new Engine().run(definition, FakeAgentSupport.defaultTaskContext(), StartStates.at('build'),
                 new DirectoryWorkspace(workspace), ports)
     }
 

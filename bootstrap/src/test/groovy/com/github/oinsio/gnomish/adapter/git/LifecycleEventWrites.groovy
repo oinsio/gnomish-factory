@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -31,7 +32,7 @@ class LifecycleEventWrites implements BareGitRepoFixture {
     static final String HEAD = 'refs/heads/gnomish/' + TASK
     static final BasePin PIN = new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT)
     static final Position.AwaitingApproval GATE = new Position.AwaitingApproval('implement')
-    static final TaskState START = TaskState.atStageStart('implement')
+    static final TaskState START = StartStates.at('implement')
 
     final Path clone
     final TaskLifecycleStore repository

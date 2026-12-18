@@ -1,6 +1,6 @@
 package com.github.oinsio.gnomish.adapter.engine
 
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import spock.lang.Specification
 
 /**
@@ -13,8 +13,8 @@ class InMemoryPendingWriteSpec extends Specification {
     def "FR2: each pending write is kept in order, and none is a round write"() {
         given:
         def persistence = new InMemoryAttemptPersistence()
-        def first = TaskState.atStageStart('work')
-        def second = TaskState.atStageStart('review')
+        def first = StartStates.at('work')
+        def second = StartStates.at('review')
 
         when:
         persistence.persistPending('T-1', first)
@@ -31,7 +31,7 @@ class InMemoryPendingWriteSpec extends Specification {
     def "FR2: the kept pending writes cannot be changed through the view"() {
         when:
         new InMemoryAttemptPersistence().pendingWrites().add(new InMemoryAttemptPersistence.PendingWrite('T-1',
-                TaskState.atStageStart('work')))
+                StartStates.at('work')))
 
         then:
         thrown(UnsupportedOperationException)

@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -85,7 +86,7 @@ class DenialIsolationSpec extends Specification {
         executor.scripted << completed([DENIAL])
 
         when:
-        def outcome = new Engine().run(pipeline(), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the stage passed — the denial gated nothing (proposal NG3)'
         outcome instanceof TaskOutcome.Completed
@@ -104,7 +105,7 @@ class DenialIsolationSpec extends Specification {
         executor.scripted << completed([])
 
         when:
-        new Engine().run(pipeline(), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then:
         recordedAttempts().last().denials() == []
@@ -117,7 +118,7 @@ class DenialIsolationSpec extends Specification {
         executor.scripted << decisionNeeded([DENIAL])
 
         when:
-        def outcome = new Engine().run(pipeline(), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the run escalated for the decision — the denial gated nothing (proposal NG3)'
         outcome instanceof TaskOutcome.Escalated
@@ -147,7 +148,7 @@ class DenialIsolationSpec extends Specification {
         executor.scripted << completed([])
 
         when:
-        new Engine().run(pipeline(), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the retry was asked to fix the check finding — and only that'
         def retryFeedback = executor.requests.last().feedback()
@@ -173,7 +174,7 @@ class DenialIsolationSpec extends Specification {
         executor.scripted << completed([marker])
 
         when:
-        def outcome = new Engine().run(pipeline(), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the stage passed on its retry and each attempt kept the verdict its check gave'
         outcome instanceof TaskOutcome.Completed

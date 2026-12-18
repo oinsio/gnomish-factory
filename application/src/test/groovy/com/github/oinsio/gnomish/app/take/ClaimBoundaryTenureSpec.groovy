@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence
 import spock.lang.Specification
 
@@ -25,7 +26,7 @@ class ClaimBoundaryTenureSpec extends Specification {
 
     private static final TaskRef REF = new TaskRef('PROJ-1')
     private static final InstanceId INSTANCE = new InstanceId('gnomish', 'ab12cd')
-    private static final TaskState STATE = TaskState.atStageStart('implement')
+    private static final TaskState STATE = StartStates.at('implement')
     private static final ToolTrace TRACE = new ToolTrace(new AttemptKey('PROJ-1', 'implement', 0), [])
     private static final ClaimEpoch FORMER = new ClaimEpoch(1)
     private static final ClaimEpoch PRESENT = new ClaimEpoch(2)

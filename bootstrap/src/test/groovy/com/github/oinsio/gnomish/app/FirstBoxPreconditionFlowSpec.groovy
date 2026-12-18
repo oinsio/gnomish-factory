@@ -25,7 +25,7 @@ import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
 import com.github.oinsio.gnomish.domain.engine.RoundFailures
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -127,7 +127,7 @@ class FirstBoxPreconditionFlowSpec extends Specification implements BareGitRepoF
 
         when:
         runner.run(new RunOrder(cloneDir, null, pipeline(), false), context('T-FRESH'),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
 
         then:
         def refused = thrown(ImageContractRefusedException)

@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import java.nio.file.Files
@@ -74,7 +75,7 @@ class EnvironmentRoundProtocolSpec extends Specification implements BareGitRepoF
     }
 
     private static TaskState sampleState() {
-        TaskState.atStageStart('implement')
+        StartStates.at('implement')
     }
 
     private static ToolTrace sampleTrace(int round) {

@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
@@ -23,7 +24,7 @@ class VerifyChainOrderSpec extends VerifyOrchestratorSpecBase {
         ]
 
         when: 'the chain is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'both runners ran exactly once, each once'
         builtinRunner.calls.size() == 1
@@ -52,7 +53,7 @@ class VerifyChainOrderSpec extends VerifyOrchestratorSpecBase {
         ]
 
         when: 'the chain is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the failing check ran but the later command check never did'
         builtinRunner.calls.size() == 1
@@ -83,7 +84,7 @@ class VerifyChainOrderSpec extends VerifyOrchestratorSpecBase {
         ]
 
         when: 'the chain is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the third check was never started'
         builtinRunner.calls == [checks[0]]
@@ -121,7 +122,7 @@ class VerifyChainOrderSpec extends VerifyOrchestratorSpecBase {
         ]
 
         when: 'the chain is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the later builtin check is never invoked'
         commandRunner.calls.size() == 1
@@ -139,7 +140,7 @@ class VerifyChainOrderSpec extends VerifyOrchestratorSpecBase {
         def commandRunner = new ScriptedCheckRounds()
 
         when: 'the empty chain is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of([]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of([]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'no results, no judge usage, and no events'
         result.results.isEmpty()

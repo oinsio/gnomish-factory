@@ -7,7 +7,7 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 
 /**
@@ -41,7 +41,7 @@ class ResumedVerificationDenialsSpec extends ContainerResumeSpecBase {
     // Scenario: sandbox/sandbox-egress / A resumed verification carries its round's denials
     def "a resumed verification's closing commit records the kept guard's denial as the round's own"() {
         given: 'the round snapshotted, its verification killed, its box kept with a denial no record reports'
-        repository.createTask(context(TASK), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        repository.createTask(context(TASK), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         commitSnapshotStateAtStage(TASK, 'build', 0)
         def snapshot = gitOutput(cloneDir, 'rev-parse', branch()).trim()
         def key = TaskIdSanitizer.sanitize(TASK)

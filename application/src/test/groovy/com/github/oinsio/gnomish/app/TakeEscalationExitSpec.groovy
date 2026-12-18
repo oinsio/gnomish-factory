@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.status.ReportPlane
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -32,7 +33,7 @@ class TakeEscalationExitSpec extends Specification {
 
     static final TaskRef REF = new TaskRef('PROJ-1')
     static final InstanceId INSTANCE = new InstanceId('gnomish', 'ab12cd')
-    static final TaskState STATE = TaskState.atStageStart('build')
+    static final TaskState STATE = StartStates.at('build')
     static final Instant AT = Instant.parse('2026-12-07T10:00:00Z')
 
     Tracker tracker = Mock()

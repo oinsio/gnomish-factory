@@ -2,44 +2,59 @@ package com.github.oinsio.gnomish.domain.engine;
 
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition;
-import org.jspecify.annotations.Nullable;
 
 /**
- * The pipeline-order lookups the {@link Engine} uses to advance a passing stage (FR8): given
- * the current stage, find the stage that follows it in the pipeline's declared order, and decide
- * the {@link Position} a pass of that stage leaves the task at. Kept out of {@link Engine} so the
- * driver loop stays small and under the file-size cap; a stateless bag of static helpers, holding
- * nothing.
+ * The one chooser of a position in a pipeline (FR8): where a task starts ({@link #start}), the
+ * stage that follows the current one in the pipeline's declared order, and the {@link Position} a
+ * pass of that stage leaves the task at. Kept out of {@link Engine} so the driver loop stays small
+ * and under the file-size cap; a stateless bag of static helpers, holding nothing.
+ *
+ * <p>{@link #start} is the single owner of the start position (design D5 of
+ * model-task-run-aggregate): the first stage of the pipeline, or the stage a manual run names. Every
+ * way of starting a task — the tracker claim, the manual run, and the readers that resume a branch
+ * with no recorded state yet — takes it from here, through {@link TaskState#atStart} or, where only
+ * the stage is wanted, directly; nothing else spells the pipeline's first stage.
  *
  * <p>{@link #positionAfter} is the single owner of "what a pass leaves as position" (design D7 of
  * make-checkpoint-gate-durable): the round commit records it, and the approval of a gate reaches
- * its {@code AUTO} branch, {@link #afterGate}, only through {@link TaskState#approveGate}.
+ * its {@code AUTO} branch, {@link #afterGate}, only through {@link TaskState#approved}; the
+ * pass reaches it only through {@link TaskState#recordPassAndAdvance}.
  *
- * <p>Implements FR8 of add-stage-engine; FR1, FR3 of make-checkpoint-gate-durable.
+ * <p>Implements FR8 of add-stage-engine; FR1, FR3 of make-checkpoint-gate-durable; FR8 of
+ * model-task-run-aggregate.
  */
-final class Advancement {
+public final class Advancement {
 
     private Advancement() {}
 
     /**
-     * Returns the stage declared immediately after {@code current} in the pipeline's order, or
-     * {@code null} when {@code current} is the last stage — the signal the {@link Engine} turns
-     * into a {@link Position.PipelineEnd} (design D4). Matches by name, so it resolves against
-     * the pipeline the run is driving even if {@code current} is a different instance (FR8).
+     * The position a new task starts at: the first stage of {@code definition}'s declared order
+     * (FR8 of model-task-run-aggregate, design D5).
      *
-     * @param definition the pipeline whose declared order is walked; never null
-     * @param current the stage whose successor is sought; never null
-     * @return the following stage, or {@code null} when {@code current} is last
+     * @param definition the pipeline the task runs; never null, never without a stage
+     * @return the start position; never null
      */
-    @Nullable
-    static StageDefinition nextStage(PipelineDefinition definition, StageDefinition current) {
-        var stages = definition.stages();
-        for (int i = 0; i < stages.size(); i++) {
-            if (stages.get(i).name().equals(current.name()) && i + 1 < stages.size()) {
-                return stages.get(i + 1);
+    public static Position.AtStage start(PipelineDefinition definition) {
+        return new Position.AtStage(definition.stages().getFirst().name());
+    }
+
+    /**
+     * The position a manual run that names {@code stageName} starts at: that stage of {@code
+     * definition} (FR8 of model-task-run-aggregate, design D5). The caller reports a name the
+     * pipeline does not declare to its operator in its own words; this refuses one that reaches it.
+     *
+     * @param definition the pipeline the task runs; never null
+     * @param stageName the stage the run names; must be a stage of {@code definition}
+     * @return the start position at the named stage; never null
+     * @throws IllegalArgumentException if {@code definition} declares no stage of that name
+     */
+    public static Position.AtStage start(PipelineDefinition definition, String stageName) {
+        for (StageDefinition stage : definition.stages()) {
+            if (stage.name().equals(stageName)) {
+                return new Position.AtStage(stage.name());
             }
         }
-        return null;
+        throw new IllegalArgumentException("the pipeline declares no stage named '" + stageName + "'");
     }
 
     /**
@@ -49,9 +64,9 @@ final class Advancement {
      * "continue" before the approval that allows it is recorded (FR1 of
      * make-checkpoint-gate-durable, design D1, which reversed the earlier mode-blind rule). An
      * {@code AUTO} stage leaves it at the following stage, or at the explicit {@link
-     * Position.PipelineEnd} past the last one ({@link #afterGate}). The {@link StageAttemptLoop}
-     * asks this to decide what a passing round's own commit records (FR4 of
-     * harden-task-branch-contract).
+     * Position.PipelineEnd} past the last one ({@link #afterGate}). The pass transition, {@link
+     * TaskState#recordPassAndAdvance}, asks this to decide what a passing round's own commit records
+     * (FR4 of harden-task-branch-contract; D6 of model-task-run-aggregate); no other caller does.
      *
      * @param definition the pipeline whose declared order is walked; never null
      * @param stage the stage that just passed; never null
@@ -69,15 +84,22 @@ final class Advancement {
      * Position.AtStage} the next stage, or the explicit {@link Position.PipelineEnd} when {@code
      * stage} is last (FR8). This is the {@code AUTO} branch of {@link #positionAfter} and the
      * position an approved gate moves to; the approval reaches it only through {@link
-     * TaskState#approveGate} (design D2, D7 of make-checkpoint-gate-durable). The stage's own
-     * advancement mode does not enter here — that decision is {@link #positionAfter}'s.
+     * TaskState#approved} (design D2, D7 of make-checkpoint-gate-durable). The stage's own
+     * advancement mode does not enter here — that decision is {@link #positionAfter}'s. Matches by
+     * name, so it resolves against the pipeline the run is driving even if {@code stage} is a
+     * different instance; a stage the pipeline does not declare has nothing after it.
      *
      * @param definition the pipeline whose declared order is walked; never null
      * @param stage the stage the task moves past; never null
      * @return the following position; never null and never a gate
      */
     static Position afterGate(PipelineDefinition definition, StageDefinition stage) {
-        var next = nextStage(definition, stage);
-        return next == null ? new Position.PipelineEnd() : new Position.AtStage(next.name());
+        var stages = definition.stages();
+        for (int i = 0; i + 1 < stages.size(); i++) {
+            if (stages.get(i).name().equals(stage.name())) {
+                return new Position.AtStage(stages.get(i + 1).name());
+            }
+        }
+        return new Position.PipelineEnd();
     }
 }

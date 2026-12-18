@@ -8,7 +8,7 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.Position
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -35,7 +35,7 @@ class HostInterruptedVerificationRunResumeSpec extends GitResumeSpecBase {
         argv = tempDir.resolve('plain-round.log')
         agent = FakeAgentSupport.propertiesCapturingArgv('plain-round', argv)
         repository().createTask(context(TASK), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
     }
 
     /** A second instance: a fresh assembly and runner over the same clone, its agent recording each round. */

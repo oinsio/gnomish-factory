@@ -10,7 +10,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ConfigError
@@ -123,7 +123,7 @@ class TaskTierLawSpec extends Specification {
         result instanceof TakeResult.AwaitingHuman
         def awaiting = result as TakeResult.AwaitingHuman
         awaiting.reason() == ParkReason.INFRA
-        awaiting.finalState() == TaskState.atStageStart('build')
+        awaiting.finalState() == StartStates.at('build')
         awaiting.report().contains(LAW_COMMIT.hex())
 
         and: 'FR13 of harden-logging-observability: the invalid base law is a coded ERROR naming the task'
@@ -184,7 +184,7 @@ class TaskTierLawSpec extends Specification {
             new ConfigError('config.yaml', 'executors.acme.program',
             "executor 'acme' cannot be described (configuration error): describe exited 3")
         ]
-        def state = TaskState.atStageStart('review')
+        def state = StartStates.at('review')
         def logs = LogCaptureSupport.attach(TaskTierLaw)
 
         when:

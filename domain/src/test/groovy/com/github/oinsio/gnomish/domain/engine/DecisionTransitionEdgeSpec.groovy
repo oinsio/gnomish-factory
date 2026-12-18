@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import ch.qos.logback.classic.Level
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.DecisionRound
 import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
 import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
@@ -101,7 +102,7 @@ class DecisionTransitionEdgeSpec extends DecisionTransitionSpecBase {
         executor.scripted << asks()
 
         when:
-        def outcome = new Engine().run(pipeline(stage('plan')), CONTEXT, TaskState.atStageStart('plan'), WORKSPACE,
+        def outcome = new Engine().run(pipeline(stage('plan')), CONTEXT, StartStates.at('plan'), WORKSPACE,
                 new EnginePorts(ports().executor(), listener, persistence, ports().time(), ports().attemptDelivery(),
                 ports().describedExecutors(), ports().roundIdentity(), ports().pendingBounds(), ports().chainEnd(),
                 ports().diskProbe(), DecisionRound.none()))

@@ -8,7 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
 
@@ -52,7 +52,7 @@ final class DecisionKillPoints {
     /** The state a decision is reached from: a settled escalation park with a reply waiting. */
     private static KillPointWorld escalated(KillPointWorld world) {
         world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(
-                        TaskState.atStageStart('build'), FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
+                        StartStates.at('build'), FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
                             UntrustedText.agent('a'),
                             UntrustedText.agent('b')
                         ])), TrackerWrite.OWED)
@@ -63,8 +63,10 @@ final class DecisionKillPoints {
 
     private static void step(KillPointWorld world, int index) {
         if (index == 0) {
+            // the decision transition of the parked state, as TakeDecisionResume lands it (D6 of
+            // model-task-run-aggregate): the commit opens the next visit, decided
             world.store.appendDecision(
-                    world.taskId, new Decision(REPLY, null, null, null, DecisionScope.TASK), TaskState.atStageStart('build'))
+                    world.taskId, new Decision(REPLY, null, null, null, DecisionScope.TASK), StartStates.at('build').decided())
         } else {
             world.tracker.acknowledgeDecision(world.ref, REPLY)
         }

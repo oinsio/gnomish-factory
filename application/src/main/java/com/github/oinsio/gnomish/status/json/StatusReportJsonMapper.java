@@ -26,6 +26,13 @@ import org.jspecify.annotations.Nullable;
  * parser's input, so the tracker's own words go into it byte for byte — rendering them here
  * would corrupt the document {@code ConsoleIO.printMachine} exists to keep verbatim.
  *
+ * <p>Kept in sync with {@code com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper}: both
+ * write the one {@code type} word per {@link Position} variant by hand — {@code atStage} and
+ * {@code awaitingApproval} with the stage, {@code pipelineEnd} with none ({@link PositionDto};
+ * design D11 of model-task-run-aggregate). Neither document's word moves with the other's, and a
+ * new variant gets its word in both. {@code :application} may not depend on {@code :adapters:git},
+ * so the other end is named, not linked.
+ *
  * <p>Implements FR11, M3 of add-manual-run; FR3 of type-untrusted-text; FR12 of
  * make-checkpoint-gate-durable; FR19, UX6 of fix-egress-denial-channel.
  */

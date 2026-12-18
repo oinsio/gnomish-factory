@@ -19,8 +19,8 @@ import com.github.oinsio.gnomish.domain.engine.Engine
 import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.Verdict
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
@@ -84,8 +84,8 @@ class InPlacePendingKeySpec extends Specification implements AppAssemblyFixture 
 
         when: 'the in-place drive\'s assembly runs the stage'
         def run = assembly.assemble(new RunOrder(workspace, null, definition, false), context,
-                TaskState.atStageStart('build'), persistence, [], new DescribedLaw(RunLaw.open(LawBinding.workingTree(workspace)), [:]))
-        def outcome = new Engine().run(definition, context, TaskState.atStageStart('build'),
+                StartStates.at('build'), persistence, [], new DescribedLaw(RunLaw.open(LawBinding.workingTree(workspace)), [:]))
+        def outcome = new Engine().run(definition, context, StartStates.at('build'),
                 new DirectoryWorkspace(workspace), run.ports())
 
         then: 'the key was held in the run\'s memory: one pending write naming the check, with no round token'

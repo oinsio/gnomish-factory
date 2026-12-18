@@ -21,6 +21,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -85,7 +86,7 @@ class StatusTextRendererSpec extends Specification {
     def "renderFull includes stage, attempts, decisions, totals, escalation and last decision"() {
         given:
         def renderer = new StatusTextRenderer()
-        def state = TaskState.atStageStart('implement').recordQualityFailure(failedRound(0), ExecutorVersions.none())
+        def state = StartStates.at('implement').recordQualityFailure(failedRound(0), ExecutorVersions.none())
         def decision = new Decision('patch in place', 'plan', 'operator', STARTED, DecisionScope.TASK)
         def ctx = context([decision])
         def escalation = new EscalationReport.DecisionNeeded(UntrustedText.agent('Refactor or patch?'), [
@@ -117,7 +118,7 @@ class StatusTextRendererSpec extends Specification {
         } + [
             new Decision('Supersedes: #3', null, 'tracker', STARTED, null, DecisionScope.TASK, 3)
         ]
-        def report = StatusReport.build(context(decisions), TaskState.atStageStart('implement'), null, null, [])
+        def report = StatusReport.build(context(decisions), StartStates.at('implement'), null, null, [])
 
         when:
         def text = new StatusTextRenderer().renderFull(report)
@@ -135,7 +136,7 @@ class StatusTextRendererSpec extends Specification {
     def "renderFull renders pipeline complete at pipelineEnd"() {
         given:
         def renderer = new StatusTextRenderer()
-        def state = TaskState.atStageStart('implement').advanceTo(new Position.PipelineEnd())
+        def state = new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def report = StatusReport.build(context(), state, null, null, [])
 
         when:
@@ -164,7 +165,7 @@ class StatusTextRendererSpec extends Specification {
     def "renderFull omits attempts, decisions, escalation and last-decision sections when absent"() {
         given:
         def renderer = new StatusTextRenderer()
-        def state = TaskState.atStageStart('implement')
+        def state = StartStates.at('implement')
         def report = StatusReport.build(context(), state, null, null, [])
 
         when:
@@ -183,7 +184,7 @@ class StatusTextRendererSpec extends Specification {
     def "FR13: a snapshot with no tokens renders its usage as unreported, in the summary line's word"() {
         given:
         def renderer = new StatusTextRenderer()
-        def report = StatusReport.build(context(), TaskState.atStageStart('implement'), null, null, [])
+        def report = StatusReport.build(context(), StartStates.at('implement'), null, null, [])
 
         when:
         def text = renderer.renderFull(report)
@@ -280,7 +281,7 @@ class StatusTextRendererSpec extends Specification {
     def "renderFull renders every escalation report kind"() {
         given:
         def renderer = new StatusTextRenderer()
-        def state = TaskState.atStageStart('implement')
+        def state = StartStates.at('implement')
 
         expect:
         renderer.renderFull(StatusReport.build(context(), state, escalation, null, [])).contains(expectedFragment)
@@ -306,7 +307,7 @@ class StatusTextRendererSpec extends Specification {
     //     stage alone, with no "(attempt n/m)" fraction
     def "renderFull renders the stage line without an attempt fraction"() {
         given:
-        def state = TaskState.atStageStart('implement').recordQualityFailure(failedRound(0), ExecutorVersions.none())
+        def state = StartStates.at('implement').recordQualityFailure(failedRound(0), ExecutorVersions.none())
 
         when:
         def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
@@ -375,7 +376,7 @@ class StatusTextRendererSpec extends Specification {
         def denial = new Finding(
                 'egress denied: paste.example.com:443', 'paste.example.com:443/upload', 'kind=http method=POST')
         def escalation = new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out after 15m'), [Denial.unidentified(denial)])
-        def state = TaskState.atStageStart('implement')
+        def state = StartStates.at('implement')
 
         when:
         def text = new StatusTextRenderer().renderFull(
@@ -401,7 +402,7 @@ class StatusTextRendererSpec extends Specification {
         def escalation = new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [Denial.unidentified(denial)])
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), TaskState.atStageStart('implement'), escalation, null, []))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), StartStates.at('implement'), escalation, null, []))
 
         then: 'no control character survives and the denial stays one line'
         !text.contains(esc)
@@ -421,7 +422,7 @@ class StatusTextRendererSpec extends Specification {
         def escalation = new EscalationReport.CannotExecute(UntrustedText.subprocess('adapter crashed'), [])
 
         when:
-        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), TaskState.atStageStart('implement'), escalation, null, []))
+        def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), StartStates.at('implement'), escalation, null, []))
 
         then:
         text.contains('Last escalation: cannot execute: adapter crashed')

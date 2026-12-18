@@ -7,7 +7,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Path
 
 /**
@@ -45,7 +45,7 @@ class FailedBaseRefreshRelease {
         def request = new FreshClaimBaseBinding.Request(
                 null, task, new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch('base')))
         def outcome = FreshClaimBaseBinding.bind(
-                baseRefGit, cloneDir, request, TaskState.atStageStart('build'), tracker)
+                baseRefGit, cloneDir, request, StartStates.at('build'), tracker)
         outcome instanceof FreshClaimBaseBinding.Released &&
                 (outcome as FreshClaimBaseBinding.Released).result() instanceof TakeResult.InfrastructureUnavailable
     }

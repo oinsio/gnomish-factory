@@ -15,12 +15,12 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
-import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.UsageFold
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.status.UsageMarkdownRenderer
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -63,8 +63,9 @@ class ParkReportsCarryNoUsageSpec extends Specification {
     // Scenario: tracker/tracker-take / A checkpoint report has no totals
     def "FR11: the checkpoint report lists the rounds as recorded and carries no tokens, no cost and no usage time"() {
         given: 'the gate stage passed, its round recorded, the task parked at the gate'
-        def state = TaskState.atStageStart('implement').recordUnburnedRound(ROUND, ExecutorVersions.none())
-                .advanceTo(new Position.AwaitingApproval('implement'))
+        def gated = PassPipelines.gated('implement')
+        def state = StartStates.at('implement').recordPassAndAdvance(ROUND, PassPipelines.stageOf(gated, 'implement'),
+                gated, ExecutorVersions.none())
         def read = RecordedHistoryFixtures.answering(new UsageHistoryResult.Found([new UsageRow(ROUND)], state.totals()))
 
         when:
@@ -88,7 +89,7 @@ class ParkReportsCarryNoUsageSpec extends Specification {
     // Scenario: tracker/tracker-take / An escalation report has no totals
     def "FR11: the escalation report of a stage that exhausted its attempts carries no tokens, no cost and no times"() {
         given: 'the stage burned its one attempt on a recorded round'
-        def state = TaskState.atStageStart('implement').recordQualityFailure(ROUND, ExecutorVersions.none())
+        def state = StartStates.at('implement').recordQualityFailure(ROUND, ExecutorVersions.none())
 
         when:
         TakeEscalationExit.exit(new TaskOutcome.Escalated(state, CONTEXT, new EscalationReport.AttemptsExhausted(1)),

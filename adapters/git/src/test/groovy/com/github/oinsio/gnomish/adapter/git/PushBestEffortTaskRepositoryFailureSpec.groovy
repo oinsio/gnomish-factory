@@ -14,7 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -52,7 +52,7 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
 
         when:
         def events = capture {
-            repository.appendDecision(TASK_ID, new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), TaskState.atStageStart('work'))
+            repository.appendDecision(TASK_ID, new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), StartStates.at('work'))
         }
 
         then:
@@ -93,11 +93,11 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
 
         where:
         event | outcome
-        'completed' | new TaskOutcome.Completed(TaskState.atStageStart('work'), FinalContextFixture.ANY)
-        'paused' | new TaskOutcome.Paused(TaskState.atStageStart('work'), FinalContextFixture.ANY, 'work')
-        'escalated' | new TaskOutcome.Escalated(TaskState.atStageStart('work'), FinalContextFixture.ANY,
+        'completed' | new TaskOutcome.Completed(StartStates.at('work'), FinalContextFixture.ANY)
+        'paused' | new TaskOutcome.Paused(StartStates.at('work'), FinalContextFixture.ANY, 'work')
+        'escalated' | new TaskOutcome.Escalated(StartStates.at('work'), FinalContextFixture.ANY,
                 new EscalationReport.AttemptsExhausted(3))
-        'aborted' | new TaskOutcome.Aborted(TaskState.atStageStart('work'), FinalContextFixture.ANY,
+        'aborted' | new TaskOutcome.Aborted(StartStates.at('work'), FinalContextFixture.ANY,
                 new AttemptKey('T-1', 'work', 0), UntrustedText.subprocess('violation'))
     }
 
@@ -110,7 +110,7 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
 
         when:
         def events = capture {
-            repository.approveCheckpoint(TASK_ID, new Position.AwaitingApproval('work'), TaskState.atStageStart('next'))
+            repository.approveCheckpoint(TASK_ID, new Position.AwaitingApproval('work'), StartStates.at('next'))
         }
 
         then:
@@ -130,7 +130,7 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
         def gate = new Position.AwaitingApproval('work')
 
         when:
-        repository.approveCheckpoint(TASK_ID, gate, TaskState.atStageStart('next'))
+        repository.approveCheckpoint(TASK_ID, gate, StartStates.at('next'))
 
         then:
         1 * delegate.approveCheckpoint(TASK_ID, gate, _) >> {
@@ -149,7 +149,7 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
         def repository = decorated(delegate)
 
         when:
-        repository.resumeFrom(TASK_ID, TaskState.atStageStart('work'))
+        repository.resumeFrom(TASK_ID, StartStates.at('work'))
 
         then:
         1 * delegate.resumeFrom(TASK_ID, _) >> {
@@ -171,7 +171,7 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
 
         when:
         def events = capture {
-            repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('work'))
+            repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('work'))
         }
 
         then:
@@ -187,7 +187,7 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
         def repository = decorated(delegate)
 
         when:
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Aborted(TaskState.atStageStart('work'), FinalContextFixture.ANY,
+        repository.recordOutcome(TASK_ID, new TaskOutcome.Aborted(StartStates.at('work'), FinalContextFixture.ANY,
                 new AttemptKey(TASK_ID, 'work', 0), UntrustedText.subprocess('violation')), TrackerWrite.OWED)
 
         then:

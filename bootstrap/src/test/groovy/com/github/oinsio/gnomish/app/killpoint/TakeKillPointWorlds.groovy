@@ -168,7 +168,7 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
         String base = currentBranch(world.repoDir)
         world.store.createTask(new TaskContext(TAKE_TASK_ID, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
         TaskStart.commit(world.repoDir, base), TaskStart.pin(base, BaseRule.EXPLICIT_ARGUMENT),
-        TaskState.atStageStart(world.definition.stages().first().name()))
+        TaskState.atStart(world.definition))
         world
     }
 

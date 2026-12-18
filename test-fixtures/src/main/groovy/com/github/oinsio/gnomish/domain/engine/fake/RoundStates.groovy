@@ -27,7 +27,7 @@ final class RoundStates {
 
     /** The stage-start state of {@code key}'s stage, recording the round {@code key} names. */
     static TaskState recorded(AttemptKey key) {
-        TaskState.atStageStart(key.stage()).recordUnburnedRound(roundOf(key), ExecutorVersions.none())
+        StartStates.at(key.stage()).recordUnburnedRound(roundOf(key), ExecutorVersions.none())
     }
 
     /** The state as {@link #recorded(AttemptKey)}, the key spelled out. */

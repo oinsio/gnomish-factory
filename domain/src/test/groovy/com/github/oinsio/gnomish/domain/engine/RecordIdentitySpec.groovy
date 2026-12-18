@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -47,7 +48,7 @@ class RecordIdentitySpec extends EventEmissionSpecBase {
 
         when:
         new Engine().run(pipeline(stage('build', 3, [builtin('files_exist')]), stage('review', 3, [])),
-        CONTEXT, TaskState.atStageStart('build'), WORKSPACE, portsWith(identity))
+        CONTEXT, StartStates.at('build'), WORKSPACE, portsWith(identity))
 
         then: 'the round commit\'s state has advanced, and its round names build, task and token'
         def persisted = persistence.entries[0].state
@@ -68,7 +69,7 @@ class RecordIdentitySpec extends EventEmissionSpecBase {
 
         when:
         new Engine().run(pipeline(stage('build', 3, [builtin('files_exist')])),
-        CONTEXT, TaskState.atStageStart('build'), WORKSPACE, portsWith(identity))
+        CONTEXT, StartStates.at('build'), WORKSPACE, portsWith(identity))
 
         then:
         def rounds = persistence.entries.last().state.attempts()
@@ -85,7 +86,7 @@ class RecordIdentitySpec extends EventEmissionSpecBase {
 
         when:
         new Engine().run(pipeline(stage('build', 3, [builtin('files_exist')])),
-        CONTEXT, TaskState.atStageStart('build'), WORKSPACE, portsWith(RoundIdentity.inPlace()))
+        CONTEXT, StartStates.at('build'), WORKSPACE, portsWith(RoundIdentity.inPlace()))
 
         then:
         def round = persistence.entries[0].state.attempts().last()
@@ -101,7 +102,7 @@ class RecordIdentitySpec extends EventEmissionSpecBase {
 
         when:
         new Engine().run(pipeline(stage('build', 1, [builtin('files_exist')])),
-        CONTEXT, TaskState.atStageStart('build'), WORKSPACE, portsWith(identity))
+        CONTEXT, StartStates.at('build'), WORKSPACE, portsWith(identity))
 
         then:
         def round = persistence.entries[0].state.attempts().last()
@@ -126,7 +127,7 @@ class RecordIdentitySpec extends EventEmissionSpecBase {
 
         when:
         new Engine().run(pipeline(stage('build', 3, [builtin('files_exist')])),
-        CONTEXT, TaskState.atStageStart('build'), WORKSPACE, portsWith(identity))
+        CONTEXT, StartStates.at('build'), WORKSPACE, portsWith(identity))
 
         then:
         identity.taken == 0

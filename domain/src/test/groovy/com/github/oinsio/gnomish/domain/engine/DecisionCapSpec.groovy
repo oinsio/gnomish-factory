@@ -131,7 +131,7 @@ class DecisionCapSpec extends DecisionTransitionSpecBase {
 
         when: 'the task parks, a human answers and the stage resumes from the reset state'
         def parked = run(definition)
-        def resumed = new Engine().run(definition, CONTEXT, parked.finalState().resetAttempts(), WORKSPACE, ports())
+        def resumed = new Engine().run(definition, CONTEXT, parked.finalState().decided(), WORKSPACE, ports())
 
         then: 'the park is the cannot-consult report, with no budget spent'
         parked instanceof TaskOutcome.Escalated

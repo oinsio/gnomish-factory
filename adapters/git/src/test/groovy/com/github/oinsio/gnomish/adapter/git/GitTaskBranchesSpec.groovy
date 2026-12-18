@@ -12,7 +12,7 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import java.nio.file.Files
 import java.nio.file.Path
@@ -139,7 +139,7 @@ class GitTaskBranchesSpec extends Specification implements BareGitRepoFixture, T
         given:
         seedTask('PROJ-10')
         def repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-        repository.recordOutcome('PROJ-10', new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-10', new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
         registerTip(cloneDir, 'PROJ-10')
 
         expect:
@@ -147,7 +147,7 @@ class GitTaskBranchesSpec extends Specification implements BareGitRepoFixture, T
 
         and: 'the outcome commit without its cleanup behind it is the kill-window shape, not delivery'
         seedTask('PROJ-11')
-        repository.recordOutcome('PROJ-11', new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.recordOutcome('PROJ-11', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         registerTip(cloneDir, 'PROJ-11')
         branches.classifyShape(cloneDir, 'PROJ-11') instanceof BranchShape.CompletedUncleaned
     }

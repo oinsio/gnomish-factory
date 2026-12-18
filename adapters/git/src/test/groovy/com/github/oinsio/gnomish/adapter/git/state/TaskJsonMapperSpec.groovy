@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git.state
 
 import com.github.oinsio.gnomish.app.port.git.BasePin
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.git.UnsupportedStateFileVersionException
 import com.github.oinsio.gnomish.app.port.tracker.fake.TrackerFixtureText
@@ -18,10 +17,12 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.MismatchCause
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.Provenance
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -362,7 +363,7 @@ class TaskJsonMapperSpec extends Specification {
         given: 'an abort cause captured from a subprocess, with hostile bytes in it'
         def written = UntrustedText.subprocess('fatal: \u001B[2K refused\nCaused by: boom')
         def outcome = new TaskOutcome.Aborted(
-                TaskState.atStageStart('implement'), FinalContextFixture.ANY, new AttemptKey('task-1', 'implement', 0), written)
+                StartStates.at('implement'), FinalContextFixture.ANY, new AttemptKey('task-1', 'implement', 0), written)
 
         when: 'it is serialized and read back the way the branch does it'
         def json = TaskStateJson.mapper().writeValueAsString(

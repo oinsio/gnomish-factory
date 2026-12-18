@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -51,7 +52,7 @@ class PendingTransformRoundSpec extends PendingTransformRoundSpecBase {
         then: 'one pending write, made before the poll: the round entry, the position and history untouched'
         persistence.pending.size() == 1
         persistence.pending[0].taskId == 'TASK-1'
-        persistence.pending[0].state == TaskState.atStageStart('build').withPendingPolls([
+        persistence.pending[0].state == StartStates.at('build').withPendingPolls([
             new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), startedAt, [])
         ])
         executor.writesBefore == [0, 1]
@@ -79,10 +80,10 @@ class PendingTransformRoundSpec extends PendingTransformRoundSpecBase {
 
         then: 'two pending writes: the start\'s entry, then its rotation — same subject, attempt, token and since'
         persistence.pending*.state == [
-            TaskState.atStageStart('build').withPendingPolls([
+            StartStates.at('build').withPendingPolls([
                 new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-42'), startedAt, [])
             ]),
-            TaskState.atStageStart('build').withPendingPolls([
+            StartStates.at('build').withPendingPolls([
                 new PendingPollRecord(PendingSubject.ROUND, 0, TOKEN, new PendingKey('job-43'), startedAt, [])
             ])
         ]

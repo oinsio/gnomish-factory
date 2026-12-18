@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
 import com.github.oinsio.gnomish.domain.engine.port.RoundIdentity
@@ -37,7 +38,7 @@ class RoundExecutorEventSpec extends EventEmissionSpecBase {
     EngineEvent.ExecutionFinished finishedOf(StageDefinition stage, DescribedExecutors described) {
         executor.scripted << completed()
         builtinRunner.scripted << new Verdict.Pass(null, [])
-        new Engine().run(pipeline(stage), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports(described))
+        new Engine().run(pipeline(stage), CONTEXT, StartStates.at('build'), WORKSPACE, ports(described))
         def finished = listener.events.findAll {
             it instanceof EngineEvent.ExecutionFinished
         }

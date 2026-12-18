@@ -9,7 +9,6 @@ import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -29,6 +28,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -36,6 +36,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
@@ -121,7 +122,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         }
         tracker.fetchTask(_) >> heldByUs()
         branches.readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredBranchState(
-                taskContext(), TaskState.atStageStart('build'))
+                taskContext(), StartStates.at('build'))
 
         when:
         disposition(gitWith(branches)).resumeExisting(
@@ -145,7 +146,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         def branches = Mock(TaskBranchGit) {
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
             readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredBranchState(
-                    taskContext(), TaskState.atStageStart('build'))
+                    taskContext(), StartStates.at('build'))
         }
         builtSupport = Mock(SandboxRunSupport) {
             readTaskJson() >> {
@@ -201,7 +202,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         }
         builtSupport = Mock(SandboxRunSupport) {
             readTaskJson() >> new TaskRecord(taskContext(), 'base', Instant.EPOCH, null, null, false, BasePin.UNPINNED, [])
-            readFinalState() >> TaskState.atStageStart('build')
+            readFinalState() >> StartStates.at('build')
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
             pieces(_, _) >> pieces()
@@ -304,7 +305,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         }
         builtSupport = Mock(SandboxRunSupport) {
             readTaskJson() >> new TaskRecord(taskContext(), 'base', Instant.EPOCH, null, null, false, BasePin.UNPINNED, [])
-            readFinalState() >> TaskState.atStageStart('build')
+            readFinalState() >> StartStates.at('build')
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
             pieces(_, _) >> pieces()
@@ -336,7 +337,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         builtSupport = Mock(SandboxRunSupport) {
             readTaskJson() >> new TaskRecord(
             taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, true, BasePin.UNPINNED, [])
-            readFinalState() >> TaskState.atStageStart('build')
+            readFinalState() >> StartStates.at('build')
         }
         tracker.fetchTask(_) >> heldByUs()
 
@@ -372,7 +373,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         builtSupport = Mock(SandboxRunSupport) {
             readTaskJson() >> new TaskRecord(
             taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Completed(), null, false, BasePin.UNPINNED, [])
-            readFinalState() >> TaskState.atStageStart('build')
+            readFinalState() >> StartStates.at('build')
             taskRepository() >> store
         }
         tracker.fetchTask(_) >> heldByUs()
@@ -409,7 +410,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         builtSupport = Mock(SandboxRunSupport) {
             readTaskJson() >> new TaskRecord(
             taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Paused('build'), null, true, BasePin.UNPINNED, [])
-            readFinalState() >> TaskState.atStageStart('build')
+            readFinalState() >> StartStates.at('build')
         }
         tracker.fetchTask(_) >> heldByUs()
 
@@ -436,7 +437,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         builtSupport = Mock(SandboxRunSupport) {
             readTaskJson() >> new TaskRecord(
             taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
-            readFinalState() >> TaskState.atStageStart('build')
+            readFinalState() >> StartStates.at('build')
             taskRepository() >> repository
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
@@ -456,7 +457,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         result instanceof TakeResult.Delivered
 
         and: 'FR7 of make-checkpoint-gate-durable: the reset lands through the resumed write first'
-        1 * repository.resumeFrom('PROJ-1', TaskState.atStageStart('build').resetAttempts())
+        1 * repository.resumeFrom('PROJ-1', StartStates.at('build').resumed())
     }
 
     // FR7, NFR-S2 of add-base-ref-resolution (task 6.4), container twin of the host feature of the
@@ -478,7 +479,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             readTaskJson() >> new TaskRecord(
             taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false,
             new BasePin('release/1.18', BaseRefKind.BRANCH, BaseRule.CONFIGURED_DEFAULT), [])
-            readFinalState() >> TaskState.atStageStart('build')
+            readFinalState() >> StartStates.at('build')
             taskRepository() >> Mock(TaskLifecycleStore)
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
@@ -514,7 +515,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         builtSupport = Mock(SandboxRunSupport) {
             readTaskJson() >> new TaskRecord(
             taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
-            readFinalState() >> TaskState.atStageStart('build')
+            readFinalState() >> StartStates.at('build')
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
             pieces(_, _) >> pieces()
@@ -555,7 +556,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         builtSupport = Mock(SandboxRunSupport) {
             readTaskJson() >> new TaskRecord(
             taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
-            readFinalState() >> TaskState.atStageStart('build')
+            readFinalState() >> StartStates.at('build')
         }
         tracker.collectDecisions(REF) >> []
         tracker.fetchTask(_) >> heldByUs()

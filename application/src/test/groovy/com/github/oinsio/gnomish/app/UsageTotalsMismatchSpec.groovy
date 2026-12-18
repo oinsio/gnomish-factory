@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import java.nio.file.Path
 import org.springframework.boot.DefaultApplicationArguments
@@ -40,7 +41,7 @@ class UsageTotalsMismatchSpec extends Specification implements SeededCloneFixtur
     /** One passing round persisted under {@code totals} written by hand; returns the honest fold. */
     private UsageSnapshot persistTampered(String taskId) {
         def passed = round(taskId, 'implement', 0, AttemptRecord.Result.PASSED, 1000, 100)
-        def honest = TaskState.atStageStart('implement').recordUnburnedRound(passed, ExecutorVersions.none())
+        def honest = StartStates.at('implement').recordUnburnedRound(passed, ExecutorVersions.none())
         persistRound(taskId, new TaskState(honest.position(), honest.attemptsUsed(), honest.attempts(), TAMPERED,
                 honest.executorVersions()), 'implement', 0)
         UsageFold.foldAll(honest.attempts())

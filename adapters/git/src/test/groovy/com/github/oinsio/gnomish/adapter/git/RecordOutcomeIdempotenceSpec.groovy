@@ -11,7 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -90,11 +90,11 @@ class RecordOutcomeIdempotenceSpec extends Specification implements BareGitRepoF
     }
 
     private static TaskOutcome escalated() {
-        new TaskOutcome.Escalated(TaskState.atStageStart('implement'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1))
+        new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1))
     }
 
     private static TaskOutcome paused() {
-        new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY, 'implement')
+        new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')
     }
 
     private static TaskContext context() {
@@ -114,7 +114,7 @@ class RecordOutcomeIdempotenceSpec extends Specification implements BareGitRepoF
         def repository = new GitTaskRepository(
                 runner, RegisteredCloneFixture.registered(tempDir.resolve('home'), cloneDir), ClaimEpochSource.NONE, new VirtualClock())
         repository.createTask(context(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('implement'))
+                StartStates.at('implement'))
         repository
     }
 
@@ -133,7 +133,7 @@ class RecordOutcomeIdempotenceSpec extends Specification implements BareGitRepoF
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC),
                 ClaimEpochSource.NONE)
-        repository.createTask(context(), TaskStart.commit(bareDir, 'refs/heads/base'), PIN, TaskState.atStageStart('implement'))
+        repository.createTask(context(), TaskStart.commit(bareDir, 'refs/heads/base'), PIN, StartStates.at('implement'))
         repository
     }
 

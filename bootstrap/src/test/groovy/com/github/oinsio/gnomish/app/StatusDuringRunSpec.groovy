@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -66,7 +66,7 @@ class StatusDuringRunSpec extends Specification implements BareGitRepoFixture, A
         def running = CompletableFuture.runAsync {
             runner.run(new RunOrder(cloneDir, null, pipeline(), false),
             new TaskContext(TASK, UntrustedText.tracker('mid-run title'), UntrustedText.tracker('body'), List.<Decision> of()),
-            TaskState.atStageStart('build'))
+            StartStates.at('build'))
         }
         new PollingConditions(timeout: 30).eventually {
             assert statusWhile(running, clone, cloneDir).contains('mid-run title')

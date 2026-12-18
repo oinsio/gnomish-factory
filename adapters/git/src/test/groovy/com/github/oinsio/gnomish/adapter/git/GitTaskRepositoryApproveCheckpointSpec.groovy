@@ -2,12 +2,13 @@ package com.github.oinsio.gnomish.adapter.git
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
+import com.github.oinsio.gnomish.adapter.git.state.StatePositionDto
+import com.github.oinsio.gnomish.adapter.git.state.StateVisitDto
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
 import com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException
 import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
@@ -15,8 +16,15 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
+import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
+import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
+import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
+import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyChecks
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -60,10 +68,13 @@ class GitTaskRepositoryApproveCheckpointSpec extends Specification implements Ba
         ], UsageSnapshot.EMPTY, ExecutorVersions.none())
     }
 
-    /** What {@code TaskState.approveGate} yields for {@link #gated}: past the gate, history kept. */
+    /** What {@code TaskState.approved} yields for {@link #gated}: past the gate, history kept. */
     private static TaskState approved(Position next = new Position.AtStage('verify')) {
         def gate = gated()
-        new TaskState(next, gate.attemptsUsed(), gate.attempts(), gate.totals(), ExecutorVersions.none())
+        // the approval opens the next visit (D1 of model-task-run-aggregate), so the state it writes
+        // records one and reads back as written
+        new TaskState(next, gate.visit().next(VisitOpening.APPROVED), gate.attemptsUsed(), gate.attempts(),
+                gate.totals(), ExecutorVersions.none(), [], 0)
     }
 
     private static final EscalationReport EARLIER = new EscalationReport.AttemptsExhausted(3)
@@ -128,6 +139,39 @@ class GitTaskRepositoryApproveCheckpointSpec extends Specification implements Ba
 
         cleanup:
         logs.detach()
+    }
+
+    private static StageDefinition stageOf(String name, AdvancementMode mode) {
+        new StageDefinition(name, 'purpose', [], [], new StageDefinition.Executor(ExecutorType.API, 'model', [:]),
+        'instructions.md', [
+            VerifyChecks.builtin('files_exist', [:])
+        ], new AutonomyLimits(5), mode)
+    }
+
+    // FR1 of model-task-run-aggregate (design D1): the approval commit opens the next visit,
+    // approved, at the stage that follows the gate
+    // Scenario: git/git-task-persistence / An approval opens a visit
+    def "FR1: the approval commit records the next visit, opened by the approval"() {
+        given: 'a gate reached in visit 2, its passing round recorded under it'
+        def gate = new TaskState(GATE, new StageVisit(2, VisitOpening.ADVANCED), 0, [
+            AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(), [], Stop.none())
+            .inVisit(2)
+        ], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
+        parkedAt(gate)
+        def definition = new PipelineDefinition('1', new AutonomyLimits(5),
+                [
+                    stageOf('implement', AdvancementMode.MANUAL),
+                    stageOf('verify', AdvancementMode.AUTO)
+                ])
+
+        when:
+        repository.approveCheckpoint('PROJ-1', GATE, gate.approved(definition))
+
+        then:
+        def written = StateJsonMapper.readDto(runner.run(worktree(), 'show', 'HEAD:.gnomish-task/state.json').stdout())
+        written.position() == new StatePositionDto.AtStage('atStage', 'verify')
+        written.visit() == new StateVisitDto(3, 'approved')
+        written.attempts()*.visit() == [2]
     }
 
     // Scenario: git/git-task-persistence / Approval of a non-gate tip refuses

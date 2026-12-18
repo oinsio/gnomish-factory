@@ -23,6 +23,7 @@ import com.github.oinsio.gnomish.baseref.BasePattern
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.baseref.DefaultBranch
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -42,7 +43,7 @@ class FreshClaimBaseBindingSpec extends Specification {
 
     private static final TaskRef REF = new TaskRef('PROJ-1')
     private static final Path ROOT = Paths.get('/repo')
-    private static final TaskState STATE = TaskState.atStageStart('build')
+    private static final TaskState STATE = StartStates.at('build')
     private static final TrustedBaseContext NO_ALLOWED_BASES = new TrustedBaseContext(BaseDefinition.none(), new DefaultBranch('main'))
 
     private BaseRefGit baseRefGit = Mock()

@@ -9,7 +9,7 @@ import com.github.oinsio.gnomish.adapter.git.SandboxRoundEnvironmentSource
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.run.SandboxRunPieces
 import com.github.oinsio.gnomish.domain.engine.RoundToken
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
@@ -44,8 +44,8 @@ class FailedRoundDiskWiringSpec extends PendingRoundFlowSpecBase {
         def context = FakeAgentSupport.defaultTaskContext()
 
         expect:
-        host.withSandbox(pieces).assemble(order, context, TaskState.atStageStart('build'), null, [], described)
+        host.withSandbox(pieces).assemble(order, context, StartStates.at('build'), null, [], described)
         .ports().diskProbe().is(probe)
-        host.assemble(order, context, TaskState.atStageStart('build'), null, [], described).ports().diskProbe().read().sufficient()
+        host.assemble(order, context, StartStates.at('build'), null, [], described).ports().diskProbe().read().sufficient()
     }
 }

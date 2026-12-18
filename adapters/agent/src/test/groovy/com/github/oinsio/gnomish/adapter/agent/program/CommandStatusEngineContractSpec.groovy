@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -94,7 +95,7 @@ class CommandStatusEngineContractSpec extends Specification {
         def ports = new EnginePorts(CheckRouting.of(executor, builtinRunner, new ScriptedCheckRounds(), new ScriptedCheckRounds()), listener, persistence,
                 VirtualTimeEquipment.on(clock, new VirtualSleeper(clock)), RoundIdentity.inPlace())
         new Engine().run(new PipelineDefinition('1', new AutonomyLimits(5), [commandStage(attemptLimit)]),
-        CONTEXT, TaskState.atStageStart('build'), new FakeWorkspace(), ports)
+        CONTEXT, StartStates.at('build'), new FakeWorkspace(), ports)
     }
 
     // FR7 (exit 0 side), NG6: a completed command round is one burned attempt whose verify chain runs
@@ -175,7 +176,7 @@ class CommandStatusEngineContractSpec extends Specification {
         then:
         outcome instanceof TaskOutcome.Escalated
         outcome.report() == new EscalationReport.CannotExecute(UntrustedText.subprocess(reason), [])
-        outcome.finalState() == TaskState.atStageStart('build')
+        outcome.finalState() == StartStates.at('build')
         outcome.finalState().attemptsUsed() == 0
         persisted.isEmpty()
         builtinRunner.calls.isEmpty()

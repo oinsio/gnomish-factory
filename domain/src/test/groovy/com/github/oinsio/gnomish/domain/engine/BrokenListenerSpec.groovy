@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import org.slf4j.LoggerFactory
 
@@ -46,11 +47,11 @@ class BrokenListenerSpec extends BrokenListenerSpecBase {
         when: 'both runs are driven end to end from the same starting state'
         def controlOutcome = new Engine().run(
                 pipeline(stage('build', [builtin('files_exist')])), CONTEXT,
-                TaskState.atStageStart('build'), WORKSPACE,
+                StartStates.at('build'), WORKSPACE,
                 portsFor(controlExec, controlBuiltin, controlPersist, controlListener))
         def brokenOutcome = new Engine().run(
                 pipeline(stage('build', [builtin('files_exist')])), CONTEXT,
-                TaskState.atStageStart('build'), WORKSPACE,
+                StartStates.at('build'), WORKSPACE,
                 portsFor(brokenExec, brokenBuiltin, brokenPersist, brokenListener))
 
         then: 'the control run completed — the pipeline is genuinely non-trivial'
@@ -84,10 +85,10 @@ class BrokenListenerSpec extends BrokenListenerSpecBase {
 
         when: 'both runs are driven'
         new Engine().run(pipeline(stage('build', [builtin('files_exist')])), CONTEXT,
-        TaskState.atStageStart('build'), WORKSPACE,
+        StartStates.at('build'), WORKSPACE,
         portsFor(controlExec, controlBuiltin, new InMemoryAttemptPersistence(), controlListener))
         new Engine().run(pipeline(stage('build', [builtin('files_exist')])), CONTEXT,
-        TaskState.atStageStart('build'), WORKSPACE,
+        StartStates.at('build'), WORKSPACE,
         portsFor(brokenExec, brokenBuiltin, new InMemoryAttemptPersistence(), brokenListener))
 
         then: 'the broken listener recorded the SAME event class sequence as the control'
@@ -130,7 +131,7 @@ class BrokenListenerSpec extends BrokenListenerSpecBase {
 
         when: 'the run is driven'
         def outcome = new Engine().run(pipeline(stage('build', [builtin('files_exist')])), CONTEXT,
-        TaskState.atStageStart('build'), WORKSPACE,
+        StartStates.at('build'), WORKSPACE,
         portsFor(executor, builtinRunner, new InMemoryAttemptPersistence(), listener))
 
         then: 'the run completed unaffected'

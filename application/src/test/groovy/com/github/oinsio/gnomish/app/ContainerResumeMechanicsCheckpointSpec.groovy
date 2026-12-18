@@ -6,7 +6,6 @@ import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
@@ -15,7 +14,9 @@ import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import spock.lang.Specification
@@ -72,7 +73,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
 
         then: 'one approval names the gate read off the tip and the state past it'
         1 * repository.approveCheckpoint('PROJ-1', new Position.AwaitingApproval('build'),
-                recorded.approveGate(CheckpointMechanicsFixtures.gatedPipeline()))
+                recorded.approved(CheckpointMechanicsFixtures.gatedPipeline()))
         0 * repository._
         0 * support._
 
@@ -101,7 +102,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
     // FR3: a tip that is not at a gate has nothing to approve — refused before the box is touched
     def "FR3: a tip that is not at a gate disposes nothing and writes nothing"() {
         given:
-        support.readFinalState() >> TaskState.atStageStart('test')
+        support.readFinalState() >> StartStates.at('test')
 
         when:
         mechanics().approveCheckpoint(order(), branch())
@@ -117,7 +118,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
     // Scenario: git/git-task-persistence / Decision commit precedes materialization
     def "FR7: resumeFrom disposes the kept box, then writes the reset state once"() {
         given:
-        def reset = TaskState.atStageStart('build')
+        def reset = StartStates.at('build')
 
         when:
         mechanics().resumeFrom(order(), branch(), reset)
@@ -140,7 +141,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
         repository.resumeFrom(*_) >> { throw refusal }
 
         when:
-        mechanics().resumeFrom(order(), branch(), TaskState.atStageStart('build'))
+        mechanics().resumeFrom(order(), branch(), StartStates.at('build'))
 
         then:
         def thrown = thrown(ResumedWriteRefusedException)

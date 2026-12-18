@@ -10,10 +10,10 @@ import com.github.oinsio.gnomish.domain.engine.EnginePorts
 import com.github.oinsio.gnomish.domain.engine.ExecutorCredentialNames
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
@@ -84,7 +84,7 @@ class ProgramRoundLedgerSpec extends Specification {
                 new HostRoundEnvironmentSource(clock, TestChildEnvironment.hostAllowlist(), TestLaws.empty()).identity())
         new Engine().run(new PipelineDefinition('1', new AutonomyLimits(1), [ProgramFixtures.stage()]),
         new TaskContext('TASK-7', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
-        TaskState.atStageStart('build'), new DirectoryWorkspace(workspace), ports)
+        StartStates.at('build'), new DirectoryWorkspace(workspace), ports)
         def file = ObservabilityPaths.ledgerFile(serveDir, LocalDate.ofInstant(NOW, ZoneOffset.UTC))
         Files.readAllLines(file).collect {
             LedgerJson.mapper().readValue(it, Map)

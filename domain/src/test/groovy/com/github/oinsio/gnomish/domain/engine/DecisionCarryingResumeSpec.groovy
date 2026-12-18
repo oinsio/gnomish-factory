@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -96,7 +97,7 @@ class DecisionCarryingResumeSpec extends Specification {
         executor.scripted << completed()
 
         when: 'the run resumes from a state positioned AT the recorded stage'
-        def outcome = new Engine().run(pipeline(stageDef), context, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), context, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the run proceeded and executed exactly one round'
         outcome instanceof TaskOutcome.Completed
@@ -144,7 +145,7 @@ class DecisionCarryingResumeSpec extends Specification {
         builtinRunner.scripted << new Verdict.Pass(null, [])
         executor.scripted << completed()
         def resumed = new Engine().run(pipeline(stageDef), context,
-                TaskState.atStageStart('build'), WORKSPACE, ports())
+                StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the run now proceeds and the executor IS invoked — the caller reset, not the engine'
         resumed instanceof TaskOutcome.Completed
@@ -165,7 +166,7 @@ class DecisionCarryingResumeSpec extends Specification {
         executor.scripted << completed()
 
         when: 'the run resumes at the recorded stage'
-        def outcome = new Engine().run(pipeline(stageDef), context, TaskState.atStageStart('review'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), context, StartStates.at('review'), WORKSPACE, ports())
 
         then: 'the run completed and made exactly one judge request'
         outcome instanceof TaskOutcome.Completed

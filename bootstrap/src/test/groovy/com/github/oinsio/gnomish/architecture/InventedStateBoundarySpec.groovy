@@ -7,14 +7,16 @@ import spock.lang.Specification
  * FR16, design D14 and D11 row "RecordedStateRead" of fix-untruthful-operator-reports: a result's
  * state is the one the engine returned or the one the task branch records, never one made up for
  * the occasion. The two failure arms of a claimed run ({@code TakeCrashAbort}, {@code
- * TakeQuarantinePark}) used to report {@code TaskState.atStageStart} of the pipeline's first stage —
+ * TakeQuarantinePark}) used to report the start state of the pipeline's first stage —
  * zero rounds, at a stage the task may have left long ago — and the summary read that as the
  * record. They now take the state from {@code RecordedStateRead}, and this gate keeps the old way
  * from coming back there or anywhere else.
  *
  * <p>The scan covers {@code application/src/main} and {@code bootstrap/src/main}, comments
- * stripped: {@code atStageStart(} appears only in the files of the allowlist, each with the reason
- * its stage start is true, and each asserted reached and still spelling the call, so a moved or
+ * stripped: the start state's factory, {@code atStart(} ({@code TaskState.atStart}, which asks {@code
+ * Advancement} for the start position, design D5 of model-task-run-aggregate; it replaced {@code
+ * atStageStart(String)}), appears only in the files of the allowlist, each with the reason its stage
+ * start is true, and each asserted reached and still spelling the call, so a moved or
  * emptied file fails instead of widening the gate. Test sources are not scanned: fixtures build
  * stage starts on purpose.
  */
@@ -40,7 +42,7 @@ class InventedStateBoundarySpec extends Specification {
     ]
 
     // FR16, D14: the stage start is spelled only where it is true
-    def "FR16: atStageStart( appears in production only in the allowlisted files"() {
+    def "FR16: atStart( appears in production only in the allowlisted files"() {
         given: 'every production source of the two layers, comments stripped'
         def sources = RepoSourceTree.productionSources { path ->
             SCANNED_ROOTS.any { path.startsWith(it) }
@@ -67,16 +69,17 @@ class InventedStateBoundarySpec extends Specification {
 
         where:
         shape | source || detected
-        'the invented state' | 'TaskState finalState = TaskState.atStageStart(order.run().definition().stages().getFirst().name());' || true
-        'a static import' | 'return atStageStart(first);' || true
-        'a javadoc mention' | ' * used to pass {@code TaskState.atStageStart(first)} here' || false
-        'a trailing comment' | 'var state = states.read(clone, id); // not atStageStart(first)' || false
+        'the invented state' | 'TaskState finalState = TaskState.atStart(order.run().definition());' || true
+        'a static import' | 'return atStart(definition);' || true
+        'a javadoc mention' | ' * used to pass {@code TaskState.atStart(definition)} here' || false
+        'a trailing comment' | 'var state = states.read(clone, id); // not atStart(definition)' || false
+        'another name ending alike' | 'var at = flatStart(definition);' || false
         'the recorded read' | 'var state = states.read(order.run().cloneDir(), order.taskId());' || false
     }
 
     private static boolean spellsStageStart(String source) {
         source.readLines().any {
-            RepoSourceTree.codeOnly(it).contains('atStageStart(')
+            RepoSourceTree.codeOnly(it) =~ /\batStart\(/
         }
     }
 }

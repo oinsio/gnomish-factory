@@ -3,7 +3,7 @@ package com.github.oinsio.gnomish.app.killpoint
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -72,7 +72,7 @@ final class CreationKillPoints {
                     new TaskContext(world.taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
                     TaskStart.commit(world.creatingClone, 'HEAD'),
                     TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                    TaskState.atStageStart('build'))
+                    StartStates.at('build'))
             // The STARTED commit is registered with it, as FirstPush registers before it pushes
             // (design D13 of tighten-spec-contract).
             world.gitOutput(world.creatingClone, 'update-ref', REGISTER_NAMESPACE + world.taskId,
@@ -98,6 +98,6 @@ final class CreationKillPoints {
                 new TaskContext(world.taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), []),
                 TaskStart.commit(world.recoveringClone, 'HEAD'),
                 TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
     }
 }

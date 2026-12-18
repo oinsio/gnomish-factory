@@ -24,6 +24,7 @@ import com.github.oinsio.gnomish.domain.engine.Denial;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
+import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.sandbox.EnvironmentLaw;
 import com.github.oinsio.gnomish.sandbox.TaskExecutionEnvironment;
@@ -183,8 +184,8 @@ final class ContainerRunSupport implements SandboxRunSupport {
     }
 
     @Override
-    public TaskState readStateOrInitial(String firstStage) {
-        return reader.readStateOrInitial(firstStage);
+    public TaskState readStateOrInitial(PipelineDefinition definition) {
+        return reader.readStateOrInitial(definition);
     }
 
     @Override

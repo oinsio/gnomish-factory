@@ -149,8 +149,9 @@ final class StageAttemptLoop {
         if (verified.verdict() instanceof Verdict.Pass) {
             // FR4 of harden-task-branch-contract: a pass and the advancement it implies are one
             // transition, so they are one commit. For a manual stage the position recorded is the
-            // gate, AwaitingApproval(stage), never past it (FR1 of make-checkpoint-gate-durable).
-            return state.recordPassAndAdvance(verified.record(), Advancement.positionAfter(definition, stage), ran);
+            // gate, AwaitingApproval(stage), never past it (FR1 of make-checkpoint-gate-durable). The
+            // transition asks Advancement for that position itself (D6 of model-task-run-aggregate).
+            return state.recordPassAndAdvance(verified.record(), stage, definition, ran);
         }
         return state.recordUnburnedRound(verified.record(), ran);
     }
@@ -183,9 +184,12 @@ final class StageAttemptLoop {
                 newState, context, StopEscalation.of(verified.record().stop()).orElseThrow()));
     }
 
-    /** True when the just-burned round in {@code newState} reached the stage's attempt limit (FR5). */
+    /**
+     * True when the just-burned round in {@code newState} reached the stage's attempt limit, by the
+     * one rule of {@link TaskState#attemptsExhausted} (FR5; D7 of model-task-run-aggregate).
+     */
     private static boolean exhausted(TaskState newState, StageDefinition stage) {
-        return newState.attemptsUsed() >= stage.limits().attemptLimit();
+        return newState.attemptsExhausted(stage.limits().attemptLimit());
     }
 
     /**

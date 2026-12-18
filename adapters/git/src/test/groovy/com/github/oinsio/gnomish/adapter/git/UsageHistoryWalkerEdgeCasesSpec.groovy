@@ -13,9 +13,9 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -46,9 +46,9 @@ implements UsageHistoryFixture, FailingSubcommandGitFixture {
     // Scenario: cli/task-inspection / Service commits are not rounds
     def "FR14: service commits are not rounds — a salvage commit and a cleanup commit produce no usage rows"() {
         given:
-        taskRepository().createTask(new TaskContext('PROJ-3', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        taskRepository().createTask(new TaskContext('PROJ-3', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def implementRound = round('PROJ-3', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50)
-        persistRound('PROJ-3', TaskState.atStageStart('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()), 'implement', 0)
+        persistRound('PROJ-3', StartStates.at('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()), 'implement', 0)
 
         and: 'an uncommitted leftover gets salvaged into a service commit, not a round'
         def worktree = worktreeFor('PROJ-3')
@@ -58,7 +58,7 @@ implements UsageHistoryFixture, FailingSubcommandGitFixture {
         and: 'the task then completes, triggering the cleanup commit that removes .gnomish-task/'
         def repository = taskRepository()
         repository.recordOutcome('PROJ-3',
-                new TaskOutcome.Completed(TaskState.atStageStart('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()), FinalContextFixture.ANY), TrackerWrite.OWED)
+                new TaskOutcome.Completed(StartStates.at('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()), FinalContextFixture.ANY), TrackerWrite.OWED)
         repository.finishCleanup('PROJ-3')
         assert runner.run(cloneDir, 'cat-file', '-e', registeredId(cloneDir, 'PROJ-3') + ':.gnomish-task').exitCode() != 0
 
@@ -74,9 +74,9 @@ implements UsageHistoryFixture, FailingSubcommandGitFixture {
     // record identity records no round — the record already met is not met again.
     def "FR14: a same-stage commit whose attempts list did not grow contributes no extra row"() {
         given:
-        taskRepository().createTask(new TaskContext('PROJ-6', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        taskRepository().createTask(new TaskContext('PROJ-6', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def implementRound = round('PROJ-6', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50)
-        persistRound('PROJ-6', TaskState.atStageStart('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()), 'implement', 0)
+        persistRound('PROJ-6', StartStates.at('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()), 'implement', 0)
 
         and: 'state.json is re-committed unchanged in content (attempts list still has exactly one element)'
         def worktree = worktreeFor('PROJ-6')
@@ -106,10 +106,10 @@ implements UsageHistoryFixture, FailingSubcommandGitFixture {
         runner.run(seedRepo, 'push', 'origin', 'HEAD:refs/heads/main')
 
         def seedRegistered = RegisteredCloneFixture.registered(tempDir.resolve('seed-worktrees'), seedRepo)
-        new GitTaskRepository(runner, seedRegistered, ClaimEpochSource.NONE, new VirtualClock()).createTask(new TaskContext('PROJ-5', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(seedRepo, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        new GitTaskRepository(runner, seedRegistered, ClaimEpochSource.NONE, new VirtualClock()).createTask(new TaskContext('PROJ-5', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(seedRepo, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def implementRound = round('PROJ-5', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50)
         HostRoundPersistence.over(runner, seedRegistered.worktrees().resolve('PROJ-5'), 'PROJ-5', ClaimEpochSource.NONE)
-                .persist('PROJ-5', TaskState.atStageStart('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()),
+                .persist('PROJ-5', StartStates.at('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()),
                 new ToolTrace(new AttemptKey('PROJ-5', 'implement', 0), [
                     new ToolCall(0, 'bash', Instant.parse('2026-07-18T09:00:00Z'), Duration.ofMillis(50))
                 ]))
@@ -140,9 +140,9 @@ implements UsageHistoryFixture, FailingSubcommandGitFixture {
     // real git binary unchanged).
     def "FR14: a blank line in git log's output never crashes the walk nor produces a bogus row"() {
         given:
-        taskRepository().createTask(new TaskContext('PROJ-8', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        taskRepository().createTask(new TaskContext('PROJ-8', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def implementRound = round('PROJ-8', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50)
-        persistRound('PROJ-8', TaskState.atStageStart('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()), 'implement', 0)
+        persistRound('PROJ-8', StartStates.at('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()), 'implement', 0)
         def realCommit = runner.run(cloneDir, 'rev-parse', 'gnomish/PROJ-8').stdout().forParsing().trim()
 
         def fakeGit = StandIn.recording(tempDir, 'log-answer-per-run')
@@ -169,8 +169,8 @@ implements UsageHistoryFixture, FailingSubcommandGitFixture {
     // rounds at all — the same shape a task that never ran produces. Only the WARN separates them.
     def "FR5: a refused commit listing warns before the report renders empty"() {
         given:
-        taskRepository().createTask(new TaskContext('PROJ-9', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        persistRound('PROJ-9', TaskState.atStageStart('implement')
+        taskRepository().createTask(new TaskContext('PROJ-9', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
+        persistRound('PROJ-9', StartStates.at('implement')
                 .recordUnburnedRound(round('PROJ-9', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50), ExecutorVersions.none()), 'implement', 0)
         def logs = LogCaptureSupport.attach(UsageHistoryWalker, Level.DEBUG)
 
@@ -195,8 +195,8 @@ implements UsageHistoryFixture, FailingSubcommandGitFixture {
     // also the register of a delivered task, whose baseCommit is read at the Completed commit.
     def "FR5: the cleanup commit, carrying no state.json, is classified at DEBUG, not warned about"() {
         given:
-        taskRepository().createTask(new TaskContext('PROJ-10', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
-        def passed = TaskState.atStageStart('implement')
+        taskRepository().createTask(new TaskContext('PROJ-10', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
+        def passed = StartStates.at('implement')
                 .recordUnburnedRound(round('PROJ-10', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50), ExecutorVersions.none())
         persistRound('PROJ-10', passed, 'implement', 0)
         def repository = taskRepository()

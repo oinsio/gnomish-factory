@@ -7,7 +7,7 @@ import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 
 /**
  * The one way a resume opens a gate (design D2, D7 of make-checkpoint-gate-durable): the approved
- * state is computed through {@link TaskState#approveGate} against the pinned definition, and the
+ * state is computed through {@link TaskState#approved} against the pinned definition, and the
  * gate handed to {@link TaskRepository#approveCheckpoint} is the one read off the tip — pattern
  * matched from the gated state, never constructed. Shared by the four callers that hold a pinned
  * definition: the two {@code run} continuations ({@link GitResumeContinuation#resumePaused}, {@link
@@ -28,7 +28,7 @@ final class CheckpointApproval {
      * @param gated the state read off the tip; its position is a gate
      * @param definition the task's pinned pipeline; the gate's stage is resolved against it
      * @param beforeWrite run once the approved state is computed and before the commit — the
-     *     container medium disposes its kept box there. A refused {@code approveGate} touches
+     *     container medium disposes its kept box there. A refused approval transition touches
      *     nothing; a repository refusal comes after it, so the box is already disposed by then and
      *     the next pickup rebuilds it from the tip (the round's work is on the branch since its
      *     snapshot, so nothing durable is lost)
@@ -44,8 +44,8 @@ final class CheckpointApproval {
             TaskState gated,
             PipelineDefinition definition,
             Runnable beforeWrite) {
-        // approveGate refuses a position that is not a gate, so the cast below cannot fail.
-        TaskState approved = gated.approveGate(definition);
+        // The approval transition refuses a position that is not a gate, so the cast below cannot fail.
+        TaskState approved = gated.approved(definition);
         beforeWrite.run();
         repository.approveCheckpoint(taskId, (Position.AwaitingApproval) gated.position(), approved);
         return approved;

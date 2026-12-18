@@ -128,8 +128,7 @@ final class TaskTierLaw {
                 lawCommit.hex(),
                 errors.size());
         parkBestEffort(order.tracker(), ref, report);
-        TaskState finalState = TaskState.atStageStart(
-                order.run().definition().stages().getFirst().name());
+        TaskState finalState = TaskState.atStart(order.run().definition());
         return new TakeResult.AwaitingHuman(finalState, ParkReason.INFRA, report);
     }
 

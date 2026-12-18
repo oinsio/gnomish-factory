@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.domain.engine
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.domain.pipeline.VerifyCheck
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
@@ -42,7 +43,7 @@ class VerifyAdvisorySeveritySpec extends VerifyOrchestratorSpecBase {
             shell(it, severities[it])
         }
         orchestrator(new ScriptedCheckRounds(), new ScriptedCheckRounds(verdicts))
-                .verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+                .verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
     }
 
     // Scenario: pipeline/stage-engine / An advisory failure does not stop the chain

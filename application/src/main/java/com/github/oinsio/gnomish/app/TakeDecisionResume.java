@@ -1,6 +1,5 @@
 package com.github.oinsio.gnomish.app;
 
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome;
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply;
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
@@ -8,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.take.DecisionAck;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import java.util.List;
@@ -77,10 +77,10 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
                 reparkRestatingQuestion(decisionNeeded, branch, finalState, order.tracker(), order.ref());
             case EscalationReport.DecisionNeeded _ -> ackAndResume(order, branch, finalState, latest);
             case EscalationReport.AttemptsExhausted _
-            when latest == null -> resumeOnReturnAlone(order, branch, finalState.resetAttempts());
+            when latest == null -> resumeOnReturnAlone(order, branch, finalState.resumed());
             case EscalationReport.AttemptsExhausted _ -> ackAndResume(order, branch, finalState, latest);
             case EscalationReport.BudgetExhausted _
-            when latest == null -> resumeOnReturnAlone(order, branch, finalState.resetAttempts());
+            when latest == null -> resumeOnReturnAlone(order, branch, finalState.resumed());
             case EscalationReport.BudgetExhausted _ -> ackAndResume(order, branch, finalState, latest);
             case null, default ->
                 throw new IllegalStateException(
@@ -94,10 +94,12 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
      * escalation returned after the fix, an {@code Aborted} visit retried, or a legacy {@code
      * Paused} recorded past its stage: the resumed write lands first, consuming the outcome in one
      * commit with the state the continuation runs from, then the engine runs once from that state
-     * (FR7, design D4 of make-checkpoint-gate-durable). An escalation resets the attempts, the same
-     * reset {@link EscalationResume#decide} applies to a decision-less {@code run --resume} — and
-     * the one that keeps a {@code CannotVerify} stop on the record from being re-raised; any other
-     * outcome burned no budget a return should restore, so its state is kept as recorded.
+     * (FR7, design D4 of make-checkpoint-gate-durable). An escalation goes through the resume
+     * transition, {@link TaskState#resumed} — the one {@link EscalationResume#decide} applies to a
+     * decision-less {@code run --resume}, and the one that keeps a {@code CannotVerify} stop on the
+     * record from being re-raised; any other outcome burned no budget a return should restore, so
+     * it calls no visit-opening transition and its state is kept as recorded (row 14 of
+     * model-task-run-aggregate's state table).
      *
      * <p>Implements FR7, FR8 of make-checkpoint-gate-durable.
      *
@@ -109,8 +111,7 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
      *     no outcome; nothing was written and nothing ran
      */
     public TakeResult resumeReturned(TakeOrder order, B branch, TaskState finalState) {
-        TaskState reset =
-                branch.outcome() instanceof RecordedOutcome.Escalated ? finalState.resetAttempts() : finalState;
+        TaskState reset = branch.outcome() instanceof RecordedOutcome.Escalated ? finalState.resumed() : finalState;
         mechanics.resumeFrom(order, branch, reset);
         return mechanics.resumeWithoutDecision(order, branch, reset);
     }
@@ -148,7 +149,7 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
         // FR12 of harden-task-branch-contract: the decision is durable on the branch BEFORE its
         // acknowledge posts. Acknowledging first would, on a kill between the two, consume the reply
         // — the next collection starts after the ack — while the branch still carries no answer.
-        var resetState = finalState.resetAttempts();
+        var resetState = finalState.decided();
         TaskContext decided = DecisionAck.appendThenAcknowledge(
                 order.tracker(),
                 order.ref(),

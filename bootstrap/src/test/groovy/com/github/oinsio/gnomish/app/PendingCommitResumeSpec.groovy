@@ -28,6 +28,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
@@ -81,7 +82,7 @@ class PendingCommitResumeSpec extends Specification implements BareGitRepoFixtur
         def round0 = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, [], ExecutorUsage.none(), [], Stop.none())
         Files.createDirectories(cloneDir.resolve('.gnomish-task'))
         Files.writeString(cloneDir.resolve(STATE), TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(
-                        TaskState.atStageStart('build').recordQualityFailure(round0, ExecutorVersions.none()))))
+                        StartStates.at('build').recordQualityFailure(round0, ExecutorVersions.none()))))
         commitAll(cloneDir)
         gitOutput(cloneDir, 'branch', BRANCH)
         gitOutput(cloneDir, 'update-ref', registerRef(), 'refs/heads/' + BRANCH)

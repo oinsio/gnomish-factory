@@ -20,6 +20,7 @@ import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -50,24 +51,24 @@ class StatusEventListenerSpec extends Specification {
     // holds exactly the TaskState the round persisted, which AttemptFinished carries
     def "AttemptFinished updates the held state to the persisted round's state"() {
         given: 'a listener wrapping a fresh holder'
-        def holder = new StatusSnapshotHolder(TaskState.atStageStart('implement'))
+        def holder = new StatusSnapshotHolder(StartStates.at('implement'))
         def listener = new StatusEventListener(holder)
         def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [passingCheck()],
         ExecutorUsage.none(), [], Stop.none())
-        def newState = TaskState.atStageStart('implement').recordUnburnedRound(round, ExecutorVersions.none())
+        def newState = StartStates.at('implement').recordUnburnedRound(round, ExecutorVersions.none())
 
         when: 'an AttemptFinished event arrives'
         listener.onEvent(new EngineEvent.AttemptFinished(key(), newState, new ToolTrace(key(), [])))
 
         then: 'the held state is the event newState'
         holder.state() == newState
-        holder.state().attempts() == [round]
+        holder.state().attempts() == [round.inVisit(1)]
     }
 
     // FR10, D7 of add-manual-run; FR6 of make-run-headless: no other event carries a state change
     def "every event but AttemptFinished leaves the held state unchanged"() {
         given: 'a listener wrapping a fresh holder'
-        def initial = TaskState.atStageStart('implement')
+        def initial = StartStates.at('implement')
         def holder = new StatusSnapshotHolder(initial)
         def listener = new StatusEventListener(holder)
 
@@ -84,11 +85,11 @@ class StatusEventListenerSpec extends Specification {
             new EngineEvent.ExecutionFinished(key(), Participants.transform('ghost', ExecutorUsage.none()), new RoundExecutor('ghost', null), new ExecutionResult.Completed()),
             new EngineEvent.CheckStarted(key(), new CheckRef(0, UntrustedText.manifest('builtin:files_exist'))),
             new EngineEvent.CheckFinished(key(), passingCheck(), null),
-            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('review'), FinalContextFixture.ANY)),
-            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Paused(TaskState.atStageStart('review'), FinalContextFixture.ANY, 'implement')),
+            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Completed(StartStates.at('review'), FinalContextFixture.ANY)),
+            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Paused(StartStates.at('review'), FinalContextFixture.ANY, 'implement')),
             new EngineEvent.TaskFinished(TASK_ID,
-            new TaskOutcome.Escalated(TaskState.atStageStart('review'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3))),
-            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Aborted(TaskState.atStageStart('review'), FinalContextFixture.ANY,
+            new TaskOutcome.Escalated(StartStates.at('review'), FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3))),
+            new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Aborted(StartStates.at('review'), FinalContextFixture.ANY,
             new AttemptKey(TASK_ID, 'implement', 0), UntrustedText.subprocess('disk full')))
         ]
     }

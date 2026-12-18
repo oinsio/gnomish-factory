@@ -4,7 +4,6 @@ import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
@@ -19,9 +18,11 @@ import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -129,7 +130,7 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     // Scenario: tracker/tracker-take / Returned checkpoint is approved before the run continues
     def "FR4: a returned gate is approved, then continued from the approved state"() {
         given:
-        def approved = TaskState.atStageStart('test')
+        def approved = StartStates.at('test')
         def continued = new TakeResult.AwaitingHuman(approved, ParkReason.CHECKPOINT, 'next gate')
         def calls = []
 
@@ -206,10 +207,10 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
         route(branch, exhausted)
 
         then:
-        1 * mechanics.resumeFrom(_, branch, exhausted.resetAttempts()) >> {
+        1 * mechanics.resumeFrom(_, branch, exhausted.resumed()) >> {
             calls << 'resumed'
         }
-        1 * mechanics.resumeWithoutDecision(_, branch, exhausted.resetAttempts()) >> {
+        1 * mechanics.resumeWithoutDecision(_, branch, exhausted.resumed()) >> {
             calls << 'run'; null
         }
         0 * mechanics.approveCheckpoint(*_)
@@ -251,10 +252,10 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
 
         then:
         1 * tracker.collectDecisions(REF) >> []
-        1 * mechanics.resumeFrom(_, branch, exhausted.resetAttempts()) >> {
+        1 * mechanics.resumeFrom(_, branch, exhausted.resumed()) >> {
             calls << 'resumed'
         }
-        1 * mechanics.resumeDecided(_, branch, branch.context(), exhausted.resetAttempts()) >> {
+        1 * mechanics.resumeDecided(_, branch, branch.context(), exhausted.resumed()) >> {
             calls << 'run'
             null
         }
@@ -266,7 +267,7 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     //      continues from the recorded state
     def "FR7: a tip with no outcome continues without a resumed write"() {
         given:
-        def recorded = TaskState.atStageStart('build')
+        def recorded = StartStates.at('build')
         def branch = bootstrap(null, false)
 
         when:
@@ -287,7 +288,7 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
     // Scenario: tracker/tracker-take / A landed park with a lost receipt is not re-driven
     def "FR2: a pending gate park whose tenure boundary is PARK clears the marker and continues with the approval"() {
         given:
-        def approved = TaskState.atStageStart('test')
+        def approved = StartStates.at('test')
         def continued = new TakeResult.AwaitingHuman(approved, ParkReason.CHECKPOINT, 'next gate')
         def calls = []
 
@@ -323,10 +324,10 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
         then:
         1 * mechanics.confirmTerminalWrite(_, branch) >> { calls << 'receipt' }
         1 * tracker.collectDecisions(REF) >> { calls << 'reply'; [] }
-        1 * mechanics.resumeFrom(_, branch, exhausted.resetAttempts()) >> {
+        1 * mechanics.resumeFrom(_, branch, exhausted.resumed()) >> {
             calls << 'resumed'
         }
-        1 * mechanics.resumeDecided(_, branch, branch.context(), exhausted.resetAttempts()) >> {
+        1 * mechanics.resumeDecided(_, branch, branch.context(), exhausted.resumed()) >> {
             calls << 'run'; null
         }
         0 * tracker.park(*_)

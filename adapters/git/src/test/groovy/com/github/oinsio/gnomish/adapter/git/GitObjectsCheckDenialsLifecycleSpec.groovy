@@ -23,6 +23,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -68,7 +69,7 @@ class GitObjectsCheckDenialsLifecycleSpec extends Specification implements BareG
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC), ClaimEpochSource.NONE)
         repository.createTask(new TaskContext('PROJ-1', UntrustedText.tracker('Fix'), UntrustedText.tracker('Body'), []),
-        TaskStart.commit(bareDir, 'refs/heads/base'), PIN, TaskState.atStageStart('implement'))
+        TaskStart.commit(bareDir, 'refs/heads/base'), PIN, StartStates.at('implement'))
     }
 
     private static TaskState stateWithCheckDenial() {
@@ -78,7 +79,7 @@ class GitObjectsCheckDenialsLifecycleSpec extends Specification implements BareG
                 ]), Duration.ofMillis(5), Severity.BLOCKING, [CHECK_DENIAL])
         def record = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, Instant.parse('2026-12-13T09:00:00Z'),
                 [check], ExecutorUsage.none(), [ROUND_DENIAL], Stop.none())
-        TaskState.atStageStart('implement').recordQualityFailure(record, ExecutorVersions.none())
+        StartStates.at('implement').recordQualityFailure(record, ExecutorVersions.none())
     }
 
     private TaskState tipState() {
@@ -89,7 +90,7 @@ class GitObjectsCheckDenialsLifecycleSpec extends Specification implements BareG
     // FR15: the bare-object lifecycle writer keeps a check's denials under the check
     def "FR15: a bare-object #transition handed a state whose check carries a denial keeps it under the check"() {
         given: 'a parked task, so the resumed commit has an outcome to consume'
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(TaskState.atStageStart('implement'), FinalContextFixture.ANY,
+        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY,
                 'implement'), TrackerWrite.OWED)
 
         when:

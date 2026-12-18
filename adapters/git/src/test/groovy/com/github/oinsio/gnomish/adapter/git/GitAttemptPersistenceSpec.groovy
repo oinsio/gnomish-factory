@@ -1,15 +1,27 @@
 package com.github.oinsio.gnomish.adapter.git
 
+import com.github.oinsio.gnomish.adapter.git.state.StateJsonDto
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
+import com.github.oinsio.gnomish.adapter.git.state.StatePositionDto
+import com.github.oinsio.gnomish.adapter.git.state.StateVisitDto
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
+import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
+import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
@@ -40,7 +52,7 @@ class GitAttemptPersistenceSpec extends Specification implements BareGitRepoFixt
     }
 
     private static TaskState sampleState() {
-        TaskState.atStageStart('implement')
+        StartStates.at('implement')
     }
 
     private static ToolTrace sampleTrace(String stage, int round) {
@@ -84,6 +96,66 @@ class GitAttemptPersistenceSpec extends Specification implements BareGitRepoFixt
         traceFile.stdout().forParsing().contains('"tool":"bash"')
     }
 
+    private static AttemptRecord roundOf(String stage, int round, AttemptRecord.Result result) {
+        AttemptRecords.identified('PROJ-1', stage, AttemptRecords.TOKEN, round, result, RoundStates.STARTED_AT, [],
+        ExecutorUsage.none(), [], Stop.none())
+    }
+
+    private static TaskState inVisit(String stage, StageVisit visit) {
+        new TaskState(new Position.AtStage(stage), visit, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
+    }
+
+    private StateJsonDto stateAt(String ref) {
+        StateJsonMapper.readDto(runner.run(repo, 'show', "${ref}:.gnomish-task/state.json").stdout())
+    }
+
+    // FR1, FR2 of model-task-run-aggregate (design D2, D3): the pass of an auto stage that is not
+    // the last opens the next visit in its own round commit, the round recorded under the closed one
+    // Scenario: git/git-task-persistence / An advancing pass opens the next visit in its own commit
+    // Scenario: git/git-task-persistence / A passing round keeps the number of the visit it ran in
+    def "FR1: an advancing pass in visit 3 commits the next stage in visit 4 with its round in visit 3"() {
+        given:
+        def persistence = HostRoundPersistence.over(runner, repo, 'PROJ-1', ClaimEpochSource.NONE)
+        def pipeline = PassPipelines.auto('plan', 'implement')
+        def passed = inVisit('plan', new StageVisit(3, VisitOpening.DECIDED)).recordPassAndAdvance(
+                roundOf('plan', 0, AttemptRecord.Result.PASSED), pipeline.findStage('plan'), pipeline,
+                ExecutorVersions.none())
+        def headBefore = currentHead(repo)
+
+        when:
+        persistence.persist('PROJ-1', passed, sampleTrace('plan', 0))
+
+        then: 'one commit'
+        runner.run(repo, 'log', '--format=%H', "${headBefore}..HEAD").stdout().forParsing().trim().readLines().size() == 1
+
+        and: 'it records the next stage, visit 4 opened by the advance, and the round under visit 3'
+        def written = stateAt('HEAD')
+        written.position() == new StatePositionDto.AtStage('atStage', 'implement')
+        written.visit() == new StateVisitDto(4, 'advanced')
+        written.attempts()*.visit() == [3]
+    }
+
+    // FR1 of model-task-run-aggregate: a failed round with attempts left is recorded in the visit
+    // the commit before it was in
+    // Scenario: git/git-task-persistence / A failed round opens no visit
+    def "FR1: a failed round commit records the visit of the commit before it"() {
+        given:
+        def persistence = HostRoundPersistence.over(runner, repo, 'PROJ-1', ClaimEpochSource.NONE)
+        def first = inVisit('implement', new StageVisit(2, VisitOpening.RESUMED)).recordQualityFailure(
+                roundOf('implement', 0, AttemptRecord.Result.QUALITY_FAILURE), ExecutorVersions.none())
+        persistence.persist('PROJ-1', first, sampleTrace('implement', 0))
+        def second = first.recordQualityFailure(
+                roundOf('implement', 1, AttemptRecord.Result.QUALITY_FAILURE), ExecutorVersions.none())
+
+        when:
+        persistence.persist('PROJ-1', second, sampleTrace('implement', 1))
+
+        then:
+        stateAt('HEAD~1').visit() == new StateVisitDto(2, 'resumed')
+        stateAt('HEAD').visit() == stateAt('HEAD~1').visit()
+        stateAt('HEAD').attempts()*.visit() == [2, 2]
+    }
+
     def "FR2: the commit message is the round subject of the recorded round"() {
         given:
         def persistence = HostRoundPersistence.over(runner, repo, 'PROJ-1', ClaimEpochSource.NONE)
@@ -103,8 +175,9 @@ class GitAttemptPersistenceSpec extends Specification implements BareGitRepoFixt
         given: 'the implement stage passes its first round and the same state advances to review'
         def persistence = HostRoundPersistence.over(runner, repo, 'PROJ-1', ClaimEpochSource.NONE)
         def record = RoundStates.roundOf(new AttemptKey('PROJ-1', 'implement', 0))
-        def state = TaskState.atStageStart('implement')
-                .recordPassAndAdvance(record, new Position.AtStage('review'), ExecutorVersions.none())
+        def pipeline = PassPipelines.auto('implement', 'review')
+        def state = StartStates.at('implement')
+                .recordPassAndAdvance(record, pipeline.findStage('implement'), pipeline, ExecutorVersions.none())
 
         when:
         persistence.persist('PROJ-1', state, sampleTrace('implement', 0))

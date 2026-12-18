@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.adapter.engine.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
 import com.github.oinsio.gnomish.domain.pipeline.*
 import com.github.oinsio.gnomish.testfixtures.JudgeChecks
@@ -73,7 +74,7 @@ class ManualRunAssemblySpec extends Specification implements AppAssemblyFixture 
     }
 
     private static TaskState initialState() {
-        TaskState.atStageStart('build')
+        StartStates.at('build')
     }
 
     // FR2 of remove-interactive-console: the manifest alone binds both roles — the CLI stage

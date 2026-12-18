@@ -10,7 +10,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.baseref.UnderdeterminedCause
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.ObjectId
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import spock.lang.Specification
@@ -46,7 +46,7 @@ class GitFreshTaskSupportSpec extends Specification {
         def pin = new BasePin('release/1.2', null, BaseRule.EXPLICIT_ARGUMENT)
 
         when:
-        GitFreshTaskSupport.createTask(taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, pin, TaskState.atStageStart('build'))
+        GitFreshTaskSupport.createTask(taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, pin, StartStates.at('build'))
 
         then:
         1 * taskRepository.createTask(CONTEXT, LAW_COMMIT, pin, _)
@@ -63,7 +63,7 @@ class GitFreshTaskSupportSpec extends Specification {
         }
         when:
         GitFreshTaskSupport.createTask(
-                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, TaskState.atStageStart('build'))
+                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, StartStates.at('build'))
 
         then:
         def ex = thrown(UsageException)
@@ -88,7 +88,7 @@ class GitFreshTaskSupportSpec extends Specification {
 
         when:
         GitFreshTaskSupport.createTask(
-                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, TaskState.atStageStart('build'))
+                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, StartStates.at('build'))
 
         then: 'the usage error still names the failure'
         def ex = thrown(UsageException)
@@ -109,7 +109,7 @@ class GitFreshTaskSupportSpec extends Specification {
         }
         when:
         GitFreshTaskSupport.createTask(
-                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, TaskState.atStageStart('build'))
+                taskRepository, 'PROJ-1', CONTEXT, LAW_COMMIT, BasePin.UNPINNED, StartStates.at('build'))
 
         then:
         def thrownEx = thrown(IllegalStateException)

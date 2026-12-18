@@ -30,9 +30,9 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.EngineEventListener
@@ -239,7 +239,7 @@ class SlotWiringFactorySpec extends Specification implements RunChainFakes {
 
         when: 'a run of the slot aborts'
         def aborted = dispatch.dispatch(
-                new TaskOutcome.Aborted(TaskState.atStageStart('build'), CONTEXT_OF_RUN, new AttemptKey('PROJ-1', 'build', 0), UntrustedText.subprocess('lost')),
+                new TaskOutcome.Aborted(StartStates.at('build'), CONTEXT_OF_RUN, new AttemptKey('PROJ-1', 'build', 0), UntrustedText.subprocess('lost')),
                 'gnomish/PROJ-1', takeOrder(heldByUs(), tracker), transitions)
 
         then: 'the abort is stamped from the assembly clock'
@@ -248,7 +248,7 @@ class SlotWiringFactorySpec extends Specification implements RunChainFakes {
 
         when: 'a run of the slot escalates against a tracker that stays down'
         def parked = dispatch.dispatch(
-                new TaskOutcome.Escalated(TaskState.atStageStart('build'), CONTEXT_OF_RUN, new EscalationReport.AttemptsExhausted(3)),
+                new TaskOutcome.Escalated(StartStates.at('build'), CONTEXT_OF_RUN, new EscalationReport.AttemptsExhausted(3)),
                 'gnomish/PROJ-1', takeOrder(heldByUs(), tracker), transitions)
 
         then: 'it gave up once the retry bound elapsed on that same clock'

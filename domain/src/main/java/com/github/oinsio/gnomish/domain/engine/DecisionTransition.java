@@ -158,7 +158,7 @@ final class DecisionTransition {
                     recorded, context, StopEscalation.of(asked).orElseThrow()));
         }
         var decision = built.get();
-        var reset = recorded.resetAttempts();
+        var reset = recorded.decided();
         try {
             arbiter.record(context.taskId(), decision, reset);
         } catch (RuntimeException ex) {

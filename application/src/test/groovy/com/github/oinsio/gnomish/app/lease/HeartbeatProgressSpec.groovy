@@ -12,10 +12,10 @@ import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -90,7 +90,7 @@ class HeartbeatProgressSpec extends Specification {
         'build' | 4 | new EngineEvent.CheckFinished(key('build', 4), passResult(), null)
         'build' | 5 | new EngineEvent.PendingPolled(key('build', 5), new PendingSubject.Check(new CheckRef(0, UntrustedText.manifest('executor:ci'))), 'scm-status', UntrustedText.subprocess('k-1'), PendingTurn.Origin.ISSUED, Duration.ofSeconds(30), Duration.ofMinutes(9))
         'build' | 6 | new EngineEvent.PendingTimedOut(key('build', 6), new PendingSubject.Check(new CheckRef(0, UntrustedText.manifest('executor:ci'))), 'scm-status', UntrustedText.subprocess('k-1'), Duration.ofMinutes(10), new ExecutionResult.Failed(ExecutionResult.FailureClass.QUALITY, UntrustedText.factory('timed out'), [], null))
-        'review' | 2 | new EngineEvent.AttemptFinished(key('review', 2), TaskState.atStageStart('review'), trace('review', 2))
+        'review' | 2 | new EngineEvent.AttemptFinished(key('review', 2), StartStates.at('review'), trace('review', 2))
     }
 
     // FR1: the LATEST event wins — a later stage/attempt overwrites an earlier snapshot.
@@ -111,7 +111,7 @@ class HeartbeatProgressSpec extends Specification {
         progress.onEvent(new EngineEvent.AttemptStarted(key('implement', 5)))
 
         when:
-        progress.onEvent(new EngineEvent.TaskFinished(TASK, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY)))
+        progress.onEvent(new EngineEvent.TaskFinished(TASK, new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)))
 
         then:
         progress.progressFor(TASK) == new HeartbeatProgress.Progress('implement', 5)

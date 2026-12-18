@@ -1,7 +1,5 @@
-package com.github.oinsio.gnomish.app.port.git;
+package com.github.oinsio.gnomish.domain.engine;
 
-import com.github.oinsio.gnomish.domain.engine.EscalationReport;
-import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 
 /**

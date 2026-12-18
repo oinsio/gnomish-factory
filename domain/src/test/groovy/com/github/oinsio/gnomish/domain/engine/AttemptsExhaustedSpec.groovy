@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -88,7 +89,7 @@ class AttemptsExhaustedSpec extends Specification {
         executor.scripted << completed()
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Escalated(AttemptsExhausted) carrying the resolved limit'
         outcome instanceof TaskOutcome.Escalated
@@ -115,7 +116,7 @@ class AttemptsExhaustedSpec extends Specification {
         executor.scripted << completed()
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'each recorded round carries its own findings, reconstructed from attempts() alone'
         def attempts = outcome.finalState().attempts()
@@ -141,7 +142,7 @@ class AttemptsExhaustedSpec extends Specification {
         executor.scripted << completed()
 
         when: 'the run is driven and rendered from the outcome alone'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
         def summary = render(outcome)
 
         then: 'the summary names the stage, the limit and a finding from each attempt'
@@ -149,6 +150,43 @@ class AttemptsExhaustedSpec extends Specification {
         summary.contains('limit=2')
         summary.contains('findingA')
         summary.contains('findingB')
+    }
+
+    // FR7, D7 of model-task-run-aggregate: one rule judges exhaustion on entry (pre-flight) and
+    //      after a failed round (the attempt loop) — with the same limit, a task returned with its
+    //      limit spent and a task that spends it in a round escalate with the same report, and the
+    //      task met exhausted on entry runs no round.
+    // Scenario: pipeline/stage-engine / Exhausted on entry and exhausted after a round report alike
+    def "a limit spent on entry and a limit spent in a round escalate with the same report"() {
+        given: 'a 2-attempt stage'
+        def stageDef = stage('build', 2, [builtin('files_exist')])
+
+        when: 'one task enters the stage with its two attempts already burned, on fakes of its own'
+        def entryExecutor = new ScriptedExecutor()
+        def entryPorts = new EnginePorts(
+                CheckRouting.of(entryExecutor, new ScriptedCheckRounds(), new ScriptedCheckRounds(), new ScriptedCheckRounds()),
+                new RecordingEventListener(), new InMemoryAttemptPersistence(), VirtualTimeEquipment.on(clock, sleeper),
+                RoundIdentity.inPlace())
+        def onEntry = new Engine().run(pipeline(stageDef), CONTEXT,
+                new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none()),
+                WORKSPACE, entryPorts)
+
+        and: 'another task spends its two attempts in failed rounds'
+        builtinRunner.scripted << fail('findingA')
+        builtinRunner.scripted << fail('findingB')
+        executor.scripted << completed()
+        executor.scripted << completed()
+        def afterRound = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
+
+        then: 'both escalate with an attempts-exhausted report naming that limit'
+        onEntry instanceof TaskOutcome.Escalated
+        afterRound instanceof TaskOutcome.Escalated
+        onEntry.report() == new EscalationReport.AttemptsExhausted(2)
+        afterRound.report() == new EscalationReport.AttemptsExhausted(2)
+
+        and: 'the task met exhausted on entry ran no round; the other ran exactly its two'
+        entryExecutor.requests.isEmpty()
+        executor.requests.size() == 2
     }
 
     /** The finding messages of a recorded round, flattened from its check results. */

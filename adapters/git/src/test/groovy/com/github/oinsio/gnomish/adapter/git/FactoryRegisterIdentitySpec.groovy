@@ -12,9 +12,9 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.testfixtures.standin.StandIn
@@ -67,7 +67,7 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
 
     private void createTask(TaskLifecycleStore store) {
         store.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []),
-        TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('implement'))
+        TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
     }
 
     /** The tip of {@code ref} in {@code repo}, or null when it does not exist. */
@@ -103,7 +103,7 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
         when: 'the lifecycle runs to delivery, the identity read after each closing push'
         createTask(store)
         after.started = registeredEverywhere()
-        store.recordOutcome(TASK_ID, new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        store.recordOutcome(TASK_ID, new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
         after.outcome = registeredEverywhere()
         store.confirmTerminalWrite(TASK_ID)
         after.receipt = registeredEverywhere()
@@ -140,13 +140,13 @@ class FactoryRegisterIdentitySpec extends Specification implements LifecyclePush
         where:
         name | method | write
         'approval' | 'approveCheckpoint' | { TaskLifecycleStore s ->
-            s.approveCheckpoint(TASK_ID, new Position.AwaitingApproval('implement'), TaskState.atStageStart('implement'))
+            s.approveCheckpoint(TASK_ID, new Position.AwaitingApproval('implement'), StartStates.at('implement'))
         }
         'decision' | 'appendDecision' | { TaskLifecycleStore s ->
-            s.appendDecision(TASK_ID, null, TaskState.atStageStart('implement'))
+            s.appendDecision(TASK_ID, null, StartStates.at('implement'))
         }
         'resumed' | 'resumeFrom' | { TaskLifecycleStore s ->
-            s.resumeFrom(TASK_ID, TaskState.atStageStart('implement'))
+            s.resumeFrom(TASK_ID, StartStates.at('implement'))
         }
     }
 

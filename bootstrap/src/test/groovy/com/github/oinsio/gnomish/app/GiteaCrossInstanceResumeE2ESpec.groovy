@@ -1,7 +1,7 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.adapter.agent.FakeAgentSupport
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -106,7 +106,7 @@ class GiteaCrossInstanceResumeE2ESpec extends Specification implements GiteaTask
         when: 'instance A completes only the first stage\'s round and is killed at the manual checkpoint "build" ends at, before the park is recorded: "verify" never starts'
         new GitModeRunner(assembly(), RunKills.killedBeforeParkRecord(TaskGitFixture.real()), cloneA, LiveConsoleIO.onStdout())
                 .run(new RunOrder(instanceA, null, pipeline(), false),
-                context(taskId), TaskState.atStageStart('build'))
+                context(taskId), StartStates.at('build'))
 
         then: 'the kill ended the run — the task stopped mid-run, with only the first round durably committed'
         thrown(RunKills.SimulatedKill)

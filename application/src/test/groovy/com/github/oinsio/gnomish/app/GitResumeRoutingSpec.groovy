@@ -13,11 +13,13 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.gitobjects.GitObjects
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
@@ -69,7 +71,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
      * already stubbed (FR1 of fix-envelope-medium).
      */
     Closure<Optional<TaskState>> stateRead = {
-        Optional.of(TaskState.atStageStart('build'))
+        Optional.of(StartStates.at('build'))
     }
 
     /** The tip's classified shape, as the delivered cleanup reads it (FR4 of fix-terminal-receipt-convergence). */
@@ -99,7 +101,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         }
         store.readRecordedState(_, _) >> { stateRead.call() }
         store.readTaskRecord(_, _) >> { Optional.ofNullable(record) }
-        branches.readDelivered(_, _) >> new DeliveredBranchState(freshRecord().context(), TaskState.atStageStart('build'))
+        branches.readDelivered(_, _) >> new DeliveredBranchState(freshRecord().context(), StartStates.at('build'))
     }
 
     ScriptedConsoleIO console = unreadableConsole()
@@ -348,7 +350,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         def report = new EscalationReport.AttemptsExhausted(3)
         record = recordWith(new RecordedOutcome.Escalated(report), report)
         stateRead = {
-            Optional.of(new TaskState(new Position.AtStage('build'), 2, [], TaskState.atStageStart('build').totals(), ExecutorVersions.none()))
+            Optional.of(new TaskState(new Position.AtStage('build'), 2, [], StartStates.at('build').totals(), ExecutorVersions.none()))
         }
 
         when:
@@ -418,7 +420,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         !console.printed.any {
             it.contains(TerminalOutcomeRender.checkpointLine('build'))
         }
-        1 * lifecycleStore.resumeFrom('PROJ-1', TaskState.atStageStart('build'))
+        1 * lifecycleStore.resumeFrom('PROJ-1', StartStates.at('build'))
         0 * lifecycleStore.approveCheckpoint(_, _, _)
         0 * lifecycleStore.appendDecision(_, _, _)
         executor.requests.size() == 1
@@ -435,7 +437,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         given:
         record = recorded == null ? freshRecord() : recordWith(recorded, report)
         stateRead = {
-            Optional.of(new TaskState(new Position.AwaitingApproval('build'), 0, [], TaskState.atStageStart('build').totals(), ExecutorVersions.none()))
+            Optional.of(new TaskState(new Position.AwaitingApproval('build'), 0, [], StartStates.at('build').totals(), ExecutorVersions.none()))
         }
 
         when:
@@ -488,7 +490,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         record = recorded == null ? freshRecord() : recordWith(recorded, recorded instanceof RecordedOutcome.Escalated ? recorded.report() : null)
         if (gate) {
             stateRead = {
-                Optional.of(new TaskState(new Position.AwaitingApproval('build'), 0, [], TaskState.atStageStart('build').totals(), ExecutorVersions.none()))
+                Optional.of(new TaskState(new Position.AwaitingApproval('build'), 0, [], StartStates.at('build').totals(), ExecutorVersions.none()))
             }
         }
 
@@ -568,7 +570,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
             // that second read is emptied — the first one must answer, or the run never gets there.
             int reads = 0
             it.stateRead = {
-                reads++ == 0 ? Optional.of(TaskState.atStageStart('build')) : Optional.<TaskState> empty()
+                reads++ == 0 ? Optional.of(StartStates.at('build')) : Optional.<TaskState> empty()
             }
         }
     }

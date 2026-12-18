@@ -4,8 +4,10 @@ import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import java.nio.file.Path
 import spock.lang.Specification
@@ -174,11 +176,25 @@ class ConsumedOutcomeIdentitySpec extends Specification implements BareGitRepoFi
         }
     }
 
+    /**
+     * The state each continuation lands, built from the parked state by the design's rules, not by
+     * the transition under test: the approval moves past the gate with the history kept, the decision
+     * and the resumed write reset the stage in place; each opens the next visit, named after its
+     * event (rows 9, 10, 11 of model-task-run-aggregate's state table; D1, D6).
+     */
     private static TaskState continuationState(String continuation, TaskState parked, PipelineDefinition definition) {
         if (continuation == 'approveCheckpoint') {
             def gate = parked.position() as Position.AwaitingApproval
-            return new TaskState(BranchHistory.following(definition, gate.stage()), parked.attemptsUsed(), parked.attempts(), parked.totals(), ExecutorVersions.none())
+            return new TaskState(BranchHistory.following(definition, gate.stage()), opened(parked, VisitOpening.APPROVED),
+                    parked.attemptsUsed(), parked.attempts(), parked.totals(), ExecutorVersions.none(), [], parked.consultsUsed())
         }
-        new TaskState(parked.position(), 0, [], parked.totals(), ExecutorVersions.none())
+        def opening = continuation == 'appendDecision' ? VisitOpening.DECIDED : VisitOpening.RESUMED
+        new TaskState(parked.position(), opened(parked, opening), 0, [], parked.totals(), ExecutorVersions.none(), [],
+        parked.consultsUsed())
+    }
+
+    /** The visit after the parked one: number raised by one, opened by {@code opening} (D1). */
+    private static StageVisit opened(TaskState parked, VisitOpening opening) {
+        new StageVisit(parked.visit().number() + 1, opening)
     }
 }

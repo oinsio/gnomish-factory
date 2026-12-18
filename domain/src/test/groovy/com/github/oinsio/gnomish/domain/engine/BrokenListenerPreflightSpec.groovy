@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 
 /**
  * Broken-listener resilience on pre-flight runs, task 6.2 — the bookend emits
@@ -56,7 +57,7 @@ class BrokenListenerPreflightSpec extends BrokenListenerSpecBase {
         def builtinRunner = new ScriptedCheckRounds()
         def persistence = new InMemoryAttemptPersistence()
         def listener = new RecordingEventListener(throwOnEvent: true)
-        def state = TaskState.atStageStart('ghost-stage')
+        def state = StartStates.at('ghost-stage')
 
         when: 'the run is driven against a pipeline that has no such stage'
         def outcome = new Engine().run(pipeline(stage('build', [builtin('files_exist')])), CONTEXT,

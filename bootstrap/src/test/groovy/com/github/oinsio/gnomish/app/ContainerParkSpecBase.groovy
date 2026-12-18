@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.e2e.gitea.GiteaContainerFixture
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
@@ -97,7 +97,7 @@ abstract class ContainerParkSpecBase extends Specification implements BareGitRep
         new ContainerGitModeRunner(newAssembly(factoryProps), git, dying.call(support), LiveConsoleIO.onStdout())
                 .run(new RunOrder(cloneDir, null, pipeline, false),
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskState.atStageStart('work'))
+                StartStates.at('work'))
     }
 
     /** The container resume of {@link #taskId} through the real runner chain, over {@code clone}. */

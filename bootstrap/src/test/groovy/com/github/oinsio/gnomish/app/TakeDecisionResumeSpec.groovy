@@ -17,9 +17,12 @@ import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -45,8 +48,8 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
     def "DecisionNeeded with empty replies re-parks restating the question, no engine run"() {
         given:
         def taskId = 'PROJ-1'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
@@ -88,8 +91,8 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
             new Decision('use postgres', 'plan', 'operator', at, DecisionScope.TASK),
             new Decision('keep the schema', 'build', 'tracker', at, DecisionScope.TASK)
         ])
-        repository().createTask(decided, TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(decided, TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
@@ -128,8 +131,8 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
     def "DecisionNeeded with one pending reply acks before acting, then resumes"() {
         given:
         def taskId = 'PROJ-2'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
@@ -173,8 +176,8 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
     def "DecisionNeeded with multiple pending replies acts on the freshest one"() {
         given:
         def taskId = 'PROJ-3'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
@@ -206,8 +209,8 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
     def "AttemptsExhausted with no pending reply resumes without ack, attempt counter reset applies"() {
         given: 'attempt limit 1, already exhausted before resume'
         def taskId = 'PROJ-4'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def exhaustedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
         def report = new EscalationReport.AttemptsExhausted(1)
@@ -248,8 +251,8 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
     def "AttemptsExhausted with a pending reply acks and appends it, then resumes"() {
         given:
         def taskId = 'PROJ-5'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def exhaustedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
         def report = new EscalationReport.AttemptsExhausted(1)
@@ -283,13 +286,95 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         historicalTaskJsons.any { it.contains('try again') }
     }
 
+    // FR1, FR6 of model-task-run-aggregate (design D1, D6, row 9 of the state table): a human reply
+    // goes through the decision transition, so the decision commit opens the next visit, decided,
+    // on the stage the task was parked at
+    // Scenario: git/git-task-persistence / A decision opens a visit on the same stage
+    def "a reply to a park during visit 2 lands the decision commit at the same stage in visit 3, decided"() {
+        given: 'a DecisionNeeded park at build, recorded during visit 2'
+        def taskId = 'PROJ-7'
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
+        persistOneRound(taskId, afterRound)
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
+            UntrustedText.agent('yes'),
+            UntrustedText.agent('no')
+        ])
+        def parked = inVisit2(afterRound)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(parked, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        def runner = newTakeResumeRunner()
+        def bootstrap = runner.bootstrap(cloneDir, taskId)
+        tracker.collectDecisions(REF) >> [
+            reply('go ahead', '2026-07-18T09:00:00Z')
+        ]
+
+        when:
+        def result = newDecisionResume(runner, pipeline()).resume(resumeOrder(pipeline(), taskId), bootstrap, parked)
+
+        then:
+        result instanceof TakeResult.Delivered
+
+        and: 'the decision commit carries the decision, the same stage and visit 3, decided'
+        def commit = resumedCommit(taskId)
+        def json = new ObjectMapper()
+        gitOutput(cloneDir, 'show', "${commit}:.gnomish-task/task.json").contains('go ahead')
+        def state = json.readTree(gitOutput(cloneDir, 'show', "${commit}:.gnomish-task/state.json"))
+        state.path('position').path('stage').asText() == 'build'
+        state.path('visit').path('number').asInt() == 3
+        state.path('visit').path('openedBy').asText() == 'decided'
+    }
+
+    // FR1, FR6 of model-task-run-aggregate (design D1, D6, row 10 of the state table): a bare return
+    // of an escalation goes through the resume transition, so the resumed commit opens the next
+    // visit, resumed
+    // Scenario: git/git-task-persistence / A return with no reply opens a visit
+    def "a bare return of an exhausted park during visit 2 lands the resumed commit in visit 3, resumed"() {
+        given:
+        def taskId = 'PROJ-8'
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
+        persistOneRound(taskId, afterRound)
+        def parked = inVisit2(afterRound)
+        repository().recordOutcome(taskId, new TaskOutcome.Escalated(parked, FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1)), TrackerWrite.OWED)
+        def runner = newTakeResumeRunner()
+        def bootstrap = runner.bootstrap(cloneDir, taskId)
+        tracker.collectDecisions(REF) >> []
+
+        when:
+        def result = newDecisionResume(runner, pipeline()).resume(resumeOrder(pipeline(), taskId), bootstrap, parked)
+
+        then:
+        result instanceof TakeResult.Delivered
+
+        and: 'the resumed commit records the next visit number, opened by the resume'
+        def state = new ObjectMapper().readTree(gitOutput(cloneDir, 'show', "${resumedCommit(taskId)}:.gnomish-task/state.json"))
+        state.path('visit').path('number').asInt() == 3
+        state.path('visit').path('openedBy').asText() == 'resumed'
+        state.path('attemptsUsed').asInt() == 0
+    }
+
+    /** {@code afterRound} burned once and parked during visit 2, opened by an advance. */
+    private static TaskState inVisit2(TaskState afterRound) {
+        new TaskState(afterRound.position(), new StageVisit(2, VisitOpening.ADVANCED), 1, afterRound.attempts(),
+                afterRound.totals(), ExecutorVersions.none(), [], 0)
+    }
+
+    /** The one outcome-clearing commit of the branch: the decision commit or the resumed commit. */
+    private String resumedCommit(String taskId) {
+        def commits = gitOutput(cloneDir, 'log', '--format=%H %s', "gnomish/${taskId}").readLines()
+                .findAll { it.endsWith(' gnomish: task resumed') }
+        assert commits.size() == 1
+        commits[0].split(' ')[0]
+    }
+
     // Precondition guard: an INFRA-kind lastEscalation (CannotVerify) must never reach this
     // method — it is a caller error, not a case this class handles.
     def "an INFRA-kind lastEscalation throws IllegalStateException"() {
         given:
         def taskId = 'PROJ-6'
-        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        def afterRound = TaskState.atStageStart('build')
+        repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
         def report = new EscalationReport.CannotVerify(

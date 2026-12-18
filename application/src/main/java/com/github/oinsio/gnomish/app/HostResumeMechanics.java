@@ -53,8 +53,7 @@ record HostResumeMechanics(
         // today would. The container twin is ContainerTipReader#readStateOrInitial.
         return git.store()
                 .readRecordedState(branch.worktreePath(), branch.taskId())
-                .orElseGet(() ->
-                        TaskState.atStageStart(definition.stages().getFirst().name()));
+                .orElseGet(() -> TaskState.atStart(definition));
     }
 
     @Override

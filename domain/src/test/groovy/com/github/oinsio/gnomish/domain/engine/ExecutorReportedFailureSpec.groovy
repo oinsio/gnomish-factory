@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -81,7 +82,7 @@ class ExecutorReportedFailureSpec extends Specification {
 
     def run(int attemptLimit) {
         new Engine().run(new PipelineDefinition('1', new AutonomyLimits(5), [stage(attemptLimit)]),
-        CONTEXT, TaskState.atStageStart('build'), new FakeWorkspace(), ports())
+        CONTEXT, StartStates.at('build'), new FakeWorkspace(), ports())
     }
 
     // FR7: failed/quality burns an attempt, is recorded and persisted before AttemptFinished, runs
@@ -169,7 +170,7 @@ class ExecutorReportedFailureSpec extends Specification {
         then:
         outcome instanceof TaskOutcome.Escalated
         outcome.report() == new EscalationReport.CannotExecute(cause, [denial])
-        outcome.finalState() == TaskState.atStageStart('build')
+        outcome.finalState() == StartStates.at('build')
         persisted.isEmpty()
         builtinRunner.calls.isEmpty()
         !timeline.any {

@@ -6,7 +6,7 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import java.nio.file.Files
@@ -29,8 +29,8 @@ class RegisteredTakeRouteSpec extends TakeResumeSpecBase {
 
     def setup() {
         repository().createTask(context(TASK), TaskStart.commit(cloneDir, resumableBaseRef()),
-                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
-        persistOneRound(TASK, TaskState.atStageStart('build'))
+                TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
+        persistOneRound(TASK, StartStates.at('build'))
     }
 
     private TakeLoadedBranchRoutes<ResumeBootstrap> loadedRoutes() {

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine
 
 import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.fixture.VerifyingStages
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -30,7 +31,7 @@ class VerifyAdapterThrowSpec extends VerifyOrchestratorSpecBase {
         ]
 
         when: 'the chain is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the check is a CannotVerify whose details hold the thrown stack trace'
         result.results.size() == 1
@@ -56,7 +57,7 @@ class VerifyAdapterThrowSpec extends VerifyOrchestratorSpecBase {
         ]
 
         when: 'the chain is verified'
-        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        def result = orchestrator(builtinRunner, commandRunner).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the check is a CannotVerify whose details hold the thrown stack trace'
         result.results.size() == 1
@@ -84,7 +85,7 @@ class VerifyAdapterThrowSpec extends VerifyOrchestratorSpecBase {
 
         when: 'the chain is verified'
         def result = orchestrator(builtinRunner, commandRunner, externalClient)
-                .verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+                .verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the check is a CannotVerify whose details hold the thrown stack trace'
         result.results.size() == 1
@@ -112,7 +113,7 @@ class VerifyAdapterThrowSpec extends VerifyOrchestratorSpecBase {
 
         when: 'the chain is verified'
         def result = orchestrator(builtinRunner, commandRunner,
-                new ScriptedCheckRounds(), judges).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+                new ScriptedCheckRounds(), judges).verify(VerifyingStages.of(checks), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'the check is a CannotVerify whose details hold the thrown stack trace'
         result.results.size() == 1
@@ -138,7 +139,7 @@ class VerifyAdapterThrowSpec extends VerifyOrchestratorSpecBase {
         builtinRunner.toThrow = new IllegalStateException('builtin adapter kaboom')
 
         when: 'the chain is verified'
-        orchestrator(builtinRunner, new ScriptedCheckRounds()).verify(VerifyingStages.of([builtin('files_exist')]), CONTEXT, WORKSPACE, KEY, TaskState.atStageStart('build'), null)
+        orchestrator(builtinRunner, new ScriptedCheckRounds()).verify(VerifyingStages.of([builtin('files_exist')]), CONTEXT, WORKSPACE, KEY, StartStates.at('build'), null)
 
         then: 'exactly one ERROR line was logged, naming the adapter throw'
         def errors = logs.list.findAll { it.level == Level.ERROR }

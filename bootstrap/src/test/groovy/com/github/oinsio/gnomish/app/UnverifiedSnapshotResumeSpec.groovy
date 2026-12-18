@@ -27,8 +27,8 @@ import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.RoundToken
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
@@ -90,7 +90,7 @@ class UnverifiedSnapshotResumeSpec extends Specification implements BareGitRepoF
         // The registered commit carries the task's state: the round about to run is its first.
         Files.createDirectories(cloneDir.resolve('.gnomish-task'))
         Files.writeString(cloneDir.resolve('.gnomish-task/state.json'),
-                TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(TaskState.atStageStart('build'))))
+                TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(StartStates.at('build'))))
         commitAll(cloneDir)
         gitOutput(cloneDir, 'branch', BRANCH)
         gitOutput(cloneDir, 'update-ref', 'refs/gnomish-factory/' + BRANCH.substring('gnomish/'.length()), 'refs/heads/' + BRANCH)

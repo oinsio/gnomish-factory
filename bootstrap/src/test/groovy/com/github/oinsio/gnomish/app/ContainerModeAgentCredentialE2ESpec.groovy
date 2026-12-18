@@ -3,7 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -150,7 +150,7 @@ class ContainerModeAgentCredentialE2ESpec extends Specification implements BareG
         when:
         runner.run(new RunOrder(cloneDir, null, new PipelineDefinition('1', new AutonomyLimits(1), [stage()]),
         false), new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'),
-        List.<Decision> of()), TaskState.atStageStart('work'))
+        List.<Decision> of()), StartStates.at('work'))
 
         then: 'the run raised no error'
         noExceptionThrown()

@@ -24,6 +24,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -48,7 +49,7 @@ import spock.lang.Specification
  */
 class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixture {
 
-    private static final TaskState STATE = TaskState.atStageStart('build')
+    private static final TaskState STATE = StartStates.at('build')
     private static final TaskContext CONTEXT = new TaskContext('task-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
     private static final TerminalOutcomeRender.ReturnPath RETURN_PATH =
     new TerminalOutcomeRender.ReturnPath(Path.of('/work/clone'), 'task-1')

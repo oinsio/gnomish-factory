@@ -10,8 +10,8 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.time.Instant
 
 /**
@@ -51,7 +51,7 @@ final class ResumedKillPoints {
                     returnedEscalation(worldFor.call(definition) as TakeKillPointWorld)
                 },
                 step: { TakeKillPointWorld w, int index ->
-                    w.store.resumeFrom(w.taskId, w.tipState().resetAttempts())
+                    w.store.resumeFrom(w.taskId, w.tipState().resumed())
                 },
                 shape: { TakeKillPointWorld w -> w.shape() },
                 // The round re-parks the task, and a parked task is taken by nobody until its human
@@ -77,7 +77,7 @@ final class ResumedKillPoints {
 
     /** The premise: a round that failed its check, the exhausted park delivered and receipted, the return. */
     private static TakeKillPointWorld returnedEscalation(TakeKillPointWorld world) {
-        world.roundCommit(TaskState.atStageStart('build').recordQualityFailure(AttemptRecords.of(0,
+        world.roundCommit(StartStates.at('build').recordQualityFailure(AttemptRecords.of(0,
                 AttemptRecord.Result.QUALITY_FAILURE, Instant.parse('2026-10-08T09:00:00Z'), [], ExecutorUsage.none(),
                 [], Stop.none()), ExecutorVersions.none()))
         world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(world.tipState(), FinalContextFixture.ANY,

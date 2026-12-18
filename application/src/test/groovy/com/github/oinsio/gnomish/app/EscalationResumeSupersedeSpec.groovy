@@ -8,7 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -35,7 +35,7 @@ class EscalationResumeSupersedeSpec extends Specification {
         new Decision("decision ${it}", 'build', 'claude@built-in', NOW, DecisionScope.TASK)
     })
     private static final TaskOutcome.Escalated ESCALATED = new TaskOutcome.Escalated(
-    TaskState.atStageStart('build'), THREE_RECORDED, new EscalationReport.AttemptsExhausted(3))
+    StartStates.at('build'), THREE_RECORDED, new EscalationReport.AttemptsExhausted(3))
 
     private EscalationResume resume = new EscalationResume(new DialogConsole(new ScriptedConsoleIO()),
     Clock.fixed(NOW, ZoneOffset.UTC), new TerminalOutcomeRender.ReturnPath(Path.of('/work/clone'), 'manual-3'))

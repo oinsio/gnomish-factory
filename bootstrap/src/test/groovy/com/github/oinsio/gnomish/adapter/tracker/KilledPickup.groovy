@@ -19,11 +19,11 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.ModelUsage
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.ToolCall
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
@@ -60,14 +60,14 @@ trait KilledPickup implements BareGitRepoFixture {
                 new TaskContext(ref.id(), UntrustedText.tracker('Add widgets'), UntrustedText.tracker('please add widgets'), List.<Decision> of()),
                 TaskStart.commit(projectDir, base),
                 TaskStart.pin(base, BaseRule.REPOSITORY_DEFAULT_BRANCH),
-                TaskState.atStageStart(stage))
+                StartStates.at(stage))
         def startedAt = Instant.parse('2026-07-18T09:00:00Z')
         def usage = new ExecutorUsage(null, [], [(model): new ModelUsage(KILLED_ROUND, null)])
         def round = AttemptRecords.identified(ref.id(), stage, AttemptRecords.TOKEN, 0, AttemptRecord.Result.CANNOT_VERIFY,
                 startedAt, [], usage, [], Stop.none())
         HostRoundPersistence.over(runner, registeredClone.worktrees().resolve(ref.id()), ref.id(), git.epochs()).persist(
                 ref.id(),
-                TaskState.atStageStart(stage).recordUnburnedRound(round, ExecutorVersions.none()),
+                StartStates.at(stage).recordUnburnedRound(round, ExecutorVersions.none()),
                 new ToolTrace(new AttemptKey(ref.id(), stage, 0), [
                     new ToolCall(0, 'bash', startedAt, Duration.ofMillis(50))
                 ]))

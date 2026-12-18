@@ -66,6 +66,6 @@ final class ApprovalKillPoints {
     private static void approve(TakeKillPointWorld world) {
         def gated = world.tipState()
         world.store.approveCheckpoint(world.taskId, gated.position() as Position.AwaitingApproval,
-                gated.approveGate(world.definition))
+                gated.approved(world.definition))
     }
 }

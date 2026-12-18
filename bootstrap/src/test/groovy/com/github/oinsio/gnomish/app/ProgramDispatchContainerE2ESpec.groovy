@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.github.oinsio.gnomish.adapter.git.BareGitRepoFixture
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorDeclaration
@@ -120,7 +120,7 @@ class ProgramDispatchContainerE2ESpec extends Specification implements BareGitRe
         when:
         runner.run(new RunOrder(cloneDir, null, law, false),
                 new TaskContext(taskId, UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()),
-                TaskState.atStageStart('build'))
+                StartStates.at('build'))
 
         then: "the program stage's round is the program's, harvested from the box like an agent round"
         gitOutput(cloneDir, 'log', "gnomish/${taskId}", '--format=%H', '--grep', '^gnomish: snapshot build#0 [0-9a-f]*$')

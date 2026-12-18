@@ -19,6 +19,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -51,7 +52,7 @@ class LoggingEventListenerOutcomeSpec extends Specification {
 
     private static EngineEvent.TaskFinished escalated(EscalationReport report) {
         new EngineEvent.TaskFinished(TASK_ID, new TaskOutcome.Escalated(
-                        TaskState.atStageStart('implement'), FinalContextFixture.ANY, report))
+                        StartStates.at('implement'), FinalContextFixture.ANY, report))
     }
 
     // FR3: the second attempt of a stage passes and the task advances to the next stage
@@ -121,7 +122,7 @@ class LoggingEventListenerOutcomeSpec extends Specification {
     def "FR8: a completed run's closing line names its outcome and no kind"() {
         when:
         def events = logged(new EngineEvent.TaskFinished(TASK_ID,
-                new TaskOutcome.Completed(TaskState.atStageStart('implement'), FinalContextFixture.ANY)))
+                new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)))
 
         then:
         events.size() == 1

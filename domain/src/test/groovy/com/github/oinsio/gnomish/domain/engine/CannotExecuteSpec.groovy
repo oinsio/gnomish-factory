@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualSleeper
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -88,7 +89,7 @@ class CannotExecuteSpec extends Specification {
         executor.toThrow = new RuntimeException('provider 503')
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Escalated(CannotExecute)'
         outcome instanceof TaskOutcome.Escalated
@@ -117,7 +118,7 @@ class CannotExecuteSpec extends Specification {
         executor.toThrow = new RuntimeException('provider 503')
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the CannotExecute cause contains the rendered stack trace of the executor failure'
         def cause = (outcome.report() as EscalationReport.CannotExecute).cause()
@@ -134,7 +135,7 @@ class CannotExecuteSpec extends Specification {
         executor.toThrow = new RuntimeException('provider 503')
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'both run bookend events were emitted exactly once'
         listener.events.findAll {
@@ -157,7 +158,7 @@ class CannotExecuteSpec extends Specification {
         executor.toThrow = new RuntimeException('provider 503')
 
         when: 'the run is driven'
-        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        def outcome = new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'the outcome is Escalated(CannotExecute)'
         outcome instanceof TaskOutcome.Escalated
@@ -188,7 +189,7 @@ class CannotExecuteSpec extends Specification {
         executor.toThrow = new RuntimeException('provider 503')
 
         when: 'the run is driven'
-        new Engine().run(pipeline(stageDef), CONTEXT, TaskState.atStageStart('build'), WORKSPACE, ports())
+        new Engine().run(pipeline(stageDef), CONTEXT, StartStates.at('build'), WORKSPACE, ports())
 
         then: 'exactly one ERROR line was logged, naming the executor throw'
         def errors = logs.list.findAll { it.level == Level.ERROR }

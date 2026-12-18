@@ -10,13 +10,13 @@ import com.github.oinsio.gnomish.app.port.TrackerWrite
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
-import com.github.oinsio.gnomish.app.port.git.RecordedOutcome
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent
 import com.github.oinsio.gnomish.app.port.git.TaskRecord
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -75,10 +75,13 @@ class GitObjectsTaskRepositoryApproveCheckpointSpec extends Specification implem
         ], UsageSnapshot.EMPTY, ExecutorVersions.none())
     }
 
-    /** What {@code TaskState.approveGate} yields for {@link #gated}: past the gate, history kept. */
+    /** What {@code TaskState.approved} yields for {@link #gated}: past the gate, history kept. */
     private static TaskState approved(Position next = new Position.AtStage('verify')) {
         def gate = gated()
-        new TaskState(next, gate.attemptsUsed(), gate.attempts(), gate.totals(), ExecutorVersions.none())
+        // the approval opens the next visit (D1 of model-task-run-aggregate), so the state it writes
+        // records one and reads back as written
+        new TaskState(next, gate.visit().next(VisitOpening.APPROVED), gate.attemptsUsed(), gate.attempts(),
+                gate.totals(), ExecutorVersions.none(), [], 0)
     }
 
     /** A task branch whose tip records {@code state} and a {@code paused} park owing a tracker write. */

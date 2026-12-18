@@ -31,6 +31,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -94,7 +95,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
 
         and: 'the equivalent task.json + state.json content, committed to the task branch exactly as the git adapters would'
         def taskRepository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-        taskRepository.createTask(new TaskContext(taskId, context.title(), context.body(), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        taskRepository.createTask(new TaskContext(taskId, context.title(), context.body(), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def worktree = registeredClone.worktrees().resolve(taskId)
 
         and: 'the task escalated (recording lastEscalation durably, FR5) and was then resumed with the decision — outcome resets to null while lastEscalation is retained, exactly like the reference fixture (outcome: null, lastEscalation populated)'
@@ -102,7 +103,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         // FR4 of harden-task-branch-contract: the decision's own commit carries the attempt-counter
         // reset, so the round the answered stage then runs is what puts the reference state back on
         // the branch — the same order a real resume writes these commits in.
-        taskRepository.appendDecision(taskId, context.decisions().first(), state.resetAttempts())
+        taskRepository.appendDecision(taskId, context.decisions().first(), state.decided())
         def trace = new ToolTrace(new AttemptKey(taskId, 'implement', 1), [
             new ToolCall(0, 'Edit', Instant.parse('2026-07-16T14:35:10Z'), Duration.ofMillis(2100))
         ])
@@ -150,7 +151,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
 
         and: 'the round committed to the task branch exactly as the git adapters would'
         def taskRepository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-        taskRepository.createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        taskRepository.createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def worktree = registeredClone.worktrees().resolve(taskId)
         HostRoundPersistence.over(runner, worktree, taskId, ClaimEpochSource.NONE)
                 .persist(taskId, RoundStates.withRound(state, new AttemptKey(taskId, 'implement', 0)),
@@ -191,7 +192,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
 
         and: 'the round committed to the task branch exactly as the git adapters would'
         def taskRepository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-        taskRepository.createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), TaskState.atStageStart('build'))
+        taskRepository.createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def worktree = registeredClone.worktrees().resolve(taskId)
         HostRoundPersistence.over(runner, worktree, taskId, ClaimEpochSource.NONE)
                 .persist(taskId, RoundStates.withRound(state, new AttemptKey(taskId, 'implement', 0)),
@@ -224,7 +225,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         def denial = Denial.unidentified(new Finding(
                         'egress denied: paste.example.com:443', 'paste.example.com:443/upload', 'kind=http method=POST'))
         def escalation = new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out after 15m'), [denial])
-        def state = TaskState.atStageStart('implement')
+        def state = StartStates.at('implement')
         def context = new TaskContext(taskId, UntrustedText.tracker('Fix flaky OrderServiceSpec'), UntrustedText.tracker('body'), [])
         def memoryReport = StatusReport.build(context, state, escalation, new Outcome.Escalated(escalation), [])
 
@@ -259,7 +260,7 @@ class StatusReportEquivalenceContractSpec extends Specification implements BareG
         def denial = new Denial(new Finding(
                         'egress denied: paste.example.com:443', 'paste.example.com:443/upload', 'kind=http method=POST'),
                 new DenialIdentity('fedcba9876543210fedcba9876543210', '7'))
-        def state = TaskState.atStageStart('implement')
+        def state = StartStates.at('implement')
         def escalation = new EscalationReport.AttemptsExhausted(1)
         def context = new TaskContext(taskId, UntrustedText.tracker('Fix flaky OrderServiceSpec'), UntrustedText.tracker('body'), [])
         def memoryReport = StatusReport.build(context, state, escalation, new Outcome.Escalated(escalation), [denial])

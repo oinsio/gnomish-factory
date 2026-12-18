@@ -21,6 +21,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.executorcontract.usagewire.UsageCostDto
@@ -270,7 +271,7 @@ class StateJsonMapperSpec extends Specification {
 
     def "round-trip: empty tokensByModel, empty tools, empty checks, no attempts survives"() {
         given:
-        def state = TaskState.atStageStart("implement")
+        def state = StartStates.at("implement")
 
         when:
         def rebuilt = StateJsonMapper.fromDto(StateJsonMapper.toDto(state))
@@ -391,7 +392,7 @@ class StateJsonMapperSpec extends Specification {
         given:
         def mapper = TaskStateJson.mapper()
         def dto = new StateJsonDto(1, new StatePositionDto.AtStage("atStage", "implement"), 0, [],
-        new UsageSnapshotDto([:], new UsageCostDto(BigDecimal.ZERO, [:], true), 0, null), null, null, 0)
+        new UsageSnapshotDto([:], new UsageCostDto(BigDecimal.ZERO, [:], true), 0, null), null, null, 0, null)
 
         when:
         def json = mapper.writeValueAsString(dto)
@@ -467,7 +468,10 @@ class StateJsonMapperSpec extends Specification {
     def "FR10: a state file carrying a read position reconstructs what the same file without it does"() {
         given: 'a state with an attempt and usage, rendered, and the same document with the old field'
         def usage = new ExecutorUsage(Duration.ofSeconds(3), [], Unpriced.of(["model-a": new TokenUsage(10, 20, 0, 0)]))
+        // a pass at a stage in a state that records no visit reads back as the closed visit's round
+        // (D3 of model-task-run-aggregate), so the round is built so
         def record = AttemptRecords.of(0, AttemptRecord.Result.PASSED, startedAt, [], AttemptRecords.executed(usage), [], Stop.none())
+        .inVisit(AttemptRecord.CLOSED_UNRECORDED_VISIT)
         def state = new TaskState(new Position.AtStage("implement"), 1, [record], UsageFold.foldAll([record]), ExecutorVersions.none())
         def mapper = TaskStateJson.mapper()
         def without = mapper.writeValueAsString(StateJsonMapper.toDto(state))
@@ -619,8 +623,11 @@ class StateJsonMapperSpec extends Specification {
         def denial = new Denial(
                 new Finding("egress denied: paste.example.com:443", "paste.example.com:443", "kind=connect"),
                 new DenialIdentity('0123456789abcdef0123456789abcdef', '3'))
+        // a pass at a stage in a state that records no visit reads back as the closed visit's round
+        // (D3 of model-task-run-aggregate), so the round is built so
         def record = AttemptRecords.of(
                 0, AttemptRecord.Result.PASSED, startedAt, [], ExecutorUsage.none(), [denial], Stop.none())
+                .inVisit(AttemptRecord.CLOSED_UNRECORDED_VISIT)
         def state = new TaskState(new Position.AtStage("implement"), 1, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
@@ -742,8 +749,10 @@ class StateJsonMapperSpec extends Specification {
     def "FR14: the attempt's taskId, stage and roundToken are written and read back as recorded"() {
         given: 'a round whose stage is not the stage the position names'
         def token = RoundToken.of('9f1c2b7a4e6d8c0b1a2f3e4d5c6b7a8f9e0d1c2b')
+        // a pass at a stage in a state that records no visit reads back as the closed visit's round
+        // (D3 of model-task-run-aggregate), so the round is built so
         def record = AttemptRecords.identified('PROJ-7', 'implement', token, 0, AttemptRecord.Result.PASSED,
-                startedAt, [], ExecutorUsage.none(), [], Stop.none())
+                startedAt, [], ExecutorUsage.none(), [], Stop.none()).inVisit(AttemptRecord.CLOSED_UNRECORDED_VISIT)
         def state = new TaskState(new Position.AtStage('review'), 0, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:

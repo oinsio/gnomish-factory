@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.AttemptDelivery
@@ -32,7 +33,7 @@ abstract class PendingPollSpecBase extends Specification {
     static final def WORKSPACE = new FakeWorkspace()
     static final def KEY = new AttemptKey('TASK-1', 'build', 0)
     static final def CONTEXT = new TaskContext('TASK-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
-    static final def STATE = TaskState.atStageStart('build')
+    static final def STATE = StartStates.at('build')
     static final def TOKEN = RoundToken.of('a' * 40)
     static final def OTHER_TOKEN = RoundToken.of('b' * 40)
     static final def TRACE = new ToolTrace(KEY, [])

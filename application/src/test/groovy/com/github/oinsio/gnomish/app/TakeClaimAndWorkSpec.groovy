@@ -36,11 +36,11 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.Position
-import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.status.PickupBaseline
 import com.github.oinsio.gnomish.status.PickupHolder
@@ -682,7 +682,7 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
             taskRepository(_) >> lifecycleStore
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
             readTaskRecord(_, _) >> Optional.of(freshRecord())
-            readRecordedState(_, _) >> Optional.of(TaskState.atStageStart('build'))
+            readRecordedState(_, _) >> Optional.of(StartStates.at('build'))
         }
         // FR12, D13 of add-base-ref-resolution: resume always resolves its pinned base ref now, so
         // this port-fake chain needs a working BaseRefGit rather than BaseRefGit.UNWIRED.

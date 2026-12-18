@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Specification
@@ -30,7 +31,7 @@ class GitOutcomeRecorderSpec extends Specification {
 
     private static final Path CLONE_DIR = Path.of('/tmp/clone')
     private static final Path WORKTREE = Path.of('/tmp/worktrees/PROJ-1')
-    private static final TaskState FINAL_STATE = TaskState.atStageStart('build')
+    private static final TaskState FINAL_STATE = StartStates.at('build')
 
     // FR6, FR8: both halves happen, and the durable record comes FIRST — a cleanup that ran before
     // the outcome was recorded could remove the working copy of a task whose result was then lost.
