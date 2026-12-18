@@ -29,7 +29,10 @@ the command decides.
    lists as added. Read its `proposal.md` and `design.md` as the
    command's step 1 says. The pipeline's reports are gone from the working copy; do not
    go looking for them in history.
-4. **The body** is the command's template, then one line `Closes #<issue>`. Write it
+4. **The body** is the command's template, then one line `Closes #<issue>`. The
+   command's `## Refactoring owed` section is required whenever
+   `git diff <base> HEAD -- docs/refactoring-register.md` adds an entry: list every
+   added entry with its heading and its Pickup condition. A check counts them. Write it
    with the Write tool to `$TMPDIR/pr-body.md` (run `echo "$TMPDIR"` first), never into
    the working copy. Time and token usage are not yours to report: the next stage posts
    them.

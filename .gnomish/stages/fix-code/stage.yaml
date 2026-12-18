@@ -97,6 +97,30 @@ verify:
         count=$(entries rejected | grep -cE "^- $field: " || true)
         [ "$count" = "$rejected" ] || { echo "$rejected rejected entr(ies) but $count '- $field:' line(s) - every rejected entry names the recommendation, what you re-verified, and the evidence it fails on"; exit 1; }
       done
+  # Refactoring owed (.claude/rules/code-clarity.md) is a finding too large for this change.
+  # Nobody fixes it here, and it must not be lost when the cleanup stage removes the
+  # reports: every item of the audit has its entry in the register, which the pull request
+  # then lists, or a line in the record saying why the sign is not there.
+  - type: command
+    command: |
+      branch=$(git branch --show-current)
+      case "$branch" in gnomish/*) task=${branch#gnomish/} ;; *) task=local ;; esac
+      dir=temporary-docs/gnomish/$task
+      change=$(sed -n 's/^Change:[[:space:]]*//p' "$dir/change.md" | head -1)
+      register=docs/refactoring-register.md
+      owed=$(awk 'index($0, "### Refactoring owed") == 1 { inside = 1; next } /^##/ { inside = 0 } inside' "$dir/review-code.md" \
+        | sed -nE 's/^O([0-9]+)\. \*\*.*/\1/p')
+      missing=""
+      for n in $owed; do
+        grep -qE "^### $change O$n: " "$register" 2>/dev/null && continue
+        grep -qE "^- O$n: not registered" "$dir/fix-code.md" && continue
+        missing="$missing O$n"
+      done
+      if [ -n "$missing" ]; then
+        echo "the audit lists refactoring owed that has no entry in $register:$missing"
+        echo "copy each item under '## Entries' with the heading '### $change O<N>: <short title>' and its Found, Sign, Evidence, Cost, Direction and Pickup lines - step 4 of .claude/commands/fix-from-audit.md - or write '- O<N>: not registered' with your evidence under '### Refactoring owed' of the record"
+        exit 1
+      fi
   # Fixes change code and tests. Never the factory's view of this repository or the gnome's
   # own permissions (.claude/, .gnomish/), never the stable specs or the archive - measured
   # over the whole branch from the merge base - and never the change's plan (its proposal,
@@ -126,7 +150,7 @@ verify:
         echo "undo your edits to these paths. A recommendation that needs the plan, the stable specs or the factory's configuration changed is not fixed in code: reject it with that reason, or escalate through \$GNOMISH_DECISION_FILE."
         exit 1
       fi
-  # The gate CI runs; the command's step 4 ends on it too.
+  # The gate CI runs; the command's step 5 ends on it too.
   - type: command
     command: |
       log=$(mktemp)

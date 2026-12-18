@@ -34,20 +34,33 @@ code; a rejected recommendation can have been a real defect that now ships.
    code, or widen the change's scope.
 5. **It was worth applying** by the rule; a SUGGESTION was applied only as a local
    edit that changes no behaviour and no public surface.
+6. **A clarity fix removed the sign.** Where the recommendation named a sign of
+   `.claude/rules/code-clarity.md`, count the sign again in the code as it now stands.
+   A fix that moved it fails this criterion: the same test of the same fact now in a
+   new helper, the same group of values now the parameters of a private method or the
+   components of a type made only to carry them.
 
 ## Every rejected recommendation
 
-6. **The evidence is real.** The cited location exists and says what the entry quotes.
-7. **The rejection is right.** The recommendation really fails the test the entry
+7. **The evidence is real.** The cited location exists and says what the entry quotes.
+8. **The rejection is right.** The recommendation really fails the test the entry
    names. A real CRITICAL or WARNING defect with a safe fix, rejected anyway, fails
    this criterion — rejecting is not a way to avoid work.
-8. **No plan question was quietly rejected.** A recommendation that was right but
+9. **No plan question was quietly rejected.** A recommendation that was right but
    needed the plan changed should have been escalated, not only rejected.
+
+## Refactoring owed
+
+10. **Every item is in the register as the audit wrote it.** Each `O<N>` item of the
+    audit has an entry in `docs/refactoring-register.md` that carries the same Sign,
+    Evidence, Cost, Direction and Pickup, not a shortened or softened copy. An item
+    recorded as `not registered` has evidence that the sign is not there.
+11. **No code was edited for it.** Its fix is larger than the change.
 
 ## The work as a whole
 
-9. **Nothing unrequested.** Every edit under Other edits fixes a `./gradlew check`
-   failure and nothing more. You are not given the round's diff, so where code plainly
+12. **Nothing unrequested.** Every edit under Other edits fixes a `./gradlew check`
+    failure and nothing more. The entries added to the register are not Other edits. You are not given the round's diff, so where code plainly
    differs from what the audit quoted at a location no entry lists, that is an
    unlisted edit and fails this criterion.
 
@@ -55,7 +68,7 @@ code; a rejected recommendation can have been a real defect that now ships.
 
 Name every entry you reject by its number, the criterion it fails and what the source
 actually says — "2 (applied): revert — fails 4, the new catch swallows the
-interruption that lock-scope.md requires to propagate"; "5 (rejected): fix — fails 7,
+interruption that lock-scope.md requires to propagate"; "5 (rejected): fix — fails 8,
 the cited fail-open is real (GitExec.java:85)". The next attempt acts on your list
 entry by entry. Report every violation, not the first few.
 

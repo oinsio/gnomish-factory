@@ -35,16 +35,21 @@ is watching this round; where it is silent, the command decides.
    with "Concurrent subagent limit reached … Do not retry", which means "not now".
    Every other subagent type is denied. A subagent's verdict is a lead, not evidence:
    open every `file:line` yourself before a recommendation rests on it.
-4. **The implementation record.** `temporary-docs/gnomish/<task>/implement.md` lists
+4. **The reader without context.** The clarity review of the command's step 6 runs it
+   through the same Explore subagents, one method at a time. Give the subagent the one
+   file and the three questions of `.claude/rules/code-clarity.md`, tell it to open
+   nothing else, and quote its answer in the finding. Do not tell it what the method
+   is for: a reader who was told cannot show that the text is unclear.
+5. **The implementation record.** `temporary-docs/gnomish/<task>/implement.md` lists
    what the implement stage says it did per task, with the specs it ran and the
    single-owner sweeps. Use it to find the evidence quickly; never as the evidence.
-5. **Where the report goes.** Nobody reads your reply. Instead of the command's
+6. **Where the report goes.** Nobody reads your reply. Instead of the command's
    step 10 file, write the **whole report of step 9** — every section, from
    `## Implementation Audit: <name>` to the Verdict — to
    `temporary-docs/gnomish/<task>/review-code.md`, in English. Keep the step 9 layout
    and the rule's recommendation format exactly: checks read both, and the fix-code
    stage works through the recommendations one by one.
-6. **The escalation exit.** If the implementation departs from the change's plan so
+7. **The escalation exit.** If the implementation departs from the change's plan so
    far that no list of fixes can reconcile them — a different design built, a
    requirement implemented as its opposite — a human must decide which of the two is
    right. Then write no report and escalate:

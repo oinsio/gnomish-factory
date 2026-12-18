@@ -76,13 +76,23 @@ clobber each other. Its prompt carries the recommendation verbatim, the rule fil
 touches, "Do NOT make any git commits", and steps 3.1–3.3; its report ends with the specs
 run and the sweep, and you verify both before moving on.
 
-### 4. Finish green
+### 4. Register the refactoring owed
+
+Copy every item of the report's `### Refactoring owed` section into
+`docs/refactoring-register.md`, under `## Entries`, in the entry form that file shows. The
+heading is `### <change-name> O<N>: <short title>`, with the item's own number. Replace the
+line `None yet.` when it is still there. Re-verify the evidence first, as for a
+recommendation: an item whose evidence does not show the sign it names is not copied, and the
+record says why. Edit no code for these items: their fix is larger than the change
+(`.claude/rules/code-clarity.md`, "Two destinations for a finding").
+
+### 5. Finish green
 
 Run `./gradlew spotlessApply`, then `./gradlew check`. Fix what fails — by the same rules,
 listed under Other edits in the record — and re-run until it passes. The last run before
 reporting is the full root `check`: edits in one module routinely break another.
 
-### 5. Record the resolution
+### 6. Record the resolution
 
 In the resolution-record format of `.claude/rules/review-recommendations.md`, under this
 frame:
@@ -95,17 +105,22 @@ Source: <audit report path>
 <one `### <N> — applied|rejected` entry per recommendation, per the rule; an applied
 behaviour fix names its red spec in the Edit line>
 
+### Refactoring owed
+<one `- O<N>: registered as "<entry heading>"` line per item of the report, or
+`- O<N>: not registered`, with the evidence that the sign is not there; `None.` when the
+report has no such item>
+
 ### Other edits
-<per the rule; here typically a fix for a check failure of step 4>
+<per the rule; here typically a fix for a check failure of step 5>
 
 ### Verification
 - `./gradlew check`: <result>
 ```
 
-A report with no recommendations gets `None.` under the heading, then the Other edits and
-Verification sections.
+A report with no recommendations gets `None.` under the heading, then the Refactoring owed,
+Other edits and Verification sections.
 
-### 6. Persist
+### 7. Persist
 
 Write the record to `temporary-docs/audit-<change-name>-<YYYY-MM-DD>-resolution.md` (the same
 date and language suffix as the report it resolves, per `/audit-implementation` step 10), and

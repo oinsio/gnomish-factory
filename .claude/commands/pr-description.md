@@ -78,6 +78,13 @@ Only if something is non-obvious: a decision that looks wrong until explained (o
 each), a deliberate omission, a follow-up change, a migration or configuration impact.
 Drop the section when it would be empty.
 
+## Refactoring owed
+
+Only when the branch adds entries to `docs/refactoring-register.md`
+(`.claude/rules/code-clarity.md`, "The register"): one line per added entry, with its heading
+and its Pickup condition. These are problems the review found and this change does not fix.
+Outside the word budget; never dropped when the branch adds an entry.
+
 ## Operator follow-up
 
 Only when the change's `tasks.md` has a section of this name (`.claude/rules/rule-edits.md`):

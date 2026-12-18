@@ -174,7 +174,10 @@ Each stale claim → ❌ or ⚠️ with what reality looks like now and how to u
   unprepared, as task 3.3 of `fix-terminal-receipt-convergence` met NG1 of
   `fix-envelope-medium`. An archived deferral the change's files touch that names a time ("a
   later change") instead of a condition is ⚠️: judge whether this change meets it and say so.
-  Report each in the **Deferrals** section, with the archived proposal and its NG-ID.
+  Report each in the **Deferrals** section, with the archived proposal and its NG-ID. An
+  entry of `docs/refactoring-register.md` whose evidence names a file the change touches is
+  judged the same way and reported there with its heading (`code-clarity.md`, "The
+  register"): neither taken up nor re-deferred is ⚠️.
 - Vs removed scenarios (`delta-specs.md`, the REMOVED-requirement rule): for every REMOVED
   requirement, list its scenarios from `openspec/specs/` and check the Reason against that rule.
   Report each in **External consistency** with the scenario title and its fate, or "none".
