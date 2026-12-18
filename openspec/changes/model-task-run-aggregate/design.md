@@ -200,7 +200,8 @@ seventh escalation kind (`add-signal-transitions`, D11) gets a silent "no" from 
 continued with no reply. Without D17 what is left is the rule of each event written in the git
 adapter, twice where the two media did not share a helper. Without the disposal of a kept box
 before a lifecycle write (D20) what is left is the preparation every resume of an interrupted
-visit already runs, at no cost per return but one salvage helper that finds nothing owed.
+visit already runs. Its cost per return is one salvage helper, which finds nothing owed for a
+round that closed, and one read of the task's round history when a box was found.
 
 **D10. Glossary text.** `docs/glossary.md` gains or corrects, in its "Pipeline" context:
 - **Position**: where a task stands in its pipeline: at a stage, awaiting approval of a stage, or
@@ -258,6 +259,14 @@ visit already runs, at no cost per return but one salvage helper that finds noth
   lifecycle event out of both ends, into `TaskRun.handle` behind the shared `LifecycleWrite`.
   What stays mirrored is the medium's own work. Task 9.6 rewrites the `Kept in sync with`
   marker of both classes to say so, and `LifecycleWriteParitySpec` holds the pair.
+- `GitResumeContinuation` ↔ `ContainerResumeOutcomes` (D20): both markers say that the container
+  arm disposes the kept box before any branch write, and both name `EscalationResume#land`. What
+  stays in step is the four outcome arms and the one lifecycle commit each continuing arm lands
+  before the engine runs. What differs after D20 is that the container arm starts its
+  continuation with `ContainerResumePreparation.prepare`, after that commit, where the host arm
+  has its worktree. Task 9.1a rewrites both markers, and task 9.2 the name of the method.
+- The walk of a task's round history gains a second consumer in D20, the identities a kept guard
+  is merged against, beside the usage report. It is one walk with two consumers, no pair.
 - `TaskRun.handle` serves `run` and `take` on both media. It adds no second implementation.
 - The removal of D21 and the sweep's removal are one path: both read the guard through
   `SweptGuardRead` and remove through `ContainerEnvironmentDisposal`. They differ in who judges,
@@ -279,6 +288,7 @@ visit already runs, at no cost per return but one salvage helper that finds noth
 | `TaskState`, attempt exhaustion | `boolean` from a query; the limit stays an `int` the stage resolves | none | `EnginePreflight`; `StageAttemptLoop` | the two comparisons of `attemptsUsed` with the limit | `VisitRecordBoundarySpec` bans a comparison of `attemptsUsed()` outside `TaskState` |
 | `TaskRun.handle`, what a lifecycle event changes | `RunChange` (sealed) | none: a pure function of the run and the command | `LifecycleWrite`, for both task repositories, and no other caller (D20) | `OutcomeClearingTaskJson`; the refusal tests of `ResumedWriteCheck` and `CheckpointApprovalCheck`; the last-escalation carry and the pending-mark rule in both `recordOutcome` bodies; the four port methods that took a state the caller had computed; the two `instanceof` tests of a question in `EscalationResume.decide`; the switch of `TakeDecisionResume.resume`; the outcome test of `resumeReturned`; the preview of the first form of D17 | the port has no method that takes a `TaskState` but `createTask`; the three transitions are package-private; `LifecycleWriteBoundarySpec`; `EscalationClassificationBoundarySpec`. Exemption: `ResumeDecisionGuard` words the refusal per outcome for the operator, and `ResumeDecisionGuardRuleSpec` asserts that it refuses exactly where `ReturnWithReply` is refused |
 | `ContainerResumePreparation.prepare`, what becomes of the boxes an earlier tenure left | `@Nullable PendingVerification`, the existing answer of the preparation | a container runtime, the claim of the task, and a tip with no recorded outcome | `TakeContainerResumeRunner.resumeWithoutDecision` and `ContainerResumeOutcomes.resumeFromRecordedPosition`, which call it today; `TakeContainerResumeRunner.resumeDecided`, `ContainerResumeOutcomes.resumeEscalated` and `ContainerResumeOutcomes.resumePaused`, which gain the call (D20) | the five disposals before a lifecycle write (`ContainerResumeMechanics.resumeFrom` and `approveCheckpoint`, `TakeContainerResumeRunner.appendDecision`, `ContainerResumeOutcomes.resumeEscalated` and `resumePaused`); the `beforeWrite` parameter of `CheckpointApproval.approve` and `continuePause` | `KeptBoxSettlementBoundarySpec`; the kill-point spec of D20 |
+| `TipRecordedDenials`, which denials the task's record already reports | `Set<DenialIdentity>` | the factory clone; no box and no claim | the settlement of a kept box, through the supplier `ContainerTipReader.recordedDenials` hands the box seam | none: the read of the tip stays, and the round history is added to it (D20) | `KeptGuardDenialsStepSpec`, the third premise of D20; `GuardLogReadOwnerSpec` already keeps the guard's read in one place |
 | `ContainerEnvironmentDisposal`, whether a box is gone | `Disposal` (sealed: `Gone`, `Left`) | a container runtime | `ContainerTaskExecutionEnvironment.dispose`; `KeptBox.dispose`; `SandboxLifecycleActions`, for the sweep and the aged reaper; the removal of `BoxInventory` (D21, D22) | the unconditional `disposed` line; the read-back of `SandboxLifecycleActions` (`gone`, and the read after the key disposal) | the return type; `BoxDisposalOwnerSpec` in `:bootstrap` bans `removeContainer`, `removeVolume` and `removeNetwork` of `DockerCommands` outside `ContainerEnvironmentDisposal` and the files it lists with a reason, each asserted reached |
 | `BoxInventory`, what the factory left on a host and what the operator removes | `InventoriedBox`, `BoxRemovalReport` | a container runtime, and no project directory | the `boxes` command alone | none: the listing by label in the operator guide was the only way | the port has no method that takes an object name or a raw key; `BoxScope` has one factory; the two JSON contracts each have a reference file |
 | `TaskRun.replyRequired` | `boolean`. A primitive, read only to choose one of two sentences; the decision itself travels as `RunChange` | none | `TaskRun.handle`; `EscalationParkComment` | none; the sentence was one constant | `EscalationClassificationBoundarySpec` |
@@ -573,9 +583,25 @@ The decision:
   recovery path are then one path (crash-consistency item 14).
 - The preparation keeps its rule. It reads each box an earlier tenure left, salvages what the
   branch does not hold, records the denials of its guard that no record reports, and disposes the
-  box. Under `--discard-work` it disposes without a salvage. Past the pipeline's end it settles
-  nothing, and the box goes with the task's delivered cleanup. For the box of a parked round the
-  salvage owes nothing, because the round's closing commit took the box's `HEAD`.
+  box. Under `--discard-work` it disposes without a salvage. For the box of a round that closed
+  the salvage owes nothing, because the round's closing commit took the box's `HEAD`.
+- Past the pipeline's end the preparation changes (amended 2026-12-18, after the review of this
+  decision). Today it returns at once there (`A/ContainerResumePreparation.java:63-65`), and the
+  box was meant to go with the task's delivered cleanup. That holds for `take`, whose completion
+  calls `DeliveredCleanup` (`A/TakeContainerEngineExecution.java:179`). It does not hold for
+  `run`: its completion disposes only the box this run created
+  (`A/ContainerTerminalDrive.java:116-120`), and a run that approved the last gate created none.
+  So when the position is past the pipeline's end and the register names no interrupted
+  verification, the preparation calls `support.disposeExistingEnvironment()`: the guard is read,
+  its unreported denials are recorded, and the box goes with no salvage, because no round is
+  left whose work a salvage would join. The delivered cleanup of `take` then finds no box.
+- A park may record an outcome with no closed round. An executor that could not run escalates
+  with no round recorded (`EscalationReport.CannotExecute`), and the box of that round may hold
+  work no commit took. Today the return disposes it unread. From this decision on the
+  preparation treats it as it treats the box of an interrupted visit: the salvage commit lands
+  above the commit that records the return. A salvage the gnome range rule refuses ends the
+  pickup as a boundary violation does today, and the operator's way out is `--discard-work` or
+  `gnomish boxes rm`.
 - A write that answered `StillAsked`, or that refused, has no continuation. The box stays as it
   was, guard included.
 - `DeliveredCleanup` and the `--discard-work` arm of the preparation keep their disposal. Each
@@ -595,10 +621,41 @@ The window this decision removes is "the box is disposed and the lifecycle commi
 a parked task with no box. The constructive step now comes before the destructive one
 (crash-consistency item 5).
 
-Two premises are asserted before any production code moves, as features task 9.1a writes first.
-A salvage over the kept box of a round that closed lands no commit and disposes the box. A denials
-commit lands on a tip whose last commit is a resumed, a decision or an approval commit. If either
-fails, the task stops and reports it under `.claude/rules/spec-mismatch.md`.
+What a kept guard is merged against (added 2026-12-18, after the review of this decision). A kept
+guard is read from its beginning, and the denials the task already records are dropped by their
+identities. Today those identities come from the tip alone: the round records of its
+`state.json`, a cannot-execute escalation and the interrupted-round denials of its `task.json`
+(`G/state/RecordedDenialIdentities.java:36-47`, through
+`TipRecordedDenials.recorded(BranchTipSource source)` and
+`ContainerTipReader.recordedIdentities(GitProcessRunner runner, Path cloneDir, String taskId)`).
+That was enough while the box went before the write. A return of an escalation empties the round
+list (`TaskState.resumed`, `TaskState.decided`), so after the write the tip no longer holds the
+records of the parked round, and every denial that round reported would read as unreported and
+be written a second time, as a denial of an interrupted round.
+
+- A denial counts as recorded when the tip records it, as today, or when a round record of any
+  commit of the task's own history carries its identity. The history is the range
+  `UsageHistoryWalker` walks: the first-parent line from the task's base commit to its
+  registered commit, the commits that touch `state.json` (`TaskHistory.revisions()`).
+- `TipRecordedDenials` stays the one owner of that answer. The listing of the commits and the
+  read of `state.json` at each are today private to `UsageHistoryWalker`
+  (`stateTouchingCommits`, `readStateAt`). This decision gives them a second consumer, so they
+  move into one walk both use (`manual-sync-pairs.md`, preference 1).
+- The read stays best-effort, as `ContainerTipReader.recordedIdentities` is today: a history
+  that cannot be listed leaves the identities of the tip, and a duplicate reaches the record,
+  never a silence. The history is read only when the settlement found a box.
+- *Alternative rejected:* read the identities at the parent of the commit that opened the
+  visit. After a kill the tip may be a denials commit, so the reader would have to search for
+  that parent, and the search is the walk with a rule about where to stop. *Alternative
+  rejected:* carry the identities of the emptied rounds in `task.json`. It adds a field to the
+  format for a value the history already holds.
+
+Three premises are asserted before any production code moves, as features task 9.1a writes
+first. A salvage over the kept box of a round that closed lands no commit and disposes the box. A
+denials commit lands on a tip whose last commit is a resumed, a decision or an approval commit. A
+kept guard whose denials a closed round recorded yields no denials commit after a resumed commit
+or a decision commit emptied the round list; this one is red until the history is read. If the
+first or the second fails, the task stops and reports it under `.claude/rules/spec-mismatch.md`.
 
 Enforcement. `KeptBoxSettlementBoundarySpec` in `:bootstrap` scans `application/src/main` and
 `bootstrap/src/main`, comments stripped, for `disposeExistingEnvironment`. The files that match
@@ -607,6 +664,10 @@ its implementation `ContainerRunSupport`, each asserted reached. `LifecycleWrite
 allows `.handle(` of a `TaskRun` in no file of `application` or `bootstrap`. The kill-point spec
 kills after step 1 for each of the three commands, runs the pickup, and asserts that the box is
 settled once, that each denial is recorded exactly once and that a second pass changes nothing.
+Its recovery ends at the preparation and runs no round: the daemon-free matrix cannot close a
+container round (`ResumedKillPoints` is host-only for that reason), and the three facts are all
+true before the first round opens. The decision and the approval have container rows in
+`TransitionKillPointSpec`; the return with no reply gains one, with that limit stated.
 
 Lock scope. The task is claimed for the whole sequence, so no second process writes beside it.
 No lock in the JVM is taken.
@@ -787,8 +848,11 @@ inventory to show remnants. The operator would learn of a failure only by lookin
   `ResumableShapeSpec` asserts the route is unchanged for the corrected state.
 - Twenty files change an import → compile-only edits, done in one task, verified by compilation.
 - A return in the container medium now runs a salvage helper over the parked round's box, where
-  it disposed the box unread → the helper finds nothing owed, and task 9.1a asserts that first, as
-  a premise it stops on.
+  it disposed the box unread → for a round that closed the helper finds nothing owed, and task
+  9.1a asserts that first, as a premise it stops on. For a round that could not execute the
+  helper may find work, and the salvage commit lands above the return, as after a process death.
+- A kept guard is read after the commit that emptied the round list → the identities come from
+  the task's round history, and the third premise of task 9.1a shows the duplicate first.
 - A kept box outlives the lifecycle commit until the preparation runs → that is the state a
   process death before the first round already leaves, with the same owner (D20, NFR-R3).
 - `gnomish boxes rm --all` removes the boxes of other projects on a shared host, a box whose task

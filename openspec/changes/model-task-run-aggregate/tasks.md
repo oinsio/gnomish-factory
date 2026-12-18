@@ -170,12 +170,23 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       changes". Verify: that spec; `GitTaskRepositorySpec`, `GitObjectsTaskRepositorySpec` and their
       `ApproveCheckpoint`, `ResumeFrom` and `ConsumedRequest` siblings unchanged and green;
       `pitestVerifyAllKilled -PpitScope=` the three classes.
-- [ ] 9.1a Settle the kept box after the write (D20; FR17, NFR-R3). First assert the two
+- [ ] 9.1a Settle the kept box after the write (D20; FR17, NFR-R3). First assert the three
       premises of D20 as features, and stop and report under `.claude/rules/spec-mismatch.md` if
-      either fails. In `ContainerRunSupportSpec`: a salvage over the kept box of a round that
-      closed lands no commit and disposes the box. In `KeptGuardDenialsStepSpec`: a denials commit
-      lands on a tip whose last commit is a resumed commit, a decision commit and an approval
-      commit. Then delete the five disposals before a lifecycle write:
+      the first or the second fails. In `ContainerRunSupportSpec`: a salvage over the kept box of
+      a round that closed lands no commit and disposes the box. In `KeptGuardDenialsStepSpec`: a
+      denials commit lands on a tip whose last commit is a resumed commit, a decision commit and
+      an approval commit. In the same spec, under the marker of "A return does not record a closed
+      round's denials again" (`sandbox/sandbox-egress`): a kept guard whose denial a closed round
+      recorded yields no denials commit after a resumed commit and after a decision commit; it is
+      red first. Make it green as D20 says ("What a kept guard is merged against"):
+      `G/TipRecordedDenials.java` (`recorded(BranchTipSource source)`) and
+      `bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerTipReader.java:146-153`
+      (`recordedIdentities`) add the identities of the round records of the task's history, through
+      one walk extracted from `stateTouchingCommits` and `readStateAt` of
+      `G/UsageHistoryWalker.java`, which then uses it too; the history is read only when the
+      settlement found a box, and a history that cannot be listed leaves the identities of the
+      tip. `TipRecordedDenialsSpec` gains the history rows, and `UsageHistoryWalker*Spec` stay
+      unchanged and green. Then delete the five disposals before a lifecycle write:
       `A/ContainerResumeMechanics.java:76` (`resumeFrom`) and `:68` (`approveCheckpoint`),
       `A/TakeContainerResumeRunner.java:127` (`appendDecision`),
       `A/ContainerResumeOutcomes.java:101` (`resumeEscalated`) and `:134` (`resumePaused`). Remove
@@ -187,22 +198,37 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       `null` today: `TakeContainerResumeRunner.resumeDecided` (`:99-110`),
       `ContainerResumeOutcomes.resumeEscalated` and `ContainerResumeOutcomes.resumePaused`. The
       two that call it today keep it: `TakeContainerResumeRunner.resumeWithoutDecision` and
-      `ContainerResumeOutcomes.resumeFromRecordedPosition`. Correct the javadoc of each site that
-      says the box is disposed first. Add `KeptBoxSettlementBoundarySpec` to `:bootstrap` with
+      `ContainerResumeOutcomes.resumeFromRecordedPosition`. Past the pipeline's end
+      `A/ContainerResumePreparation.java:63-65` calls `support.disposeExistingEnvironment()` when
+      the register names no interrupted verification, where it returns at once today (D20); add
+      the features of "An approval of the last gate removes the kept box" to
+      `ContainerResumeRoutingSpec` for `run --resume` and to `TakeContainerResumeRoutingSpec` for
+      `take`, and to `ContainerResumeRoutingSpec` the feature of "A return after a round that did
+      not close salvages its box": a return after a cannot-execute park whose kept box holds work
+      the branch lacks lands the salvage commit above the resumed commit. Correct the javadoc of
+      each site that says the box is disposed first, the `Kept in sync with` markers of
+      `A/GitResumeContinuation.java:25-36` and `A/ContainerResumeOutcomes.java:18-29` included, to
+      what D11 says stays in step. Add `KeptBoxSettlementBoundarySpec` to `:bootstrap` with
       the four files of D20, each asserted reached. Add the kill of D20 to the kill-point matrix:
       for a return with a reply, a return with none and an approval, kill after the lifecycle
-      commit, run the pickup, and assert the three facts of NFR-R3. Markers of the new scenarios
+      commit, run the pickup, and assert the three facts of NFR-R3. The recovery of these rows
+      ends at the preparation and runs no round (D20, "Enforcement"). The decision and the
+      approval extend their container rows of `TransitionKillPointSpec`; the return with none adds
+      a container row to `ResumedKillPoints`, whose javadoc says host only today and is corrected
+      to name that limit. Markers of the new scenarios
       of `sandbox/execution-environment`: "A continued task settles its kept box before its first
-      round", "A refused event keeps the box", "A kill between the write and the settlement
-      converges", "No step removes a kept box before a lifecycle write". Delete the markers of the
+      round", "An approval of the last gate removes the kept box", "A return after a round that
+      did not close salvages its box", "A refused event keeps the box", "A kill between the write
+      and the settlement converges", "No step removes a kept box before a lifecycle write". Delete the markers of the
       two scenarios this change removes, in `ContainerRunSupportSpec` (`:306`) and
       `ContainerResumeRoutingSpec` (`:282`), and rewrite the features under them to the new
       order. `KeptGuardDenialsStepSpec` (`:133`) keeps its marker and asserts the new order: the
       denials commit above the commit that records the resume. Sweep, each hit and its fate in
       the report: `grep -rn "disposeExistingEnvironment\|beforeWrite" --include=*.java */src/main`.
       Verify: the specs above by name, `ContainerResumeRoutingSpec`, `TakeContainerResumeRoutingSpec`,
-      `ContainerResumeEscalationSpec`, `ApprovalKillPoints`, `DecisionKillPoints` and
-      `ResumedKillPoints` by name.
+      `ContainerResumeEscalationSpec`, `TipRecordedDenialsSpec`, `KeptGuardDenialsKillPointSpec`,
+      and `TransitionKillPointSpec`, which runs `ApprovalKillPoints`, `DecisionKillPoints` and
+      `ResumedKillPoints`; `pitestVerifyAllKilled -PpitScope=` the classes changed.
 - [ ] 9.2 Move the returns to `apply` (D8, D17 as amended). `A/EscalationResume.java:71-117`:
       `decide` and `land` become one method, `resume(TaskRepository repository,
       TaskOutcome.Escalated escalated, @Nullable String decision)`. It keeps its

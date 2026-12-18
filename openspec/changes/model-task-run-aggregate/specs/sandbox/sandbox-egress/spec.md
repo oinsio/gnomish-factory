@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Denials of an interrupted round are recorded at resume
-Before a factory process removes a kept box, it SHALL read the box's guard. The denials no record at the task's registered commit reports SHALL be written, once each, to the task's interrupted-round denials by a commit of the factory's own, and a guard holding such denials SHALL be removed by a factory process only after that commit landed. A write that fails SHALL leave the box kept.
+Before a factory process removes a kept box, it SHALL read the box's guard. The denials no record of the task's history up to its registered commit reports SHALL be written, once each, to the task's interrupted-round denials by a commit of the factory's own, and a guard holding such denials SHALL be removed by a factory process only after that commit landed. A write that fails SHALL leave the box kept.
 **Implements**: FR16, FR17, NFR-R4, NFR-R5, UX6 of fix-egress-denial-channel; FR17 of model-task-run-aggregate
 **Notes**: A round no process finished has no attempt record and no escalation to hold its denials, which is why the task holds them.
 
@@ -30,6 +30,10 @@ Before a factory process removes a kept box, it SHALL read the box's guard. The 
 #### Scenario: A resume from a recorded outcome reads the kept guard first
 - **WHEN** a task whose registered commit records a park is resumed while a kept box's guard holds a denial no record reports
 - **THEN** the commit that records the resume lands first, and the denials commit lands above it, before the box is removed and before the first round of the continuation
+
+#### Scenario: A return does not record a closed round's denials again
+- **WHEN** a container task parked after a round that recorded a denial is returned, with a reply or with none, and its kept box's guard still holds that denial
+- **THEN** no denials commit is written for it, and the box is removed
 
 #### Scenario: Discarded work keeps its denials
 - **WHEN** a resume with `--discard-work` finds a kept box whose guard holds a denial no record reports, on a tip that is no interrupted verification

@@ -216,7 +216,8 @@ None.
   between any two existing durable steps SHALL classify to the shape it classified to before.
 - NFR-R3: a kill between a container lifecycle write and the settlement of the kept box SHALL
   converge at the next pickup: the box is settled once, each denial of its guard is recorded
-  exactly once, and a second pass changes nothing.
+  exactly once, and a second pass changes nothing. A denial a closed round already reported
+  SHALL NOT be recorded again after the write emptied the round list.
 - NFR-R2: a branch written by release 0.1.0 SHALL classify as an unsupported version, SHALL park
   once with that diagnosis and SHALL never be resumed, whatever its content.
 
