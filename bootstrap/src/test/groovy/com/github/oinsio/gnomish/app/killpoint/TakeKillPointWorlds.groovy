@@ -121,7 +121,7 @@ trait TakeKillPointWorlds implements BareGitRepoFixture {
         def git = TaskGitFixture.real()
         def objects = GitObjects.open(clone.resolve('.git'), Files.createDirectories(root.resolve('index')))
         def world = new TakeKillPointWorld(definition: definition, repoDir: clone, epochs: git.epochs(),
-        secondGit: TaskGitFixture.real(),
+        secondGit: TaskGitFixture.real(), docker: docker,
         agentRounds: {
             -> docker.starts.count {
                 it.contains('stream-json')

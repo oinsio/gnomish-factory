@@ -12,12 +12,14 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.StageVisit
@@ -26,6 +28,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
+import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
@@ -299,13 +302,11 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         given: 'a DecisionNeeded park at build, recorded during visit 2'
         def taskId = 'PROJ-7'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
-        def afterRound = StartStates.at('build')
-        persistOneRound(taskId, afterRound)
+        def parked = parkedInVisit2(taskId)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        def parked = inVisit2(afterRound)
         repository().recordOutcome(taskId, new TaskOutcome.Escalated(parked, FinalContextFixture.ANY, report), TrackerWrite.OWED)
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -337,9 +338,7 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         given:
         def taskId = 'PROJ-8'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
-        def afterRound = StartStates.at('build')
-        persistOneRound(taskId, afterRound)
-        def parked = inVisit2(afterRound)
+        def parked = parkedInVisit2(taskId)
         repository().recordOutcome(taskId, new TaskOutcome.Escalated(parked, FinalContextFixture.ANY,
                 new EscalationReport.AttemptsExhausted(1)), TrackerWrite.OWED)
         def runner = newTakeResumeRunner()
@@ -359,10 +358,17 @@ class TakeDecisionResumeSpec extends TakeResumeSpecBase {
         state.path('attemptsUsed').asInt() == 0
     }
 
-    /** {@code afterRound} burned once and parked during visit 2, opened by an advance. */
-    private static TaskState inVisit2(TaskState afterRound) {
-        new TaskState(afterRound.position(), new StageVisit(2, VisitOpening.ADVANCED), 1, afterRound.attempts(),
-                afterRound.totals(), ExecutorVersions.none(), [], 0)
+    /**
+     * One round of {@code build} burned and recorded during visit 2, opened by an advance, on the
+     * branch itself: the state the park is recorded with is the state its tip records. The write of
+     * a return reads that tip and decides on it (design D17 of model-task-run-aggregate), so a
+     * state held in memory alone would not be the one the return continues from.
+     */
+    private TaskState parkedInVisit2(String taskId) {
+        def visit2 = new TaskState(new Position.AtStage('build'), new StageVisit(2, VisitOpening.ADVANCED), 1, [],
+        StartStates.at('build').totals(), ExecutorVersions.none(), [], 0)
+        persistOneRound(taskId, visit2)
+        RoundStates.withRound(visit2, new AttemptKey(taskId, 'build', 0))
     }
 
     /** The one outcome-clearing commit of the branch: the decision commit or the resumed commit. */

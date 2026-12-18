@@ -132,7 +132,7 @@ class EscalationAsksHumanCharacterisationSpec extends Specification {
         expected = TAKE_DECISION_DIALOG[kind]
     }
 
-    def "EscalationResume.decide without a decision #expected for #kind"() {
+    def "EscalationResume.resume without a decision #expected for #kind"() {
         given: 'a kind with a sample and a characterised answer'
         assert report != null
         assert expected != null
@@ -148,9 +148,12 @@ class EscalationAsksHumanCharacterisationSpec extends Specification {
                 Clock.fixed(Instant.parse('2026-10-06T10:00:00Z'), ZoneOffset.UTC),
                 new TerminalOutcomeRender.ReturnPath(Path.of('/work/clone'), 'manual-1'))
 
+        and: 'the return is applied over a repository whose write asks the task run'
+        def escalated = new TaskOutcome.Escalated(BURNED, CONTEXT, report)
+
         when:
         def answer = answerOf {
-            resume.decide(new TaskOutcome.Escalated(BURNED, CONTEXT, report), null)
+            resume.resume(RunRepositoryDouble.escalated(escalated), escalated, null)
         }
 
         then:

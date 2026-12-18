@@ -14,6 +14,9 @@ import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
@@ -109,27 +112,30 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
         0 * repository._
     }
 
-    // FR7: the resumed write hands the reset state to the repository in one call
-    def "FR7: resumeFrom writes the reset state once"() {
+    // FR7: the resumed write hands the return with no reply to the repository in one call, whose
+    //      task run gives the reset state (D17 of model-task-run-aggregate)
+    def "FR7: resumeFrom applies the return once and answers the write's answer"() {
         given:
-        def reset = StartStates.at('build')
+        def answer = new RunChange.Applied(new TaskRun(CheckpointMechanicsFixtures.context(),
+                StartStates.at('build'), null, null, false))
 
         when:
-        mechanics().resumeFrom(order(), branch(), reset)
+        def result = mechanics().resumeFrom(order(), branch())
 
         then:
-        1 * repository.resumeFrom('PROJ-1', reset)
+        1 * repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> answer
         0 * repository._
+        result.is(answer)
     }
 
     // FR7, NFR-R2: a refused resumed write (nothing to consume) propagates unchanged
     def "FR7: a refused resumed write propagates to the caller"() {
         given:
         def refusal = new ResumedWriteRefusedException('PROJ-1')
-        repository.resumeFrom(*_) >> { throw refusal }
+        repository.apply(*_) >> { throw refusal }
 
         when:
-        mechanics().resumeFrom(order(), branch(), StartStates.at('build'))
+        mechanics().resumeFrom(order(), branch())
 
         then:
         def thrown = thrown(ResumedWriteRefusedException)

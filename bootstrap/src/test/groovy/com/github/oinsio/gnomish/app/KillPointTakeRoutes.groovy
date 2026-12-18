@@ -27,6 +27,7 @@ import com.github.oinsio.gnomish.sandbox.CapabilityPassport
 import com.github.oinsio.gnomish.sandbox.SandboxProperties
 import com.github.oinsio.gnomish.sandbox.environment.ContainerBindingProvider
 import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
+import com.github.oinsio.gnomish.sandbox.environment.StampFixture
 import com.github.oinsio.gnomish.status.PickupHolder
 import java.nio.file.Path
 
@@ -78,9 +79,12 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
             RegisteredClone clone, TaskGit git, Tracker tracker, PipelineDefinition definition,
             ScriptedSandboxDocker docker) {
         Path guard = clone.clonePath().resolveSibling('guard')
+        // The settlement of a kept box merges its guard against what the task records, through the
+        // production supplier (D20 of model-task-run-aggregate), as ContainerRunSupportFactory wires it.
         def factory = { Path c, String t, d, List<String> creds ->
             new ContainerRunSupport(new GitProcessRunner(), c, t,
-            docker.environments(TaskIdSanitizer.sanitize(t), c, SANDBOX, guard), SandboxLifecyclePass.NONE,
+            docker.environments(TaskIdSanitizer.sanitize(t), c, SANDBOX, guard, StampFixture.manual(ScriptedSandboxDocker.PROJECT),
+            ContainerTipReader.recordedDenials(new GitProcessRunner(), c, t)), SandboxLifecyclePass.NONE,
             git.epochs())
         } as ContainerSupportFactory
         // The routes run the container mechanics directly, never the selector; the finished-task

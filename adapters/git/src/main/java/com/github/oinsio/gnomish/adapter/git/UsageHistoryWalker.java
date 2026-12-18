@@ -1,8 +1,6 @@
 package com.github.oinsio.gnomish.adapter.git;
 
-import com.github.oinsio.gnomish.DoNotMutate;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonDto;
-import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
 import com.github.oinsio.gnomish.app.port.git.BranchLocation;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationRefusedException;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException;
@@ -10,7 +8,6 @@ import com.github.oinsio.gnomish.app.port.git.UsageHistoryResult;
 import com.github.oinsio.gnomish.app.port.git.UsageRow;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
-import com.github.oinsio.gnomish.untrustedtext.UntrustedParser;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -46,6 +43,10 @@ import org.slf4j.LoggerFactory;
  * <p>The walk ends at the task's registered commit (design D13 of tighten-spec-contract): a round
  * the gnome wrote above the register is not reported.
  *
+ * <p>The listing and the read of each commit are the one walk {@link TaskStateWalk}, which the
+ * identities a kept guard is merged against read too (design D20 of model-task-run-aggregate); this
+ * class keeps the usage report's own words for what a failed listing or an unreadable commit costs.
+ *
  * <p>The walk hands back the rows and the {@code totals} the tip records, and folds nothing: the
  * re-fold of the rows and its comparison with the recorded figure are {@code UsageCommand}'s
  * (design D15, FR18 of define-executor-contract).
@@ -54,7 +55,6 @@ import org.slf4j.LoggerFactory;
  * tighten-spec-contract; FR14, FR18, FR19 of define-executor-contract; FR20 of
  * harden-verification-integrity.
  */
-@UntrustedParser
 public final class UsageHistoryWalker {
 
     private static final Logger log = LoggerFactory.getLogger(UsageHistoryWalker.class);
@@ -62,6 +62,7 @@ public final class UsageHistoryWalker {
     private static final String STATE_JSON_PATH = EnvelopePaths.STATE_JSON_PATH;
 
     private final GitRunner runner;
+    private final TaskStateWalk walk;
     private final TaskBranchLocator locator;
     private final FactoryRegisterRead register;
 
@@ -72,6 +73,7 @@ public final class UsageHistoryWalker {
      */
     public UsageHistoryWalker(GitRunner runner, GitInfrastructureRetry retry) {
         this.runner = runner;
+        this.walk = new TaskStateWalk(runner);
         this.locator = new TaskBranchLocator(runner, retry);
         this.register = new FactoryRegisterRead(runner);
     }
@@ -114,8 +116,24 @@ public final class UsageHistoryWalker {
     }
 
     private List<UsageRow> walkRows(Path cloneDir, String range, UsageRoundRows rounds) {
+        List<String> commits =
+                switch (walk.commits(cloneDir, range)) {
+                    case TaskStateWalk.Listing.Listed(List<String> listed) -> listed;
+                    case TaskStateWalk.Listing.Failed(int exitCode, UntrustedText stderr) -> {
+                        // The whole branch's usage report silently becomes empty otherwise (FR5).
+                        // throwable-not-subject: git reported a status, not a thrown fault.
+                        log.warn(
+                                OperatorEvent.USAGE_HISTORY_LISTING_FAILED.head()
+                                        + "usage: could not list the state-touching commits of {} (git exited {});"
+                                        + " the report will be empty: {}",
+                                range,
+                                exitCode,
+                                stderr.forLog());
+                        yield List.of();
+                    }
+                };
         List<UsageRow> rows = new ArrayList<>();
-        for (String commit : stateTouchingCommits(cloneDir, range)) {
+        for (String commit : commits) {
             StateJsonDto current = readStateAt(cloneDir, commit);
             if (current != null) {
                 // null in two cases, both contributing no row: the cleanup commit (FR15) deletes
@@ -127,78 +145,31 @@ public final class UsageHistoryWalker {
     }
 
     /**
-     * Every commit of {@code range} on its first-parent line that touches {@code state.json},
-     * oldest first ({@code --reverse}). The final {@code Completed} cleanup commit (FR15) appears
-     * here (git log reports deletions of a pathspec too), handled by {@link #readStateAt}
-     * returning {@code null} for it.
-     */
-    private List<String> stateTouchingCommits(Path cloneDir, String range) {
-        // GitReadGate.answered: an interrupted `git log` would otherwise hand back a prefix of the
-        // commit list — a report silently missing its newest rounds.
-        GitCommandResult log = GitReadGate.answered(
-                range,
-                "log",
-                runner.run(
-                        cloneDir, "log", "--first-parent", "--reverse", "--format=%H", range, "--", STATE_JSON_PATH));
-        if (log.exitCode() != 0) {
-            // The whole branch's usage report silently becomes empty otherwise (FR5).
-            // throwable-not-subject: git reported a status, not a thrown fault.
-            UsageHistoryWalker.log.warn(
-                    OperatorEvent.USAGE_HISTORY_LISTING_FAILED.head()
-                            + "usage: could not list the state-touching commits of {} (git exited {}); the report will be"
-                            + " empty: {}",
-                    range,
-                    log.exitCode(),
-                    log.stderr().forLog());
-            return List.of();
-        }
-        // @UntrustedParser warrant (design D11): --format=%H prints object ids, one per line, and
-        //     each is used only as a revision argument to the reads below.
-        return log.stdout()
-                .forParsing()
-                .lines()
-                .filter(UsageHistoryWalker::isNonBlank)
-                .toList();
-    }
-
-    /**
-     * {@code @DoNotMutate}, provably equivalent: a blank "commit hash" that slipped past this filter
-     * fails {@link #readStateAt}'s {@code git show} and contributes no row either way
-     * ({@code UsageHistoryWalkerEdgeCasesSpec}'s blank-line feature documents it).
-     */
-    @DoNotMutate
-    private static boolean isNonBlank(String line) {
-        return !line.isBlank();
-    }
-
-    /**
      * Reads {@code state.json} at {@code commit}, or {@code null} when it is absent there (the
      * cleanup commit, FR15) or unreadable, which is warned about and skipped (FR16 of
      * harden-task-branch-contract).
      */
     private @Nullable StateJsonDto readStateAt(Path cloneDir, String commit) {
-        // GitReadGate.answered: an interrupted `git show` would otherwise read as the absent-state
-        // case, silently dropping this commit's rounds.
-        GitCommandResult show =
-                GitReadGate.answered(commit, "show", runner.run(cloneDir, "show", commit + ":" + STATE_JSON_PATH));
-        if (show.exitCode() != 0) {
-            // DEBUG, not WARN: this IS the normal outcome being classified — the cleanup commit
-            // (FR15) deletes state.json, so a path-filtered log entry with nothing to show is
-            // expected on every completed branch (`.claude/rules/logging.md`).
-            // throwable-not-subject: the absence is the classification; git threw nothing.
-            log.debug("usage: commit {} carries no {} (the cleanup commit reads this way)", commit, STATE_JSON_PATH);
-            return null;
-        }
-        try {
-            return StateJsonMapper.readDto(show.stdout());
-        } catch (RuntimeException failure) {
-            log.warn(
-                    OperatorEvent.USAGE_HISTORY_COMMIT_UNREADABLE.head()
-                            + "usage: skipping commit {} — its {} could not be read",
-                    commit,
-                    STATE_JSON_PATH,
-                    failure);
-            return null;
-        }
+        return switch (walk.stateAt(cloneDir, commit)) {
+            case TaskStateWalk.StateAt.Present(StateJsonDto state) -> state;
+            case TaskStateWalk.StateAt.Absent() -> {
+                // DEBUG, not WARN: this IS the normal outcome being classified — the cleanup commit
+                // (FR15) deletes state.json, so a path-filtered log entry with nothing to show is
+                // expected on every completed branch (`.claude/rules/logging.md`).
+                // throwable-not-subject: the absence is the classification; git threw nothing.
+                log.debug(
+                        "usage: commit {} carries no {} (the cleanup commit reads this way)", commit, STATE_JSON_PATH);
+                yield null;
+            }
+            case TaskStateWalk.StateAt.Unreadable(RuntimeException failure) -> {
+                log.warn(
+                        OperatorEvent.USAGE_HISTORY_COMMIT_UNREADABLE.head()
+                                + "usage: skipping commit {} — its {} could not be read",
+                        commit,
+                        STATE_JSON_PATH,
+                        failure);
+                yield null;
+            }
+        };
     }
 }

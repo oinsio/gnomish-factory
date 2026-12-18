@@ -295,41 +295,88 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         ex.message.contains('gnomish/T-1')
     }
 
-    // FR17 of harden-task-branch-contract — the half its ordering sibling cannot see. A kept box
-    //     holds a clone taken before the park, and it is stopped, not disposed: it can never learn
-    //     of a commit the factory lands afterwards. TakeContainerResumeRoutingSpec asserts the
-    //     resume side of that ("dispose the kept box BEFORE the decision commit"); nothing asserted
-    //     the other side, that until the dispose happens nothing lands at all. Both halves are
-    //     needed — an ordering rule on resume is worthless if the park window itself moves the tip,
-    //     and a spec that only mocks the repository could not tell, since the property is about the
-    //     real branch. So this one drives the real bare-objects writer and reads the ref.
-    // Scenario: sandbox/execution-environment / No factory commit lands behind a kept box's back
-    def "FR17: the branch tip stands still while a kept box survives the park"() {
-        given: 'a created task and a materialized box, about to be parked and kept'
+    // FR17, NFR-R3 of model-task-run-aggregate (design D20): a kept box is never started again and
+    //     no commit of a box enters the branch, so a factory commit may land while it is kept. The
+    //     park lands its two commits and keeps the box; the return's lifecycle commit lands above
+    //     them with the box still kept, guard included; only the settlement after that commit
+    //     removes it. Driven over the real bare-objects writer and the ref, since the order is a
+    //     property of the real branch a mocked repository could not show.
+    def "FR17, D20: the return's commit lands while the kept box survives, and the settlement after it removes the box"() {
+        given: 'a created task whose round box an earlier process kept'
         def support = support()
         createTask(support)
-        support.roundBox().first(TestLaws.empty())
+        docker.objects.plant(KEY, 'gnomish-box-t-1-old1', 'gnomish-guard-t-1-old1', 'gnomish-vol-t-1-old1', 'gnomish-net-t-1-old1')
         def beforePark = tipOfTaskBranch()
 
-        when: 'the park lands its durable intent, then its receipt, and the box is kept'
+        when: 'the park lands its durable intent, then its receipt'
         support.recordPark(new TaskOutcome.Paused(StartStates.at('build'), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
-        def afterIntent = tipOfTaskBranch()
         support.confirmTerminalWrite()
-        def afterReceipt = tipOfTaskBranch()
-        support.keepStopped()
+        def afterPark = tipOfTaskBranch()
 
-        then: 'the park moved the tip exactly twice — the intent commit, then the receipt commit'
-        afterIntent != beforePark
-        afterReceipt != afterIntent
+        and: 'the return lands its commit while the box is kept'
+        support.taskRepository().resumeFrom('T-1', StartStates.at('build'))
+        def afterReturn = tipOfTaskBranch()
+        def keptAtTheWrite = docker.objects.of(KEY)
 
-        and: 'keeping the box moved it no further'
-        tipOfTaskBranch() == afterReceipt
-
-        and: 'and those two commits are the park record itself — no work rode the window'
+        then: 'the park record, then the return, each one commit'
         subjectsSince(beforePark) == [
+            'gnomish: task resumed',
             'gnomish: task write-confirmed',
             'gnomish: task paused'
         ]
+        afterReturn != afterPark
+
+        and: 'the box was still kept when the return landed'
+        keptAtTheWrite.containsAll([
+            'gnomish-box-t-1-old1',
+            'gnomish-guard-t-1-old1'
+        ])
+
+        when: 'the continuation settles the box after the commit'
+        support.salvageLeftovers('T-1')
+
+        then: 'no commit lands for a box that owes nothing, and the box is gone'
+        tipOfTaskBranch() == afterReturn
+        docker.objects.of(KEY).isEmpty()
+    }
+
+    // D20 of model-task-run-aggregate, the first premise: the box of a round that closed owes the
+    //     branch nothing, because the round's closing commit took the box's HEAD (SalvageImport owes
+    //     nothing when the branch contains it). So its salvage over a tip a return moved above that
+    //     round lands no commit, and the box is disposed.
+    def "D20 premise: a salvage over the kept box of a round that closed lands no commit and disposes the box"() {
+        given: 'a round closed on the branch, its box kept with the HEAD that round closed on'
+        def support = support()
+        createTask(support)
+        def parked = StartStates.at('build').recordQualityFailure(AttemptRecords.of(0,
+                AttemptRecord.Result.QUALITY_FAILURE, Instant.parse('2026-08-19T09:00:00Z'), [], ExecutorUsage.none(), [],
+                Stop.none()), ExecutorVersions.none())
+        commitState(StateJsonMapper.toDto(parked))
+        def roundClose = tipOfTaskBranch()
+        docker.harvestedHead = { String branch -> roundClose }
+        docker.objects.plant(KEY, 'gnomish-box-t-1-old1', 'gnomish-guard-t-1-old1', 'gnomish-vol-t-1-old1', 'gnomish-net-t-1-old1')
+
+        and: 'the park of that round, and the return that consumed it, landed while the box was kept'
+        support.recordPark(new TaskOutcome.Escalated(parked, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
+        support.taskRepository().resumeFrom('T-1', parked.resumed())
+        def resumed = tipOfTaskBranch()
+
+        when:
+        support.salvageLeftovers('T-1')
+
+        then: 'the salvage ran over the box\'s volume'
+        docker.starts.any {
+            it.first() == 'exec' && it.contains(ServiceCommitMessages.salvage())
+        }
+
+        and: 'it landed no commit: the tip is still the resumed commit'
+        tipOfTaskBranch() == resumed
+        subjectsSince(roundClose).every {
+            it != ServiceCommitMessages.salvage()
+        }
+
+        and: 'the box is disposed'
+        docker.objects.of(KEY).isEmpty()
     }
 
     /** The task branch tip, as the fleet sees it. */

@@ -119,17 +119,21 @@ class ContainerResumePreparationSpec extends Specification {
         1 * support.salvageLeftovers('PROJ-1')
     }
 
-    // FR18: past the pipeline's end there is no stage, so nothing is reattached and nothing salvaged.
-    def "at the pipeline end reattaches nothing and salvages nothing"() {
+    // FR18: past the pipeline's end there is no stage, so nothing is reattached and nothing
+    //     salvaged: no round is left whose work a salvage would join. FR17 of
+    //     model-task-run-aggregate (design D20, amended): the kept box still goes, its guard read and
+    //     its unreported denials recorded — `run`'s completion disposes only a box the run created,
+    //     and an approval of the last gate created none.
+    def "at the pipeline end disposes the kept boxes with no salvage, reattaching nothing"() {
         when:
         def pending = ContainerResumePreparation.prepare(support, false, new Position.PipelineEnd(), 'PROJ-1')
 
         then:
         1 * support.pendingVerification() >> Optional.empty()
+        1 * support.disposeExistingEnvironment()
         0 * support.firstBox(_)
         0 * support.salvageLeftovers(_)
         0 * support.releaseLeftovers()
-        0 * support.disposeExistingEnvironment()
         pending == null
     }
 
@@ -147,6 +151,7 @@ class ContainerResumePreparationSpec extends Specification {
         0 * support.firstBox(_)
         0 * support.salvageLeftovers(_)
         0 * support.releaseLeftovers()
+        0 * support.disposeExistingEnvironment()
         pending.is(recorded)
     }
 }

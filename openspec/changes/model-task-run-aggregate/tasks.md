@@ -170,7 +170,7 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       changes". Verify: that spec; `GitTaskRepositorySpec`, `GitObjectsTaskRepositorySpec` and their
       `ApproveCheckpoint`, `ResumeFrom` and `ConsumedRequest` siblings unchanged and green;
       `pitestVerifyAllKilled -PpitScope=` the three classes.
-- [ ] 9.1a Settle the kept box after the write (D20; FR17, NFR-R3). First assert the three
+- [x] 9.1a Settle the kept box after the write (D20; FR17, NFR-R3). First assert the three
       premises of D20 as features, and stop and report under `.claude/rules/spec-mismatch.md` if
       the first or the second fails. In `ContainerRunSupportSpec`: a salvage over the kept box of
       a round that closed lands no commit and disposes the box. In `KeptGuardDenialsStepSpec`: a
@@ -229,7 +229,7 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       `ContainerResumeEscalationSpec`, `TipRecordedDenialsSpec`, `KeptGuardDenialsKillPointSpec`,
       and `TransitionKillPointSpec`, which runs `ApprovalKillPoints`, `DecisionKillPoints` and
       `ResumedKillPoints`; `pitestVerifyAllKilled -PpitScope=` the classes changed.
-- [ ] 9.2 Move the returns to `apply` (D8, D17 as amended). `A/EscalationResume.java:71-117`:
+- [x] 9.2 Move the returns to `apply` (D8, D17 as amended). `A/EscalationResume.java:71-117`:
       `decide` and `land` become one method, `resume(TaskRepository repository,
       TaskOutcome.Escalated escalated, @Nullable String decision)`. It keeps its
       `PipelineMismatch` test, applies `ReturnWithReply` or `ReturnWithoutReply`, and switches

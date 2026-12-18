@@ -2,8 +2,10 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.git.RecordedRoundsRead;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
+import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.app.take.ParkLanding;
 import com.github.oinsio.gnomish.app.take.ParkTransition;
+import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.app.take.TakeResult;
 import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
@@ -168,15 +170,15 @@ record TakeLoadedBranchRoutes<B extends ResumedBranch>(
 
     /**
      * A recorded outcome is routed through the decision dialog only when it is a genuine
-     * ESCALATION-kind park: an {@code Escalated} outcome whose report is AttemptsExhausted,
-     * DecisionNeeded or BudgetExhausted (design D3; FR7 of define-executor-contract).
+     * ESCALATION-kind park: an {@code Escalated} outcome whose last escalation has the park reason
+     * {@link ParkReason#ESCALATION}, which {@link TakeOutcomeMapper#parkReason} alone gives (design
+     * D3 of add-tracker-port; D8, D12 of model-task-run-aggregate).
      *
      * <p>Package-private so the predicate is unit-testable over the full outcome/report matrix.
      */
     static boolean isEscalationDecision(@Nullable RecordedOutcome outcome, @Nullable EscalationReport lastEscalation) {
         return outcome instanceof RecordedOutcome.Escalated
-                && (lastEscalation instanceof EscalationReport.AttemptsExhausted
-                        || lastEscalation instanceof EscalationReport.DecisionNeeded
-                        || lastEscalation instanceof EscalationReport.BudgetExhausted);
+                && lastEscalation != null
+                && TakeOutcomeMapper.parkReason(lastEscalation) == ParkReason.ESCALATION;
     }
 }

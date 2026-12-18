@@ -67,7 +67,9 @@ final class LifecycleWrite {
          *
          * @param change the {@link RunChange.Applied} answer
          * @param before the run the write read, for the line of {@link #landed}
-         * @param taskJson the serialized {@code task.json} to commit
+         * @param taskDocument the serialized {@code task.json} to commit, a String the write composed
+         *     itself (named apart from the tip read's {@code taskJson} carrier, so the bare accessor
+         *     name stays evidence for the untrusted-text sink scan)
          * @param state the {@code state.json} to commit beside it, with the removal of the consumed
          *     requests under {@code decisions/}; {@code null} for an outcome event, which lands
          *     {@code task.json} alone
@@ -76,7 +78,7 @@ final class LifecycleWrite {
         record Land(
                 RunChange.Applied change,
                 TaskRun before,
-                String taskJson,
+                String taskDocument,
                 @Nullable TaskState state,
                 TaskLifecycleEvent event)
                 implements Decided {}

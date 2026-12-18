@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
+import com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException
+import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
@@ -18,7 +20,10 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
@@ -35,8 +40,9 @@ import spock.lang.Specification
  * does, through the same {@code EscalationResume} and with no prompt (UX2; FR3, FR4, FR5, FR9 of
  * make-run-headless), but the interrupted-visit case has an extra sandbox-specific decision: a
  * snapshot commit that {@code state.json} never recorded is an interrupted VERIFICATION, so the
- * round is already complete on the branch and must not be salvaged over — and both resume arms that
- * continue dispose the kept box first, since its clone is behind the park commit.
+ * round is already complete on the branch and must not be salvaged over — and every arm that
+ * continues lands its lifecycle commit first and settles the kept box after it, through the one
+ * preparation (design D20 of model-task-run-aggregate).
  *
  * <p>Driven through ports only (design D13(c) of split-into-modules): {@code SandboxRunSupport} and
  * its factory are interfaces, so no container is ever started. The console is never read (FR6).
@@ -75,6 +81,21 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
 
     /** Every law binding the resumed chain assembled with, in order (FR12 of add-base-ref-resolution). */
     List lawBindings = []
+
+    /** The run the last applied write landed, read by the features that assert what it carried. */
+    TaskRun landed
+
+    /**
+     * The answer of the write over the branch as the spec records it — the task run's own, as the
+     * lifecycle write gives it (design D17 of model-task-run-aggregate) — keeping an applied run.
+     */
+    private RunChange written(String taskId, RunCommand command) {
+        def answer = RunRepositoryDouble.answer(record.run(recordedState), taskId, command)
+        if (answer instanceof RunChange.Applied) {
+            landed = (answer as RunChange.Applied).run()
+        }
+        answer
+    }
 
     /** Resumes PROJ-1 with the given {@code --decision} ({@code null} for none). */
     private String resume(String decision = null, boolean discardWork = false) {
@@ -177,11 +198,13 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
     }
 
     // FR1, FR4, FR11 of make-checkpoint-gate-durable: a tip held at a gate takes the checkpoint arm
-    // whatever the outcome says, as on the host path — the kept box is disposed rather than
-    // reattached and salvaged, then the approval lands factory-side as one commit and the engine
-    // continues from the approved state (the pipeline end of a one-stage pipeline). The
-    // reattach-for-the-gate's-stage rule lives on in the take path (TakeContainerResumeRoutingSpec).
-    def "approves a tip at a gate in one commit after disposing the kept box when its outcome is #label"() {
+    // whatever the outcome says, as on the host path — the approval lands factory-side as one
+    // commit and the engine continues from the approved state (the pipeline end of a one-stage
+    // pipeline). FR17 of model-task-run-aggregate (design D20): the kept box is settled after the
+    // commit, by the preparation; past the pipeline's end it is disposed with no salvage, since
+    // `run`'s completion disposes only a box the run created.
+    // Scenario: sandbox/execution-environment / An approval of the last gate removes the kept box
+    def "approves a tip at a gate in one commit, then removes the kept box with no salvage, when its outcome is #label"() {
         given:
         record = recorded == null ? freshRecord() : recordWith(recorded, report)
         recordedState = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
@@ -189,15 +212,17 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         when:
         resume()
 
-        then: 'the kept box goes first: its clone cannot learn of the approval'
-        1 * support.disposeExistingEnvironment()
-
-        then: 'one approval commit: the tip\'s gate and the state past it'
+        then: 'one approval commit first: the tip\'s gate and the state past it'
         1 * taskRepository.approveCheckpoint('PROJ-1', new Position.AwaitingApproval('build'), {
             it.position() == new Position.PipelineEnd()
         })
-        0 * taskRepository.resumeFrom(_, _)
-        0 * taskRepository.appendDecision(_, _, _)
+        0 * taskRepository.apply(*_)
+
+        then: 'then the kept box goes, before the task completes'
+        1 * support.disposeExistingEnvironment()
+
+        then:
+        1 * support.completeAndDispose(_ as TaskOutcome.Completed)
 
         and: 'no reattach, no salvage, no re-park'
         0 * support.firstBox(_)
@@ -276,11 +301,12 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
     }
 
     // FR25, D19; FR3 of make-run-headless: outcome `escalated` with --decision is committed
-    // FACTORY-SIDE over bare objects — before any environment materializes — so the in-box clone
-    // contains the decision from the start; the kept box goes first, since its clone is behind.
+    // FACTORY-SIDE over bare objects — before any environment materializes — so the first box
+    // contains the decision from the start. FR17 of model-task-run-aggregate (design D20): the kept
+    // box is settled after the decision commit, by the preparation, and before the first round.
     // Scenario: git/git-task-persistence / Decision commit precedes materialization
-    // Scenario: sandbox/execution-environment / Escalated-container resume disposes before deciding
-    def "commits a --decision factory-side after disposing the kept box and before the environment materializes"() {
+    // Scenario: sandbox/execution-environment / A continued task settles its kept box before its first round
+    def "commits a --decision factory-side, then settles the kept box, before the environment materializes"() {
         given:
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which database?'), [
             UntrustedText.agent('postgres'),
@@ -291,15 +317,16 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         when:
         resume('use postgres')
 
-        then: 'the kept box that carried the park goes first: its clone cannot learn of the commits that follow'
-        1 * support.disposeExistingEnvironment()
+        then: 'the decision commit lands first'
+        1 * taskRepository.apply('PROJ-1', {
+            it instanceof RunCommand.ReturnWithReply && it.decision().body() == 'use postgres' &&
+            it.decision().author() == 'operator' && it.decision().stage() == 'build'
+        }) >> { String id, RunCommand command -> written(id, command) }
+        landed.state().attemptsUsed() == 0
 
-        then:
-        1 * taskRepository.appendDecision('PROJ-1', {
-            it.body() == 'use postgres' && it.author() == 'operator' && it.stage() == 'build'
-        }, {
-            it.attemptsUsed() == 0
-        })
+        then: 'then the kept box is settled, salvaged and removed'
+        1 * support.salvageLeftovers('PROJ-1')
+        0 * support.disposeExistingEnvironment()
 
         then: 'and only then does the environment come up'
         1 * support.sweepOrphans()
@@ -308,7 +335,9 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
 
     // FR4 of make-run-headless: no --decision over an AttemptsExhausted park appends no decision, so
     // the decision history stays truthful; FR7 of make-checkpoint-gate-durable: the reset lands as
-    // the one resumed commit, factory-side, after the kept box is disposed and before any round.
+    // the one resumed commit, factory-side, before any round; the kept box is settled after it
+    // (design D20 of model-task-run-aggregate).
+    // Scenario: sandbox/execution-environment / A continued task settles its kept box before its first round
     def "lands the resumed commit, appending no decision, when an escalated task is resumed without --decision"() {
         given:
         def report = new EscalationReport.AttemptsExhausted(3)
@@ -319,13 +348,17 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         resume()
 
         then:
-        1 * support.disposeExistingEnvironment()
-
-        then:
-        1 * taskRepository.resumeFrom('PROJ-1', {
-            it.attemptsUsed() == 0 && it.position() == new Position.AtStage('build')
+        1 * taskRepository.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state().attemptsUsed() == 0 && landed.state().position() == new Position.AtStage('build')
+        0 * taskRepository.apply(_, {
+            it instanceof RunCommand.ReturnWithReply
         })
-        0 * taskRepository.appendDecision(_, _, _)
+
+        then: 'the kept box is settled after the commit'
+        1 * support.salvageLeftovers('PROJ-1')
+        0 * support.disposeExistingEnvironment()
 
         then:
         1 * support.sweepOrphans()
@@ -351,7 +384,11 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
             it.contains('which database?') && it.contains(CLONE_DIR.toString())
         }
 
-        and:
+        and: 'the return is asked of the write, which lands nothing for a question still asked'
+        1 * taskRepository.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed == null
         executor.requests.isEmpty()
         0 * taskRepository._
         0 * support.disposeExistingEnvironment()
@@ -375,26 +412,95 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
     // UX2; FR5 of make-run-headless; FR7 of make-checkpoint-gate-durable: a legacy `paused` outcome
     // recorded past its stage holds no gate, so it is consumed by the resumed commit — state kept as
     // recorded — and continues as the host path does: no checkpoint line, no prompt, no decision.
-    def "consumes a legacy pause recorded past its stage with the resumed commit, disposing the kept box first"() {
+    def "consumes a legacy pause recorded past its stage with the resumed commit, then settles the kept box"() {
         given:
         record = recordWith(new RecordedOutcome.Paused('build'))
 
         when:
         resume()
 
-        then: 'the kept box\'s clone is behind the park commit: it goes before the factory-side commit'
-        1 * support.disposeExistingEnvironment()
-
-        then:
-        1 * taskRepository.resumeFrom('PROJ-1', StartStates.at('build'))
+        then: 'the resumed commit lands first'
+        1 * taskRepository.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state() == StartStates.at('build')
         0 * taskRepository.approveCheckpoint(_, _, _)
-        0 * taskRepository.appendDecision(_, _, _)
+        0 * taskRepository.apply(_, {
+            it instanceof RunCommand.ReturnWithReply
+        })
+
+        then: 'then the kept box is settled'
+        1 * support.salvageLeftovers('PROJ-1')
+        0 * support.disposeExistingEnvironment()
 
         and:
         !console.printed.any {
             it.contains(TerminalOutcomeRender.checkpointLine('build'))
         }
         executor.requests.size() == 1
+    }
+
+    // FR17 of model-task-run-aggregate (design D20): an executor that could not run escalates with
+    //     no round recorded, so the box of that round may hold work no commit took. The return lands
+    //     its resumed commit first, and the preparation salvages the box above it.
+    // Scenario: sandbox/execution-environment / A return after a round that did not close salvages its box
+    def "a return after a cannot-execute park lands the resumed commit, then salvages the kept box above it"() {
+        given:
+        def report = new EscalationReport.CannotExecute(UntrustedText.agent('the executor timed out'), [])
+        record = recordWith(new RecordedOutcome.Escalated(report), report)
+
+        when:
+        resume()
+
+        then: 'the resumed commit lands first'
+        1 * taskRepository.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state().position() == new Position.AtStage('build')
+
+        then: 'then the salvage of the box, whose commit stands on it'
+        1 * support.salvageLeftovers('PROJ-1')
+        0 * support.disposeExistingEnvironment()
+
+        then: 'and only then the first round'
+        1 * support.sweepOrphans()
+        executor.requests.size() == 1
+    }
+
+    // FR17 of model-task-run-aggregate (design D20): a write that refuses has no continuation, so
+    //     the box stays as it was, guard included: nothing settles it, nothing disposes it.
+    // Scenario: sandbox/execution-environment / A refused event keeps the box
+    def "a refused #event writes nothing and leaves the kept box untouched"() {
+        given:
+        def report = new EscalationReport.AttemptsExhausted(3)
+        if (event == 'approval') {
+            record = recordWith(new RecordedOutcome.Paused('build'))
+            recordedState = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+            taskRepository.approveCheckpoint(*_) >> {
+                throw new CheckpointApprovalRefusedException('PROJ-1', new Position.AwaitingApproval('build'), new Position.AtStage('build'))
+            }
+        } else {
+            record = recordWith(new RecordedOutcome.Escalated(report), report)
+            taskRepository.apply(*_) >> {
+                throw new ResumedWriteRefusedException('PROJ-1')
+            }
+        }
+
+        when:
+        resume()
+
+        then:
+        thrown(refusal)
+        0 * support.disposeExistingEnvironment()
+        0 * support.salvageLeftovers(_)
+        0 * support.releaseLeftovers()
+        0 * support.sweepOrphans()
+        executor.requests.isEmpty()
+
+        where:
+        event | refusal
+        'approval' | CheckpointApprovalRefusedException
+        'return' | ResumedWriteRefusedException
     }
 
     // FR9 of make-run-headless: a --decision over any recorded outcome but `escalated` is a usage

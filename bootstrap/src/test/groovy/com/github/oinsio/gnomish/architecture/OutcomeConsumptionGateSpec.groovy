@@ -14,19 +14,18 @@ import spock.lang.Specification
  * again on the next pickup). The transitions compile anywhere and pass any component spec, so this
  * scan keeps them where the hand-off to a writer is visible.
  *
- * <p>Required, by file, each asserted reached: the declarations ({@code TaskState}) and the call
- * sites that hand the reset state to a writer — {@code EscalationResume.decide}, whose result the
- * two {@code run} continuations land through {@code EscalationResume.land} ({@code appendDecision}
- * or {@code resumeFrom}), {@code TakeDecisionResume}, whose four resets go to {@code
- * mechanics.resumeFrom} or {@code mechanics.appendDecision}, and {@code DecisionTransition}, whose
- * arbiter decision goes to {@code DecisionRound.record}.
+ * <p>Required, by file, each asserted reached: the declarations ({@code TaskState}); {@code
+ * TaskRun}, whose {@code handle} is the owner of the visit-opening transitions by design D12 of
+ * model-task-run-aggregate (row "{@code TaskState}, visit-opening transitions") and whose answer
+ * {@code LifecycleWrite} lands for both task repositories (D20); and, until task 9.3 moves it to
+ * the run, the one old call site that hands the reset state to a writer: {@code
+ * DecisionTransition}, whose arbiter decision goes to {@code DecisionRound.record}. Task 9.2 moved
+ * the returns of {@code EscalationResume} and {@code TakeDecisionResume} to {@code apply}, so
+ * neither names a transition any more, and neither may again.
  *
- * <p>Permitted but not required: the two {@code ResumeMechanics} implementations. Task 5.2 of
- * make-checkpoint-gate-durable names them as owners of the hand-off, and a reset placed there would
- * sit beside the writer it feeds, but today they receive the reset state from {@code
- * TakeDecisionResume} and compute none — so they cannot be asserted reached. Also permitted: the
- * two readers of the {@code decided()} accessor of {@code DecisionCapReached} and its wire form, a
- * different method of the same name that the token cannot tell apart.
+ * <p>Permitted but not required: the two readers of the {@code decided()} accessor of {@code
+ * DecisionCapReached} and its wire form, a different method of the same name that the token cannot
+ * tell apart.
  *
  * <p>Detection is a zero-argument call or a method reference of {@code decided} or {@code resumed}
  * in code, comments stripped — a call ({@code .decided()}), a method reference ({@code
@@ -43,16 +42,14 @@ class OutcomeConsumptionGateSpec extends Specification {
     /** Files that must name a reset transition, each with why. */
     private static final Map<String, String> REQUIRED = [
         ('domain/src/main/java/com/github/oinsio/gnomish/domain/engine/TaskState.java'): 'the declarations',
-        ('application/src/main/java/com/github/oinsio/gnomish/app/EscalationResume.java'): 'run: decide resets, land writes through appendDecision or resumeFrom',
-        ('application/src/main/java/com/github/oinsio/gnomish/app/TakeDecisionResume.java'): 'take: every reset goes to mechanics.resumeFrom or mechanics.appendDecision',
+        // D12, D20 of model-task-run-aggregate: TaskRun.handle owns the visit-opening transitions
+        ('domain/src/main/java/com/github/oinsio/gnomish/domain/engine/TaskRun.java'): 'handle: the owner; its answer is landed by LifecycleWrite, one commit',
         // D7, D12 of add-decision-arbiter: the arbiter's decision lands with its reset in one write
         ('domain/src/main/java/com/github/oinsio/gnomish/domain/engine/DecisionTransition.java'): 'engine: a decided consult\'s reset goes to DecisionRound.record, the consult\'s appendDecision',
     ]
 
     /** Files that may name it without being required to. */
     private static final Map<String, String> PERMITTED = [
-        ('application/src/main/java/com/github/oinsio/gnomish/app/HostResumeMechanics.java'): 'host ResumeMechanics: wraps resumeFrom/appendDecision; receives the reset state today',
-        ('application/src/main/java/com/github/oinsio/gnomish/app/ContainerResumeMechanics.java'): 'container ResumeMechanics: wraps resumeFrom/appendDecision; receives the reset state today',
         ('application/src/main/java/com/github/oinsio/gnomish/app/DecisionNeededRender.java'): 'reads DecisionCapReached.decided(), the cap\'s decided consults, not the transition',
         ('adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/state/SpentCapMapper.java'): 'maps DecisionCapReached.decided() and its DTO\'s decided(), not the transition',
     ]

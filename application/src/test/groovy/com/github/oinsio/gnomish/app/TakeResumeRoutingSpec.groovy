@@ -30,8 +30,11 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
@@ -111,6 +114,27 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         store.taskRepository(_) >> lifecycleStore
         store.attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
         store.readRecordedState(_, _) >> { stateRead.call() }
+        // Design D17 of model-task-run-aggregate: the lifecycle write answers each event with the
+        // task run's own answer over the tip it reads.
+        lifecycleStore.apply(_, _) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+    }
+
+    /** The run the last applied write landed, read by the features that assert what it carried. */
+    TaskRun landed
+
+    /**
+     * The answer of the write over the tip — the task record and state the stubs read — as the
+     * lifecycle write gives it, keeping an applied run.
+     */
+    private RunChange written(String taskId, RunCommand command) {
+        def record = store.readTaskRecord(CLONE_DIR, taskId).orElseThrow()
+        def answer = RunRepositoryDouble.answer(record.run(stateRead.call().orElseThrow()), taskId, command)
+        if (answer instanceof RunChange.Applied) {
+            landed = (answer as RunChange.Applied).run()
+        }
+        answer
     }
 
     private TaskGit git() {
@@ -244,7 +268,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         1 * lifecycleStore.approveCheckpoint('PROJ-1', new Position.AwaitingApproval('build'), {
             it.position() == new Position.PipelineEnd() && it.attempts() == recordedState.attempts()
         })
-        0 * lifecycleStore.resumeFrom(*_)
+        0 * lifecycleStore.apply(*_)
         0 * tracker.park(_, _, _)
         1 * tracker.finish(REF, _)
         result instanceof TakeResult.Delivered
@@ -270,7 +294,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         1 * tracker.park(REF, ParkReason.CHECKPOINT, _)
         1 * lifecycleStore.confirmTerminalWrite('PROJ-1')
         0 * lifecycleStore.approveCheckpoint(*_)
-        0 * lifecycleStore.resumeFrom(*_)
+        0 * lifecycleStore.apply(*_)
         0 * tracker.finish(*_)
         result instanceof TakeResult.AwaitingHuman
         executor.requests.isEmpty()
@@ -349,7 +373,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         1 * tracker.acknowledgeDecision(REF, inert('use postgres'))
 
         and: 'nothing else is repeated — no decision is appended a second time'
-        0 * lifecycleStore.appendDecision(_, _, _)
+        0 * lifecycleStore.apply(_, {
+            it instanceof RunCommand.ReturnWithReply
+        })
         result instanceof TakeResult.Delivered
     }
 
@@ -390,7 +416,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         result instanceof TakeResult.Delivered
 
         and: 'the decision on the branch is neither appended nor acknowledged again'
-        0 * lifecycleStore.appendDecision(_, _, _)
+        0 * lifecycleStore.apply(_, {
+            it instanceof RunCommand.ReturnWithReply
+        })
         0 * tracker.acknowledgeDecision(_, _)
 
         where:
@@ -421,9 +449,10 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
             new HumanReply('use postgres', NOW),
         ]
         1 * tracker.acknowledgeDecision(REF, inert('use postgres'))
-        1 * lifecycleStore.appendDecision('PROJ-1', {
-            it.body() == 'use postgres' && it.author() == 'tracker'
-        }, _)
+        1 * lifecycleStore.apply('PROJ-1', {
+            it instanceof RunCommand.ReturnWithReply && it.decision().body() == 'use postgres' &&
+            it.decision().author() == 'tracker'
+        }) >> { String id, RunCommand command -> written(id, command) }
 
         and:
         result instanceof TakeResult.Delivered
@@ -443,11 +472,16 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         then:
         1 * tracker.collectDecisions(REF) >> []
         0 * tracker.park(_, _, _)
-        0 * lifecycleStore.appendDecision(_, _, _)
+        0 * lifecycleStore.apply(_, {
+            it instanceof RunCommand.ReturnWithReply
+        })
         result instanceof TakeResult.Delivered
 
         and: 'FR7 of make-checkpoint-gate-durable: the reset lands through the resumed write first'
-        1 * lifecycleStore.resumeFrom('PROJ-1', recordedState.resumed())
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state() == recordedState.resumed()
 
         where:
         report << [
@@ -469,7 +503,10 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         def result = resume(resumeChain())
 
         then:
-        1 * lifecycleStore.resumeFrom('PROJ-1', recordedState.resumed())
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state() == recordedState.resumed()
         0 * tracker.collectDecisions(_)
         1 * tracker.finish(REF, _)
         result instanceof TakeResult.Delivered
@@ -543,9 +580,9 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         1 * tracker.collectDecisions(REF) >> [
             new HumanReply('use postgres', NOW)
         ]
-        1 * lifecycleStore.appendDecision('PROJ-1', {
-            it.stage() == expectedStage
-        }, _)
+        1 * lifecycleStore.apply('PROJ-1', {
+            it instanceof RunCommand.ReturnWithReply && it.decision().stage() == expectedStage
+        }) >> { String id, RunCommand command -> written(id, command) }
 
         where:
         finalState || expectedStage

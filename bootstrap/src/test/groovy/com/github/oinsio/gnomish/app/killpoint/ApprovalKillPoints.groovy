@@ -52,6 +52,18 @@ final class ApprovalKillPoints {
                 converged: 'Delivered')
     }
 
+    /**
+     * The container row with the gate round's box kept (D20 of model-task-run-aggregate): the
+     * approval lands while the box stands, and the real take after the kill settles it at the
+     * pipeline's end — its guard's unreported denial recorded once, the box removed — before the
+     * delivery, with no agent round.
+     *
+     * @param worldFor {@code (PipelineDefinition) -> TakeKillPointWorld}: a fresh claimed container task
+     */
+    static KillPointTransition keptBox(Closure worldFor) {
+        KeptBoxRows.extend(transition('container', worldFor), false)
+    }
+
     /** The premise: the gate's round, its park delivered and receipted, then the human's return. */
     private static TakeKillPointWorld returnedGate(TakeKillPointWorld world) {
         world.roundCommit(GateKillPoints.gated())

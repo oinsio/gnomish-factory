@@ -3,12 +3,15 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
+import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
@@ -17,10 +20,12 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 /**
  * FR9, FR12, D3 of add-tracker-port (task 5.6): {@link TakeResumeRunner#appendDecision} followed by
  * {@link TakeResumeRunner#resumeDecided} — the already-collected human reply is appended through
- * {@code GitTaskRepository#appendDecision} (resetting {@code outcome} to null in the same durable
- * write, FR12), the attempt counter is reset to 0 with an empty attempt history (mirroring {@code
- * EscalationResume#decide}'s exact formula), and the engine then runs exactly once
- * with no console dialog. The two are separate calls because the tracker acknowledge belongs
+ * the return with a reply the git task repository applies (resetting {@code outcome} to null in the
+ * same durable write, FR12), the attempt counter is reset to 0 with an empty attempt history by the
+ * task run inside that write (design D17 of model-task-run-aggregate, as for {@code
+ * EscalationResume#resume}), and the engine then runs exactly once, from the applied run, with no
+ * console dialog. The escalated state each feature records is the state its tip records, since the
+ * write reads the tip. The two are separate calls because the tracker acknowledge belongs
  * between them (FR12 of harden-task-branch-contract).
  */
 class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
@@ -34,21 +39,22 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def taskId = 'PROJ-1'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
-        persistOneRound(taskId, afterRound)
+        def burned = new TaskState(afterRound.position(), 1, [], afterRound.totals(), ExecutorVersions.none())
+        persistOneRound(taskId, burned)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
+        def escalatedState = RoundStates.withRound(burned, new AttemptKey(taskId, 'build', 0))
         repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
 
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
 
         when:
-        def decided = runner.appendDecision(bootstrap, escalatedState, escalatedState.decided(), 'go ahead')
+        def decided = (runner.appendDecision(bootstrap, escalatedState, 'go ahead') as RunChange.Applied).run()
         runner.resumeDecided(
-                resumeOrder(pipeline(), taskId), bootstrap, decided, escalatedState.decided())
+                resumeOrder(pipeline(), taskId), bootstrap, decided.context(), decided.state())
 
         then: 'the answered decision text was committed via GitTaskRepository#appendDecision'
         def historicalTaskJsons = gitOutput(cloneDir, 'log', "gnomish/${taskId}", '--format=%H')
@@ -69,7 +75,7 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
     }
 
     // FR9, D3: the attempt counter is reset to 0 (with an empty attempt history) before the
-    // engine resumes — the same formula EscalationResume#decide applies for a manual-run
+    // engine resumes — the same transition EscalationResume#resume's write applies for a manual-run
     // --decision resume. Proven indirectly: an attempt limit of 1 would otherwise immediately
     // re-escalate as AttemptsExhausted; instead the reset state lets the single-stage pipeline run
     // to completion.
@@ -78,8 +84,9 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def taskId = 'PROJ-2'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
-        persistOneRound(taskId, afterRound)
-        def exhaustedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
+        def burned = new TaskState(afterRound.position(), 1, [], afterRound.totals(), ExecutorVersions.none())
+        persistOneRound(taskId, burned)
+        def exhaustedState = RoundStates.withRound(burned, new AttemptKey(taskId, 'build', 0))
         def report = new EscalationReport.AttemptsExhausted(1)
         repository().recordOutcome(taskId, new TaskOutcome.Escalated(exhaustedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
 
@@ -88,9 +95,9 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def limitOnePipeline = new PipelineDefinition('1', new AutonomyLimits(1), [stage()])
 
         when:
-        def decided = runner.appendDecision(bootstrap, exhaustedState, exhaustedState.decided(), 'try again')
+        def decided = (runner.appendDecision(bootstrap, exhaustedState, 'try again') as RunChange.Applied).run()
         def result = runner.resumeDecided(
-                resumeOrder(limitOnePipeline, taskId), bootstrap, decided, exhaustedState.decided())
+                resumeOrder(limitOnePipeline, taskId), bootstrap, decided.context(), decided.state())
 
         then: 'the run reached completion rather than re-escalating immediately as AttemptsExhausted'
         result instanceof TakeResult.Delivered
@@ -103,8 +110,9 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def taskId = 'PROJ-3'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
-        persistOneRound(taskId, afterRound)
-        def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
+        def burned = new TaskState(afterRound.position(), 1, [], afterRound.totals(), ExecutorVersions.none())
+        persistOneRound(taskId, burned)
+        def escalatedState = RoundStates.withRound(burned, new AttemptKey(taskId, 'build', 0))
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
@@ -115,9 +123,9 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def bootstrap = runner.bootstrap(cloneDir, taskId)
 
         when:
-        def decided = runner.appendDecision(bootstrap, escalatedState, escalatedState.decided(), 'go ahead')
+        def decided = (runner.appendDecision(bootstrap, escalatedState, 'go ahead') as RunChange.Applied).run()
         def result = runner.resumeDecided(
-                resumeOrder(pipeline(), taskId), bootstrap, decided, escalatedState.decided())
+                resumeOrder(pipeline(), taskId), bootstrap, decided.context(), decided.state())
 
         then:
         result instanceof TakeResult.Delivered

@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
+import com.github.oinsio.gnomish.sandbox.environment.ScriptedSandboxDocker
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 
@@ -65,6 +66,9 @@ class TakeKillPointWorld extends KillPointWorld {
 
     /** {@code () -> int}: agent rounds the engine started in this world, pickups included. */
     Closure<Integer> agentRounds
+
+    /** Container only: the scripted docker every box of the world runs on, so a row can plant a kept box. */
+    ScriptedSandboxDocker docker
 
     /** Whether a human answered a landed park by returning the task ({@link #pickUpAfterKill}). */
     boolean humanReturned

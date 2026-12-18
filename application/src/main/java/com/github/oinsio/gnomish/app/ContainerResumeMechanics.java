@@ -2,6 +2,8 @@ package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
 import com.github.oinsio.gnomish.app.take.TakeResult;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
@@ -55,26 +57,21 @@ record ContainerResumeMechanics(TakeContainerResumeRunner resumeRunner, Pipeline
 
     @Override
     public TaskState approveCheckpoint(TakeOrder order, ContainerResumeBootstrap branch) {
-        TaskState gated = readFinalState(branch);
-        var support = branch.support();
-        // The approval is a factory-side commit over bare objects: the kept box cannot learn of it,
-        // so it is disposed first and the next box materializes from a tip that already carries the
-        // approval (FR17, design D12 of harden-task-branch-contract).
+        // No step removes the kept box before this write (design D20 of model-task-run-aggregate):
+        // the continuation that follows it, resumeWithoutDecision, settles the box after the commit.
         return CheckpointApproval.approve(
-                support.taskRepository(),
+                branch.support().taskRepository(),
                 branch.taskId(),
-                gated,
-                order.run().definition(),
-                support::disposeExistingEnvironment);
+                readFinalState(branch),
+                order.run().definition());
     }
 
     @Override
-    public void resumeFrom(TakeOrder order, ContainerResumeBootstrap branch, TaskState reset) {
-        var support = branch.support();
-        // Disposed first for the reason approveCheckpoint states: no factory-side commit lands
-        // behind a surviving box's back.
-        support.disposeExistingEnvironment();
-        support.taskRepository().resumeFrom(branch.taskId(), reset);
+    public RunChange resumeFrom(TakeOrder order, ContainerResumeBootstrap branch) {
+        // As in approveCheckpoint: the continuation settles the kept box after this commit. A
+        // return the run answers StillAsked lands no commit and has no continuation, so the box
+        // stays as it was (design D20 of model-task-run-aggregate).
+        return branch.support().taskRepository().apply(branch.taskId(), new RunCommand.ReturnWithoutReply());
     }
 
     @Override
@@ -88,13 +85,9 @@ record ContainerResumeMechanics(TakeContainerResumeRunner resumeRunner, Pipeline
     }
 
     @Override
-    public TaskContext appendDecision(
-            Path cloneDir,
-            ContainerResumeBootstrap branch,
-            TaskState finalState,
-            TaskState resetState,
-            String decisionText) {
-        return resumeRunner.appendDecision(branch, finalState, resetState, decisionText);
+    public RunChange appendDecision(
+            Path cloneDir, ContainerResumeBootstrap branch, TaskState finalState, String decisionText) {
+        return resumeRunner.appendDecision(branch, finalState, decisionText);
     }
 
     @Override

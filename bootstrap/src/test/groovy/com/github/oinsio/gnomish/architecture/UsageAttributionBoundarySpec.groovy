@@ -6,22 +6,25 @@ import spock.lang.Specification
 /**
  * Design D10 of define-executor-contract, row {@code AttemptRecord} identity, enforcement for the
  * usage walk: a usage row's stage and task are the round record's own (design D13), so the walk's
- * attribution path — {@code UsageHistoryWalker}, the rows it collects in {@code UsageRoundRows} and
- * the range {@code TaskHistory} reads — reads no position, keeps no list-shape heuristic and
+ * attribution path — {@code UsageHistoryWalker}, the one {@code state.json} walk it reads through,
+ * {@code TaskStateWalk} (D20 of model-task-run-aggregate), the rows it collects in {@code
+ * UsageRoundRows} and the range {@code TaskHistory} reads — reads no position, keeps no list-shape heuristic and
  * computes no {@code merge-base}. A position read compiles, passes a spec whose stages happen to
  * line up, and bills a first-round pass to the stage after it, the 2026-10-09 defect.
  *
  * <p>The attribution files are asserted reached, so a move fails here rather than widening the
  * gate; and no other production file walks {@code state.json} history with {@code git log}, so a
- * second walker cannot appear beside the one this gate watches.
+ * second walker cannot appear beside the one this gate watches ({@code TaskStateWalk}, which the
+ * usage walk and the kept guard's recorded history share).
  *
  * <p>FR14, FR19, M5 of define-executor-contract.
  */
 class UsageAttributionBoundarySpec extends Specification {
 
     private static final String PACKAGE = 'adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/'
-    private static final String WALKER = PACKAGE + 'UsageHistoryWalker.java'
+    private static final String WALKER = PACKAGE + 'TaskStateWalk.java'
     private static final List<String> ATTRIBUTION = [
+        PACKAGE + 'UsageHistoryWalker.java',
         WALKER,
         PACKAGE + 'UsageRoundRows.java',
         PACKAGE + 'TaskHistory.java'

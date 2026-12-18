@@ -4,6 +4,8 @@ import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
 import com.github.oinsio.gnomish.app.port.git.TaskGit;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.app.take.TakeResult;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
@@ -77,13 +79,12 @@ record HostResumeMechanics(
                 git.store().taskRepository(registeredClone),
                 branch.taskId(),
                 readFinalState(branch),
-                order.run().definition(),
-                () -> {});
+                order.run().definition());
     }
 
     @Override
-    public void resumeFrom(TakeOrder order, ResumeBootstrap branch, TaskState reset) {
-        git.store().taskRepository(registeredClone).resumeFrom(branch.taskId(), reset);
+    public RunChange resumeFrom(TakeOrder order, ResumeBootstrap branch) {
+        return git.store().taskRepository(registeredClone).apply(branch.taskId(), new RunCommand.ReturnWithoutReply());
     }
 
     @Override
@@ -97,9 +98,8 @@ record HostResumeMechanics(
     }
 
     @Override
-    public TaskContext appendDecision(
-            Path cloneDir, ResumeBootstrap branch, TaskState finalState, TaskState resetState, String decisionText) {
-        return resumeRunner.appendDecision(branch, finalState, resetState, decisionText);
+    public RunChange appendDecision(Path cloneDir, ResumeBootstrap branch, TaskState finalState, String decisionText) {
+        return resumeRunner.appendDecision(branch, finalState, decisionText);
     }
 
     @Override

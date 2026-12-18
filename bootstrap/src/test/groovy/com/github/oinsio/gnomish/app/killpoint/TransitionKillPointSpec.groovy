@@ -75,6 +75,7 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
     // Scenario: pipeline/decision-arbiter / Kill between the decision commit and the note
     // Scenario: pipeline/decision-arbiter / Notify comment posted, work continues
     // Scenario: executor/agent-executor / Pending decision survives factory death
+    // Scenario: sandbox/execution-environment / A kill between the write and the settlement converges
     def "M1, NFR-R1: #transition.name converges from every kill window, twice over"() {
         expect:
         KillPointHarness.verify(transition)
@@ -103,8 +104,10 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
                 takeContainerWorld(nextRoot(), d)
             }),
             DecisionKillPoints.transition('host', { hostWorld(nextRoot()) }),
-            DecisionKillPoints.transition('container', {
-                containerWorld(nextRoot())
+            // The container row carries the kept box of D20 of model-task-run-aggregate: the asking
+            // round's box stands at the decision commit, and the pickup settles it after the write.
+            DecisionKillPoints.keptBox({ d ->
+                takeContainerWorld(nextRoot(), d)
             }),
             // One row, not a host/container pair: creation's windows are about publication to
             // origin, and both media publish the same way — a branch nobody but its author can see
@@ -162,7 +165,8 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
             ApprovalKillPoints.transition('host', { d ->
                 takeHostWorld(nextRoot(), d)
             }),
-            ApprovalKillPoints.transition('container', { d ->
+            // The container row carries the gate round's kept box (D20 of model-task-run-aggregate).
+            ApprovalKillPoints.keptBox({ d ->
                 takeContainerWorld(nextRoot(), d)
             }),
             // The arbiter's consult (NFR-R1 of add-decision-arbiter, design D12 as amended
@@ -187,9 +191,13 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
             ArbiterSnapshotKillPoints.unarbitrated({ Path root, d ->
                 takeContainerWorld(root, d)
             }, { nextRoot() }),
-            // Host only: its recovery runs a real round (see ResumedKillPoints).
+            // The host's recovery runs a real round; the container's ends at the preparation, which
+            // settles the parked round's kept box (see ResumedKillPoints).
             ResumedKillPoints.transition('host', { d ->
                 takeHostWorld(nextRoot(), d)
+            }),
+            ResumedKillPoints.keptBox({ d ->
+                takeContainerWorld(nextRoot(), d)
             }),
         ]
     }

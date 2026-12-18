@@ -231,6 +231,37 @@ class KeptBoxSettlementSpec extends Specification {
         ]
     }
 
+    // FR17 of model-task-run-aggregate (design D20): the recorded identities are read only when the
+    //     settlement found a box — their read walks the task's history, and no guard needs it
+    def "D20: a settlement that finds no box in #operation reads no recorded identity and hands back nothing"() {
+        given: 'no box of the key is left'
+        int reads = 0
+        def empty = new KeptBoxSettlement(equipment, ownership, 'k1', link, {
+            ->
+            reads++
+            recorded
+        })
+        scripted = { List<String> args -> DockerResult.of(0, '', '') }
+
+        when:
+        def left = operation == 'disposeAll' ? empty.disposeAll()
+                : operation == 'salvage' ? empty.salvage('gnomish/k1', {
+                    true
+                } as KeptWorkSalvage)
+                : empty.release()
+
+        then:
+        reads == 0
+        left.denials().isEmpty()
+
+        where:
+        operation << [
+            'disposeAll',
+            'salvage',
+            'release'
+        ]
+    }
+
     def "FR16, FR17: a box holding an unreported denial survives --discard-work's disposeAll until the handle runs"() {
         expect:
         survivesUntilTheHandle('disposeAll')

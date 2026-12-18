@@ -47,7 +47,7 @@ class EscalationResumeSupersedeSpec extends Specification {
 
         when:
         def logs = LogCaptureSupport.capture(ResumeDecisionCommit, Level.WARN) {
-            resumption = resume.decide(ESCALATED, decision)
+            resumption = resume.resume(RunRepositoryDouble.escalated(ESCALATED), ESCALATED, decision)
         }
 
         then: 'the decision is appended after the three, its body the whole --decision'

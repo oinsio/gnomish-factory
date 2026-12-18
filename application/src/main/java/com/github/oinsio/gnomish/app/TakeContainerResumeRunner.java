@@ -1,6 +1,8 @@
 package com.github.oinsio.gnomish.app;
 
 import com.github.oinsio.gnomish.app.take.TakeResult;
+import com.github.oinsio.gnomish.domain.engine.RunChange;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
@@ -10,7 +12,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The container-mode counterpart of {@link TakeResumeRunner} (FR1, NFR-R4 of add-serve-sandbox-
  * lifecycle): resumes a sandboxed {@code take} from the branch alone — the boxes an earlier tenure
- * left salvaged through a helper and disposed, the resumed round then given a box created for it
+ * left salvaged through a helper and disposed, after the lifecycle commit the resume continues from
+ * (design D20 of model-task-run-aggregate), the resumed round then given a box created for it
  * from the branch (design D11, D20 of harden-verification-integrity) — in place of {@link TakeResumeRunner}'s worktree materialize, then driving {@link TakeContainerEngineExecution}
  * instead of {@link RunnerOutcomeLoop} ({@code take} never opens a console dialog, design D12).
  *
@@ -91,13 +94,18 @@ final class TakeContainerResumeRunner {
     }
 
     /**
-     * Resumes an {@code ESCALATION} park: resets {@code attemptsUsed} to 0 with an empty attempt
-     * history, committing an already-collected human reply factory-side over bare git objects
-     * before any environment materializes (FR25, D19 of add-sandbox-core — mirroring {@link
-     * ContainerResumeOutcomes#resumeEscalated}'s decision commit) before running the engine once.
+     * Resumes an {@code ESCALATION} park whose decision commit, or resumed commit, already landed
+     * factory-side over bare git objects before any environment materializes (FR25, D19 of
+     * add-sandbox-core — mirroring {@link ContainerResumeOutcomes#resumeEscalated}), then runs the
+     * engine once. The boxes an earlier tenure left are settled first, after that commit, by the one
+     * preparation {@link #resumeWithoutDecision} runs too, from the state the continuation runs
+     * from (design D20 of model-task-run-aggregate).
      */
     TakeResult resumeDecided(
             TakeOrder order, ContainerResumeBootstrap bootstrap, TaskContext context, TaskState resetState) {
+        var support = bootstrap.support();
+        var pending = ContainerResumePreparation.prepare(
+                support, order.run().discardWork(), resetState.position(), bootstrap.taskId());
         return ResumeLawBinding.resolve(
                 wiring.git().baseRefs(),
                 order.run().cloneDir(),
@@ -105,28 +113,26 @@ final class TakeContainerResumeRunner {
                 resetState,
                 order.ref(),
                 order.tracker(),
-                lawBinding -> newExecution(lawBinding)
-                        .run(order, bootstrap.support(), bootstrap.branch(), context, resetState, null));
+                lawBinding ->
+                        newExecution(lawBinding).run(order, support, bootstrap.branch(), context, resetState, pending));
     }
 
     /**
      * Commits the human's decision to the branch — the durable intent the tracker acknowledge
-     * follows (FR12 of harden-task-branch-contract) — after disposing the kept box that carried the
-     * park (FR17, design D12 of harden-task-branch-contract): the box's clone cannot learn of this commit, so a later harvest from
-     * it would diverge, and the next round's box is materialized from a tip that already contains
-     * the decision.
+     * follows (FR12 of harden-task-branch-contract) — as the return with a reply, which the task run
+     * applies inside the write (design D17 of model-task-run-aggregate). The kept box that carried the park is left as
+     * it was: no step removes it before a lifecycle write, and {@link #resumeDecided} settles it
+     * after this commit, so the next round's box is created from a tip that already contains the
+     * decision (design D20 of model-task-run-aggregate).
      */
-    TaskContext appendDecision(
-            ContainerResumeBootstrap bootstrap, TaskState finalState, TaskState resetState, String text) {
+    RunChange appendDecision(ContainerResumeBootstrap bootstrap, TaskState finalState, String text) {
         var decision = ResumeDecisionCommit.decisionFor(
                 finalState,
                 bootstrap.outcome(),
                 bootstrap.context(),
                 text,
                 wiring.assembly().timeEquipment().clock().instant());
-        bootstrap.support().disposeExistingEnvironment();
-        bootstrap.support().taskRepository().appendDecision(bootstrap.taskId(), decision, resetState);
-        return ResumeDecisionCommit.appendTo(bootstrap.context(), decision);
+        return bootstrap.support().taskRepository().apply(bootstrap.taskId(), new RunCommand.ReturnWithReply(decision));
     }
 
     /**

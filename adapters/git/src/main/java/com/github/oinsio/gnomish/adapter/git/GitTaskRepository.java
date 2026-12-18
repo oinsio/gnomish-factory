@@ -259,10 +259,10 @@ public final class GitTaskRepository implements TaskLifecycleStore {
     private RunChange land(String taskId, Path worktree, RunCommand command, LifecycleWrite.Decided.Land land) {
         TaskState written = land.state();
         if (written == null) {
-            writeAndCommit(taskId, worktree, land.taskJson(), land.event());
+            writeAndCommit(taskId, worktree, land.taskDocument(), land.event());
         } else {
             StateFileWrite.write(worktree, taskId, written, land.event());
-            writeAndCommitConsuming(taskId, worktree, land.taskJson(), land.event());
+            writeAndCommitConsuming(taskId, worktree, land.taskDocument(), land.event());
         }
         LifecycleWrite.landed(taskId, command, land);
         return land.change();

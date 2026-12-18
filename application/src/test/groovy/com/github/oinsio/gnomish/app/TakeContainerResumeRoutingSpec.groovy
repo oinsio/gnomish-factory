@@ -28,6 +28,8 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -254,10 +256,13 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         result instanceof TakeResult.AwaitingHuman
     }
 
-    // FR4 of make-checkpoint-gate-durable: a returned checkpoint is approved over bare objects —
-    // the kept box disposed first — before the run continues from the approved position.
+    // FR4 of make-checkpoint-gate-durable: a returned checkpoint is approved over bare objects
+    // before the run continues from the approved position. FR17 of model-task-run-aggregate (design
+    // D20): the kept box is settled after the approval commit; at the last gate the approval is
+    // past the pipeline's end, so the box is removed with no salvage before the task completes.
     // Scenario: tracker/tracker-take / Returned checkpoint is approved before the run continues
-    def "a returned gate is approved before the run continues"() {
+    // Scenario: sandbox/execution-environment / An approval of the last gate removes the kept box
+    def "a returned gate is approved before the run continues, and the kept box is removed after the approval"() {
         given:
         def gated = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def repository = Mock(TaskLifecycleStore)
@@ -287,11 +292,12 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             it.position() == new Position.PipelineEnd()
         }) >> { calls << 'approve' }
         1 * tracker.finish(REF, _) >> { calls << 'finish' }
-        0 * repository.resumeFrom(*_)
+        0 * repository.apply(*_)
         0 * tracker.park(*_)
+        0 * builtSupport.salvageLeftovers(_)
         calls == [
-            'dispose',
             'approve',
+            'dispose',
             'finish'
         ]
         result instanceof TakeResult.Delivered
@@ -427,6 +433,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
     // FR12, D3: an AttemptsExhausted escalation with no pending human reply resumes on the return
     // alone — the engine runs once, resetting the attempt counter.
+    // Scenario: sandbox/execution-environment / A continued task settles its kept box before its first round
     def "an AttemptsExhausted escalation with no pending reply resumes on the return alone"() {
         given:
         def repository = Mock(TaskLifecycleStore)
@@ -434,9 +441,11 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
         def report = new EscalationReport.AttemptsExhausted(3)
+        def record = new TaskRecord(
+                taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
+        RunChange answer = null
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> new TaskRecord(
-            taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
+            readTaskJson() >> record
             readFinalState() >> StartStates.at('build')
             taskRepository() >> repository
             persistence() >> new InMemoryAttemptPersistence()
@@ -451,13 +460,20 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         def result = disposition(gitWith(branches)).resumeExisting(
                 takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
 
-        then: 'no reattach/salvage — resumeWithDecision skips the null-outcome salvage step entirely'
+        then: 'FR7 of make-checkpoint-gate-durable: the reset lands through the resumed write first'
+        1 * repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            answer = RunRepositoryDouble.answer(record.run(StartStates.at('build')), id, command)
+        }
+        (answer as RunChange.Applied).run().state() == StartStates.at('build').resumed()
+
+        then: 'D20 of model-task-run-aggregate: the kept box is settled after it, and no first box is asked for'
+        1 * builtSupport.salvageLeftovers('PROJ-1')
+        0 * builtSupport.disposeExistingEnvironment()
         0 * builtSupport.firstBox(_)
+
+        then:
         1 * tracker.finish(REF, _)
         result instanceof TakeResult.Delivered
-
-        and: 'FR7 of make-checkpoint-gate-durable: the reset lands through the resumed write first'
-        1 * repository.resumeFrom('PROJ-1', StartStates.at('build').resumed())
     }
 
     // FR7, NFR-S2 of add-base-ref-resolution (task 6.4), container twin of the host feature of the
@@ -475,12 +491,17 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
         def report = new EscalationReport.AttemptsExhausted(3)
+        def record = new TaskRecord(
+                taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false,
+                new BasePin('release/1.18', BaseRefKind.BRANCH, BaseRule.CONFIGURED_DEFAULT), [])
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> new TaskRecord(
-            taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false,
-            new BasePin('release/1.18', BaseRefKind.BRANCH, BaseRule.CONFIGURED_DEFAULT), [])
+            readTaskJson() >> record
             readFinalState() >> StartStates.at('build')
-            taskRepository() >> Mock(TaskLifecycleStore)
+            taskRepository() >> Stub(TaskLifecycleStore) {
+                apply(_, _) >> { String id, RunCommand command ->
+                    RunRepositoryDouble.answer(record.run(StartStates.at('build')), id, command)
+                }
+            }
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
             pieces(_, _) >> pieces()
@@ -505,6 +526,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
     // FR12: a DecisionNeeded escalation with a fresh human reply is acked, then resumed with it —
     // the reply text is appended as a decision over the container task repository (FR12).
+    // Scenario: sandbox/execution-environment / A continued task settles its kept box before its first round
     def "a DecisionNeeded escalation with a pending reply is acknowledged and resumed"() {
         given:
         def branches = Mock(TaskBranchGit) {
@@ -512,9 +534,10 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         }
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), [])
         def repository = Mock(TaskLifecycleStore)
+        def record = new TaskRecord(
+                taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> new TaskRecord(
-            taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
+            readTaskJson() >> record
             readFinalState() >> StartStates.at('build')
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
@@ -530,16 +553,21 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         def result = disposition(gitWith(branches)).resumeExisting(
                 takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
 
-        then: 'FR17, D12 of harden-task-branch-contract: the kept box goes first — its clone could never learn of the decision commit'
-        1 * builtSupport.disposeExistingEnvironment()
-
         then: 'FR12: the decision is durable on the branch before the acknowledge posts'
-        1 * repository.appendDecision('PROJ-1', {
-            it.body() == 'go left' && it.stage() == 'build'
-        }, _)
+        1 * repository.apply('PROJ-1', {
+            it instanceof RunCommand.ReturnWithReply && it.decision().body() == 'go left' && it.decision().stage() == 'build'
+        }) >> { String id, RunCommand command ->
+            RunRepositoryDouble.answer(record.run(StartStates.at('build')), id, command)
+        }
 
         then:
         1 * tracker.acknowledgeDecision(REF, inert('go left'))
+
+        then: 'D20 of model-task-run-aggregate: the kept box is settled after the decision commit, before the round'
+        1 * builtSupport.salvageLeftovers('PROJ-1')
+        0 * builtSupport.disposeExistingEnvironment()
+
+        then:
         1 * tracker.finish(REF, _)
         result instanceof TakeResult.Delivered
     }
@@ -553,10 +581,16 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), [])
+        def record = new TaskRecord(
+                taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
         builtSupport = Mock(SandboxRunSupport) {
-            readTaskJson() >> new TaskRecord(
-            taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
+            readTaskJson() >> record
             readFinalState() >> StartStates.at('build')
+            taskRepository() >> Stub(TaskLifecycleStore) {
+                apply(_, _) >> { String id, RunCommand command ->
+                    RunRepositoryDouble.answer(record.run(StartStates.at('build')), id, command)
+                }
+            }
         }
         tracker.collectDecisions(REF) >> []
         tracker.fetchTask(_) >> heldByUs()
@@ -571,5 +605,59 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         })
         0 * tracker.finish(_, _)
         result instanceof TakeResult.AwaitingHuman
+    }
+
+    // FR17 of model-task-run-aggregate (design D17 as amended, D20): the bare return of a question is
+    //     asked of the write, whose task run answers that the question is still asked. That answer
+    //     lands no commit and has no continuation, so nothing settles or disposes the kept box: it is
+    //     still there, its guard unread, for the operator to inspect.
+    // Scenario: sandbox/execution-environment / A return that changes nothing keeps the box
+    def "a question returned with no reply is parked again, lands no commit and keeps the box"() {
+        given:
+        def repository = Mock(TaskLifecycleStore)
+        def branches = Mock(TaskBranchGit) {
+            ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
+        }
+        def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('which way?'), [])
+        def record = new TaskRecord(
+                taskContext(), 'base', Instant.EPOCH, new RecordedOutcome.Escalated(report), report, false, BasePin.UNPINNED, [])
+        RunChange answer = null
+        builtSupport = Mock(SandboxRunSupport) {
+            readTaskJson() >> record
+            readFinalState() >> StartStates.at('build')
+            taskRepository() >> repository
+        }
+        tracker.collectDecisions(REF) >> []
+        tracker.fetchTask(_) >> heldByUs()
+
+        when:
+        def result = disposition(gitWith(branches)).resumeExisting(
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+
+        then: 'the return is asked of the write, and the task run still asks its question'
+        1 * repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            answer = RunRepositoryDouble.answer(record.run(StartStates.at('build')), id, command)
+        }
+        answer == new RunChange.StillAsked(report as EscalationReport.DecisionNeeded)
+
+        and: 'no commit lands: no other write of the lifecycle store'
+        0 * repository._
+
+        and: 'the task is parked again with its question'
+        1 * tracker.park(REF, ParkReason.ESCALATION, {
+            it.contains('which way?')
+        })
+        0 * tracker.finish(_, _)
+        result instanceof TakeResult.AwaitingHuman
+
+        and: 'the kept box is still present, guard included: nothing read, salvaged, released or disposed'
+        0 * builtSupport.salvageLeftovers(_)
+        0 * builtSupport.releaseLeftovers()
+        0 * builtSupport.disposeExistingEnvironment()
+        0 * builtSupport.completeAndDispose(_)
+        0 * builtSupport.keepStopped()
+        0 * builtSupport.sweepOrphans()
+        0 * builtSupport.firstBox(_)
+        0 * builtSupport.pendingVerification()
     }
 }

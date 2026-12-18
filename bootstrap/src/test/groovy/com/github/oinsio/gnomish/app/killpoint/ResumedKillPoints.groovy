@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app.killpoint
 
+import com.github.oinsio.gnomish.app.KeptBoxKill
 import com.github.oinsio.gnomish.app.ParkPipelines
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
@@ -27,10 +28,13 @@ import java.time.Instant
  * consumes the outcome again — the tip's outcome is {@code null}, so no route reaches the resumed
  * write — and the attempts the round used stay used.
  *
- * <p>Host medium only, for the reason {@link ReclaimKillPoints} gives: the recovery runs a real
- * round, and the container's round closes inside a box this daemon-free matrix cannot start (a box
- * over the scripted docker never lands its snapshot). The container's resumed write itself — the
- * one commit — is pinned on both media by {@code ConsumedOutcomeIdentitySpec}.
+ * <p>The host row's recovery runs a real round. The container row cannot, for the reason {@link
+ * ReclaimKillPoints} gives: the container's round closes inside a box this daemon-free matrix
+ * cannot start (a box over the scripted docker never lands its snapshot). So the container row
+ * ({@link #keptBox}) stops where that limit starts: its recovery ends at the resume's preparation,
+ * which settles the box the parked round left kept (D20 of model-task-run-aggregate), and runs no
+ * round; the round the return grants is the host row's to show. The container's resumed write
+ * itself — the one commit — is pinned on both media by {@code ConsumedOutcomeIdentitySpec}.
  */
 final class ResumedKillPoints {
 
@@ -75,11 +79,56 @@ final class ResumedKillPoints {
                 converged: 'Parked')
     }
 
+    /**
+     * The container row, with the parked round's box kept (D20 of model-task-run-aggregate): a round
+     * of {@code build} closed with a denial in its record and parked exhausted; the resumed commit
+     * lands while the box stands and empties the round list, and the pickup after the kill is the
+     * settlement the continuation runs after the commit — the kept guard's other denial recorded
+     * once, the closed round's not again, the box removed — and no round.
+     *
+     * @param worldFor {@code (PipelineDefinition) -> TakeKillPointWorld}: a fresh claimed container task
+     */
+    static KillPointTransition keptBox(Closure worldFor) {
+        def definition = ParkPipelines.escalating()
+        def row = new KillPointTransition(
+                name: 'container resumed write of a returned escalation',
+                steps: [
+                    'the resumed commit'
+                ],
+                world: {
+                    def w = worldFor.call(definition) as TakeKillPointWorld
+                    KeptBoxKill.commitRound(w.repoDir, w.taskId, KeptBoxKill.closedRound())
+                    parkedAndReturned(w)
+                },
+                step: { TakeKillPointWorld w, int index ->
+                    w.store.resumeFrom(w.taskId, w.tipState().resumed())
+                },
+                shape: { TakeKillPointWorld w -> w.shape() },
+                pickup: { TakeKillPointWorld w -> KeptBoxRows.settle(w) },
+                fingerprint: { TakeKillPointWorld w ->
+                    w.fingerprint() + [state: w.tipStateJson()]
+                },
+                invariant: { TakeKillPointWorld w ->
+                    assert w.subjects().count('gnomish: task resumed') == 1: 'the outcome was consumed more than once'
+                    assert w.agentRounds.call() == 0: 'the recovery ran a round past the preparation'
+                    assert w.tipState().attempts().isEmpty(): 'the settlement rewrote the reset round list'
+                },
+                // The settlement writes service commits and task.json alone: the reset state stays.
+                frozenShapes: ['Created'],
+                converged: 'Created')
+        KeptBoxRows.extend(row, true)
+    }
+
     /** The premise: a round that failed its check, the exhausted park delivered and receipted, the return. */
     private static TakeKillPointWorld returnedEscalation(TakeKillPointWorld world) {
         world.roundCommit(StartStates.at('build').recordQualityFailure(AttemptRecords.of(0,
                 AttemptRecord.Result.QUALITY_FAILURE, Instant.parse('2026-10-08T09:00:00Z'), [], ExecutorUsage.none(),
                 [], Stop.none()), ExecutorVersions.none()))
+        parkedAndReturned(world)
+    }
+
+    /** The exhausted park of the tip's round, delivered and receipted, then the human's return. */
+    private static TakeKillPointWorld parkedAndReturned(TakeKillPointWorld world) {
         world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(world.tipState(), FinalContextFixture.ANY,
                 new EscalationReport.AttemptsExhausted(1)), TrackerWrite.OWED)
         world.tracker.park(world.ref, ParkReason.ESCALATION, 'stopped for a human')

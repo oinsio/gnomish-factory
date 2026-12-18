@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.git.GitProcessRunner;
 import com.github.oinsio.gnomish.adapter.git.RefTipSource;
 import com.github.oinsio.gnomish.adapter.git.SnapshotTipCheck;
 import com.github.oinsio.gnomish.adapter.git.TaskBranchRefs;
+import com.github.oinsio.gnomish.adapter.git.TaskStateHistory;
 import com.github.oinsio.gnomish.adapter.git.TipRecordedDenials;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonDto;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
@@ -124,7 +125,9 @@ final class ContainerTipReader {
 
     /**
      * The supplier a task's box seam is built with (design D10, D13 of fix-egress-denial-channel):
-     * each evaluation is a fresh {@link #recordedIdentities} read of the branch tip, so the
+     * each evaluation is a fresh {@link #recordedIdentities} read of the branch tip and the task's
+     * history, evaluated only when the settlement found a box (design D20 of
+     * model-task-run-aggregate), so the
      * settlement of the boxes an earlier tenure kept merges their guards' reads against what the
      * tip records at the moment it settles, never a value read earlier.
      */
@@ -133,19 +136,25 @@ final class ContainerTipReader {
     }
 
     /**
-     * The identities of the denials the branch tip records (FR7 of
-     * fix-denial-attribution-durability; FR12 of fix-egress-denial-channel). The shape
-     * classification that gates the read belongs to {@link TipRecordedDenials}; this method owns
-     * only the medium the tip is read through.
+     * The identities of the denials the task records: at the branch tip (FR7 of
+     * fix-denial-attribution-durability; FR12 of fix-egress-denial-channel), and in the round
+     * records of the task's own history (FR17, design D20 of model-task-run-aggregate), which a
+     * return's commit no longer holds at the tip. The shape classification that gates the read, and
+     * the merge of the two, belong to {@link TipRecordedDenials}; this method owns only the medium
+     * the tip and the history are read through.
      *
      * <p>Best-effort by design: a branch with no envelopes or an unreadable tip yields no
-     * identities, so a kept guard's read is merged against nothing and every finding it holds
-     * reaches the settlement's log — a duplicate there, never a silence.
+     * identities, and a history that cannot be listed leaves the tip's, so a kept guard's read is
+     * merged against less and every finding left reaches the settlement — a duplicate there, never
+     * a silence.
      */
     static Set<DenialIdentity> recordedIdentities(GitProcessRunner runner, Path cloneDir, String taskId) {
         try {
             String branchRef = TaskBranchRefs.head(taskId);
-            return new TipRecordedDenials().recorded(RefTipSource.at(runner, cloneDir, taskId, branchRef));
+            return new TipRecordedDenials()
+                    .recorded(
+                            RefTipSource.at(runner, cloneDir, taskId, branchRef),
+                            TaskStateHistory.of(runner, cloneDir, taskId));
         } catch (RuntimeException e) {
             log.debug("no recorded denial identities read from the branch tip", e);
             return Set.of();

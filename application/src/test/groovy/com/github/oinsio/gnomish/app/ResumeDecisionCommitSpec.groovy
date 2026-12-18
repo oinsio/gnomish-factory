@@ -86,20 +86,6 @@ class ResumeDecisionCommitSpec extends Specification {
         null || null | null
     }
 
-    def "appendTo returns a copy of the context with the decision last"() {
-        given:
-        def context = new TaskContext('PROJ-1', UntrustedText.tracker('t'), UntrustedText.tracker('b'), [])
-        def decision = ResumeDecisionCommit.decisionFor(StartStates.at('build'), null, CONTEXT, 'go on', AT)
-
-        when:
-        def appended = ResumeDecisionCommit.appendTo(context, decision)
-
-        then:
-        appended.decisions() == [decision]
-        appended.taskId() == 'PROJ-1'
-        context.decisions().isEmpty()
-    }
-
     // FR8, FR9 of add-decision-arbiter: the line is judged against the resumed context's decisions
     def "a reply naming record 3 of the three the context records supersedes it, and nothing is reported"() {
         given:

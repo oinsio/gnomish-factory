@@ -233,7 +233,8 @@ class UntrustedTextGateSpec extends Specification {
         'for-each-ref output into the list of task-branch refs, each held to the factory\'s own prefix',
         'com.github.oinsio.gnomish.adapter.git.TaskWorktreeManager':
         'worktree list --porcelain output into whether this worktree is registered (a boolean)',
-        'com.github.oinsio.gnomish.adapter.git.UsageHistoryWalker':
+        // D20 of model-task-run-aggregate: the one state.json walk, shared by usage and the kept guard.
+        'com.github.oinsio.gnomish.adapter.git.TaskStateWalk':
         'a --format=%H log into the list of state-touching commit ids',
         'com.github.oinsio.gnomish.adapter.git.WorktreeClosingCommit':
         'symbolic-ref, rev-parse, write-tree and commit-tree output into object ids, compared and' +

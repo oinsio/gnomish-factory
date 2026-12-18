@@ -43,22 +43,15 @@ final class CheckpointApprovalCheck {
         if (tipPosition.equals(gate) && !(approved.position() instanceof Position.AwaitingApproval)) {
             return;
         }
-        log.warn(
-                OperatorEvent.CHECKPOINT_APPROVAL_REFUSED.head()
-                        + "checkpoint approval refused for task {}: asked to open the gate after stage '{}' into"
-                        + " {}, but the branch tip is at {}; nothing was written",
-                taskId,
-                gate.stage(),
-                approved.position(),
-                tipPosition);
-        throw new CheckpointApprovalRefusedException(taskId, gate, tipPosition);
+        throw refused(taskId, gate, tipPosition);
     }
 
     /**
      * The refusal of an approval the task run decided is away from its gate ({@code
-     * RunRefusal.NOT_AT_GATE}, design D17 of model-task-run-aggregate): the same catalogued WARN as
-     * {@link #requireAdmitted}, written before nothing is written, and the exception to throw. No
-     * state past the gate was computed, so the line names only the gate and the tip.
+     * RunRefusal.NOT_AT_GATE}, design D17 of model-task-run-aggregate), and of every refusal of
+     * {@link #requireAdmitted}: the one call site of the catalogued WARN (one code, one call site),
+     * written when nothing is written, and the exception to throw. The line names only the gate and
+     * the tip, which both refusals know.
      *
      * @param taskId the task being approved; for the refusal and its line
      * @param gate the gate the caller asked to open

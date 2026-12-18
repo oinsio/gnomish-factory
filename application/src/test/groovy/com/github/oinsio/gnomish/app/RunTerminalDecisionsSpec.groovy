@@ -165,9 +165,10 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
             UntrustedText.agent('postgres')
         ])
         def resume = new EscalationResume(new DialogConsole(io), Clock.fixed(Instant.EPOCH, ZoneOffset.UTC), RETURN_PATH)
+        def escalated = new TaskOutcome.Escalated(StartStates.at('build'), DECIDED_CONTEXT, asked)
 
         when:
-        resume.decide(new TaskOutcome.Escalated(StartStates.at('build'), DECIDED_CONTEXT, asked), null)
+        resume.resume(RunRepositoryDouble.escalated(escalated), escalated, null)
 
         then:
         thrown(DecisionRequiredException)

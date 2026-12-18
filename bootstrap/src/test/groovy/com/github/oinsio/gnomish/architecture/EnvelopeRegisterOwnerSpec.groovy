@@ -48,6 +48,8 @@ class EnvelopeRegisterOwnerSpec extends Specification {
         'DeliveredBranchReader.java': 'register reader: the registered commit, or the Completed commit under a registered cleanup',
         'GitTaskStore.java': 'register reader: the registered commit of the worktree\'s own task branch',
         'UsageHistoryWalker.java': 'register reader: walks state.json history down from the registered commit',
+        // D20 of model-task-run-aggregate: the one walk the usage walker and the kept guard's history share.
+        'TaskStateWalk.java': 'register reader: walks state.json history from the task base to the registered commit',
         // FR8, NFR-R1 of add-decision-arbiter (design D9, D12 step 5).
         'DecisionCommitWalk.java': 'register reader: walks task.json history down from the registered commit to the commit that appended its last decision',
         'TaskHistory.java': 'register reader: recorded totals from state.json, at the envelope revision the task base read found',

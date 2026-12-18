@@ -314,9 +314,9 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore, Inter
             TaskLifecycleCommitWriter writer, String taskId, ObjectId registered, LifecycleWrite.Decided.Land land) {
         TaskState written = land.state();
         if (written != null) {
-            return consuming(writer.putTaskAndState(taskId, land.taskJson(), written, land.event()));
+            return consuming(writer.putTaskAndState(taskId, land.taskDocument(), written, land.event()));
         }
-        List<TreeEdit> edits = new ArrayList<>(writer.putTaskJson(land.taskJson()));
+        List<TreeEdit> edits = new ArrayList<>(writer.putTaskJson(land.taskDocument()));
         if (land.event() == TaskLifecycleEvent.ABORTED) {
             // The abort takes nothing from a refused range: state.json too is the registered one.
             edits.addAll(writer.registeredState(taskId, registered, land.event()));

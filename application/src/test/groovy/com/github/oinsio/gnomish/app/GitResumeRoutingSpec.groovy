@@ -13,7 +13,10 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
@@ -80,6 +83,21 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
     }
 
     TaskEnvironmentDisposal worktreeDisposal = Mock(TaskEnvironmentDisposal)
+
+    /** The run the last applied write landed, read by the features that assert what it carried. */
+    TaskRun landed
+
+    /**
+     * The answer of the write over the tip as the spec records it — the task run's own, as the
+     * lifecycle write gives it (design D17 of model-task-run-aggregate) — keeping an applied run.
+     */
+    private RunChange written(String taskId, RunCommand command) {
+        def answer = RunRepositoryDouble.answer(record.run(stateRead.call().get()), taskId, command)
+        if (answer instanceof RunChange.Applied) {
+            landed = (answer as RunChange.Applied).run()
+        }
+        answer
+    }
 
     def setup() {
         cloneDir = tempDir.resolve('my-project')
@@ -326,11 +344,11 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         resume('use postgres')
 
         then: 'the answer is recorded as the operator\'s, scoped to the stage it answers, with the reset state'
-        1 * lifecycleStore.appendDecision('PROJ-1', {
-            it.body() == 'use postgres' && it.author() == 'operator' && it.stage() == 'build'
-        }, {
-            it.attemptsUsed() == 0
-        })
+        1 * lifecycleStore.apply('PROJ-1', {
+            it instanceof RunCommand.ReturnWithReply && it.decision().body() == 'use postgres' &&
+            it.decision().author() == 'operator' && it.decision().stage() == 'build'
+        }) >> { String id, RunCommand command -> written(id, command) }
+        landed.state().attemptsUsed() == 0
 
         and: 'the question was not restated — the flag answered it'
         !console.printed.any {
@@ -357,12 +375,14 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         resume()
 
         then: 'one commit: the reset state, before any round'
-        1 * lifecycleStore.resumeFrom('PROJ-1', {
-            it.attemptsUsed() == 0 && it.position() == new Position.AtStage('build')
-        }) >> {
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
             assert executor.requests.isEmpty()
+            written(id, command)
         }
-        0 * lifecycleStore.appendDecision(_, _, _)
+        landed.state().attemptsUsed() == 0 && landed.state().position() == new Position.AtStage('build')
+        0 * lifecycleStore.apply(_, {
+            it instanceof RunCommand.ReturnWithReply
+        })
         0 * lifecycleStore.approveCheckpoint(_, _, _)
         executor.requests.size() == 1
     }
@@ -386,7 +406,11 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
             it.contains('which database?') && it.contains('--resume=PROJ-1 [--decision="..."]')
         }
 
-        and:
+        and: 'the return is asked of the write, which lands nothing for a question still asked'
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed == null
         executor.requests.isEmpty()
         0 * lifecycleStore._
         0 * salvager._
@@ -420,9 +444,14 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         !console.printed.any {
             it.contains(TerminalOutcomeRender.checkpointLine('build'))
         }
-        1 * lifecycleStore.resumeFrom('PROJ-1', StartStates.at('build'))
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state() == StartStates.at('build')
         0 * lifecycleStore.approveCheckpoint(_, _, _)
-        0 * lifecycleStore.appendDecision(_, _, _)
+        0 * lifecycleStore.apply(_, {
+            it instanceof RunCommand.ReturnWithReply
+        })
         executor.requests.size() == 1
     }
 
@@ -447,8 +476,7 @@ class GitResumeRoutingSpec extends Specification implements RunChainFakes {
         1 * lifecycleStore.approveCheckpoint('PROJ-1', new Position.AwaitingApproval('build'), {
             it.position() == new Position.PipelineEnd()
         })
-        0 * lifecycleStore.resumeFrom(_, _)
-        0 * lifecycleStore.appendDecision(_, _, _)
+        0 * lifecycleStore.apply(*_)
         0 * salvager._
 
         and: 'the engine continued past the gate: no re-park, the pipeline end recorded'

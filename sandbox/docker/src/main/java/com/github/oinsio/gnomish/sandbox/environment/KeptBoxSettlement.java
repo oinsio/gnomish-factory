@@ -22,7 +22,8 @@ import org.slf4j.LoggerFactory;
  * <p>The guard read keeps the denial record honest across the takeover. The kept guard is read from
  * its beginning, with no position (design D10 of fix-egress-denial-channel), through the one reader
  * of a guard ({@link KeptBox#guardDenials}, design D13), so its loss is counted like a live read's;
- * the denials the branch tip already records are dropped by their identities ({@link
+ * the denials the task already records — at its tip and in its history's round records — are
+ * dropped by their identities ({@link
  * RecordedDenialMerge}), and what is left — the denials no recorded round reports and any loss
  * marker — is handed to the caller, never into the next round's record (FR12).
  *
@@ -104,8 +105,15 @@ final class KeptBoxSettlement {
      * settled and whose guard holds nothing to record goes at once, guard included; one whose guard
      * holds a denial no record reports is held for the returned handle; one whose step did not
      * settle stays kept. The denials of every box read are handed back, held or not.
+     *
+     * <p>The recorded identities are read only when a box was found (design D20 of
+     * model-task-run-aggregate): their read walks the task's history, and a settlement that finds
+     * no box has no guard to merge.
      */
     private KeptGuardDenials settle(List<KeptBox> found, Predicate<KeptBox> step) {
+        if (found.isEmpty()) {
+            return new KeptGuardDenials(List.of(), List.of());
+        }
         Set<DenialIdentity> identities = recorded.get();
         List<Denial> denials = new ArrayList<>();
         List<KeptBox> held = new ArrayList<>();

@@ -20,6 +20,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
@@ -99,6 +100,18 @@ class ResumeRoutingParitySpec extends Specification implements RunChainFakes {
         }
     }
 
+    /**
+     * The lifecycle writer of either medium: its answer is the task run's own over {@code record}
+     * at the recorded state, as the lifecycle write gives it (design D17 of model-task-run-aggregate).
+     */
+    private TaskLifecycleStore lifecycleStore(TaskRecord record) {
+        Stub(TaskLifecycleStore) {
+            apply(_, _) >> { String id, RunCommand command ->
+                RunRepositoryDouble.answer(record.run(RECORDED), id, command)
+            }
+        }
+    }
+
     private TaskBranchGit branches() {
         Stub(TaskBranchGit) {
             locate(_, _) >> new BranchLocation.Local('refs/heads/gnomish/PROJ-1')
@@ -119,7 +132,7 @@ class ResumeRoutingParitySpec extends Specification implements RunChainFakes {
         def executor = new ScriptedExecutor([completedRound()])
         def worktree = Files.createDirectories(tempDir.resolve('worktrees').resolve('PROJ-1'))
         def store = Stub(TaskStoreGit) {
-            taskRepository(_) >> Stub(TaskLifecycleStore)
+            taskRepository(_) >> lifecycleStore(record)
             attemptPersistence(_, _, _) >> new InMemoryAttemptPersistence()
             readRecordedState(_, _) >> Optional.of(RECORDED)
             readTaskRecord(_, _) >> Optional.ofNullable(record)
@@ -149,7 +162,7 @@ class ResumeRoutingParitySpec extends Specification implements RunChainFakes {
                 record
             }
             readFinalState() >> RECORDED
-            taskRepository() >> Stub(TaskLifecycleStore)
+            taskRepository() >> lifecycleStore(record)
             persistence() >> new InMemoryAttemptPersistence()
             workspace() >> new FakeWorkspace()
             pieces(_, _) >> new SandboxRunPieces(null, null, null, null, null, null, null, null, null)
