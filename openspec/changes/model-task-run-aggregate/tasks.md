@@ -134,7 +134,8 @@ Further prefix: `B` = `domain/src/main/java/com/github/oinsio/gnomish/domain/bra
 
 - [ ] 8.1 Add `TaskRun`, the sealed `RunCommand`, the sealed `RunChange` and `RunRefusal` to
       `D/engine/` as D17 states them, and move `TrackerWrite` from `A/port/` to `D/engine/` with no
-      change of shape (seventeen production files import it). `TaskRun.handle(RunCommand)` is an
+      change of shape (thirteen production files import it, and the classes of `app.port` use it
+      with no import). `TaskRun.handle(RunCommand)` is an
       exhaustive switch with no `default`, and `TaskRun.replyRequired(EscalationReport)` is the one
       test of a question (D8, D17; FR9, FR14). Write `TaskRunSpec` first: one feature per cell of
       D8's table, one per row 7 and 11 of the state table, one per `End` case (each outcome kind,
@@ -163,13 +164,17 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       `Refused` maps to `ResumedWriteRefusedException` or `CheckpointApprovalRefusedException` with
       the WARN that exists, and writes nothing. Add `apply` to `PushBestEffortTaskRepository` and
       `PushBestEffortTaskLifecycleStore`. Add `TaskRun run(TaskState state)` to
-      `A/ResumedBranch.java`. Write `LifecycleWriteParitySpec` in `:adapters:git` on a real bare
+      `A/ResumedBranch.java` and to `A/port/git/TaskRecord.java`, each a call of the record's
+      constructor over what the type already holds (D17). Write `LifecycleWriteParitySpec` in `:adapters:git` on a real bare
       origin with the five scenarios of "A lifecycle write asks the task run what its event
       changes". Verify: that spec; `GitTaskRepositorySpec`, `GitObjectsTaskRepositorySpec` and their
       `ApproveCheckpoint`, `ResumeFrom` and `ConsumedRequest` siblings unchanged and green;
       `pitestVerifyAllKilled -PpitScope=` the three classes.
-- [ ] 9.2 Move the returns to `apply` (D8). `A/EscalationResume.java:71-89`: `decide` keeps its
-      signature and its `PipelineMismatch` test, asks `handle` on the loaded run as a preview, and
+- [ ] 9.2 Move the returns to `apply` (D8). `A/EscalationResume.java:71-89`: `decide` becomes
+      `decide(TaskRun run, TaskOutcome.Escalated escalated, @Nullable String decision)` (D17). Its
+      callers pass the run: `A/GitResumeContinuation.java:107-109` from `bootstrap.run(finalState)`,
+      `A/ContainerResumeOutcomes.java:93-95` from `taskJson.run(state)`. It keeps its
+      `PipelineMismatch` test, asks `handle` on that run as a preview, and
       switches with no `default`: `StillAsked` restates and throws `DecisionRequiredException`,
       `Applied` gives the `Resumption`, `Refused` and `Unchanged` cannot arise for an escalation and
       throw `IllegalStateException`; `land` calls `apply`. `A/TakeDecisionResume.java:74-88`: the
@@ -185,7 +190,8 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       assert the premise as a feature of `TakeDecisionResumeSpec`: on every branch the lifecycle
       writers leave, `outcome` is `Escalated(report)` exactly when `lastEscalation` equals that
       report. If a writer breaks it, stop and report it under `.claude/rules/spec-mismatch.md`.
-      Verify: `EscalationResumeSpec`, `RunTerminalDecisionsSpec`, `TakeDecisionResumeSpec`,
+      Verify: `EscalationResumeSpec` and `RunTerminalDecisionsSpec` with the run added to each
+      call of `decide` and every row and expectation unchanged; `TakeDecisionResumeSpec`,
       `TakeLoadedBranchRoutesSpec`, `TakeResumeRoutingSpec`, `ResumeRoutingParitySpec`,
       `EscalationAsksHumanCharacterisationSpec` unchanged and green, `DecisionKillPoints` and
       `ResumedKillPoints` by name, and the scenario "The routing of a returned park reads the park
@@ -193,8 +199,8 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
 - [ ] 9.3 Move the arbiter's decision (D17). `D/engine/port/DecisionRound.java:68` becomes
       `TaskState record(String taskId, Decision decision)`; `D/engine/DecisionTransition.java`
       (`acted`) drops its own `decided()` and continues from the returned state;
-      `A/DecisionLog.java:31` applies `ArbiterDecided`; `NoArbiter`, `ConsultRound` in `:bootstrap`
-      and every test double of the port follow. Verify: `DecisionTransition*Spec`,
+      `A/DecisionLog.java:31` applies `ArbiterDecided`; `D/engine/port/NoArbiter.java`,
+      `ConsultRound` in `:bootstrap` and every test double of the port follow. Verify: `DecisionTransition*Spec`,
       `ArbiterKillPoints` and `ArbiterNoteKillPoints` by name, `TaskRunStateTableSpec` row 7.
 - [ ] 9.4 Move the approval (D17). `A/CheckpointApproval.java` (`approve`) applies `Approve` and
       returns the state of the answer; its callers `A/HostResumeMechanics.java`,
@@ -203,7 +209,7 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       refuses" and "A stale approval refuses" unchanged and green; `ApprovalKillPoints` and
       `GateKillPoints` by name.
 - [ ] 9.5 Move the outcome (D17). `A/GitOutcomeRecorder.java:74-107` and
-      `A/ContainerRunTermination.java:84,97,128` apply `End` with the recorded form of the outcome.
+      `bootstrap/src/main/java/com/github/oinsio/gnomish/app/ContainerRunTermination.java:84,97,128` apply `End` with the recorded form of the outcome.
       Verify: `ParkKillPoints`, `FinishKillPoints`, `RunParkKillPointSpec`,
       `ContainerStateCommitKillPointSpec` by name; the scenarios "Park outcome and marker are one
       commit" and "The last escalation outlives the visit and drives no recovery" unchanged and green.
@@ -270,8 +276,15 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       branch format is version 2" of `docs/releases/v0.2.0.md` are applied as written, and the
       next pickup starts the task at its first stage in visit 1. If a step of the notes does not
       do that, correct the notes to the steps the spec proves. Copy the diagnosis into the notes
-      from `BranchShapeDiagnosis`. Verify: the two last scenarios of "State-file JSON contract v1"
-      carry their markers in that spec.
+      from `BranchShapeDiagnosis`. Add a branch delivered under 0.1.0, its register at the cleanup
+      commit, with the marker of "A delivered branch of release 0.1.0 stays Delivered": a pickup
+      and `gnomish tasks` read it as `Delivered` and nothing is parked. On the same branch record
+      as features what `gnomish status` and `gnomish usage` print (`G/UsageHistoryWalker.java:193`
+      skips a commit it cannot read, with a WARN) and what the re-drive of a finish that never
+      reached the tracker does (`G/DeliveredBranchReader.java:89-91` reads the `Completed` commit
+      behind the version gate). The notes say today "A task that was delivered before the upgrade
+      is not affected": replace that sentence with what the features prove. Verify: the three
+      last scenarios of "State-file JSON contract v1" carry their markers in that spec.
 
 ## 12. The run state
 
@@ -285,10 +298,16 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       `B/RecordedTerminal.java` is deleted; `B/BranchShapeClassifier.java` asks the run, keeps
       "`task.json` and no `state.json` is `Run(Created)`", and names the foreign range by the three
       run states of D19; `G/BranchTipFactsReader.java` builds the run through
-      `StateJsonMapper.fromDto` and `TaskJsonMapper.fromDto`. Write `RunStateSpec` in `:domain`
-      first, one feature per value and per boundary between two values. Rewrite the property spec
+      `StateJsonMapper.fromDto` and `TaskJsonMapper.fromDto`, then `TaskRecord.run`. Write
+      `RunStateSpec` in `:domain` first, one feature per value and per boundary between two values.
+      Two of the boundaries are the state right after `recordPassAndAdvance` and the state right
+      after `approved`: rounds of the closed visit only, and the answer `InProgress` (D19), with
+      the marker of "A run that just advanced or was just approved is InProgress". The run state is
+      asked of the state as recorded, before `startOfStage`. Add to `BranchTipFactsReaderSpec` a
+      `state.json` that reads as a document and fails the mapping to the domain: the state
+      envelope is unreadable and the classifier answers `Corrupt` (D19). Rewrite the property spec
       of the classifier over the new facts. Verify: the scenarios of "Total branch-shape
-      classification" and of "A resumable shape is judged from the recorded visit opening", the two
+      classification" and of "A resumable shape is judged from the recorded visit opening", the
       new ones with their markers; `pitestVerifyAllKilled -PpitScope=` the classes of this task.
 - [ ] 12.2 Move every reader (D19). The compiler names each switch. The switches:
       `G/GitOperatorAdmission.java:110-113` (an `Aborted` run takes the step of a `Parked` one, and

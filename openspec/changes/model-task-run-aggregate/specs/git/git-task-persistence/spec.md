@@ -131,6 +131,10 @@ what an event changes.
 - **WHEN** a pickup meets a task branch whose `state.json` and `task.json` carry `"version": 1`
 - **THEN** the branch classifies as `UnsupportedVersion`, the task parks once with a diagnosis naming the file and the version, and no round runs
 
+#### Scenario: A delivered branch of release 0.1.0 stays Delivered
+- **WHEN** a pickup or `gnomish tasks` meets a branch written by release 0.1.0 whose register names its cleanup commit
+- **THEN** the shape is `Delivered`, the task is not parked, and no commit lands
+
 #### Scenario: The steps of the release notes restart a refused task
 - **WHEN** an operator applies to a refused version 1 branch the steps `docs/releases/v0.2.0.md` gives, and a pickup claims the task
 - **THEN** the task starts at its first stage in visit 1 on a version 2 branch

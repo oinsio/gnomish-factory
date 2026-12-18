@@ -3,9 +3,9 @@
 ## ADDED Requirements
 
 ### Requirement: A resumable shape is judged from the recorded visit opening
-For a run with no recorded outcome at a stage, the run state SHALL be `InProgress` when a round of
-the current visit is recorded, `Answered` when none is and the current visit was opened by a
-decision, and `Created` otherwise. The opening SHALL be read from the state file's visit record
+For a run with no recorded outcome at a stage, the run state SHALL be `InProgress` when a round is
+recorded, `Answered` when none is and the current visit was opened by a decision, and `Created`
+otherwise. The opening SHALL be read from the state file's visit record
 and from nothing else.
 **Implements**: FR3 of model-task-run-aggregate
 
@@ -20,6 +20,10 @@ and from nothing else.
 #### Scenario: The corrected state takes the same resume route
 - **WHEN** a pickup meets the tip of "A visit a bare return opened is Created though an older decision exists"
 - **THEN** it resumes the task at the recorded stage, as it does for an `Answered` tip
+
+#### Scenario: A run that just advanced or was just approved is InProgress
+- **WHEN** the tip records no outcome, a visit whose `openedBy` is `advanced` or `approved`, and rounds of an earlier visit only
+- **THEN** the run state is `InProgress`, as it was before the visit was recorded
 
 ## MODIFIED Requirements
 
@@ -109,7 +113,7 @@ stateDiagram-v2
 - **THEN** the shape is `InProgress`
 
 #### Scenario: An outcome awaiting a human at a non-gate position is Parked
-- **WHEN** an escalated outcome is recorded at a non-gate position, with or without the pending-write marker
+- **WHEN** an escalated outcome, or a paused outcome, is recorded at a non-gate position, with or without the pending-write marker
 - **THEN** the run state is `Parked` in both cases — the marker is a fact of the run, not a separate state
 
 #### Scenario: An appended decision with the outcome cleared is Answered
@@ -146,7 +150,7 @@ stateDiagram-v2
 
 #### Scenario: No shape name collides with a domain type
 - **WHEN** the names of the shapes and of the run states are compared with the domain types
-- **THEN** each run state is declared once, by the task run, and the classifier declares no name of its own for one; and no name of a shape that is no run is the name of a `TaskOutcome` variant or of a `Position`
+- **THEN** each run state is declared once, by the task run, and the classifier declares no name of its own for one; the run state of an escalation that waits is `Parked` (never `Escalated`, a `TaskOutcome` variant) and the run state of a landed decision is `Answered` (never `Decision`, the human's answer record); and no name of a shape that is no run is the name of a `TaskOutcome` variant or of a `Position`
 
 #### Scenario: An unreachable environment is the classifier's only error
 - **WHEN** git or the daemon is unreachable while a tip is read for classification

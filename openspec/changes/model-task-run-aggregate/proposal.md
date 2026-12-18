@@ -113,6 +113,10 @@ None.
   `make-checkpoint-gate-durable` deferred it "if a tip reader ever appears"; no reader of a trace
   at the tip exists after this change either. Pickup condition restated: the change that adds a
   reader of `attempts/<stage>/<round>/trace.jsonl` at the tip.
+- NG8: one write path for the lifecycle commits of the two task repositories. NG1 of
+  `fix-envelope-medium` deferred it with no condition. This change moves the rule of each event
+  into the task run (FR14); the steps of each medium stay a declared pair. Pickup condition: the
+  change that adds a third medium, or a durable step to a lifecycle write.
 - NG6: a round sequence number in the state file. NG5 of `make-checkpoint-gate-durable` rejected
   it and this change keeps that: the visit number counts visits, never rounds.
 
@@ -172,7 +176,8 @@ None.
 ### Non-Functional: Observability
 
 - NFR-O1: `gnomish status`, `gnomish usage` and the tracker reports SHALL print what they printed
-  before for the same branch, except the return-path sentence of UX3 and the word of UX4.
+  before for the same branch, except the return-path sentence of UX3 and the word of UX4. A
+  branch of version 1 is outside this requirement: NFR-R2 and UX2 state what it gets.
 
 ### Non-Functional: Performance, Security, Cost
 
@@ -183,7 +188,8 @@ Considered and not applicable: the change adds no I/O, no credential path and no
 - UX1: an operator sees no new key or status, and no new output but UX3.
 - UX2: at upgrade an operator finishes the tasks in flight first, or restarts them by the steps of
   the release notes. A task left on a version 1 branch parks once with a diagnosis that names the
-  file and the version.
+  file and the version. A task delivered under 0.1.0 stays `Delivered` and is never parked, and
+  the release notes say what `gnomish status` and `gnomish usage` print for it.
 - UX3: the park comment of an escalation ends with one of two sentences. A question ends with
   "Reply in the tracker and move the task back to ready to continue." Any other escalation parked
   for the task itself ends with "Move the task back to ready to continue. A reply in the tracker
@@ -223,5 +229,6 @@ None.
   done. Groups 8 to 12 each leave the build green, so the change can be cut after any of them.
 - `add-signal-transitions` named the rule this change no longer has ("asks a human"). Its D11 and
   its task 3.3 were reworded on 2026-12-18 to the two owners of design D8.
-- Every edit of `docs/` this change needs was made on 2026-12-18 with the artifacts. The tasks
-  that remain change code and tests.
+- Every edit of `docs/` this change needs was made on 2026-12-18 with the artifacts, but for one
+  sentence of the release notes about tasks delivered under 0.1.0, which task 11.3 replaces with
+  what its spec proves. The tasks that remain change code and tests.

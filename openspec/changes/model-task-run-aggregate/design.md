@@ -102,8 +102,9 @@ for branches nobody has, and each later change of the format would add a third. 
 it.
 
 **D4. Two readers read the opening.** `BranchTipFacts` carries the opening in place of the bare
-"decisions recorded" flag for the resumable arm: rounds recorded gives `InProgress`; none and the
-opening `decided` gives `Answered`; otherwise `Created`. `TrackerAdvisoryNote` asks one
+"decisions recorded" flag for the resumable arm: rounds recorded, of any visit, gives
+`InProgress`; none and the opening `decided` gives `Answered`; otherwise `Created`. D19 keeps
+this rule when the run answers it. `TrackerAdvisoryNote` asks one
 query on the state, "a decision opened this visit and no round ran". `AnsweredTipRedrive.settle`
 keeps its guard (no outcome, a decision recorded): it gates the acknowledge re-drive, which is
 owed whatever opened the visit, and tests no round.
@@ -279,7 +280,15 @@ not on it.
 - `make-checkpoint-gate-durable` NG5, no round sequence number: kept (proposal NG6).
 - `make-checkpoint-gate-durable` NG6, the trace path: re-deferred (proposal NG5).
 - `harden-verification-integrity` NG11, no new branch shape while the records stay on the task
-  branch: kept. This change adds none.
+  branch: kept. D19 adds the run state `Aborted`, and that is no new shape of the pair of the
+  branch and its register: it gives its own name to one of the three outcomes `Parked` covered,
+  with the recovery owner, the disposition and the foreign-range rule that outcome had. No
+  frozen state exists after this change that did not exist before it.
+- `fix-envelope-medium` NG1, one write path for the host and the container lifecycle commits,
+  deferred there to "a separate change" with no condition: met in part and re-deferred (proposal
+  NG8). D17 takes the rule of every lifecycle event out of both task repositories. The medium's
+  own steps stay a declared pair: the host writes through the task worktree and the container
+  builds from objects.
 - `fix-untruthful-operator-reports` NG11, the stop and verdict words: not met; no constant added.
 
 **D14. The record of the decision.** `docs/adr/0024-stage-transitions-by-signal.md` records that
@@ -362,9 +371,20 @@ The decision:
 - The domain port `DecisionRound.record(String taskId, Decision decision, TaskState reset)`
   becomes `TaskState record(String taskId, Decision decision)`, and `DecisionTransition.acted`
   continues from the state it returns.
-- `ResumedBranch` gains `TaskRun run(TaskState state)`, built from what it already holds, so a
-  caller that needs the answer before it may write (`EscalationResume.decide`, before the kept
-  box is disposed) asks `handle` on the loaded run. The write decides again on the tip.
+- A run is built from what a load already holds, by the record's own constructor and no rule:
+  `TaskRecord` (`app.port.git`) gains `TaskRun run(TaskState state)`, and `ResumedBranch` gains
+  the same method over its own accessors. `LifecycleWrite`, `BranchTipFactsReader` and the
+  container `run` resume, which holds a `TaskRecord`, use the first. The host `run` resume and
+  the `take` routes, which hold a `ResumedBranch`, use the second.
+- A caller that needs the answer before it may write asks `handle` on the loaded run. The one
+  such caller is `EscalationResume.decide`, which must answer before the kept box is disposed.
+  Its signature today is `decide(TaskOutcome.Escalated escalated, @Nullable String decision)`,
+  and the class holds a console, a clock and a return path, no branch. It becomes
+  `decide(TaskRun run, TaskOutcome.Escalated escalated, @Nullable String decision)`. Its two
+  callers pass the run: `GitResumeContinuation.resumeEscalated` from its `ResumeBootstrap`, and
+  `ContainerResumeOutcomes` from the `TaskRecord` and the `TaskState` it is handed. The outcome
+  value stays a parameter because `DecisionRequiredException` and the decision builder take it.
+  The write decides again on the tip.
 - The refusals keep their exceptions and their catalogued lines (`ResumedWriteRefusedException`,
   `CheckpointApprovalRefusedException`, `CHECKPOINT_APPROVAL_REFUSED`). `ResumedWriteCheck` and
   `CheckpointApprovalCheck` keep the log lines and lose the tests.
@@ -421,9 +441,27 @@ human.
 - `RunState` is a sealed type in `domain.engine` with seven values, and `TaskRun.runState()`
   answers it: `AwaitingApproval` when the position is a gate, whatever the outcome; otherwise
   `CompletedUncleaned`, `Aborted` or `Parked` from the recorded outcome (`Paused` at a position
-  that is no gate reads as `Parked`, as today); with no outcome `InProgress` when a round of the
-  current visit is recorded, `Answered` when none is and a decision opened the visit, and
-  `Created` otherwise.
+  that is no gate reads as `Parked`, as today); with no outcome `InProgress` when a round is
+  recorded, `Answered` when none is and a decision opened the visit, and `Created` otherwise.
+  The test is of the whole round list, as `BranchTipFactsReader` tests it today, and of the
+  state as recorded, before `startOfStage` filters it. `TaskState.recordPassAndAdvance` and
+  `TaskState.approved` keep the rounds of the closed visit in the list, so a run that just
+  advanced or was just approved holds rounds and no round of its current visit. It reads
+  `InProgress`, as it does today (NFR-R1, NFR-O1). The decision and resume transitions empty
+  the list, so "no round recorded" and "no round of the current visit" are one fact where
+  `Answered` is judged. *Alternative rejected:* `InProgress` only for a round of the current
+  visit. A task that passed a stage would then be shown as `Created` in `gnomish tasks`, and
+  two kill windows would change their shape.
+- The scenario "No shape name collides with a domain type" keeps its two promises about run
+  states: a run whose escalation waits is `Parked`, never `Escalated`, and a run a decision
+  opened is `Answered`, never `Decision`. `Parked` covers two recorded outcomes, an escalation
+  and a pause at a position that is no gate, so it cannot carry the name of one. `Aborted` is
+  the one run state that shares its word with an outcome variant (`TaskOutcome.Aborted`,
+  `RecordedOutcome.Aborted`), on purpose: the state holds exactly when that outcome is recorded
+  at a position that is no gate, so one word names one fact. The promise the scenario loses is
+  "no name is shared" for that one word, and what replaces it is that each run state is declared
+  once, in `RunState`. The scenario "An outcome awaiting a human at a non-gate position is
+  Parked" names both outcomes that read as `Parked`.
 - `BranchShape` keeps its name and its meaning in `docs/adr/0003-crash-consistency.md`: what a
   pickup finds, with one recovery owner. Its variants are the six reasons, `Delivered`, and
   `Run(RunState)`. The names of the run states are the words the specs and the operator already
@@ -432,6 +470,12 @@ human.
   `BranchTipFactsReader` builds the run through `StateJsonMapper.fromDto` and
   `TaskJsonMapper.fromDto`, the parse a resume uses (crash-consistency item 14). A tip with
   `task.json` and no `state.json` stays `Run(Created)`, decided in the classifier.
+  Today the reader stops at the wire documents (`StateJsonMapper.readDto`,
+  `TaskJsonMapper.readDto`) and takes four facts from them. The full parse is stricter: a file
+  that reads as a document and fails the mapping to the domain, an unknown word in a round
+  record for one, is an unreadable envelope from this change on, and the branch is `Corrupt`
+  where it was a run state. That is the intended answer: a resume could not load that branch,
+  and the classifier used to say it could. No kill window writes such a file, so NFR-R1 holds.
 - The recovery owner, the disposition and the four other queries of `BranchShape` are answered
   for `Run` by the run state. `Aborted` takes the owner and the disposition `Parked` has today.
 - The foreign range keeps the rule of D28 of `harden-verification-integrity`, stated by what it
