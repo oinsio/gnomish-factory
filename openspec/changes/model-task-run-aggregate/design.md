@@ -39,6 +39,10 @@ Required by `.claude/rules/domain-driven-design.md`. Terms are defined in D10.
 | Domain event   | The existing `EngineEvent` set. This change adds none.                                 |
 | Repository     | `TaskRepository` for lifecycle events and `AttemptPersistence` for rounds: two files, one commit per transition. A lifecycle write reads the run at the registered commit, asks the run what the event changes and lands the answer over that same commit (D17). |
 
+The box is an entity of the sandbox context with states of its own. Its state diagram and
+transition table are in `docs/adr/0021-one-box-per-attempt.md`, which D21 and D22 extend with
+the operator's rows and the row that enters Remnant from a refused removal.
+
 ### State table of the task run
 
 The table states today's behaviour. Each row is one transition method (D6).
@@ -194,7 +198,9 @@ change. Nothing here is generated per run that could be prepared once. Without t
 answer to a return what is left is the four local tests, two of them `instanceof` chains: a
 seventh escalation kind (`add-signal-transitions`, D11) gets a silent "no" from both and is
 continued with no reply. Without D17 what is left is the rule of each event written in the git
-adapter, twice where the two media did not share a helper.
+adapter, twice where the two media did not share a helper. Without the disposal of a kept box
+before a lifecycle write (D20) what is left is the preparation every resume of an interrupted
+visit already runs, at no cost per return but one salvage helper that finds nothing owed.
 
 **D10. Glossary text.** `docs/glossary.md` gains or corrects, in its "Pipeline" context:
 - **Position**: where a task stands in its pipeline: at a stage, awaiting approval of a stage, or
@@ -213,6 +219,16 @@ adapter, twice where the two media did not share a helper.
   whether a reply is required; only a question requires one.
 - **Return** (of a parked task): a human moving the task back to ready, or `run --resume`, with a
   reply or with none. *Not:* an approval, which opens a gate.
+- The three entries below belong to the sandbox context of the glossary.
+- **Box inventory**: every Docker object on a host that carries the factory's ownership label,
+  of every project, grouped into boxes by their stamp. Printed by `gnomish boxes`. *Not:* the
+  kept inventory of the `serve` snapshot, which lists one project's kept environments.
+- **Box removal**: the operator's removal of whole boxes through `gnomish boxes rm`, by a scope of
+  one task, one project or the whole host. *Not:* a disposal, which a factory process decides;
+  *not:* `--discard-work`, which drops the leftovers of an interrupted round at a resume.
+- **Remnant** (corrected): the objects of a box that are left when some are gone: after a kill
+  inside a creation or a disposal, after a removal the runtime refused, or after a removal by
+  hand.
 - **Round** (corrected): one execution of a stage's executor and its verification, inside one
   stage visit, identified by its round token. *Legacy:* `AttemptRecord`, `AttemptKey.attempt`,
   the `attempts` field of `state.json`.
@@ -243,6 +259,12 @@ adapter, twice where the two media did not share a helper.
   What stays mirrored is the medium's own work. Task 9.6 rewrites the `Kept in sync with`
   marker of both classes to say so, and `LifecycleWriteParitySpec` holds the pair.
 - `TaskRun.handle` serves `run` and `take` on both media. It adds no second implementation.
+- The removal of D21 and the sweep's removal are one path: both read the guard through
+  `SweptGuardRead` and remove through `ContainerEnvironmentDisposal`. They differ in who judges,
+  the operator's scope or the decision matrix. No second implementation.
+- `ContainerEnvironmentDisposal` and `WorktreeEnvironmentDisposal` implement one port. D22
+  changes the container side inside its adapter and leaves the port as it is, so the host side
+  is untouched.
 - The sentence of the park comment and its copy in `docs/guides/operator-guide.md` are a text and
   its documentation. The guide was edited with this decision, on 2026-12-18.
 
@@ -255,7 +277,10 @@ adapter, twice where the two media did not share a helper.
 | `TaskState`, current visit | visit number and opening (a value type) | none | the state mapper; `BranchTipFactsReader`; `TrackerAdvisoryNote`; `Engine.resumedFrom` | the `PASSED` test in `startOfStage`; the "no rounds and a decision" tests in the two readers; the legacy read of the state mapper and the legacy arm of the facts reader (group 11) | `VisitRecordBoundarySpec` scans for the old tests, with no exemption but the display-only readers it lists |
 | `TaskState`, visit-opening transitions | `TaskState` | none | `TaskRun.handle` alone | `resetAttempts()`; the body of `approveGate`; the six calls of `resumed()` and `decided()` in `:application`, the call in `DecisionTransition.acted`, the call of `approved` in `CheckpointApproval` | the old methods no longer exist; `resumed()`, `decided()` and `approved(PipelineDefinition)` are package-private |
 | `TaskState`, attempt exhaustion | `boolean` from a query; the limit stays an `int` the stage resolves | none | `EnginePreflight`; `StageAttemptLoop` | the two comparisons of `attemptsUsed` with the limit | `VisitRecordBoundarySpec` bans a comparison of `attemptsUsed()` outside `TaskState` |
-| `TaskRun.handle`, what a lifecycle event changes | `RunChange` (sealed) | none: a pure function of the run and the command | `LifecycleWrite`, for both task repositories; `EscalationResume.decide`, as a preview before its write | `OutcomeClearingTaskJson`; the refusal tests of `ResumedWriteCheck` and `CheckpointApprovalCheck`; the last-escalation carry and the pending-mark rule in both `recordOutcome` bodies; the four port methods that took a state the caller had computed; the two `instanceof` tests of a question in `EscalationResume.decide`; the switch of `TakeDecisionResume.resume`; the outcome test of `resumeReturned` | the port has no method that takes a `TaskState` but `createTask`; the three transitions are package-private; `LifecycleWriteBoundarySpec`; `EscalationClassificationBoundarySpec`. Exemption: `ResumeDecisionGuard` words the refusal per outcome for the operator, and `ResumeDecisionGuardRuleSpec` asserts that it refuses exactly where `ReturnWithReply` is refused |
+| `TaskRun.handle`, what a lifecycle event changes | `RunChange` (sealed) | none: a pure function of the run and the command | `LifecycleWrite`, for both task repositories, and no other caller (D20) | `OutcomeClearingTaskJson`; the refusal tests of `ResumedWriteCheck` and `CheckpointApprovalCheck`; the last-escalation carry and the pending-mark rule in both `recordOutcome` bodies; the four port methods that took a state the caller had computed; the two `instanceof` tests of a question in `EscalationResume.decide`; the switch of `TakeDecisionResume.resume`; the outcome test of `resumeReturned`; the preview of the first form of D17 | the port has no method that takes a `TaskState` but `createTask`; the three transitions are package-private; `LifecycleWriteBoundarySpec`; `EscalationClassificationBoundarySpec`. Exemption: `ResumeDecisionGuard` words the refusal per outcome for the operator, and `ResumeDecisionGuardRuleSpec` asserts that it refuses exactly where `ReturnWithReply` is refused |
+| `ContainerResumePreparation.prepare`, what becomes of the boxes an earlier tenure left | `@Nullable PendingVerification`, the existing answer of the preparation | a container runtime, the claim of the task, and a tip with no recorded outcome | `TakeContainerResumeRunner.resumeWithoutDecision` and `ContainerResumeOutcomes.resumeFromRecordedPosition`, which call it today; `TakeContainerResumeRunner.resumeDecided`, `ContainerResumeOutcomes.resumeEscalated` and `ContainerResumeOutcomes.resumePaused`, which gain the call (D20) | the five disposals before a lifecycle write (`ContainerResumeMechanics.resumeFrom` and `approveCheckpoint`, `TakeContainerResumeRunner.appendDecision`, `ContainerResumeOutcomes.resumeEscalated` and `resumePaused`); the `beforeWrite` parameter of `CheckpointApproval.approve` and `continuePause` | `KeptBoxSettlementBoundarySpec`; the kill-point spec of D20 |
+| `ContainerEnvironmentDisposal`, whether a box is gone | `Disposal` (sealed: `Gone`, `Left`) | a container runtime | `ContainerTaskExecutionEnvironment.dispose`; `KeptBox.dispose`; `SandboxLifecycleActions`, for the sweep and the aged reaper; the removal of `BoxInventory` (D21, D22) | the unconditional `disposed` line; the read-back of `SandboxLifecycleActions` (`gone`, and the read after the key disposal) | the return type; `BoxDisposalOwnerSpec` in `:bootstrap` bans `removeContainer`, `removeVolume` and `removeNetwork` of `DockerCommands` outside `ContainerEnvironmentDisposal` and the files it lists with a reason, each asserted reached |
+| `BoxInventory`, what the factory left on a host and what the operator removes | `InventoriedBox`, `BoxRemovalReport` | a container runtime, and no project directory | the `boxes` command alone | none: the listing by label in the operator guide was the only way | the port has no method that takes an object name or a raw key; `BoxScope` has one factory; the two JSON contracts each have a reference file |
 | `TaskRun.replyRequired` | `boolean`. A primitive, read only to choose one of two sentences; the decision itself travels as `RunChange` | none | `TaskRun.handle`; `EscalationParkComment` | none; the sentence was one constant | `EscalationClassificationBoundarySpec` |
 | `TaskRun.runState`, where a readable run stands | `RunState` (sealed) | none | `BranchShapeClassifier`; `TakeLoadedBranchRoutes.route`; every reader of a run state listed in task 12.2 | the content facts of `BranchTipFacts` (`recordedOutcome`, `recordedPosition`, `roundsRecorded`, `visitOpening`) and `RecordedTerminal`; the ordered `if` chain of `TakeLoadedBranchRoutes.route` | `BranchTipFacts` carries the run and no content fact; `RunStateIdentitySpec` |
 | `TakeOutcomeMapper.parkReason` | `ParkReason` | none | `TakeOutcomeMapper.map`; `TakeEscalationExit`; `EscalationParkComment`; `TakeLoadedBranchRoutes.isEscalationDecision`; the guard of `TakeDecisionResume.resume` | the `instanceof` chain of `isEscalationDecision`; the `default` arm of `TakeDecisionResume.resume` | `EscalationClassificationBoundarySpec`; `ReturnRuleParkReasonSpec` |
@@ -373,18 +398,24 @@ The decision:
   continues from the state it returns.
 - A run is built from what a load already holds, by the record's own constructor and no rule:
   `TaskRecord` (`app.port.git`) gains `TaskRun run(TaskState state)`, and `ResumedBranch` gains
-  the same method over its own accessors. `LifecycleWrite`, `BranchTipFactsReader` and the
-  container `run` resume, which holds a `TaskRecord`, use the first. The host `run` resume and
-  the `take` routes, which hold a `ResumedBranch`, use the second.
-- A caller that needs the answer before it may write asks `handle` on the loaded run. The one
-  such caller is `EscalationResume.decide`, which must answer before the kept box is disposed.
-  Its signature today is `decide(TaskOutcome.Escalated escalated, @Nullable String decision)`,
-  and the class holds a console, a clock and a return path, no branch. It becomes
-  `decide(TaskRun run, TaskOutcome.Escalated escalated, @Nullable String decision)`. Its two
-  callers pass the run: `GitResumeContinuation.resumeEscalated` from its `ResumeBootstrap`, and
-  `ContainerResumeOutcomes` from the `TaskRecord` and the `TaskState` it is handed. The outcome
-  value stays a parameter because `DecisionRequiredException` and the decision builder take it.
-  The write decides again on the tip.
+  the same method over its own accessors. `LifecycleWrite` and `BranchTipFactsReader` use the
+  first. The `take` routes, which hold a `ResumedBranch`, use the second to read the run state
+  (D19).
+- No caller asks `handle` (amended 2026-12-18, D20). A caller applies the command and reads the
+  answer of the write. The first form of this decision let `EscalationResume.decide` ask `handle`
+  on the loaded run as a preview, because the container medium disposed the kept box before the
+  write and had to know the answer first. D20 moves that disposal after the write, so the reason
+  is gone. Today the class has `decide(TaskOutcome.Escalated escalated, @Nullable String decision)`
+  and `static land(TaskRepository repository, String taskId, RunnerOutcomeLoop.Resumption
+  resumption, @Nullable String decision)`. They become one method,
+  `resume(TaskRepository repository, TaskOutcome.Escalated escalated, @Nullable String decision)`,
+  which returns the `Resumption`. It keeps the `PipelineMismatch` test, builds `ReturnWithReply`
+  through the decision builder or `ReturnWithoutReply`, applies it, and switches over the answer
+  with no `default`. `StillAsked` restates the question and throws `DecisionRequiredException`.
+  `Applied` gives the `Resumption` from the applied run. `Unchanged` cannot arise for a return
+  and throws `IllegalStateException`. A refusal arrives as the exception the write throws. Its
+  two callers are `GitResumeContinuation.resumeEscalated` and
+  `ContainerResumeOutcomes.resumeEscalated`.
 - The refusals keep their exceptions and their catalogued lines (`ResumedWriteRefusedException`,
   `CheckpointApprovalRefusedException`, `CHECKPOINT_APPROVAL_REFUSED`). `ResumedWriteCheck` and
   `CheckpointApprovalCheck` keep the log lines and lose the tests.
@@ -400,10 +431,11 @@ Classes this decision deletes, with their duties and carriers (`design-decisions
 | the carry and the mark in both `recordOutcome` bodies | last escalation; mark owed unless aborted | `TaskRun.handle(End)` |
 | `TaskRepository.appendDecision`, `approveCheckpoint`, `resumeFrom`, `recordOutcome` | callers: `DecisionLog`, `EscalationResume`, `TakeDecisionResume`, `HostResumeMechanics`, `ContainerResumeMechanics`, `TakeResumeRunner`, `TakeContainerResumeRunner`, `CheckpointApproval`, `TakeLoadedBranchRoutes`, `GitOutcomeRecorder`, `ContainerRunTermination`, and the decorators `PushBestEffortTaskRepository` and `PushBestEffortTaskLifecycleStore` | `apply` |
 
-Crash consistency. No durable step is added, removed or reordered: each command lands the one
-commit its port method landed, under the same event and the same register transaction. The kill
-windows and their shapes are those of `docs/adr/0003-crash-consistency.md`, and the kill-point
-matrix is the proof (NFR-R1). The identity spec is `LifecycleWriteParitySpec`: for each command,
+Crash consistency. No commit is added or removed: each command lands the one commit its port
+method landed, under the same event and the same register transaction. One step moves, in the
+container medium only: the settlement of the kept box, which D20 puts after the write. The other
+kill windows and their shapes are those of `docs/adr/0003-crash-consistency.md`, and the
+kill-point matrix is the proof (NFR-R1, NFR-R3). The identity spec is `LifecycleWriteParitySpec`: for each command,
 the host medium and the object medium land the same two documents on a real bare origin.
 
 *Alternative rejected:* load the run, change it in the caller and save it with the commit it was
@@ -493,6 +525,251 @@ five capability specs and the operator guides use the present words, each for on
 *Alternative rejected:* drop the word "shape". It is the term of `docs/adr/0003-crash-consistency.md`
 for both media, and the tracker has its own closed set under the same word.
 
+**D20. A kept box is settled after the lifecycle write, by the preparation of the continuation
+(2026-12-18).** Driven by FR17, NFR-R3 and G9. Task 9.2 found the defect this decision removes.
+
+What the code does today, read on 2026-12-18. In the container medium a caller disposes the kept
+box of a parked task before the lifecycle write that continues the task. Five sites do it:
+
+| Site | Before which write |
+|---|---|
+| `ContainerResumeMechanics.resumeFrom` (`A/ContainerResumeMechanics.java:76`) | the return with no reply |
+| `ContainerResumeMechanics.approveCheckpoint` (`:63-68`), through `beforeWrite` | the approval |
+| `TakeContainerResumeRunner.appendDecision` (`A/TakeContainerResumeRunner.java:127`) | the return with a reply |
+| `ContainerResumeOutcomes.resumeEscalated` (`A/ContainerResumeOutcomes.java:101`) | either return of `run` |
+| `ContainerResumeOutcomes.resumePaused` (`:134`), through `beforeWrite` | the approval or the return of `run` |
+
+The write decides after the box is gone. A write that answers `StillAsked`, or that refuses,
+leaves a parked task without the box its operator may inspect. `CheckpointApproval.approve` says
+so in its own javadoc: a repository refusal comes after `beforeWrite`, "so the box is already
+disposed by then". Task 9.2 would have added a sixth case: `TakeDecisionResume` puts an unanswered
+question again and writes nothing today, and through `apply` it would reach
+`ContainerResumeMechanics.resumeFrom` and lose the box. The disposal can also land a commit of its
+own, the denials commit of `KeptGuardDenialsStep`, so a durable step ran before the decision.
+
+Why the disposal came first. The requirement "Kept box excludes factory-side branch commits"
+(`sandbox/execution-environment`, FR17 of `harden-task-branch-contract`) says that the box's clone
+cannot learn of a factory commit and that a later harvest from it would diverge. That premise no
+longer holds. A kept box is never started again, and no commit object of a box enters the branch
+(`docs/glossary.md`, "Kept box", "Salvage"; design D12, D20 and D21 of
+`harden-verification-integrity`). The salvage joins the box's content onto the branch tip, and it
+owes nothing when the branch already contains the box's `HEAD` (`G/SalvageImport.java:19`). The
+denials commit stands on any tip that holds a task envelope, records no outcome and moves no
+position (`A/port/git/InterruptedRoundDenialsWrite.java:16-21`). So nothing forces the box to go
+before the write.
+
+The decision:
+
+- No step removes a kept box before a lifecycle write. The five disposals above are deleted, and
+  `CheckpointApproval.approve` and `continuePause` lose their `beforeWrite` parameter. Their
+  signatures today are `approve(TaskRepository repository, String taskId, TaskState gated,
+  PipelineDefinition definition, Runnable beforeWrite)` and `continuePause(TaskRepository
+  repository, String taskId, TaskState recorded, PipelineDefinition definition, Runnable
+  beforeWrite)`.
+- A write that answered `Applied` leaves a tip with no recorded outcome. Its continuation is the
+  resume of such a tip, and it starts with the one preparation that resume already has:
+  `ContainerResumePreparation.prepare(SandboxRunSupport support, boolean discardWork, Position
+  position, String taskId)`, called with the position of the applied run. The live path and the
+  recovery path are then one path (crash-consistency item 14).
+- The preparation keeps its rule. It reads each box an earlier tenure left, salvages what the
+  branch does not hold, records the denials of its guard that no record reports, and disposes the
+  box. Under `--discard-work` it disposes without a salvage. Past the pipeline's end it settles
+  nothing, and the box goes with the task's delivered cleanup. For the box of a parked round the
+  salvage owes nothing, because the round's closing commit took the box's `HEAD`.
+- A write that answered `StillAsked`, or that refused, has no continuation. The box stays as it
+  was, guard included.
+- `DeliveredCleanup` and the `--discard-work` arm of the preparation keep their disposal. Each
+  runs after the commit it follows, or follows none.
+
+The sequence of a container return, with its kill windows:
+
+| # | Durable step | A kill after it leaves | Owner of the recovery |
+|---|---|---|---|
+| 1 | the lifecycle commit (resumed, decision or approval), pushed best-effort | a run with no outcome, and the parked round's box still kept | the resume route of that run state, which starts with the preparation |
+| 2 | the denials commit, when the guard holds a denial no record reports | the same run, the box still kept, the denials recorded | the same; a second read of the guard adds nothing |
+| 3 | the disposal of the box | the same run and no box | the same; the preparation finds nothing |
+| 4 | the first round of the continuation | (the windows of a round, unchanged) | unchanged |
+
+Window 1 is the state a process death before its first round leaves today, so no shape is added.
+The window this decision removes is "the box is disposed and the lifecycle commit did not land":
+a parked task with no box. The constructive step now comes before the destructive one
+(crash-consistency item 5).
+
+Two premises are asserted before any production code moves, as features task 9.1a writes first.
+A salvage over the kept box of a round that closed lands no commit and disposes the box. A denials
+commit lands on a tip whose last commit is a resumed, a decision or an approval commit. If either
+fails, the task stops and reports it under `.claude/rules/spec-mismatch.md`.
+
+Enforcement. `KeptBoxSettlementBoundarySpec` in `:bootstrap` scans `application/src/main` and
+`bootstrap/src/main`, comments stripped, for `disposeExistingEnvironment`. The files that match
+must be exactly `ContainerResumePreparation`, `DeliveredCleanup`, the port `SandboxRunSupport` and
+its implementation `ContainerRunSupport`, each asserted reached. `LifecycleWriteBoundarySpec`
+allows `.handle(` of a `TaskRun` in no file of `application` or `bootstrap`. The kill-point spec
+kills after step 1 for each of the three commands, runs the pickup, and asserts that the box is
+settled once, that each denial is recorded exactly once and that a second pass changes nothing.
+
+Lock scope. The task is claimed for the whole sequence, so no second process writes beside it.
+No lock in the JVM is taken.
+
+*Rationale:* an effect that cannot be undone belongs after the point where the decision is
+durable, and it must be safe to repeat. The saga literature puts steps that cannot be compensated
+after the pivot. Kubernetes records the deletion first and lets a controller clean up from the
+state it observes, not from the transition it saw. The project's own rule says the same
+(crash-consistency item 5). *Alternative rejected:* each caller asks `handle` on its loaded run
+and disposes only for `Applied`, which the escalation of task 9.2 proposed for one site. It is a
+check before a use that decides again (CWE-367): the disposal moves the tip the preview was read
+from, the five sites each repeat it, and a refusal by the write still comes after the box is
+gone. *Alternative rejected:* one decorator of the container's task repository that asks, disposes
+and then writes. It gives the sequence one owner and keeps the order, so the same window stays
+and a repository gains an effect on a container. *Alternative rejected:* a hook the write runs
+between its decision and its ref transaction. The disposal's own commit would move the tip under
+the transaction. *Alternative rejected:* dispose the parked round's box unsalvaged after the
+write, by a step of its own. A kill before that step would hand the box to the preparation
+anyway, so one box would have two fates by where the process died.
+
+**D21. The operator is the last actor of a box: `gnomish boxes` (2026-12-18).** Driven by FR18,
+FR19, FR20, FR22, UX5 and G10.
+
+What was found on 2026-12-18. A `gnomish run` in a trial copy of a project ended with an
+escalation and kept its round box, as designed. Nobody ran the factory in that copy again. The
+operator removed the container and the network with `docker`, and the volume stayed. No factory
+command shows what the factory left on a host, and none removes it.
+
+The class. `docs/adr/0021-one-box-per-attempt.md` gives a box in the states Kept, Remnant and
+Orphaned two actors that move it on: the next owner at resume, and the sweep. Both are processes
+of the box's own project, because the sweep acts only on its project's identity (requirement
+"Project scoping"). A project in which no factory process runs again has neither: a deleted
+clone, a trial copy, a project moved to another host. Its boxes then have no actor, and a crashed
+run's container keeps running. The operator's own removal goes object by object. It reads no
+guard, and it leaves a remnant when one object is forgotten.
+
+The automatic side was checked against how comparable systems clean up (the Kubernetes garbage
+collector and its finalizers, the Testcontainers reaper, `docker prune`). It already does what
+they advise: it acts only on what the factory stamped at creation, it judges ownership from a
+recorded stamp and never from a name, it has a minimum age and a retention age, it removes
+nothing when it cannot judge, and its removal may be repeated. Two of their rules were missing.
+A human had no way to look first and then remove, which this decision adds. A removal that took
+only part did not say so, which D22 adds.
+
+The decision. The operator is a third actor, present on every host, and acts through one command.
+
+- `gnomish boxes` prints the box inventory: every Docker object that carries the factory's
+  ownership label, of every project, grouped into boxes by their stamp. A row names the project
+  identity, the task key, the ownership mode, the role, the condition (running, stopped or
+  remnant), which objects exist and the age. It needs no project directory, reads the runtime
+  only and changes nothing.
+- `gnomish boxes rm` removes whole boxes. It takes exactly one scope: `--task=<key>`,
+  `--project=<id>` or `--all`. `--task` may be narrowed by `--project`, and is refused when the
+  key names boxes of more than one project and no project is given. `--older-than=<duration>`
+  narrows any scope to boxes older than that, by the runtime's own timestamps, as the aged
+  reaper measures. The listing takes the same scope and the same narrowing.
+- The scope is the operator's consent, and the command acts on it. It has no consent flag: the
+  factory's commands never prompt, so a flag that answers a prompt would answer nothing.
+  `--dry-run` prints what the same call would remove, and removes nothing.
+- A box with a running container is skipped unless `--include-running` is given. With it the
+  container is stopped by the runtime's ordinary stop, with its grace period, and the box is then
+  removed, so the order running, stopped, disposed holds here too. The condition is read again
+  for each box at the moment it is removed, so a box that started after the listing is skipped
+  like any running box.
+- An object that carries the ownership label and no full stamp is listed as unrecognized and is
+  removed only under `--all`, by its own name, as the sweep removes it.
+- Before a guard is removed it is read, and what it held is reported in one coded warning. That
+  is the rule the sweep already follows and its owner, `SweptGuardRead`. The command reads no
+  task branch, as the sweep reads none.
+- The removal goes through the owner of D22 and returns when the runtime no longer lists the
+  box. Each box is reported as removed, skipped because it runs, or left with the objects that
+  remain.
+- `--json` prints the inventory, and the report of a removal or of a dry run, as JSON documents
+  on standard output. They are two JSON contracts under
+  `docs/adr/0016-json-contract-versioning.md`, each with a top-level `version` and a reference
+  file: `box-inventory` and `box-removal`. The removal report holds one entry per box with the
+  box's identity, a result (`removed`, `wouldRemove`, `skippedRunning`, `left`) and the objects
+  left.
+- Exit codes: 0 when every box in scope is gone, when the scope matched nothing, and for a dry
+  run; 2 for a usage error; 8 for a container runtime that cannot be reached; 4 when an object
+  was left. Code 4 is free: the `cli/manual-run` capability retired it and keeps it for a tool
+  failure.
+- The command touches no task branch and no tracker. A later resume of a task whose box was
+  removed starts from the branch, as after the aged reaper.
+
+The model, so that the rule cannot be bypassed from the call site:
+
+| Type | What it is | What it forbids |
+|---|---|---|
+| `InventoriedBox` (value) | one box as the runtime shows it: its stamp, its condition and the objects present | a box named by a string the caller composed |
+| `BoxCondition` (closed set) | `RUNNING`, `STOPPED`, `REMNANT` | a fourth reading of the runtime's state at a call site |
+| `BoxScope` (sealed) | `OneTask(task, project or none)`, `WholeProject(project)`, `WholeHost` | an empty scope, or two at once: its one factory refuses both |
+| `BoxSelection` (value) | a scope, the age it is narrowed to, and whether running boxes are included | a removal with no scope: it cannot be built without one |
+| `BoxRemovalReport` (value) | per box: removed, would remove, skipped because it runs, or left with the objects | a removal whose outcome a caller words itself |
+| `BoxInventory` (port in `:application`) | `list(BoxSelection)`, `preview(BoxSelection)`, `remove(BoxSelection)` | a method that takes an object name, a kind or a raw key |
+
+The states and events are those of ADR 0021, which gains the operator's rows: Kept to Disposed,
+Remnant to Disposed, and Orphaned or Running to Kept and then to Disposed under
+`--include-running`. The ADR's "Never" clause forbids a round box to go from Running straight to
+Disposed, with `--discard-work` as its one exception. The command adds no second exception: it
+stops the box first.
+
+A box whose task awaits a human is not marked in the inventory. Whether a task waits is known to
+its project's tracker, and the command reads none. What a mistaken removal costs is bounded: the
+branch is the durable state, and a box holds only what an operator may inspect and the tail of
+an interrupted round.
+
+*Rationale:* a state must have an actor that is always there. The project's own processes are
+not, and the operator is. The words follow the tools an operator already knows: `rm` removes what
+is named and `prune` removes what is unused (`docker`, `podman`), `--dry-run` previews (`kubectl`,
+`aws`, `git clean`), `--all` must be written out, and `--json` is the flag `status`, `board` and
+`usage` already have. *Alternative zero:* no command. What is left is the listing by label in
+`docs/guides/operator-guide-sandbox.md` and `docker rm` by hand, which is what produced the
+remnant of 2026-12-18. *Alternative rejected:* a consent flag, `--yes` or `--force`, without
+which the command only prints a plan, the first form of this decision. `--yes` answers a prompt
+in every tool that has it (`gh`, `apt`), and this command has none. `--force` means "do not
+prompt" in `docker prune` and "act on a running container" in `docker rm`, so it would be read
+both ways. A call that exits with success and did nothing is also a trap for a script.
+*Alternative rejected:* refuse without `--force` or `--dry-run`, as `git clean` does. It guards
+against a call with no target, and here the scope is already required. *Alternative rejected:*
+the verb `discard`. No comparable tool uses it, and the factory has `--discard-work` for another
+thing. *Alternative rejected:* any sweep reaps the aged boxes of every project. It asks nothing
+of the operator. It breaks on the task that awaits a human, which only that project's tracker
+knows, and on "Project scoping", which exists so that one project never reaches another's boxes.
+What is borrowed is the age: `--older-than` lets an operator schedule a host-wide removal under
+their own authority. *Alternative rejected:* stamp the clone's path and let any sweep reap a box
+whose path is gone. A path on an unmounted disk or on another machine that shares the runtime
+reads as gone, and the error direction is a deletion. *Alternative rejected:* `gnomish boxes`
+for the current project only. The project that needs it is the one with no clone left to run it
+in.
+
+**D22. A disposal answers what it left (2026-12-18).** Driven by FR21 and G10.
+
+What the code does today, read on 2026-12-18. `ContainerEnvironmentDisposal.dispose(BoxName name)`
+returns nothing. It runs four removals, each best-effort, and a failed one is logged at DEBUG. It
+then logs `container environment <key> disposed` at INFO whatever happened
+(`ContainerEnvironmentDisposal.java:71-78`). The sweep does not trust it:
+`SandboxLifecycleActions` reads each object back after the call, because "the key-triple path
+runs through the best-effort port, which reports nothing". The two other callers,
+`KeptBox.dispose` (`KeptBox.java:135`) and `ContainerTaskExecutionEnvironment.dispose` (`:180`),
+read nothing back. So a volume the runtime refused to remove is reported as disposed.
+
+The decision:
+
+- `dispose(BoxName)` returns a `Disposal`: `Gone`, or `Left` with the objects that still exist.
+  It is judged by what the runtime lists for the box after the four steps, never by the exit
+  codes of the steps, so a racing or a repeated disposal still answers `Gone`.
+- The INFO line `disposed` is written only for `Gone`.
+- Each caller reports `Left` once, on its own plane. The environment's own `dispose()` and
+  `KeptBox.dispose` write one coded warning that names the task key and the objects left. The
+  sweep turns it into the verdict it already has for a refused removal, and its own read-back is
+  deleted. `gnomish boxes rm` prints it and exits with 4.
+- The port method `TaskEnvironmentDisposal.dispose(String environmentKey)` keeps its signature,
+  since the host worktree implements it too. Inside the container adapter it delegates to the
+  method that answers.
+
+*Rationale:* "disposed" was a report that could be false, the class
+`fix-untruthful-operator-reports` removed elsewhere. One owner of "is the box gone" also ends the
+second implementation the sweep kept for itself. *Alternative rejected:* raise the DEBUG line of
+a failed step to a warning. A repeated disposal fails its steps on objects already gone, which is
+the expected case, so the line would warn about nothing. *Alternative rejected:* leave it to the
+inventory to show remnants. The operator would learn of a failure only by looking.
+
 ## Risks / Trade-offs
 
 - A task in flight at the upgrade is refused → UX2, and the release notes carry the steps, proved
@@ -509,14 +786,26 @@ for both media, and the tracker has its own closed set under the same word.
 - The `Answered` correction changes one classification → both shapes take the same resume route;
   `ResumableShapeSpec` asserts the route is unchanged for the corrected state.
 - Twenty files change an import → compile-only edits, done in one task, verified by compilation.
+- A return in the container medium now runs a salvage helper over the parked round's box, where
+  it disposed the box unread → the helper finds nothing owed, and task 9.1a asserts that first, as
+  a premise it stops on.
+- A kept box outlives the lifecycle commit until the preparation runs → that is the state a
+  process death before the first round already leaves, with the same owner (D20, NFR-R3).
+- `gnomish boxes rm --all` removes the boxes of other projects on a shared host, a box whose task
+  awaits a human included → `--all` must be written out, `--dry-run` shows each box by project
+  and task first, a running box needs `--include-running`, and the cost of a mistake is bounded
+  by the branch. Access to the runtime already allows the same with `docker`.
+- The two JSON documents are new contracts → they are unreleased until the next tag, so their
+  shape may still change in place (ADR 0016).
 - Groups 7 and 8 may overrun → the cut line in `proposal.md`, "Impact".
 
 ## Migration Plan
 
 An operator finishes the tasks in flight before the upgrade, or restarts them afterwards by the
 steps of `docs/releases/v0.2.0.md`. An instance of release 0.1.0 and an instance of this release
-do not share a task: each refuses the other's branch by its version. The kill windows of every
-transition are unchanged: this change adds no durable step and moves none. `gnomish tasks` and
+do not share a task: each refuses the other's branch by its version. This change adds no durable
+step. It moves one, in the container medium: the kept box of a parked task is settled after the
+commit that continues the task, and no longer before it (D20). `gnomish tasks` and
 `gnomish status` print `Aborted` where they printed `Parked` for a task whose run was aborted.
 
-**Requirement map.** D1, D2: FR1, FR2. D3: FR4, NFR-R2, G6. D4: FR3. D5: FR5, FR8. D6: FR6. D7: FR7. D8: FR9, FR11, G5. D10: FR10. D15: FR13. D16: FR12, UX3. D17: FR14, G2. D18: NFR-R1. D19: FR15, FR16. D11 to D14 serve every requirement.
+**Requirement map.** D1, D2: FR1, FR2. D3: FR4, NFR-R2, G6. D4: FR3. D5: FR5, FR8. D6: FR6. D7: FR7. D8: FR9, FR11, G5. D10: FR10. D15: FR13. D16: FR12, UX3. D17: FR14, G2. D18: NFR-R1. D20: FR17, NFR-R3, G9. D21: FR18, FR19, FR20, FR22, UX5, G10. D22: FR21, G10. D19: FR15, FR16. D11 to D14 serve every requirement.

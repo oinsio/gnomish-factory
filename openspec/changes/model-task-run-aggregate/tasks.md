@@ -10,9 +10,9 @@ Until task 11.2, `./gradlew checkSpecContract` reports six dangling markers, fiv
 `StateLegacyReadSpec` and one in `BranchTipFactsReaderSpec`: they name the legacy scenarios the
 delta no longer holds, and task 11.2 deletes them with their features.
 TDD per `.claude/rules/testing.md`: every task's spec is written red first, and every scenario of
-the four deltas gets its marker `// Scenario: <spec-id> / <title>` with the test that exercises it.
+every delta gets its marker `// Scenario: <spec-id> / <title>` with the test that exercises it.
 Per-task verification follows `.claude/rules/verification-scope.md`: the named specs, and
-`pitestVerifyAllKilled -PpitScope=<the task's classes>`; the root `check` runs once, in group 13.
+`pitestVerifyAllKilled -PpitScope=<the task's classes>`; the root `check` runs once, in group 14.
 
 Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
 `A` = `application/src/main/java/com/github/oinsio/gnomish/app`,
@@ -170,32 +170,69 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       changes". Verify: that spec; `GitTaskRepositorySpec`, `GitObjectsTaskRepositorySpec` and their
       `ApproveCheckpoint`, `ResumeFrom` and `ConsumedRequest` siblings unchanged and green;
       `pitestVerifyAllKilled -PpitScope=` the three classes.
-- [ ] 9.2 Move the returns to `apply` (D8). `A/EscalationResume.java:71-89`: `decide` becomes
-      `decide(TaskRun run, TaskOutcome.Escalated escalated, @Nullable String decision)` (D17). Its
-      callers pass the run: `A/GitResumeContinuation.java:107-109` from `bootstrap.run(finalState)`,
-      `A/ContainerResumeOutcomes.java:93-95` from `taskJson.run(state)`. It keeps its
-      `PipelineMismatch` test, asks `handle` on that run as a preview, and
-      switches with no `default`: `StillAsked` restates and throws `DecisionRequiredException`,
-      `Applied` gives the `Resumption`, `Refused` and `Unchanged` cannot arise for an escalation and
-      throw `IllegalStateException`; `land` calls `apply`. `A/TakeDecisionResume.java:74-88`: the
-      guard asks `TakeOutcomeMapper.parkReason` and throws the same `IllegalStateException` for any
-      reason but `ESCALATION`; the switch over the report becomes a switch over the answer of
-      `apply`, with `ReturnWithReply` when a reply is pending and `ReturnWithoutReply` otherwise,
-      and the question of a re-park comes from `StillAsked`. `A/TakeDecisionResume.java:113-117`:
-      `resumeReturned` applies `ReturnWithoutReply`. `A/TakeLoadedBranchRoutes.java:176-181`:
-      `isEscalationDecision` keeps its outcome guard and asks `parkReason`. The callers below them
-      follow: `resumeFrom` and `appendDecision` of `A/HostResumeMechanics.java` and
-      `A/ContainerResumeMechanics.java`, `appendDecision` of `A/TakeResumeRunner.java` and
-      `A/TakeContainerResumeRunner.java`, `continuePause` of `A/CheckpointApproval.java`. First
-      assert the premise as a feature of `TakeDecisionResumeSpec`: on every branch the lifecycle
-      writers leave, `outcome` is `Escalated(report)` exactly when `lastEscalation` equals that
-      report. If a writer breaks it, stop and report it under `.claude/rules/spec-mismatch.md`.
-      Verify: `EscalationResumeSpec` and `RunTerminalDecisionsSpec` with the run added to each
-      call of `decide` and every row and expectation unchanged; `TakeDecisionResumeSpec`,
-      `TakeLoadedBranchRoutesSpec`, `TakeResumeRoutingSpec`, `ResumeRoutingParitySpec`,
-      `EscalationAsksHumanCharacterisationSpec` unchanged and green, `DecisionKillPoints` and
-      `ResumedKillPoints` by name, and the scenario "The routing of a returned park reads the park
-      reason from its one owner".
+- [ ] 9.1a Settle the kept box after the write (D20; FR17, NFR-R3). First assert the two
+      premises of D20 as features, and stop and report under `.claude/rules/spec-mismatch.md` if
+      either fails. In `ContainerRunSupportSpec`: a salvage over the kept box of a round that
+      closed lands no commit and disposes the box. In `KeptGuardDenialsStepSpec`: a denials commit
+      lands on a tip whose last commit is a resumed commit, a decision commit and an approval
+      commit. Then delete the five disposals before a lifecycle write:
+      `A/ContainerResumeMechanics.java:76` (`resumeFrom`) and `:68` (`approveCheckpoint`),
+      `A/TakeContainerResumeRunner.java:127` (`appendDecision`),
+      `A/ContainerResumeOutcomes.java:101` (`resumeEscalated`) and `:134` (`resumePaused`). Remove
+      the `beforeWrite` parameter of `approve` and `continuePause` in `A/CheckpointApproval.java`;
+      `A/HostResumeMechanics.java` and `A/GitResumeContinuation.java` drop the no-op they pass.
+      Give the three continuations that lack it the call of
+      `ContainerResumePreparation.prepare(support, discardWork, position, taskId)`, with the
+      position of the state they continue from, and hand its answer to the run where they pass
+      `null` today: `TakeContainerResumeRunner.resumeDecided` (`:99-110`),
+      `ContainerResumeOutcomes.resumeEscalated` and `ContainerResumeOutcomes.resumePaused`. The
+      two that call it today keep it: `TakeContainerResumeRunner.resumeWithoutDecision` and
+      `ContainerResumeOutcomes.resumeFromRecordedPosition`. Correct the javadoc of each site that
+      says the box is disposed first. Add `KeptBoxSettlementBoundarySpec` to `:bootstrap` with
+      the four files of D20, each asserted reached. Add the kill of D20 to the kill-point matrix:
+      for a return with a reply, a return with none and an approval, kill after the lifecycle
+      commit, run the pickup, and assert the three facts of NFR-R3. Markers of the new scenarios
+      of `sandbox/execution-environment`: "A continued task settles its kept box before its first
+      round", "A refused event keeps the box", "A kill between the write and the settlement
+      converges", "No step removes a kept box before a lifecycle write". Delete the markers of the
+      two scenarios this change removes, in `ContainerRunSupportSpec` (`:306`) and
+      `ContainerResumeRoutingSpec` (`:282`), and rewrite the features under them to the new
+      order. `KeptGuardDenialsStepSpec` (`:133`) keeps its marker and asserts the new order: the
+      denials commit above the commit that records the resume. Sweep, each hit and its fate in
+      the report: `grep -rn "disposeExistingEnvironment\|beforeWrite" --include=*.java */src/main`.
+      Verify: the specs above by name, `ContainerResumeRoutingSpec`, `TakeContainerResumeRoutingSpec`,
+      `ContainerResumeEscalationSpec`, `ApprovalKillPoints`, `DecisionKillPoints` and
+      `ResumedKillPoints` by name.
+- [ ] 9.2 Move the returns to `apply` (D8, D17 as amended). `A/EscalationResume.java:71-117`:
+      `decide` and `land` become one method, `resume(TaskRepository repository,
+      TaskOutcome.Escalated escalated, @Nullable String decision)`. It keeps its
+      `PipelineMismatch` test, applies `ReturnWithReply` or `ReturnWithoutReply`, and switches
+      over the answer with no `default`: `StillAsked` restates and throws
+      `DecisionRequiredException`, `Applied` gives the `Resumption` from the applied run,
+      `Unchanged` cannot arise for a return and throws `IllegalStateException`. Its callers
+      follow: `A/GitResumeContinuation.java:107-110` and `A/ContainerResumeOutcomes.java:93-102`.
+      No caller asks `handle`. `A/TakeDecisionResume.java:74-88`: the guard asks
+      `TakeOutcomeMapper.parkReason` and throws the same `IllegalStateException` for any reason
+      but `ESCALATION`; the switch over the report becomes a switch over the answer of `apply`,
+      with `ReturnWithReply` when a reply is pending and `ReturnWithoutReply` otherwise, and the
+      question of a re-park comes from `StillAsked`. A re-park writes nothing and touches no
+      box, in either medium, because task 9.1a took the disposal out of the path to the write.
+      `A/TakeDecisionResume.java:113-117`: `resumeReturned` applies `ReturnWithoutReply`.
+      `A/TakeLoadedBranchRoutes.java:176-181`: `isEscalationDecision` keeps its outcome guard and
+      asks `parkReason`. The callers below them follow: `resumeFrom` and `appendDecision` of
+      `A/HostResumeMechanics.java` and `A/ContainerResumeMechanics.java`, `appendDecision` of
+      `A/TakeResumeRunner.java` and `A/TakeContainerResumeRunner.java`, `continuePause` of
+      `A/CheckpointApproval.java`. The premise feature of `TakeDecisionResumeSpec` is written and
+      green: on every branch the lifecycle writers leave, `outcome` is `Escalated(report)` exactly
+      when `lastEscalation` equals that report. Add a feature to `TakeContainerResumeRoutingSpec`
+      with the marker of "A return that changes nothing keeps the box": a container task parked
+      by a question and returned with no reply is parked again, no commit lands and the kept box
+      is still present. Verify: `EscalationResumeSpec` and `RunTerminalDecisionsSpec` moved to
+      `resume` over a repository double, with every row and expectation unchanged;
+      `TakeDecisionResumeSpec`, `TakeLoadedBranchRoutesSpec`, `TakeResumeRoutingSpec`,
+      `ResumeRoutingParitySpec`, `EscalationAsksHumanCharacterisationSpec` unchanged and green,
+      `DecisionKillPoints` and `ResumedKillPoints` by name, and the scenario "The routing of a
+      returned park reads the park reason from its one owner".
 - [ ] 9.3 Move the arbiter's decision (D17). `D/engine/port/DecisionRound.java:68` becomes
       `TaskState record(String taskId, Decision decision)`; `D/engine/DecisionTransition.java`
       (`acted`) drops its own `decided()` and continues from the returned state;
@@ -205,6 +242,8 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
 - [ ] 9.4 Move the approval (D17). `A/CheckpointApproval.java` (`approve`) applies `Approve` and
       returns the state of the answer; its callers `A/HostResumeMechanics.java`,
       `A/ContainerResumeMechanics.java` and `A/TakeLoadedBranchRoutes.java` (`resumeAtGate`) follow.
+      A refused approval leaves the kept box in place (D20): add that feature to
+      `ContainerResumeRoutingSpec` under the marker of "A refused event keeps the box".
       Verify: the scenarios "Approval is one commit past the gate", "Approval of a non-gate tip
       refuses" and "A stale approval refuses" unchanged and green; `ApprovalKillPoints` and
       `GateKillPoints` by name.
@@ -224,11 +263,11 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       expected only `ResumeMechanics` methods of those names, which take no state the caller
       computed. Add to `:bootstrap`: `LifecycleWriteBoundarySpec` (no file of
       `adapters/git/src/main` but `LifecycleWrite` and the two mappers builds a `task.json` with an
-      outcome; `.handle(` of a `TaskRun` appears in `application` and `bootstrap` only in
-      `EscalationResume`), `EscalationClassificationBoundarySpec` with the list of D12, and in
+      outcome; `.handle(` of a `TaskRun` appears in no file of `application` or `bootstrap`),
+      `EscalationClassificationBoundarySpec` with the list of D12, and in
       `:application` `ReturnRuleParkReasonSpec` with the marker of "A kind that needs a reply parks
       as an escalation" and `ResumeDecisionGuardRuleSpec`. Rewrite `OutcomeConsumptionGateSpec` to
-      the one preview site, and the class comment of `EscalationAsksHumanCharacterisationSpec`,
+      the declarations alone, since no file outside `:domain` calls a transition after D20, and the class comment of `EscalationAsksHumanCharacterisationSpec`,
       which names the first form of D8. Rewrite the `Kept in sync with` marker of both
       repositories to what stays mirrored after D17. Verify: the new specs by name;
       `:bootstrap:test --tests '*BoundarySpec' --tests '*GateSpec'`.
@@ -329,18 +368,74 @@ Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old 
       classifier reports equals `runState()` of the run a resume loads. Add the scenario "An
       aborted outcome is Aborted" to the classifier's spec. Verify: both specs by name.
 
-## 13. Final gate
+## 13. Boxes the operator can see and remove
 
-- [ ] 13.1 Run the success metrics M1 to M5 and M7 to M10 of `proposal.md` as greps and record
+- [ ] 13.1 Make a disposal answer what it left (D22; FR21). Add the sealed `Disposal` (`Gone`,
+      `Left` with the objects that still exist) beside
+      `sandbox/docker/src/main/java/com/github/oinsio/gnomish/sandbox/environment/ContainerEnvironmentDisposal.java`.
+      `dispose(BoxName)` returns it, judged by what the runtime lists for the box after the four
+      steps, and writes the INFO line `disposed` only for `Gone`. Its callers follow.
+      `ContainerTaskExecutionEnvironment.java:180` and `KeptBox.java:135` report `Left` in one
+      coded warning with the next free `OperatorEvent` code, naming the task key and the objects
+      left. `SandboxLifecycleActions.java:62-67` takes the answer per box of the key and loses its
+      own read-back (`gone`, and the read after the key disposal); a `Left` becomes the verdict a
+      refused removal has today. The port method `TaskEnvironmentDisposal.dispose(String)` keeps
+      its signature and delegates. Add `BoxDisposalOwnerSpec` to `:bootstrap` with the list of
+      D12, each file asserted reached. Sweep, each hit and its fate in the report:
+      `grep -rn "removeContainer(\|removeVolume(\|removeNetwork(\|ContainerEnvironmentDisposal(" --include=*.java */src/main sandbox`.
+      Markers: "A disposal that left an object is not reported as disposed", "A repeated
+      disposal of a box that is gone answers gone"; "A removal by the operator that left an
+      object says so and fails" is written with task 13.3. Verify: the specs of the three callers and
+      the sweep's action specs by name, the scenario "A refused removal is not reported as a
+      removal" unchanged and green, and
+      `:sandbox:docker:pitestVerifyAllKilled -PpitScope=<the classes changed>`.
+- [ ] 13.2 Build the box inventory (D21; FR18, FR19, FR20). In `:application`, in the package of
+      the sandbox run ports: `InventoriedBox`, `BoxCondition`, the sealed `BoxScope` with its one
+      factory, `BoxSelection`, `BoxRemovalReport`, and the port `BoxInventory` with
+      `list(BoxSelection)`, `preview(BoxSelection)` and `remove(BoxSelection)`. In
+      `:sandbox:docker`: its implementation over `KeptBoxes.find`, with a selector form for every
+      factory object of the host, of any key and any project; `StampSelector` has
+      `StampSelector(String environmentKey, @Nullable String projectId)` today. The age is read
+      from the runtime's timestamps, as `SandboxLifecycleAging` reads it. The removal reads each
+      box's condition when its turn comes, stops a running container through `KeptBox.stop`,
+      reads each guard through `SweptGuardRead`, and removes through the owner of task 13.1. The
+      glossary entries of D10 are written; check them against the names as built. Markers of
+      every scenario of "The operator can list every box the factory left on a host", "The
+      operator can remove whole boxes", "A running box is removed only when the operator
+      includes it" and "The operator's removal reads the guard first", but the two the command
+      owns in task 13.3. One spec on a real container runtime creates the boxes of two project
+      identities, removes one project, and asserts that the other project's objects are all
+      still there. Verify: the new specs by name; that spec through `scripts/linux-specs.sh` as
+      well.
+- [ ] 13.3 Add the `boxes` command (D21; FR18, FR19, FR22, UX5). It is answered with no project
+      directory resolved, as `VersionCommand` is. `gnomish boxes` prints the inventory through
+      `ConsoleIO.print`, one row per box. `gnomish boxes rm` takes `--task`, `--project`, `--all`,
+      `--older-than`, `--include-running` and `--dry-run`; the listing takes `--task`,
+      `--project` and `--older-than`. An unknown option, no scope and two scopes that do not
+      narrow each other are usage errors, exit 2. Exit 0 for a removal that left nothing, for a
+      scope that matched nothing and for a dry run, 8 for a container runtime that cannot be
+      reached, 4 when an object was left. With `--json` both print one document through
+      `ConsoleIO.printMachine`: add `BoxInventoryJsonMapper` and `BoxRemovalJsonMapper` with the
+      reference files `box-inventory-v1.reference.json` and `box-removal-v1.reference.json`,
+      each mapper spec asserting its sample byte for byte, and a round-trip spec for the four
+      result words and the three conditions over `values()`. Markers of "The inventory needs no
+      project directory", "A scope is exactly one" and the three scenarios of "The box inventory
+      and the removal report have a machine-readable form". Verify: the command's and the
+      mappers' specs by name, `ConsoleOwnerGateSpec`, `UntrustedTextGateSpec`,
+      `LogContractGateSpec` and `ApplicationBeanInventorySpec` by name.
+
+## 14. Final gate
+
+- [ ] 14.1 Run the success metrics M1 to M5 and M7 to M13 of `proposal.md` as greps and record
       the output in the report.
-- [ ] 13.2 Confirm NFR-O1: run the `gnomish status` and `gnomish usage` specs that render recorded
+- [ ] 14.2 Confirm NFR-O1: run the `gnomish status` and `gnomish usage` specs that render recorded
       fixture branches. The expected outputs this change edits are the return-path sentence of UX3
       and the word `Aborted` of UX4; list every renderer fixture in
       `git diff main --stat -- '*Renderer*Spec*'` with its reason.
-- [ ] 13.3 `openspec validate model-task-run-aggregate --strict`,
+- [ ] 14.3 `openspec validate model-task-run-aggregate --strict`,
       `scripts/check-merged-specs.sh model-task-run-aggregate` and `./gradlew checkSpecContract`.
-- [ ] 13.4 Run the kill-point matrix specs by name, then the root `./gradlew check` (NFR-R1, M6).
-- [ ] 13.5 Recommend a commit message from the diff; do not commit.
+- [ ] 14.4 Run the kill-point matrix specs by name, then the root `./gradlew check` (NFR-R1, M6).
+- [ ] 14.5 Recommend a commit message from the diff; do not commit.
 
 ## Operator follow-up
 

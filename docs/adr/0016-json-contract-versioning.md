@@ -17,6 +17,11 @@ and each carries an integer `version` at its top level (in the ledger, on every 
 | Serve snapshot   | `serveobservability/json/SnapshotJsonMapper`   | `SnapshotJsonReader` (the dashboard), alerting rules | `application/src/test/resources/snapshot-v1.reference.json`                                                                       |
 | Ledger           | `serveobservability/json/LedgerJsonMapper`     | `LedgerAggregator`, `SweepActionAggregator` (the dashboard) | `application/src/test/resources/ledger-v1.reference.jsonl`                                                                 |
 
+Two contracts were added on 2026-12-18 by `model-task-run-aggregate` (design D21), under the
+same rule: the box inventory (`gnomish boxes --json`, `box-inventory-v1.reference.json`) and the
+box removal report (`gnomish boxes rm --json`, `box-removal-v1.reference.json`). Operators'
+scripts read both.
+
 How the version is carried today, as the code stands on 2026-10-12:
 
 - **The writer stamps a literal `1`.** `StatusReportJsonMapper` and `BoardJsonMapper` pass `1`

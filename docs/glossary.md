@@ -1974,9 +1974,23 @@ trusted/task tier split, and the law-root rule.
   being orphaned; new objects are stamped with the project identity only, and
   no object is ever relabelled. Absent when an override is set, when there is
   no `origin`, and once the two digests agree.
-- **Remnant** — a container-less Docker object (a volume or network whose
-  container is gone) left by a partial materialize or dispose; governed by
-  the same aged-reap policy as a kept environment, never disposed on sight.
+- **Remnant** — the objects of a **box** that are left when some are gone: after
+  a kill inside a creation or a disposal, after a removal the runtime refused,
+  or after a removal by hand. Governed by the same aged-reap policy as a kept
+  environment, never disposed on sight. *Not:* a **kept box**, which still has
+  its container.
+- **Box inventory** — every Docker object on a host that carries the factory's
+  ownership label, of every project, grouped into **boxes** by their **box
+  stamp**. Printed by `gnomish boxes`, which needs no project directory.
+  Introduced by `model-task-run-aggregate` (design D21). *Not:* the kept
+  inventory of the `serve` snapshot, which lists one project's kept
+  environments.
+- **Box removal** — the operator's removal of whole **boxes** through
+  `gnomish boxes rm`, by a scope of one task, one project or the whole host.
+  Introduced by `model-task-run-aggregate` (design D21). *Not:* a disposal,
+  which a factory process decides; *not:* `--discard-work`, which drops the
+  leftovers of an interrupted round at a resume. *Never:* prune, purge,
+  discard.
 - **Minimum age** — the grace period after creation during which an object is
   never touched by a sweep regardless of verdict, protecting a still-launching
   slot from a concurrent tick.

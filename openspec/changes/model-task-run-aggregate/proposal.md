@@ -46,6 +46,16 @@ order together, since each is the same rule kept outside the task run.
 - **MODIFIED** the task run is one value in `:domain`, and it decides what each lifecycle event
   changes. The task repository port takes the event; the git adapter lands the answer and holds
   no rule of its own.
+- **MODIFIED** in the container medium the kept box of a parked task is settled after the commit
+  that continues the task, by the preparation every resume already runs. A return that changes
+  nothing, or that is refused, leaves the box in place. The requirement that put the disposal
+  before the commit rested on a premise that no longer holds, and it is removed.
+- **ADDED** `gnomish boxes`: it lists every box the factory left on a Docker host, of every
+  project, and `gnomish boxes rm` removes whole boxes of the scope the operator names. Both have
+  a machine-readable form. A project in
+  which the factory never runs again no longer keeps its boxes for good.
+- **MODIFIED** a disposal answers whether every object of the box is gone. A box is reported
+  disposed only then, and what was left is named in one warning.
 - **MODIFIED** a branch shape says whether a branch can be read as a task run. Where a readable
   run stands is its run state, answered by the run through the parse a resume uses.
 - **One more observable correction.** A task whose run was aborted is shown as `Aborted`, and no
@@ -80,6 +90,12 @@ None.
   rule of what a returned task does.
 - `tracker/tracker-take`: the return path of a park says whether a reply is required.
 - `pipeline/decision-arbiter`: the advisory note is re-posted only for a visit a decision opened.
+- `sandbox/execution-environment`: "Kept box excludes factory-side branch commits" is removed, and
+  a kept box is settled after the lifecycle write that continues its task.
+- `sandbox/sandbox-lifecycle`: the box inventory and the operator's removal, with their JSON
+  form; a disposal that answers what it left.
+- `sandbox/sandbox-egress`: the denials of a kept guard are recorded before the box is removed
+  and before the first round of the continuation, above the commit that records the resume.
 
 ## Goals
 
@@ -92,6 +108,9 @@ None.
 - G6: no code reads a task branch by a rule kept only for branches of an earlier release.
 - G7: the git adapter holds no rule of what a lifecycle event changes.
 - G8: where a readable run stands is computed in one place, from the parse a resume uses.
+- G10: every box the factory creates has an actor that can always remove it, and a removal never
+  reports more than it did.
+- G9: no step that cannot be undone runs before the write that decides whether it is wanted.
 
 ## Non-Goals
 
@@ -117,6 +136,7 @@ None.
   `fix-envelope-medium` deferred it with no condition. This change moves the rule of each event
   into the task run (FR14); the steps of each medium stay a declared pair. Pickup condition: the
   change that adds a third medium, or a durable step to a lifecycle write.
+- NG9: a factory process reaping the boxes of another project. Rejected, not deferred: design D21.
 - NG6: a round sequence number in the state file. NG5 of `make-checkpoint-gate-durable` rejected
   it and this change keeps that: the visit number counts visits, never rounds.
 
@@ -128,6 +148,10 @@ None.
   that names the file and its version, and the release notes say what to do with it.
 - U4: an operator reads the park comment of a task whose attempt limit is spent and learns that
   moving the task back is enough.
+- U5: an operator tried the factory in a copy of a project and deleted the copy. One command
+  shows the boxes that copy left on the host, and one removes them whole.
+- U6: an operator schedules `gnomish boxes rm --all --older-than=30d --json` on a build host and
+  reads from its report what was removed and what was left.
 - U3: a reviewer reads the glossary and tells a round from an attempt and a visit from a pickup.
 
 ## Requirements
@@ -161,15 +185,38 @@ None.
   task from 0.1.0.
 - FR14: a lifecycle write SHALL read the task run at the registered commit, SHALL ask the run
   what its event changes, and SHALL land that answer over the same commit. The port SHALL take
-  no state a caller computed, but for the creation of a task.
+  no state a caller computed, but for the creation of a task. A caller SHALL learn what an event
+  changed from the answer of the write, and no code outside the write SHALL ask the run.
 - FR15: a branch shape SHALL be one of the reasons a branch is no readable task run, `Delivered`,
   or a readable run with exactly one run state. The run state SHALL be answered by the task run.
 - FR16: an aborted run SHALL have the run state `Aborted`.
+- FR18: `gnomish boxes` SHALL list every Docker object that carries the factory's ownership label,
+  of every project on the host, grouped into boxes, with the project identity, the task key, the
+  mode, the role, the condition, the objects present and the age. It SHALL need no project
+  directory and SHALL change nothing.
+- FR19: `gnomish boxes rm` SHALL remove whole boxes of exactly one scope: a task, a project, or
+  the whole host written out. `--older-than` SHALL narrow the scope by age and `--dry-run` SHALL
+  show what the call would remove and remove nothing. It SHALL skip a box with a running
+  container unless running boxes are included, and SHALL then stop the container before it
+  removes the box.
+- FR22: with `--json` the box inventory and the removal report SHALL each be one versioned JSON
+  document on standard output, a JSON contract with a reference file.
+- FR20: before the operator's removal removes a guard it SHALL read the guard and report what it held, by the
+  rule the sweep follows.
+- FR21: a disposal SHALL answer whether every object of the box is gone. A box SHALL be reported
+  disposed only when it is, and the objects a disposal left SHALL be named once.
+- FR17: in the container medium no step SHALL remove a kept box before a lifecycle write. The
+  boxes an earlier tenure left SHALL be settled by one preparation, which every continuation of a
+  write that changed the run starts with. A write that changed nothing, or that refused, SHALL
+  leave the kept box as it was.
 
 ### Non-Functional: Reliability
 
-- NFR-R1: the kill-point matrix SHALL pass unchanged, and a kill between any two existing durable
-  steps SHALL classify to the shape it classified to before.
+- NFR-R1: the kill-point matrix SHALL pass unchanged but for the one step FR17 moves, and a kill
+  between any two existing durable steps SHALL classify to the shape it classified to before.
+- NFR-R3: a kill between a container lifecycle write and the settlement of the kept box SHALL
+  converge at the next pickup: the box is settled once, each denial of its guard is recorded
+  exactly once, and a second pass changes nothing.
 - NFR-R2: a branch written by release 0.1.0 SHALL classify as an unsupported version, SHALL park
   once with that diagnosis and SHALL never be resumed, whatever its content.
 
@@ -185,7 +232,8 @@ Considered and not applicable: the change adds no I/O, no credential path and no
 
 ## Operator Experience Criteria
 
-- UX1: an operator sees no new key or status, and no new output but UX3.
+- UX1: an operator sees no new key or status, and no new output but UX3, the command of UX5 and
+  the warning of FR21.
 - UX2: at upgrade an operator finishes the tasks in flight first, or restarts them by the steps of
   the release notes. A task left on a version 1 branch parks once with a diagnosis that names the
   file and the version. A task delivered under 0.1.0 stays `Delivered` and is never parked, and
@@ -196,6 +244,10 @@ Considered and not applicable: the change adds no I/O, no credential path and no
   is optional and is recorded as a decision."
 
 - UX4: `gnomish tasks`, `gnomish status` and `gnomish admit` name an aborted run `Aborted`.
+- UX5: an operator sees what the factory left on a host with one command and removes it with one
+  command, without `docker`. The flags are the ones comparable tools use: `rm`, `--all`,
+  `--dry-run`, `--json`. No flag answers a prompt, since the command has none. A removal that did
+  not take everything says what is left and exits with 4.
 
 ## Success Metrics
 
@@ -213,6 +265,14 @@ Considered and not applicable: the change adds no I/O, no credential path and no
 - M9: `TaskRepository` declares two methods, `createTask` and `apply`.
 - M10: `OutcomeClearingTaskJson` and `RecordedTerminal` do not exist, and
   `grep -rn "lastEscalation()" adapters/git/src/main/java --include=*TaskRepository.java` returns no line.
+- M11: `grep -rln "disposeExistingEnvironment()" --include=*.java application/src/main bootstrap/src/main`
+  names four files: `ContainerResumePreparation`, `DeliveredCleanup`, `SandboxRunSupport` and
+  `ContainerRunSupport`.
+- M12: `grep -rn "\.handle(" --include=*.java application/src/main bootstrap/src/main` returns no
+  call on a `TaskRun`.
+
+- M13: `grep -rln "removeContainer(\|removeVolume(\|removeNetwork(" --include=*.java sandbox/docker/src/main`
+  names `DockerCommands`, `ContainerEnvironmentDisposal` and the files `BoxDisposalOwnerSpec` lists.
 
 ## Open Questions
 
@@ -220,13 +280,14 @@ None.
 
 ## Impact
 
-- Modules: `:domain` (engine, branch), `:application` (take and resume routes, the task
-  repository port, the park comment), `:adapters:git` (state mapper, both task repositories, the
+- Modules: `:domain` (engine, branch), `:application` (take and resume routes, the container
+  resume preparation, the task repository port, the park comment, the `boxes` command and its
+  port), `:sandbox:docker` (the box inventory, the disposal's answer), `:adapters:git` (state mapper, both task repositories, the
   facts reader), `:gnomish-plugin-api` (one javadoc), `:bootstrap` (architecture specs), `docs/`.
 - No new dependency, no configuration key, no plugin API signature change.
 - The task branch format changes incompatibly, under the policy of FR13.
 - Change scope: groups 1 to 6 of `tasks.md` are what `add-signal-transitions` needs. Group 7 is
-  done. Groups 8 to 12 each leave the build green, so the change can be cut after any of them.
+  done. Groups 8 to 13 each leave the build green, so the change can be cut after any of them.
 - `add-signal-transitions` named the rule this change no longer has ("asks a human"). Its D11 and
   its task 3.3 were reworded on 2026-12-18 to the two owners of design D8.
 - Every edit of `docs/` this change needs was made on 2026-12-18 with the artifacts, but for one

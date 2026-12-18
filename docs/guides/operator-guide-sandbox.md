@@ -657,8 +657,9 @@ flowchart TD
   `gnomish: task interrupted-denials`. It rewrites `task.json` and nothing
   else, records no outcome and moves no position, so the next pickup does
   what it would have done without it. It lands before the box is removed and
-  before the resumed round, or the commit that records the resume, is
-  written. A commit that cannot land leaves the box, guard included, in
+  before the resumed round is written. When the task is returned from a
+  park, the commit that records the return lands first, and the denials
+  commit lands above it. A commit that cannot land leaves the box, guard included, in
   place for the next resume. A kill anywhere in between loses nothing: the
   next resume reads the same guard and records each denial exactly once. A
   guard whose denials an earlier resume already recorded adds nothing and is
@@ -1067,6 +1068,36 @@ no record reports is recorded before the box goes (see *A check's denials, a
 consult's, and an interrupted round's*, above). Commits someone pushed onto the branch of a parked task are a
 different matter: they need an admission before the task is returned to work —
 see [Answering with edits: `gnomish admit`](operator-guide.md#answering-with-edits-gnomish-admit).
+
+**What is left on the host, and removing it.** The sweep and the retention
+below act inside one project. A project in which you never run the factory
+again (a trial copy, a deleted clone) keeps its boxes until you remove them.
+`gnomish boxes` lists every box the factory left on this Docker host, of
+every project, and needs no project directory:
+
+```
+gnomish boxes
+gnomish boxes --project=<id>
+gnomish boxes rm --project=<id> --dry-run      # prints what would go
+gnomish boxes rm --project=<id>
+gnomish boxes rm --task=<key>
+gnomish boxes rm --all --older-than=30d --include-running
+```
+
+A removal takes whole boxes: the container, the guard, the volume and the
+network together. It needs exactly one scope, a task, a project or `--all`,
+and acts on it: there is no confirmation, as no factory command prompts. Add
+`--dry-run` to see what the same call would remove. `--older-than` narrows
+any scope by age. A box whose container is running is skipped unless you add
+`--include-running`, and is then stopped first. The guard is read before it
+goes, and what it refused is reported in one warning. The command does not
+know whether a task awaits a human, so look before a wide scope: a removed
+box cannot be inspected, and the next resume of its task starts from the
+branch. Prefer it to `docker rm`: a box removed by hand object by object
+leaves a remnant when one object is forgotten, and its guard is never read.
+A removal the runtime refuses is named with the object left, and the command
+exits with 4. `--json` prints the inventory, or the report of a removal, as
+one versioned JSON document for a script.
 
 **Retention.** A kept box is disposed once `factory.sandbox.kept-reap-age`
 (default 7 days) has passed since it stopped. While its task awaits a human
