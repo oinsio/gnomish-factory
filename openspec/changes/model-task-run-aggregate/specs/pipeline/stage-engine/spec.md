@@ -36,3 +36,40 @@ every way of starting a task SHALL take that position from one rule.
 #### Scenario: A manual run that names a stage starts there
 - **WHEN** `run` names a stage of the pipeline as its start
 - **THEN** the task starts at that stage, in visit 1
+
+### Requirement: A returned task continues by one rule
+What a parked or aborted task does when it is returned SHALL be decided by one rule of the domain,
+from the recorded outcome and from whether the return carries a reply. The rule SHALL answer with
+exactly one of: a decision is recorded, the task resumes with no reply, the task continues with
+its state kept, the question is still open, or the return is refused. No caller SHALL choose a
+visit-opening transition itself.
+**Implements**: FR9, G5 of model-task-run-aggregate
+**Notes**: `run` and `take` ask the same rule. `take` reads a reply only for a park whose reason is `ESCALATION`, which is the tracker protocol's rule and not this one.
+
+#### Scenario: A reply on an escalation opens a decided visit
+- **WHEN** a task parked by an escalation of any kind is returned with a reply
+- **THEN** the rule answers that a decision is recorded, with the attempt counter at zero in the next visit, opened `decided`
+
+#### Scenario: A bare return of an escalation that asks no question resumes
+- **WHEN** a task parked by an escalation other than a question is returned with no reply
+- **THEN** the rule answers that the task resumes, with the attempt counter at zero in the next visit, opened `resumed`
+
+#### Scenario: A bare return of a question leaves the question open
+- **WHEN** a task parked by a question is returned with no reply
+- **THEN** the rule answers that the question is still open, carrying the question, and names no new state
+
+#### Scenario: A bare return of an abort keeps the state
+- **WHEN** a task whose recorded outcome is aborted is returned with no reply
+- **THEN** the rule answers that the task continues from the state as recorded, in the same visit
+
+#### Scenario: A reply on an outcome that is no escalation is refused
+- **WHEN** a task whose recorded outcome is aborted, paused or completed is returned with a reply
+- **THEN** the rule refuses the return
+
+#### Scenario: Every escalation kind has an answer to both returns
+- **WHEN** the rule is asked about each kind of escalation the sealed report permits, with a reply and with none
+- **THEN** each kind has exactly one answer to each, and a kind added later fails to compile until it has both
+
+#### Scenario: A kind that needs a reply parks as an escalation
+- **WHEN** each kind of escalation the sealed report permits is asked whether a bare return leaves its question open
+- **THEN** every kind that answers yes has the park reason `ESCALATION`

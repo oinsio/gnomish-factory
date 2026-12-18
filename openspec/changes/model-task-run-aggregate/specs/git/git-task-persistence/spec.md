@@ -43,6 +43,10 @@ commit and the resumed commit that consumes an escalation. No other commit SHALL
 - **WHEN** a state carrying each `openedBy` word in turn is written and read back
 - **THEN** the read state carries the same word, and an unknown word is a located read error
 
+#### Scenario: A version 2 state file with no visit is unreadable
+- **WHEN** a `state.json` that carries `"version": 2` and no `visit` field is read
+- **THEN** the read fails with an error that names the file and the missing field, and the branch classifies as `Corrupt`
+
 ### Requirement: A round record names its visit
 Each entry of `attempts[]` in `state.json` SHALL carry `visit`, the number of the stage visit the
 round ran in. A passing round that advances the task SHALL be recorded under the visit it ran in,
@@ -57,21 +61,76 @@ in the commit that opens the next one.
 - **WHEN** a run starts from a state whose `visit` number is 4 and whose every round entry carries `visit` 3
 - **THEN** the stage runs its first round as round zero with no prior feedback
 
-### Requirement: A state file without a visit record reads as before
-A `state.json` with no `visit` field SHALL be read without error. Its rounds SHALL be treated as
-the rounds of the current visit unless the last of them passed and the position is at a stage, in
-which case they SHALL be treated as the rounds of a closed visit.
-**Implements**: FR4, NFR-R2 of model-task-run-aggregate
-**Notes**: This is the rule the engine applied to every state before the visit was recorded.
+### Requirement: A lifecycle write asks the task run what its event changes
+A lifecycle write SHALL read the task run at the registered commit, SHALL ask the run what the
+event changes, and SHALL land that answer in one commit over the commit it read. The events are a
+return with a reply, a return with none, an arbiter's decision, an approval and an outcome. The
+port SHALL take the event and no state a caller computed, and the adapter SHALL hold no rule of
+what an event changes.
+**Implements**: FR14, G7 of model-task-run-aggregate
+**Notes**: The creation of a task is no event of an existing run and keeps its own port method; the receipt of a tracker write and the cleanup are steps of the delivery sequence and keep theirs.
 
-#### Scenario: A legacy state after a pass starts the next stage clean
-- **WHEN** a state with no `visit` field holds a position at a stage and a last round that passed
-- **THEN** a run from it starts that stage at round zero with an empty round history
+#### Scenario: Both media land the same documents for one event
+- **WHEN** each lifecycle event is applied to the same recorded run through the worktree medium and through the object medium
+- **THEN** the two commits carry the same `task.json` and the same `state.json`, under the same commit subject
 
-#### Scenario: A legacy state mid-visit keeps its rounds
-- **WHEN** a state with no `visit` field holds a last round that failed verification
-- **THEN** a run from it continues with those rounds as the current visit's history
+#### Scenario: A refused event writes nothing
+- **WHEN** an event the run refuses is applied: a return of a tip that records no outcome, an approval away from its gate, a reply on an outcome that is no escalation
+- **THEN** no commit lands, neither ref moves, and the refusal names what the tip records
 
-#### Scenario: The previous release reads a state that carries the visit
-- **WHEN** a reader that knows no `visit` field reads a state written with one
-- **THEN** it reads the position, the counters and the rounds unchanged
+#### Scenario: An event is decided on the commit it replaces
+- **WHEN** a caller read a run, another writer moved the branch, and the caller applies an event
+- **THEN** the event is decided on the commit the write reads, and a write whose commit was replaced before its ref transaction lands nothing
+
+#### Scenario: The last escalation is carried by the run on both media
+- **WHEN** an outcome that is no escalation is recorded for a run that carries an earlier escalation report
+- **THEN** the commit keeps that report as the last escalation, on both media, and an escalated outcome replaces it
+
+#### Scenario: An outcome the run already records lands no commit
+- **WHEN** an outcome event is applied to a run that records the same outcome with the same mark
+- **THEN** no commit lands and the run is answered unchanged
+
+## MODIFIED Requirements
+
+### Requirement: State-file JSON contract v1
+`task.json` and `state.json` SHALL carry `"version": 2` and follow status-report v1 conventions (camelCase, ISO-8601 UTC, millisecond durations, sealed types via `"type"`). Readers SHALL ignore unknown fields; an unknown version SHALL refuse resume and the inspection commands (`status`/`usage`) alike, with a clear error naming the file and the unsupported version. Status-report DTOs SHALL NOT be reused.
+**Implements**: FR10 of make-checkpoint-gate-durable; FR4 of add-git-workflow; FR14, FR15, FR16, FR17 of define-executor-contract; FR4, NFR-R2 of model-task-run-aggregate
+**Notes**: `awaitingApproval` and the attempt `stop` are pre-release amendments under version 1: no released branch carries either token, and an older build reading a newer tip fails closed as an unreadable envelope.
+**Notes**: The equivalence with the live report is anchored by `status-report-v1.reference.json`.
+**Notes**: Version 2 is the format of release 0.2.0, in which `state.json` records the stage visit. The heading keeps its first name; `docs/adr/0025-breaking-changes-below-1-0.md` gives the policy and `docs/releases/v0.2.0.md` the steps for a version 1 branch.
+
+#### Scenario: Unknown version refuses resume
+- **WHEN** `state.json` carries a version other than 2
+- **THEN** resume stops with an error naming the file and the unsupported version
+
+#### Scenario: Every position and stop variant round-trips
+- **WHEN** each `Position` variant and each attempt stop variant is written to `state.json` and read back
+- **THEN** the value read equals the value written, for every variant the sealed hierarchies permit, with no hand-listed subset
+
+#### Scenario: Equivalence with the live report
+- **WHEN** the same task history is rendered from events and from the persisted files
+- **THEN** the two StatusReports are equivalent per the reference contract
+
+#### Scenario: An attempt without a stop reads as none
+- **WHEN** an attempt record in `state.json` has no `stop` field
+- **THEN** it reads with stop `none`
+
+#### Scenario: Unknown version refuses the inspection commands
+- **WHEN** `status` or `usage` reads a `task.json` or `state.json` carrying an unsupported version
+- **THEN** the command refuses with an error naming the file and the unsupported version
+
+#### Scenario: Every participant entry round-trips
+- **WHEN** a round with a `transform` entry carrying cost, a `verdict` entry without cost and an `ABSENT` entry is written and read back
+- **THEN** the read record equals the written one, the absent cost stays absent and the `ABSENT` entry's model map stays empty
+
+#### Scenario: The snapshot round-trips with its position
+- **WHEN** a state whose `totals` carries `rounds`, `through` and an incomplete cost is written and read back
+- **THEN** the read snapshot equals the written one
+
+#### Scenario: A branch of release 0.1.0 is refused by its version
+- **WHEN** a pickup meets a task branch whose `state.json` and `task.json` carry `"version": 1`
+- **THEN** the branch classifies as `UnsupportedVersion`, the task parks once with a diagnosis naming the file and the version, and no round runs
+
+#### Scenario: The steps of the release notes restart a refused task
+- **WHEN** an operator applies to a refused version 1 branch the steps `docs/releases/v0.2.0.md` gives, and a pickup claims the task
+- **THEN** the task starts at its first stage in visit 1 on a version 2 branch

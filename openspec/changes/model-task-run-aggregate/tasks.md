@@ -1,10 +1,18 @@
 # Tasks: model-task-run-aggregate
 
-Traceability: FR/NFR/M IDs from `proposal.md`; decisions D1 to D14 from `design.md`.
+Traceability: FR/NFR/M IDs from `proposal.md`; decisions D1 to D19 from `design.md`.
+Groups 8 to 13 were written on 2026-12-18, after the escalation of task 8.1: D3 and D8 are amended,
+D15 to D19 are new. The glossary, the ADRs, the guides, the release notes and the registry row
+these groups rely on were edited on the same day. The tasks below change code and tests, and a
+task that finds one of those texts wrong for the code as built corrects the text and says so in
+its report.
+Until task 11.2, `./gradlew checkSpecContract` reports six dangling markers, five in
+`StateLegacyReadSpec` and one in `BranchTipFactsReaderSpec`: they name the legacy scenarios the
+delta no longer holds, and task 11.2 deletes them with their features.
 TDD per `.claude/rules/testing.md`: every task's spec is written red first, and every scenario of
 the four deltas gets its marker `// Scenario: <spec-id> / <title>` with the test that exercises it.
 Per-task verification follows `.claude/rules/verification-scope.md`: the named specs, and
-`pitestVerifyAllKilled -PpitScope=<the task's classes>`; the root `check` runs once, in group 9.
+`pitestVerifyAllKilled -PpitScope=<the task's classes>`; the root `check` runs once, in group 13.
 
 Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
 `A` = `application/src/main/java/com/github/oinsio/gnomish/app`,
@@ -120,23 +128,200 @@ Path prefixes: `D` = `domain/src/main/java/com/github/oinsio/gnomish/domain`,
       `./gradlew compileJava compileTestGroovy` and `grep -rn "app.port.git.RecordedOutcome" .`
       empty.
 
-## 8. One rule for "asks a human" (cut line)
+Further prefix: `B` = `domain/src/main/java/com/github/oinsio/gnomish/domain/branch`.
 
-- [ ] 8.1 Add the rule to `EscalationKind` and call it from the three sites of task 2.3 (D8; FR9).
-      Verify: the three characterisation features still green; `EscalationKindOwnerSpec` extended
-      to ban a switch over escalation kinds that returns a park reason outside the enum.
+## 8. The task run in the domain
 
-## 9. Final gate
+- [ ] 8.1 Add `TaskRun`, the sealed `RunCommand`, the sealed `RunChange` and `RunRefusal` to
+      `D/engine/` as D17 states them, and move `TrackerWrite` from `A/port/` to `D/engine/` with no
+      change of shape (seventeen production files import it). `TaskRun.handle(RunCommand)` is an
+      exhaustive switch with no `default`, and `TaskRun.replyRequired(EscalationReport)` is the one
+      test of a question (D8, D17; FR9, FR14). Write `TaskRunSpec` first: one feature per cell of
+      D8's table, one per row 7 and 11 of the state table, one per `End` case (each outcome kind,
+      the mark owed and not owed, the last escalation carried and replaced, the outcome already
+      recorded), and one per `RunRefusal`. Carry the markers of the first six scenarios of "A
+      returned task continues by one rule". Add rows 7, 9, 10, 11, 14 and 15 to
+      `TaskRunStateTableSpec` through `handle`. The transitions of `TaskState` stay public until
+      task 9.6. Verify: `:domain:test --tests 'TaskRunSpec' --tests 'TaskRunStateTableSpec'`;
+      `:domain:pitestVerifyAllKilled -PpitScope=<the new classes>`;
+      `./gradlew compileJava compileTestGroovy` for the moved import.
 
-- [ ] 9.1 Run the success metrics M1 to M5 of `proposal.md` as greps and record the output in the
-      task report.
-- [ ] 9.2 Confirm NFR-O1: run `gnomish status` and `gnomish usage` specs that render recorded
-      fixture branches; no expected output changed in this change's diff
-      (`git diff main --stat -- '*Renderer*Spec*'` lists no fixture edit).
-- [ ] 9.3 `openspec validate model-task-run-aggregate --strict` and
-      `scripts/check-merged-specs.sh model-task-run-aggregate`.
-- [ ] 9.4 Run the kill-point matrix specs by name, then the root `./gradlew check` (NFR-R1, M6).
-- [ ] 9.5 Recommend a commit message from the diff; do not commit.
+## 9. The task repository port takes the event
+
+Each of 9.1 to 9.5 leaves the build green: the new method stands beside the old ones until 9.6.
+
+- [ ] 9.1 Add `RunChange apply(String taskId, RunCommand command)` to `A/port/TaskRepository.java`
+      and implement it in `G/GitTaskRepository.java` and `G/GitObjectsTaskRepository.java` through
+      one new `G/LifecycleWrite.java` (D17; FR14, G7). `LifecycleWrite` reads `task.json` and
+      `state.json` at the registered commit, builds the run, calls `handle`, and answers with the
+      two documents to write and the `TaskLifecycleEvent`: `RESUMED` for the two returns and the
+      arbiter's decision, `APPROVED`, and the event `TaskOutcomeLifecycleEvent` gives an outcome. It
+      carries the birth facts and the interrupted-round denials from the tip's document. Each
+      repository keeps its medium's steps as they stand in the four old methods: the range closing,
+      the removal of consumed requests for the three outcome-clearing events, the restored
+      `state.json` of an aborted outcome on the object medium, the no-op for `Unchanged`. A
+      `Refused` maps to `ResumedWriteRefusedException` or `CheckpointApprovalRefusedException` with
+      the WARN that exists, and writes nothing. Add `apply` to `PushBestEffortTaskRepository` and
+      `PushBestEffortTaskLifecycleStore`. Add `TaskRun run(TaskState state)` to
+      `A/ResumedBranch.java`. Write `LifecycleWriteParitySpec` in `:adapters:git` on a real bare
+      origin with the five scenarios of "A lifecycle write asks the task run what its event
+      changes". Verify: that spec; `GitTaskRepositorySpec`, `GitObjectsTaskRepositorySpec` and their
+      `ApproveCheckpoint`, `ResumeFrom` and `ConsumedRequest` siblings unchanged and green;
+      `pitestVerifyAllKilled -PpitScope=` the three classes.
+- [ ] 9.2 Move the returns to `apply` (D8). `A/EscalationResume.java:71-89`: `decide` keeps its
+      signature and its `PipelineMismatch` test, asks `handle` on the loaded run as a preview, and
+      switches with no `default`: `StillAsked` restates and throws `DecisionRequiredException`,
+      `Applied` gives the `Resumption`, `Refused` and `Unchanged` cannot arise for an escalation and
+      throw `IllegalStateException`; `land` calls `apply`. `A/TakeDecisionResume.java:74-88`: the
+      guard asks `TakeOutcomeMapper.parkReason` and throws the same `IllegalStateException` for any
+      reason but `ESCALATION`; the switch over the report becomes a switch over the answer of
+      `apply`, with `ReturnWithReply` when a reply is pending and `ReturnWithoutReply` otherwise,
+      and the question of a re-park comes from `StillAsked`. `A/TakeDecisionResume.java:113-117`:
+      `resumeReturned` applies `ReturnWithoutReply`. `A/TakeLoadedBranchRoutes.java:176-181`:
+      `isEscalationDecision` keeps its outcome guard and asks `parkReason`. The callers below them
+      follow: `resumeFrom` and `appendDecision` of `A/HostResumeMechanics.java` and
+      `A/ContainerResumeMechanics.java`, `appendDecision` of `A/TakeResumeRunner.java` and
+      `A/TakeContainerResumeRunner.java`, `continuePause` of `A/CheckpointApproval.java`. First
+      assert the premise as a feature of `TakeDecisionResumeSpec`: on every branch the lifecycle
+      writers leave, `outcome` is `Escalated(report)` exactly when `lastEscalation` equals that
+      report. If a writer breaks it, stop and report it under `.claude/rules/spec-mismatch.md`.
+      Verify: `EscalationResumeSpec`, `RunTerminalDecisionsSpec`, `TakeDecisionResumeSpec`,
+      `TakeLoadedBranchRoutesSpec`, `TakeResumeRoutingSpec`, `ResumeRoutingParitySpec`,
+      `EscalationAsksHumanCharacterisationSpec` unchanged and green, `DecisionKillPoints` and
+      `ResumedKillPoints` by name, and the scenario "The routing of a returned park reads the park
+      reason from its one owner".
+- [ ] 9.3 Move the arbiter's decision (D17). `D/engine/port/DecisionRound.java:68` becomes
+      `TaskState record(String taskId, Decision decision)`; `D/engine/DecisionTransition.java`
+      (`acted`) drops its own `decided()` and continues from the returned state;
+      `A/DecisionLog.java:31` applies `ArbiterDecided`; `NoArbiter`, `ConsultRound` in `:bootstrap`
+      and every test double of the port follow. Verify: `DecisionTransition*Spec`,
+      `ArbiterKillPoints` and `ArbiterNoteKillPoints` by name, `TaskRunStateTableSpec` row 7.
+- [ ] 9.4 Move the approval (D17). `A/CheckpointApproval.java` (`approve`) applies `Approve` and
+      returns the state of the answer; its callers `A/HostResumeMechanics.java`,
+      `A/ContainerResumeMechanics.java` and `A/TakeLoadedBranchRoutes.java` (`resumeAtGate`) follow.
+      Verify: the scenarios "Approval is one commit past the gate", "Approval of a non-gate tip
+      refuses" and "A stale approval refuses" unchanged and green; `ApprovalKillPoints` and
+      `GateKillPoints` by name.
+- [ ] 9.5 Move the outcome (D17). `A/GitOutcomeRecorder.java:74-107` and
+      `A/ContainerRunTermination.java:84,97,128` apply `End` with the recorded form of the outcome.
+      Verify: `ParkKillPoints`, `FinishKillPoints`, `RunParkKillPointSpec`,
+      `ContainerStateCommitKillPointSpec` by name; the scenarios "Park outcome and marker are one
+      commit" and "The last escalation outlives the visit and drives no recovery" unchanged and green.
+- [ ] 9.6 Remove the old way (D12, D17; M7, M9, M10). Delete `appendDecision`, `approveCheckpoint`,
+      `resumeFrom` and `recordOutcome` from the port, both repositories and both decorators; delete
+      `G/OutcomeClearingTaskJson.java` and the two tests D17's table names, keeping the log lines of
+      `ResumedWriteCheck` and `CheckpointApprovalCheck`. Make `resumed()`, `decided()` and
+      `approved(PipelineDefinition)` of `D/engine/TaskState.java` package-private. Sweeps, each hit
+      and its fate in the report:
+      `grep -rnE "\.(resumed|decided)\(\)|\.approved\(" --include=*.java application/src/main bootstrap/src/main adapters`;
+      `grep -rn "appendDecision(\|approveCheckpoint(\|resumeFrom(\|recordOutcome(" --include=*.java */src/main adapters`,
+      expected only `ResumeMechanics` methods of those names, which take no state the caller
+      computed. Add to `:bootstrap`: `LifecycleWriteBoundarySpec` (no file of
+      `adapters/git/src/main` but `LifecycleWrite` and the two mappers builds a `task.json` with an
+      outcome; `.handle(` of a `TaskRun` appears in `application` and `bootstrap` only in
+      `EscalationResume`), `EscalationClassificationBoundarySpec` with the list of D12, and in
+      `:application` `ReturnRuleParkReasonSpec` with the marker of "A kind that needs a reply parks
+      as an escalation" and `ResumeDecisionGuardRuleSpec`. Rewrite `OutcomeConsumptionGateSpec` to
+      the one preview site, and the class comment of `EscalationAsksHumanCharacterisationSpec`,
+      which names the first form of D8. Rewrite the `Kept in sync with` marker of both
+      repositories to what stays mirrored after D17. Verify: the new specs by name;
+      `:bootstrap:test --tests '*BoundarySpec' --tests '*GateSpec'`.
+
+## 10. What the operator is told at a park
+
+- [ ] 10.1 Give `A/EscalationParkComment.java:44-47,88` the two sentences of D16 and UX3, chosen
+      from the park reason and `TaskRun.replyRequired`, and `A/TakeDisposition.java:121-130` its new
+      `ESCALATION` sentence (FR12). Correct the javadoc of
+      `gnomish-plugin-api/src/main/java/com/github/oinsio/gnomish/app/port/tracker/ParkReason.java`
+      and of `A/TakeEscalationExit.java:31-32` to the glossary entry Park reason. Verify: the two
+      return-path scenarios of "Escalation parks and exits"; `EscalationParkCommentSpec`,
+      `TakeEscalationExitSpec`, `TakeDecisionResumeSpec` and `ParkDeliveryNoteBudgetSpec`, each
+      expected sentence read from the production constant and not retyped;
+      `pitestVerifyAllKilled -PpitScope=` the two classes;
+      `grep -rn "a human decision is needed" gnomish-plugin-api/src/main` empty.
+
+## 11. Version 2 of the task branch format
+
+- [ ] 11.1 Raise the version of `task.json` and `state.json` to 2 (D3; FR4). The gate is called at
+      `G/state/StateJsonMapper.java:86` and `G/state/TaskJsonMapper.java:62`; give the number one
+      constant that both mappers write and gate by. Make `visit` required in `StateJsonDto` and in
+      `StateAttemptDto`. Sweep the fixtures:
+      `grep -rlE '"version": ?1' --include=*.json --include=*.jsonl --include=*.groovy .` outside
+      `build/` (33 files on 2026-12-18). Each becomes version 2 with a visit record, except the four
+      contracts of `docs/adr/0016-json-contract-versioning.md`, which keep their own version, and
+      `adapters/git/src/test/resources/legacy-state/`, which task 11.3 uses. List every file and
+      its fate in the report. Verify: the scenarios "Unknown version refuses resume", "Unknown
+      version refuses the inspection commands" and "A version 2 state file with no visit is
+      unreadable"; `:adapters:git:test`.
+- [ ] 11.2 Delete the legacy read (D3, D4; G6). `G/state/StateJsonMapper.java`: `legacyRounds` and
+      every branch on an absent `visit`. `G/BranchTipFactsReader.java`: the legacy arm of the
+      opening. `StateLegacyReadSpec`: the whole spec, its fixtures kept for task 11.3. `VisitRecordBoundarySpec`: both exemptions. The features and markers of the scenarios
+      the delta no longer holds: "A legacy state after a pass starts the next stage clean", "A
+      legacy state mid-visit keeps its rounds", "The previous release reads a state that carries the
+      visit" and "A legacy tip with a decision and no round is Answered". Sweep
+      `grep -rn "UNRECORDED" --include=*.java */src/main adapters`: keep the constant only where an
+      absent or unreadable state envelope needs it, and give the reason for each hit. Verify: M5
+      and M8 as greps; `./gradlew checkSpecContract` reports no dangling marker;
+      `VisitRecordBoundarySpec`, `StateVisitWireSpec`, `BranchTipFactsReaderSpec`.
+- [ ] 11.3 Prove the move from 0.1.0 (FR13, NFR-R2, UX2). Write `VersionOneBranchMigrationSpec` in
+      `:bootstrap` on a real bare origin, with a version 1 branch built from
+      `adapters/git/src/test/resources/legacy-state/`. A pickup parks the task once with the
+      `UnsupportedVersion` diagnosis and runs no round. Then the steps of the section "The task
+      branch format is version 2" of `docs/releases/v0.2.0.md` are applied as written, and the
+      next pickup starts the task at its first stage in visit 1. If a step of the notes does not
+      do that, correct the notes to the steps the spec proves. Copy the diagnosis into the notes
+      from `BranchShapeDiagnosis`. Verify: the two last scenarios of "State-file JSON contract v1"
+      carry their markers in that spec.
+
+## 12. The run state
+
+- [ ] 12.1 Add the sealed `RunState` to `D/engine/` with the seven values of D19 and
+      `TaskRun.runState()`; give `B/BranchShape.java` the variant `Run(RunState)` in place of
+      `Created`, `InProgress`, `AwaitingApproval`, `Parked`, `Answered` and `CompletedUncleaned`,
+      and answer its six queries (`recoveryOwner`, `disposition`, `tipCarriesState`,
+      `forwardedByBranchPass`, `label`, `isClean`) for `Run` from the run state, `Aborted` as
+      `Parked` (D19; FR15, FR16, G8). `B/BranchTipFacts.java` carries `Optional<TaskRun> run` in
+      place of `recordedOutcome`, `recordedPosition`, `roundsRecorded` and `visitOpening`;
+      `B/RecordedTerminal.java` is deleted; `B/BranchShapeClassifier.java` asks the run, keeps
+      "`task.json` and no `state.json` is `Run(Created)`", and names the foreign range by the three
+      run states of D19; `G/BranchTipFactsReader.java` builds the run through
+      `StateJsonMapper.fromDto` and `TaskJsonMapper.fromDto`. Write `RunStateSpec` in `:domain`
+      first, one feature per value and per boundary between two values. Rewrite the property spec
+      of the classifier over the new facts. Verify: the scenarios of "Total branch-shape
+      classification" and of "A resumable shape is judged from the recorded visit opening", the two
+      new ones with their markers; `pitestVerifyAllKilled -PpitScope=` the classes of this task.
+- [ ] 12.2 Move every reader (D19). The compiler names each switch. The switches:
+      `G/GitOperatorAdmission.java:110-113` (an `Aborted` run takes the step of a `Parked` one, and
+      its line is the sentence of D19), `A/TakeDispositionResume.java:80-101`,
+      `A/ClaimlessDeliveredCleanup.java:152-157`, `A/branch/BranchShapeDiagnosis.java:34-57`,
+      `A/branch/BranchRepairLog.java:76-87`. The `instanceof` tests, which it does not name:
+      `A/DeliveredCleanup.java:129,136`, `A/ContainerResumeRunner.java:123`,
+      `A/GitResumeRunner.java:110`, `A/TakeWorkRouter.java:53`, `A/branch/ForeignRangeGate.java:39`,
+      `A/branch/BranchQuarantineReport.java:92-102`, `G/ForeignRangeRetreat.java:77`. Sweep
+      `grep -rn "BranchShape\." --include=*.java */src/main adapters` and give each hit its fate.
+      Replace the ordered `if` chain of `A/TakeLoadedBranchRoutes.java` (`route`) by a switch over
+      the run state with no `default`; the owed tracker write stays a test of the run inside the
+      arms. Verify: the scenario "A pickup routes a readable run by its state with no catch-all";
+      `TakeLoadedBranchRoutesSpec`, `TakeShapeRoutingSpec`, `TakeResumeRoutingSpec`,
+      `ResumeRoutingParitySpec`, `TaskListRendererSpec`, the admission specs; the kill-point matrix
+      specs by name.
+- [ ] 12.3 Write `RunStateIdentitySpec` in `:bootstrap` on a real bare origin with the marker of
+      "The classifier and a resume read one run": for a branch in each run state, the state the
+      classifier reports equals `runState()` of the run a resume loads. Add the scenario "An
+      aborted outcome is Aborted" to the classifier's spec. Verify: both specs by name.
+
+## 13. Final gate
+
+- [ ] 13.1 Run the success metrics M1 to M5 and M7 to M10 of `proposal.md` as greps and record
+      the output in the report.
+- [ ] 13.2 Confirm NFR-O1: run the `gnomish status` and `gnomish usage` specs that render recorded
+      fixture branches. The expected outputs this change edits are the return-path sentence of UX3
+      and the word `Aborted` of UX4; list every renderer fixture in
+      `git diff main --stat -- '*Renderer*Spec*'` with its reason.
+- [ ] 13.3 `openspec validate model-task-run-aggregate --strict`,
+      `scripts/check-merged-specs.sh model-task-run-aggregate` and `./gradlew checkSpecContract`.
+- [ ] 13.4 Run the kill-point matrix specs by name, then the root `./gradlew check` (NFR-R1, M6).
+- [ ] 13.5 Recommend a commit message from the diff; do not commit.
 
 ## Operator follow-up
 

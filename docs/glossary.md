@@ -392,25 +392,26 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   copy only as the staging step of the next commit. *Never:* "state directory" for
   the concept (that names the path), "worktree state" (a working copy holds no
   envelope, only a staged copy of one).
-- **Branch shape** — the classification of a task branch: the file set and
-  envelope versions of its **registered commit** mapped to exactly one name
-  from a closed set of thirteen. Classified at the registered commit, never at the tip;
-  the tip contributes one fact, its relation to the register (at it, above it,
-  diverged from it, or no register at all — type `TipRelation`). A diverged
-  tip classifies `Unknown` with a diagnosis; a missing register over an
-  envelope classifies `Unregistered`, and over no envelope `Bare`; a tip above
-  a register that awaits a human classifies as a **foreign range**. Classified by content alone — the claim epoch is
-  provenance, not an input. Total by construction — every combination classifies, `Unknown`
-  included, and classification never throws on content. The closed set and the
-  meaning of each name are owned by the `task-branch-contract` capability, in
-  its "Total branch-shape classification" requirement
-  (`openspec/specs/lifecycle/task-branch-contract/spec.md`); it is the only place the
-  table lives. Recovery owner and roll-forward/discard disposition per shape
-  live in `docs/adr/0003-crash-consistency.md`. *Never:* `Escalated` for the
-  `Parked` shape (that name belongs to a `TaskOutcome` variant), `Decision`
-  for the `Answered` shape (that name belongs to the human's answer record),
-  `Paused` for the `AwaitingApproval` shape (that name belongs to a
-  `TaskOutcome` variant).
+- **Branch shape** — the outcome of reading a task branch: either a reason
+  the branch cannot be read as a **task run** (`Bare`, `Unregistered`,
+  `ForeignRange`, `UnsupportedVersion`, `Corrupt`, `Unknown`), or `Delivered`,
+  or a readable run, which then carries its **run state**. Classified at the
+  **registered commit**, never at the tip; the tip contributes one fact, its
+  relation to the register (at it, above it, diverged from it, or no register
+  at all — type `TipRelation`). A diverged tip classifies `Unknown` with a
+  diagnosis; a missing register over an envelope classifies `Unregistered`,
+  and over no envelope `Bare`; a tip above a register whose run is `Parked`,
+  `Aborted` or `AwaitingApproval` classifies as a **foreign range**.
+  Classified by content alone — the claim epoch is provenance, not an input.
+  Total by construction — every combination classifies, `Unknown` included,
+  and classification never throws on content. The closed sets and the meaning
+  of each name are owned by the `task-branch-contract` capability, in its
+  "Total branch-shape classification" requirement
+  (`openspec/specs/lifecycle/task-branch-contract/spec.md`); it is the only
+  place the table lives. Recovery owner and roll-forward/discard disposition
+  live in `docs/adr/0003-crash-consistency.md`. *Never:* "the shape is
+  `Parked`" in a new text, for a **run state**: the shape is a readable run,
+  and the run is parked. *Not:* a run state.
 - **Unregistered** — the **branch shape** of a task branch whose tip carries a
   factory **envelope** while this clone holds no **factory register** for the
   task, as an operator's or an IDE's `git fetch`, or a `git clone`, leaves one.
@@ -792,13 +793,33 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   `visit.openedBy`. Introduced by `model-task-run-aggregate` (design D1, D3,
   D10).
 - **Task run** — everything a task's branch records about its progress: the
-  **position**, the current **stage visit**, the counters, the **rounds**,
-  the **decisions** and the recorded outcome. They change together, one
-  commit per transition, and each transition is named after the event that
-  causes it. `TaskState` is the root of the progress part; the task context
-  and the recorded outcome change with it in the same commit. Introduced by
-  `model-task-run-aggregate` (design D6, D10). *Not:* the `run` command, nor
-  a **pickup**, which is one process's handling of the task.
+  task context with its **decisions**, the **position**, the current **stage
+  visit**, the counters, the **rounds**, the recorded outcome, the last
+  escalation and the mark that a tracker write is owed. They change together,
+  one commit per transition. A lifecycle event (a **return**, an arbiter's
+  decision, an approval, an outcome) is handed to the run, and the run answers
+  what the event changes; the writer lands that answer and holds no rule of
+  its own. Type: `TaskRun`, with `TaskState` for the progress part. Introduced
+  by `model-task-run-aggregate` (design D6, D10, D17). *Not:* the `run`
+  command, nor a **pickup**, which is one handling of the task by one process.
+- **Run state** — where a readable **task run** stands, answered by the run
+  itself: `Created`, `InProgress`, `Answered`, `AwaitingApproval`, `Parked`,
+  `Aborted` or `CompletedUncleaned`. The first three are a run at a stage,
+  told apart by the visit record and the rounds. `Parked` is a run whose
+  escalation waits for a **return**; `Aborted` is a run whose last pickup
+  failed and which the factory retries. Type: `RunState`. Introduced by
+  `model-task-run-aggregate` (design D19). *Not:* a **branch shape**, which
+  says whether a branch can be read as a run at all.
+- **Park reason** — why the tracker shows a task as awaiting a human:
+  `ESCALATION` (the task itself stopped: a spent attempt limit, a question, a
+  spent budget), `CHECKPOINT` (a gate), `INFRA` (the environment or the
+  pipeline needs a fix). It decides whether `take` reads a reply. Type:
+  `ParkReason`. *Not:* whether a reply is required; only a question requires
+  one.
+- **Return** (of a parked task) — a human moving the task back to ready, or
+  `run --resume`, with a reply or with none. The **task run** answers what a
+  return does: a decision is recorded, the task resumes, the state is kept, or
+  the question is still open. *Not:* an approval, which opens a gate.
 - **Round** — one execution of a stage's executor and its verification,
   inside one **stage visit**, identified by its **round token**. Round
   boundaries are where claim-loss and staleness decisions take effect. A round

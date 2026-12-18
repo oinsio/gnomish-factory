@@ -11,8 +11,22 @@ once and jump between stages; built on the present code, each of its rules would
 seven places and the `Answered` inference would misfire on the first jump. The audit that found
 this is recorded in `docs/adr/0024-stage-transitions-by-signal.md`, written by this change.
 
-This change puts the area in order first, by `.claude/rules/domain-driven-design.md`, and changes
-no behaviour an operator sees except one correction named below.
+This change puts the area in order first, by `.claude/rules/domain-driven-design.md`. An operator
+sees three things change, each named below: one corrected classification, one corrected sentence
+in the park comment, and a new version of the task branch format.
+
+The implementation found one more scatter (task 2.3, 2026-12-18). "Does this escalation ask a
+human" was planned as one rule with three callers. The three callers answer two questions. Which
+park reason the tracker gets is one. Whether a return with no reply may continue is the other.
+Application code combined them with "is a reply present" and then chose the transition itself.
+The rule of `domain-driven-design.md` calls that a finding: the caller holds the rule.
+
+The review of that finding read the neighbouring code and found the same shape twice more. The
+git adapter decides what each lifecycle event changes, because the port hands it a state the
+caller computed from an earlier read; one of those rules is written in both task repositories.
+And the classification of a branch works out where a readable task stands a second time, from
+its own extract of the two state files and under its own names. This change puts the three in
+order together, since each is the same rule kept outside the task run.
 
 ## What Changes
 
@@ -24,8 +38,24 @@ no behaviour an operator sees except one correction named below.
   advisory-note re-post.
 - **MODIFIED** the run state changes only through transitions named after domain events. The
   method that accepted an arbitrary position is removed.
-- **MODIFIED** one owner each for: the next position, the start position, attempt exhaustion, and
-  "does this escalation ask a human for a decision".
+- **MODIFIED** one owner each for: the next position, the start position and attempt exhaustion.
+- **MODIFIED** what a returned task does is decided once, in `:domain`: a decision recorded, a
+  continuation with no reply, a continuation with the state kept, or the question still open.
+  Application code no longer chooses the transition. The park reason of an escalation keeps its
+  one owner in the `take` path, and the two copies of its rule are removed.
+- **MODIFIED** the task run is one value in `:domain`, and it decides what each lifecycle event
+  changes. The task repository port takes the event; the git adapter lands the answer and holds
+  no rule of its own.
+- **MODIFIED** a branch shape says whether a branch can be read as a task run. Where a readable
+  run stands is its run state, answered by the run through the parse a resume uses.
+- **One more observable correction.** A task whose run was aborted is shown as `Aborted`, and no
+  longer as `Parked`.
+- **MODIFIED** the park comment says whether a reply is required. A task parked on a spent attempt
+  limit or a spent budget no longer tells the operator to reply.
+- **MODIFIED** the task branch format is version 2. A branch written by release 0.1.0 is refused
+  by its version and is not read by an older rule.
+- **ADDED** the compatibility policy below 1.0.0, as `docs/adr/0025-breaking-changes-below-1-0.md`,
+  and the release notes that say how to move a task from 0.1.0.
 - **MODIFIED** the recorded outcome type moves from an application port into `:domain`.
 - **ADDED** glossary entries: position, stage visit, visit opening, task run, checkpoint; the
   entries for round and attempt are corrected and list the legacy names the code still carries.
@@ -41,9 +71,14 @@ None.
 
 ### Modified Capabilities
 
-- `git/git-task-persistence`: the state file records the stage visit and each round's visit.
-- `lifecycle/task-branch-contract`: a resumable shape is judged from the recorded visit opening.
-- `pipeline/stage-engine`: one chooser of the next position; one rule of attempt exhaustion.
+- `git/git-task-persistence`: the state file records the stage visit and each round's visit; the
+  two state files carry version 2; a lifecycle write asks the task run what its event changes.
+- `lifecycle/task-branch-contract`: a resumable run state is judged from the recorded visit
+  opening; a shape is a reason a branch is no readable run, `Delivered`, or a run with its state;
+  `Aborted` is a run state of its own.
+- `pipeline/stage-engine`: one chooser of the next position; one rule of attempt exhaustion; one
+  rule of what a returned task does.
+- `tracker/tracker-take`: the return path of a park says whether a reply is required.
 - `pipeline/decision-arbiter`: the advisory note is re-posted only for a visit a decision opened.
 
 ## Goals
@@ -53,15 +88,21 @@ None.
 - G2: each decision of this area has one owner in `:domain`, named in the single-owner table.
 - G3: the run state has no method that accepts an arbitrary position.
 - G4: the glossary defines every term the next change needs, with one meaning each.
+- G5: no application class chooses between the decision transition and the resume transition.
+- G6: no code reads a task branch by a rule kept only for branches of an earlier release.
+- G7: the git adapter holds no rule of what a lifecycle event changes.
+- G8: where a readable run stands is computed in one place, from the parse a resume uses.
 
 ## Non-Goals
 
 - NG1: transitions by signal, transition rules, counters and load checks. They are
   `add-signal-transitions`, sequenced after this change.
-- NG2: one aggregate type that holds the context, the state and the outcome together, with the
-  task repository port reworked to store it whole. This change makes the three change through
-  named transitions and puts their types in `:domain`. Pickup condition: the change that adds a
-  lifecycle write whose state and whose outcome are computed by two different callers.
+- NG2: the engine keeps passing the task context and the progress as two values inside one run,
+  and `TaskRecord`, the adapter's model of `task.json`, keeps its flat fields beside the birth
+  facts. The task run is one value at every lifecycle write and at every load (FR14). Pickup
+  condition: the change that adds a field to `task.json` which a lifecycle event changes, or an
+  engine step that must read the recorded outcome.
+- NG7: landing a round and its outcome in one commit. Rejected, not deferred: design D18.
 - NG3: renaming `AttemptRecord`, `AttemptKey` and the `attempts` field, which name rounds. The
   glossary lists them as legacy names. Pickup condition: the change that next changes the wire
   name `attempts` or adds a field to `AttemptKey`.
@@ -79,8 +120,10 @@ None.
 
 - U1: an implementer of `add-signal-transitions` adds a transition rule and finds one place that
   chooses the next position and one record that says how a visit began.
-- U2: an operator resumes a task parked before the upgrade; the branch has no visit record and
-  the task continues as it did.
+- U2: an operator upgrades with a task in flight. The task's branch is refused with a diagnosis
+  that names the file and its version, and the release notes say what to do with it.
+- U4: an operator reads the park comment of a task whose attempt limit is spent and learns that
+  moving the task back is enough.
 - U3: a reviewer reads the glossary and tells a round from an attempt and a visit from a pickup.
 
 ## Requirements
@@ -92,29 +135,44 @@ None.
 - FR2: each round record SHALL name the visit it ran in.
 - FR3: the start-of-stage normalisation, the `Answered` classification and the advisory-note
   re-post SHALL read the recorded visit and its opening.
-- FR4: a state file with no visit record SHALL be read as it was before this change.
+- FR4: `task.json` and `state.json` SHALL carry version 2. A file of another version SHALL be
+  refused, and a version 2 `state.json` with no visit record SHALL be a read error.
 - FR5: the next position after a pass SHALL be chosen once, and the run SHALL continue from the
   position the pass commit recorded.
 - FR6: the run state SHALL change only through transitions named after the events of the state
   table in `design.md`.
 - FR7: attempt exhaustion SHALL be judged by one rule, on entry and after a round.
 - FR8: the start position of a task SHALL have one owner.
-- FR9: the recorded outcome type SHALL live in `:domain`, and one rule SHALL say whether an
-  escalation asks a human for a decision.
-- FR10: `docs/glossary.md` SHALL define position, stage visit, visit opening, task run and
-  checkpoint, and SHALL list the legacy names of round.
+- FR9: the recorded outcome type SHALL live in `:domain`. One rule in `:domain` SHALL decide what
+  a returned task does, and no code outside `:domain` SHALL call the decision transition or the
+  resume transition.
+- FR10: `docs/glossary.md` SHALL define position, stage visit, visit opening, task run,
+  checkpoint, park reason, return and run state, and SHALL list the legacy names of round.
+- FR11: the park reason of an escalation SHALL have one owner, and the routing of a returned park
+  SHALL read it from that owner.
+- FR12: the return path of an escalation park SHALL say that a reply is required when the
+  escalation asks a question, and that a reply is optional otherwise.
+- FR13: `docs/adr/0025-breaking-changes-below-1-0.md` SHALL record the compatibility policy, and
+  `docs/releases/v0.2.0.md` SHALL say what changed in the task branch format and how to move a
+  task from 0.1.0.
+- FR14: a lifecycle write SHALL read the task run at the registered commit, SHALL ask the run
+  what its event changes, and SHALL land that answer over the same commit. The port SHALL take
+  no state a caller computed, but for the creation of a task.
+- FR15: a branch shape SHALL be one of the reasons a branch is no readable task run, `Delivered`,
+  or a readable run with exactly one run state. The run state SHALL be answered by the task run.
+- FR16: an aborted run SHALL have the run state `Aborted`.
 
 ### Non-Functional: Reliability
 
 - NFR-R1: the kill-point matrix SHALL pass unchanged, and a kill between any two existing durable
   steps SHALL classify to the shape it classified to before.
-- NFR-R2: a branch written by the previous release SHALL resume on this one, and a branch written
-  by this one SHALL be readable by the previous release.
+- NFR-R2: a branch written by release 0.1.0 SHALL classify as an unsupported version, SHALL park
+  once with that diagnosis and SHALL never be resumed, whatever its content.
 
 ### Non-Functional: Observability
 
 - NFR-O1: `gnomish status`, `gnomish usage` and the tracker reports SHALL print what they printed
-  before for the same branch.
+  before for the same branch, except the return-path sentence of UX3 and the word of UX4.
 
 ### Non-Functional: Performance, Security, Cost
 
@@ -122,8 +180,16 @@ Considered and not applicable: the change adds no I/O, no credential path and no
 
 ## Operator Experience Criteria
 
-- UX1: an operator sees no new output, key or status.
-- UX2: no operator action is needed at upgrade; tasks in flight continue.
+- UX1: an operator sees no new key or status, and no new output but UX3.
+- UX2: at upgrade an operator finishes the tasks in flight first, or restarts them by the steps of
+  the release notes. A task left on a version 1 branch parks once with a diagnosis that names the
+  file and the version.
+- UX3: the park comment of an escalation ends with one of two sentences. A question ends with
+  "Reply in the tracker and move the task back to ready to continue." Any other escalation parked
+  for the task itself ends with "Move the task back to ready to continue. A reply in the tracker
+  is optional and is recorded as a decision."
+
+- UX4: `gnomish tasks`, `gnomish status` and `gnomish admit` name an aborted run `Aborted`.
 
 ## Success Metrics
 
@@ -131,9 +197,16 @@ Considered and not applicable: the change adds no I/O, no credential path and no
 - M2: `stages().getFirst()` appears in one production file.
 - M3: `Advancement.nextStage(` has no caller outside `Advancement`.
 - M4: attempt exhaustion is compared in one production method.
-- M5: no production file outside the state mapper's legacy read tests "the last round is PASSED"
-  or "the round list is empty and a decision exists" to learn how a visit began.
+- M5: no production file tests "the last round is PASSED" or "the round list is empty and a
+  decision exists" to learn how a visit began.
 - M6: the root `./gradlew check` is green with no scenario removed from `openspec/specs/`.
+- M7: `grep -rnE "\.(resumed|decided)\(\)" --include=*.java application/src/main bootstrap/src/main adapters`
+  returns no call of a `TaskState` transition.
+- M8: `grep -rn "legacy" adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/state/StateJsonMapper.java`
+  returns no line.
+- M9: `TaskRepository` declares two methods, `createTask` and `apply`.
+- M10: `OutcomeClearingTaskJson` and `RecordedTerminal` do not exist, and
+  `grep -rn "lastEscalation()" adapters/git/src/main/java --include=*TaskRepository.java` returns no line.
 
 ## Open Questions
 
@@ -141,10 +214,14 @@ None.
 
 ## Impact
 
-- Modules: `:domain` (engine, branch), `:application` (take and resume routes, port package of the
-  recorded outcome), `:adapters:git` (state mapper, both task repositories by import only),
-  `:bootstrap` (architecture specs), `docs/`.
-- No new dependency, no configuration key, no plugin API change.
-- Change scope: groups 1 to 6 of `tasks.md` are what `add-signal-transitions` needs. Groups 7 and
-  8 (the recorded outcome's move and the escalation rule) are the cut line: if the change
-  overruns, they leave as a change of their own and nothing else moves.
+- Modules: `:domain` (engine, branch), `:application` (take and resume routes, the task
+  repository port, the park comment), `:adapters:git` (state mapper, both task repositories, the
+  facts reader), `:gnomish-plugin-api` (one javadoc), `:bootstrap` (architecture specs), `docs/`.
+- No new dependency, no configuration key, no plugin API signature change.
+- The task branch format changes incompatibly, under the policy of FR13.
+- Change scope: groups 1 to 6 of `tasks.md` are what `add-signal-transitions` needs. Group 7 is
+  done. Groups 8 to 12 each leave the build green, so the change can be cut after any of them.
+- `add-signal-transitions` named the rule this change no longer has ("asks a human"). Its D11 and
+  its task 3.3 were reworded on 2026-12-18 to the two owners of design D8.
+- Every edit of `docs/` this change needs was made on 2026-12-18 with the artifacts. The tasks
+  that remain change code and tests.

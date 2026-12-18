@@ -31,12 +31,13 @@ Required by `.claude/rules/domain-driven-design.md`. Terms are defined in D10.
 
 | Pattern        | Here                                                                                  |
 |----------------|---------------------------------------------------------------------------------------|
-| Aggregate      | The **task run**: position, current visit, counters, round list, decisions, recorded outcome. `TaskState` is the root for progress; the context and the outcome change with it in one commit (NG2 leaves them as separate values). |
+| Aggregate      | The **task run**, type `TaskRun`: the task context with its decisions, the progress (`TaskState`: position, current visit, counters, round list), the recorded outcome, the last escalation and the mark that a tracker write is owed. It has one entry for lifecycle events, `handle` (D17). The facts of a task's birth (base commit, creation time, base pin) never change and stay in the adapter's document. |
 | Entity         | **Stage visit**, identified by its visit number. **Round**, identified by its round token. |
 | Value object   | Position, visit opening, attempt record, decision, recorded outcome, escalation report. |
 | Domain service | `Advancement`: which position follows a stage, and where a task starts.                |
+| Run state      | A query on the task run: `Created`, `InProgress`, `Answered`, `AwaitingApproval`, `Parked`, `Aborted`, `CompletedUncleaned` (D19). The first three are the state "at stage S" of the table below, told apart by the visit record and the rounds. |
 | Domain event   | The existing `EngineEvent` set. This change adds none.                                 |
-| Repository     | `TaskRepository` and `AttemptPersistence`: two files, one commit per transition.       |
+| Repository     | `TaskRepository` for lifecycle events and `AttemptPersistence` for rounds: two files, one commit per transition. A lifecycle write reads the run at the registered commit, asks the run what the event changes and lands the answer over that same commit (D17). |
 
 ### State table of the task run
 
@@ -52,21 +53,26 @@ The table states today's behaviour. Each row is one transition method (D6).
 | 6 | at stage S      | round failed verification               | attempts exhausted           | record round, escalate                              | parked at S     |
 | 7 | at stage S      | round stopped, arbiter decided          | consult cap not spent        | record round and decision; open a visit, `decided`  | at stage S      |
 | 8 | at stage S      | round stopped otherwise                 | none                            | record round, escalate                              | parked at S     |
-| 9 | parked at S     | human replied                           | a decision is admissible     | record decision, clear outcome; open a visit, `decided` | at stage S  |
-| 10 | parked at S    | returned with no reply                  | the escalation allows it     | clear outcome; open a visit, `resumed`              | at stage S      |
+| 9 | parked at S     | returned with a reply                   | the recorded outcome is an escalation | record decision, clear outcome; open a visit, `decided` | at stage S  |
+| 10 | parked at S    | returned with no reply                  | the escalation asks no question | clear outcome; open a visit, `resumed`           | at stage S      |
 | 11 | awaiting approval of S | approval                         | the tip is at that gate      | clear outcome; open a visit, `approved`             | at next stage or pipeline end |
 | 12 | at stage S     | executor could not run, budget spent    | none                            | record round when one ran, escalate                 | parked at S     |
 | 13 | at stage S     | run aborted                             | none                            | record the aborted outcome                          | aborted at S    |
 | 14 | aborted at S (or a legacy pause recorded past its stage) | returned with no reply | none | clear outcome; the state is kept as recorded, no visit opened | at stage S |
+| 15 | parked at S    | returned with no reply                  | the escalation asks a question | none: the question is put again                  | parked at S     |
 
 Checks of the rule: every state but "(none)" has a row entering it; every state but "pipeline end"
 has a row leaving it. Rows 13 and 14 describe the `take` route only: a manual `run --resume`
 refuses an aborted tip (`GitResumeRunner`). Pairs with no row: an approval away from a gate is
 **forbidden** (refused, nothing written, as today); a human reply at the pipeline end is
-**forbidden** (today `ResumeDecisionGuard`); a human reply while aborted is **not an event of that
-state**: only an escalation park is routed to the decision dialog, an aborted tip continues on the
-return alone (`TakeLoadedBranchRoutes`); a round event while parked or aborted is **impossible**,
+**forbidden** (today `ResumeDecisionGuard`); a reply while aborted is **forbidden**: the rule of D8
+refuses it, `run` reports a usage error and `take` never offers one, since it reads replies only
+for a park whose reason is `ESCALATION`; a round event while parked or aborted is **impossible**,
 since no round runs while an outcome is recorded: the commit that clears it comes first.
+
+Rows 9, 10, 14 and 15 are one event, the **return** of a task, and D8 gives them one owner. Row 9
+holds for every escalation kind. That `take` reads a reply only for three kinds is a rule of the
+tracker protocol, the park reason, and stays in `:application` (D8).
 
 ## Decisions
 
@@ -85,18 +91,19 @@ opens the next one, so "the rounds of the current visit" are the rounds whose nu
 state's. `startOfStage()` becomes that filter and loses its `PASSED` test. *Alternative rejected:*
 rely on the `stage` field rounds already carry. Two visits of one stage are then indistinguishable.
 
-**D3. The wire form is additive, with no version bump.** `state.json` gains `visit` (`number`,
-`openedBy`) and each entry of `attempts[]` gains `visit`. Both are omitted by a writer that has
-none and ignored by the previous release, which reads unknown fields away. A file with no `visit`
-is a **legacy record**: the state mapper reads it with number 0 and the opening `unrecorded`, and
-applies the old `PASSED` rule once, there, to stamp the closed visit's rounds. *Rationale:* NFR-R2.
-*Alternative rejected:* state file version 2. `StateFileVersionGate` refuses every version but its
-own, so a previous-release instance could not read a branch this release wrote.
+**D3. The wire form is version 2 (amended 2026-12-18).** `state.json` gains `visit` (`number`,
+`openedBy`) and each entry of `attempts[]` gains `visit`. Both are required. `task.json` and
+`state.json` carry `"version": 2`, so that a branch names its format by one number. The existing
+`StateFileVersionGate` refuses a version 1 file, the classifier answers `UnsupportedVersion`, and
+the pickup parks the task once with the diagnosis that names the file and the version. No rule
+reads a branch of release 0.1.0. *Rationale:* D15; G6. *Alternative rejected:* the additive form
+with a legacy read, which groups 4 and 5 built first. It keeps two old rules alive in two places
+for branches nobody has, and each later change of the format would add a third. Group 11 removes
+it.
 
 **D4. Two readers read the opening.** `BranchTipFacts` carries the opening in place of the bare
 "decisions recorded" flag for the resumable arm: rounds recorded gives `InProgress`; none and the
-opening `decided` gives `Answered`; otherwise `Created`. For a legacy record the facts reader maps
-"no rounds and a decision exists" to `decided`, in one place. `TrackerAdvisoryNote` asks one
+opening `decided` gives `Answered`; otherwise `Created`. `TrackerAdvisoryNote` asks one
 query on the state, "a decision opened this visit and no round ran". `AnsweredTipRedrive.settle`
 keeps its guard (no outcome, a decision recorded): it gates the acknowledge re-drive, which is
 owed whatever opened the visit, and tests no round.
@@ -122,18 +129,71 @@ the live path share one function (crash-consistency item 14). The consult cap is
 and keeps its owner. *Alternative rejected:* delete the entry check. A task returned with its
 limit already spent would then run one more round.
 
-**D8. The recorded outcome moves to `domain.engine`.** `RecordedOutcome` leaves
-`app.port.git` unchanged in shape. `EscalationKind` gains the one rule "this kind asks a human for
-a decision", and the three places that decide it today call it. Each of the three is characterised
-by a spec first; if they disagree, the disagreement is reported under `spec-mismatch.md` and never
-averaged away. *Alternative rejected:* merge it with `TaskOutcome`. One carries the final state and
-context and the other is their persisted projection; merging is NG2's subject.
+**D8. The recorded outcome moves to `domain.engine`, and the return of a task is decided there
+(amended 2026-12-18).** `RecordedOutcome` leaves `app.port.git` unchanged in shape.
+
+The first form of this decision gave `EscalationKind` one rule, "this kind asks a human for a
+decision", for three callers. Task 2.3 characterised the three and they answer two questions
+(`EscalationAsksHumanCharacterisationSpec`). `TakeOutcomeMapper.parkReason` and
+`TakeLoadedBranchRoutes.isEscalationDecision` say which park reason an escalation gets:
+`ESCALATION` for an exhausted limit, a question and an exhausted budget. `EscalationResume.decide`
+says whether a return with no reply may continue: every kind but a question. A fourth site,
+`TakeDecisionResume.resume`, holds both in one switch. All of them then choose the transition:
+the only callers of `TaskState.resumed()` and `TaskState.decided()` outside `:domain` are
+`TakeDecisionResume` (four) and `EscalationResume` (two).
+
+So the decision is in three parts.
+
+1. **The return is an event the task run handles (D17).** Two commands name it,
+   `ReturnWithReply(Decision)` and `ReturnWithoutReply()`, and the run answers each:
+
+   | Recorded outcome | `ReturnWithReply` | `ReturnWithoutReply` |
+   |---|---|---|
+   | `Escalated`, a question | applied: row 9 | `StillAsked`: row 15 |
+   | `Escalated`, any other kind | applied: row 9 | applied: row 10 |
+   | `Aborted` | refused | applied: row 14, the state kept |
+   | `Paused` at a position that is no gate | refused | applied: row 14, the state kept |
+   | `Paused` at its gate, `Completed`, none | refused | refused |
+
+   `TaskRun.replyRequired(EscalationReport)` is the one test behind `StillAsked`. The park
+   comment reads it too (D16).
+2. **The park reason keeps its owner, `TakeOutcomeMapper.parkReason(EscalationReport)`.** It stays
+   in `:application`: `ParkReason` is a type of `:gnomish-plugin-api`, which depends on `:domain`,
+   and the rule is the tracker protocol's ("`take` reads a reply only for this park"), which `run`
+   does not share. `isEscalationDecision` and the guard of `TakeDecisionResume.resume` ask it.
+3. **Two rules cannot disagree unseen.** `ReturnRuleParkReasonSpec` asserts, over the permitted
+   subclasses of `EscalationReport`, that a kind for which `replyRequired` is true parks as
+   `ESCALATION`. A kind that needed a reply and parked as `INFRA` would be continued by `take`
+   and refused by `run`.
+
+Signatures as they stand on 2026-12-18:
+`EscalationResume.decide(TaskOutcome.Escalated escalated, @Nullable String decision)`;
+`TakeDecisionResume.resume(TakeOrder order, B branch, TaskState finalState)`;
+`TakeDecisionResume.resumeReturned(TakeOrder order, B branch, TaskState finalState)`;
+`TakeLoadedBranchRoutes.isEscalationDecision(@Nullable RecordedOutcome outcome, @Nullable EscalationReport lastEscalation)`;
+`TakeOutcomeMapper.parkReason(EscalationReport report)`.
+
+Not in this decision: `run` treats a `PipelineMismatch` as an internal error
+(`EscalationResume.decide`, `RunnerOutcomeLoop.handleEscalated`). The `manual-run` capability
+specifies that, it is a rule of the command, and both tests stay where they are.
+
+*Alternative rejected:* two boolean rules on `EscalationKind`, which the escalation of task 8.1
+proposed. The callers would still combine two bits with "is a reply present" and choose the
+transition, and one of the eight combinations is a kind that needs a reply and parks as `INFRA`.
+*Alternative rejected:* one rule with the park-reason answer for all callers. A bare `run --resume`
+of an exhausted limit would then demand a decision, against FR3 and FR4 of `make-run-headless`.
+*Alternative rejected:* merge the recorded outcome with `TaskOutcome`. One carries the final state
+and context and the other is their persisted projection.
 
 **D9. Alternative zero.** Delete the mechanism and name what is left. Without a recorded visit,
 what is left is the inference, which costs nothing per run and is wrong for any state reached by
 a route the inference did not foresee. The record costs two small fields per state write. Without
 the named transitions what is left is `advanceTo`, which costs a review of every caller on every
-change. Nothing here is generated per run that could be prepared once.
+change. Nothing here is generated per run that could be prepared once. Without the run's own
+answer to a return what is left is the four local tests, two of them `instanceof` chains: a
+seventh escalation kind (`add-signal-transitions`, D11) gets a silent "no" from both and is
+continued with no reply. Without D17 what is left is the rule of each event written in the git
+adapter, twice where the two media did not share a helper.
 
 **D10. Glossary text.** `docs/glossary.md` gains or corrects, in its "Pipeline" context:
 - **Position**: where a task stands in its pipeline: at a stage, awaiting approval of a stage, or
@@ -146,6 +206,12 @@ change. Nothing here is generated per run that could be prepared once.
   counters, rounds, decisions and recorded outcome. They change together, one commit per
   transition.
 - **Checkpoint**: a stage with `manual` advancement. Its stop is a **gate**.
+- **Park reason**: why the tracker shows a task as awaiting a human: `ESCALATION` (the task itself
+  stopped: a spent limit, a question, a spent budget), `CHECKPOINT` (a gate), `INFRA` (the
+  environment or the pipeline needs a fix). It decides whether `take` reads a reply. *Not:*
+  whether a reply is required; only a question requires one.
+- **Return** (of a parked task): a human moving the task back to ready, or `run --resume`, with a
+  reply or with none. *Not:* an approval, which opens a gate.
 - **Round** (corrected): one execution of a stage's executor and its verification, inside one
   stage visit, identified by its round token. *Legacy:* `AttemptRecord`, `AttemptKey.attempt`,
   the `attempts` field of `state.json`.
@@ -156,8 +222,9 @@ change. Nothing here is generated per run that could be prepared once.
 - `GitAttemptPersistence` ↔ `EnvironmentAttemptPersistence`: both write rounds through the one
   state mapper, and the visit is stamped in `:domain` before either sees the state. No mirrored
   edit; the registry row is unchanged.
-- `GitTaskRepository` ↔ `GitObjectsTaskRepository`: both receive the state a transition computed.
-  The only edit at both ends is the import of the moved outcome type.
+- `GitTaskRepository` ↔ `GitObjectsTaskRepository`: in groups 1 to 7 both receive the state a
+  transition computed, and the only edit at both ends is the import of the moved outcome type.
+  Group 9 changes that; see the amended entry below.
 - `TakeFreshClaim` ↔ `TakeContainerFreshClaim`: both spell the first stage. Both move to the owner
   of D5 in one task; the mirrored edit is in scope.
 - The position tokens (`atStage`, `awaitingApproval`, `pipelineEnd`) are written by hand in the
@@ -168,6 +235,15 @@ change. Nothing here is generated per run that could be prepared once.
   move when the state file's do; the registry already holds the stop and verdict words for the
   same reason.
 - The new `openedBy` tokens have one writer and one reader, both in the state mapper. No pair.
+- The format version 2 is written and gated by the state mappers alone, and both task
+  repositories and both round writers go through them. No pair.
+- `GitTaskRepository` ↔ `GitObjectsTaskRepository` (amended): D17 takes the rule of every
+  lifecycle event out of both ends, into `TaskRun.handle` behind the shared `LifecycleWrite`.
+  What stays mirrored is the medium's own work. Task 9.6 rewrites the `Kept in sync with`
+  marker of both classes to say so, and `LifecycleWriteParitySpec` holds the pair.
+- `TaskRun.handle` serves `run` and `take` on both media. It adds no second implementation.
+- The sentence of the park comment and its copy in `docs/guides/operator-guide.md` are a text and
+  its documentation. The guide was edited with this decision, on 2026-12-18.
 
 **D12. Single-owner mechanisms.**
 
@@ -175,13 +251,27 @@ change. Nothing here is generated per run that could be prepared once.
 |---|---|---|---|---|---|
 | `Advancement`, next position | `Position` | the pipeline definition | `TaskState` pass and approval transitions; `Engine.java` reads the recorded position | `Advancement.nextStage` call in `Engine.java`; `TaskState.advanceTo` | `TaskState` has no method taking a `Position`; `PositionOwnerBoundarySpec` bans `new Position.` outside `Advancement`, `TaskState` and the state mapper |
 | `Advancement`, start position | `Position` | the pipeline definition | `ContainerTerminalDrive`, `TaskTierLaw`, `HostResumeMechanics`, `ContainerResumeRunner`, `AdHocTaskSynthesizer`, `TakeContainerFreshClaim`, `TakeFreshClaim`, `TrackerTaskSynthesizer`, `ContainerTipReader` | `stages().getFirst()` in those files; `TaskState.atStageStart(String)` | the same spec bans `stages().getFirst()` outside `Advancement` |
-| `TaskState`, current visit | visit number and opening (a value type) | none | the state mapper; `BranchTipFactsReader`; `TrackerAdvisoryNote`; `Engine.resumedFrom` | the `PASSED` test in `startOfStage`; the "no rounds and a decision" tests in the two readers | `VisitRecordBoundarySpec` scans for the old tests; exemptions: the state mapper's legacy read and the facts reader's legacy arm, each removed by the change that raises the state file version |
-| `TaskState`, visit-opening transitions | `TaskState` | none | `DecisionTransition`; `TakeDecisionResume` (four sites); `EscalationResume`; `CheckpointApproval` | `resetAttempts()`; the body of `approveGate` | the methods no longer exist |
+| `TaskState`, current visit | visit number and opening (a value type) | none | the state mapper; `BranchTipFactsReader`; `TrackerAdvisoryNote`; `Engine.resumedFrom` | the `PASSED` test in `startOfStage`; the "no rounds and a decision" tests in the two readers; the legacy read of the state mapper and the legacy arm of the facts reader (group 11) | `VisitRecordBoundarySpec` scans for the old tests, with no exemption but the display-only readers it lists |
+| `TaskState`, visit-opening transitions | `TaskState` | none | `TaskRun.handle` alone | `resetAttempts()`; the body of `approveGate`; the six calls of `resumed()` and `decided()` in `:application`, the call in `DecisionTransition.acted`, the call of `approved` in `CheckpointApproval` | the old methods no longer exist; `resumed()`, `decided()` and `approved(PipelineDefinition)` are package-private |
 | `TaskState`, attempt exhaustion | `boolean` from a query; the limit stays an `int` the stage resolves | none | `EnginePreflight`; `StageAttemptLoop` | the two comparisons of `attemptsUsed` with the limit | `VisitRecordBoundarySpec` bans a comparison of `attemptsUsed()` outside `TaskState` |
-| `EscalationKind`, asks a human | `boolean` from a query on the enum | none | `TakeOutcomeMapper`; `TakeLoadedBranchRoutes`; `EscalationResume` | the three local switches | exhaustive switch inside the enum; `EscalationKindOwnerSpec` gains the rule |
+| `TaskRun.handle`, what a lifecycle event changes | `RunChange` (sealed) | none: a pure function of the run and the command | `LifecycleWrite`, for both task repositories; `EscalationResume.decide`, as a preview before its write | `OutcomeClearingTaskJson`; the refusal tests of `ResumedWriteCheck` and `CheckpointApprovalCheck`; the last-escalation carry and the pending-mark rule in both `recordOutcome` bodies; the four port methods that took a state the caller had computed; the two `instanceof` tests of a question in `EscalationResume.decide`; the switch of `TakeDecisionResume.resume`; the outcome test of `resumeReturned` | the port has no method that takes a `TaskState` but `createTask`; the three transitions are package-private; `LifecycleWriteBoundarySpec`; `EscalationClassificationBoundarySpec`. Exemption: `ResumeDecisionGuard` words the refusal per outcome for the operator, and `ResumeDecisionGuardRuleSpec` asserts that it refuses exactly where `ReturnWithReply` is refused |
+| `TaskRun.replyRequired` | `boolean`. A primitive, read only to choose one of two sentences; the decision itself travels as `RunChange` | none | `TaskRun.handle`; `EscalationParkComment` | none; the sentence was one constant | `EscalationClassificationBoundarySpec` |
+| `TaskRun.runState`, where a readable run stands | `RunState` (sealed) | none | `BranchShapeClassifier`; `TakeLoadedBranchRoutes.route`; every reader of a run state listed in task 12.2 | the content facts of `BranchTipFacts` (`recordedOutcome`, `recordedPosition`, `roundsRecorded`, `visitOpening`) and `RecordedTerminal`; the ordered `if` chain of `TakeLoadedBranchRoutes.route` | `BranchTipFacts` carries the run and no content fact; `RunStateIdentitySpec` |
+| `TakeOutcomeMapper.parkReason` | `ParkReason` | none | `TakeOutcomeMapper.map`; `TakeEscalationExit`; `EscalationParkComment`; `TakeLoadedBranchRoutes.isEscalationDecision`; the guard of `TakeDecisionResume.resume` | the `instanceof` chain of `isEscalationDecision`; the `default` arm of `TakeDecisionResume.resume` | `EscalationClassificationBoundarySpec`; `ReturnRuleParkReasonSpec` |
 
 Identity spec for the first row: `RecordedPositionIdentitySpec` runs a two-stage pipeline on a real
 bare origin and asserts that the stage the engine ran second is the stage the pass commit named.
+
+`EscalationClassificationBoundarySpec` (`:bootstrap`) scans the production Java of every module,
+comments stripped, for a `case` or an `instanceof` that names a variant of `EscalationReport`. The
+files that match must be exactly its list, each with its reason and each asserted reached. The
+list on 2026-12-18, after group 9: the two owners (`TaskRun`, `TakeOutcomeMapper`); the word
+owner `EscalationKind`; the wire mappers `TaskEscalationMapper` and `status/json/EscalationMapper`;
+the renderers `StatusLineFormatter`, `TerminalOutcomeRender`, `StatusTextRenderer`, `OutcomeLines`
+and `EscalationParkComment`, which read the fields of one kind to print them; `DecisionBuilder`,
+which reads the question a decision answers; and `EscalationResume` with `RunnerOutcomeLoop`, for
+the `PipelineMismatch` rule of `run` alone. `TakeLoadedBranchRoutes` and `TakeDecisionResume` are
+not on it.
 
 **D13. Deferrals of archived proposals.**
 - `make-checkpoint-gate-durable` NG2, "giving recorded rounds a stage identity": taken up. D2
@@ -196,10 +286,182 @@ bare origin and asserts that the stage the engine ran second is the stage the pa
 pipelines stop being forward-only, the evidence for it and the two-change order. It is written
 here because this change is the first to cite it; `add-signal-transitions` extends it.
 
+**D15. Below 1.0.0 a format may break, and the release notes say how to move (2026-12-18).** The
+project is at 0.1.0, which is public. By semantic versioning a major version of 0 promises no
+compatibility, so an incompatible change of the task branch format is allowed in any release
+before 1.0.0. From 1.0.0 on it waits for the next major version. Two duties come with it. The
+format's version number is raised, so that the existing gate refuses an old branch by its number
+and no reader guesses. The release notes of that release say what changed and how to move from
+the previous release. `docs/adr/0025-breaking-changes-below-1-0.md` records this, because the
+policy outlives the change. It does not touch `docs/adr/0016-json-contract-versioning.md`, which
+governs the four JSON contracts scripts read. *Rationale:* a legacy read is code kept for
+branches nobody has. The one consumer today is the factory's own self-hosting, and its tasks in
+flight are finished or restarted before the runner is upgraded. *Alternative rejected:* keep
+compatibility across 0.x releases. Every format change then carries a second reader and its
+specs for good.
+
+**D16. The park comment says whether a reply is required (2026-12-18).** Signatures as they
+stand: `EscalationParkComment.compose(EscalationReport escalation, List<Decision> decisions, String note)`;
+`TakeDisposition.refuseParked(ParkReason reason)`.
+- `EscalationParkComment` chooses the last sentence from the park reason and, for `ESCALATION`,
+  from `TaskRun.replyRequired`. A question keeps "Reply in the tracker and move the task back
+  to ready to continue." Any other `ESCALATION` park ends with "Move the task back to ready to
+  continue. A reply in the tracker is optional and is recorded as a decision." The `INFRA`
+  sentence is unchanged.
+- `TakeDisposition.refuseParked` knows the park reason only, since the tracker port gives no
+  report there. Its `ESCALATION` sentence becomes "An escalation is recorded; reply in the tracker
+  if it asks a question, then move the task back to ready."
+- The javadoc of `ParkReason` (`:gnomish-plugin-api`) says today that `ESCALATION` means "a human
+  decision is needed" and names two kinds. It is corrected to the glossary entry of D10.
+- `docs/guides/operator-guide.md` shows the comment and describes the return. Both places were
+  edited with this decision.
+
+*Rationale:* the comment told an operator to reply where `TakeDecisionResume` continues on the
+return alone. *Alternative rejected:* one neutral sentence for every kind. The operator who must
+answer a question would no longer be told so.
+
+**D17. The task run is one value, and a lifecycle write asks it what the event changes
+(2026-12-18).** This takes up what the first form of the proposal deferred as NG2.
+
+What the code does today, read on 2026-12-18. The port takes a state the caller computed:
+`appendDecision(String taskId, Decision decision, TaskState resetState)`,
+`approveCheckpoint(String taskId, Position.AwaitingApproval gate, TaskState approved)`,
+`resumeFrom(String taskId, TaskState reset)`,
+`recordOutcome(String taskId, TaskOutcome outcome, TrackerWrite trackerWrite)`. Each of
+`GitTaskRepository` and `GitObjectsTaskRepository` then reads `task.json` at the registered
+commit and applies the rule of the event itself. `OutcomeClearingTaskJson` clears the outcome and
+the mark and appends the decision. `ResumedWriteCheck.requireRecordedOutcome` refuses a return
+when no outcome is recorded. `CheckpointApprovalCheck.requireAdmitted` refuses an approval away
+from its gate. Both `recordOutcome` bodies carry the last escalation forward and compute the
+mark, in two copies (`GitTaskRepository.java:214`, `GitObjectsTaskRepository.java:255`). The
+adapter holds these rules because the caller's state comes from an earlier read, and only the
+writer sees the commit it replaces.
+
+The decision:
+
+- `TaskRun` in `domain.engine` holds `TaskContext context`, `TaskState state`,
+  `@Nullable RecordedOutcome outcome`, `@Nullable EscalationReport lastEscalation` and
+  `boolean trackerWriteOwed`.
+- `RunCommand` is a sealed type of the lifecycle events: `ReturnWithReply(Decision)`,
+  `ReturnWithoutReply()`, `ArbiterDecided(Decision)` (row 7), `Approve(Position.AwaitingApproval,
+  PipelineDefinition)` (row 11) and `End(RecordedOutcome, TrackerWrite)` (rows 6, 8, 12, 13 and the
+  completed and paused outcomes). `TrackerWrite` moves from `app.port` to `domain.engine`.
+- `TaskRun.handle(RunCommand)` is pure and returns one `RunChange`: `Applied(TaskRun)`,
+  `Unchanged(TaskRun)` for an `End` the run already records, `StillAsked(DecisionNeeded)`, or
+  `Refused(RunRefusal)`. `RunRefusal` names why: no outcome to consume, not at that gate, the
+  outcome is no escalation, an outcome is recorded.
+- The port becomes `createTask` as it is and `RunChange apply(String taskId, RunCommand command)`.
+  `confirmTerminalWrite` and `finishCleanup` of `TaskLifecycleStore` stay: they are steps of the
+  delivery sequence, and no row of the state table names them.
+- `LifecycleWrite` in the git adapter package is the one place both repositories write through.
+  It reads the two documents at the registered commit, builds the run, calls `handle`, and for
+  `Applied` hands back the two documents and the `TaskLifecycleEvent` of the command. Each
+  repository keeps what is its medium's: the range closing, the worktree or the tree edits, the
+  compare-and-swap of the ref transaction. A decision made on a commit another writer has since
+  replaced never lands, because the transaction holds the commit the decision was read from.
+- The domain port `DecisionRound.record(String taskId, Decision decision, TaskState reset)`
+  becomes `TaskState record(String taskId, Decision decision)`, and `DecisionTransition.acted`
+  continues from the state it returns.
+- `ResumedBranch` gains `TaskRun run(TaskState state)`, built from what it already holds, so a
+  caller that needs the answer before it may write (`EscalationResume.decide`, before the kept
+  box is disposed) asks `handle` on the loaded run. The write decides again on the tip.
+- The refusals keep their exceptions and their catalogued lines (`ResumedWriteRefusedException`,
+  `CheckpointApprovalRefusedException`, `CHECKPOINT_APPROVAL_REFUSED`). `ResumedWriteCheck` and
+  `CheckpointApprovalCheck` keep the log lines and lose the tests.
+
+Classes this decision deletes, with their duties and carriers (`design-decisions.md`):
+
+| Deleted | Duty today | Carrier |
+|---|---|---|
+| `OutcomeClearingTaskJson.of` | clear the outcome and the mark, carry every other field | `TaskRun.handle`; the birth facts and the interrupted-round denials are carried by `LifecycleWrite` from the tip's document |
+| `OutcomeClearingTaskJson.withDecision` | the same, and append the decision | `TaskRun.handle` |
+| the test of `ResumedWriteCheck.requireRecordedOutcome` | refuse a return when the tip records no outcome | `RunRefusal`, mapped to the same exception by `LifecycleWrite` |
+| the test of `CheckpointApprovalCheck.requireAdmitted` | refuse an approval away from its gate; its second half, "the approved state is at no gate", guarded a state a caller computed and has no subject left | `RunRefusal`, mapped to the same exception and the same WARN |
+| the carry and the mark in both `recordOutcome` bodies | last escalation; mark owed unless aborted | `TaskRun.handle(End)` |
+| `TaskRepository.appendDecision`, `approveCheckpoint`, `resumeFrom`, `recordOutcome` | callers: `DecisionLog`, `EscalationResume`, `TakeDecisionResume`, `HostResumeMechanics`, `ContainerResumeMechanics`, `TakeResumeRunner`, `TakeContainerResumeRunner`, `CheckpointApproval`, `TakeLoadedBranchRoutes`, `GitOutcomeRecorder`, `ContainerRunTermination`, and the decorators `PushBestEffortTaskRepository` and `PushBestEffortTaskLifecycleStore` | `apply` |
+
+Crash consistency. No durable step is added, removed or reordered: each command lands the one
+commit its port method landed, under the same event and the same register transaction. The kill
+windows and their shapes are those of `docs/adr/0003-crash-consistency.md`, and the kill-point
+matrix is the proof (NFR-R1). The identity spec is `LifecycleWriteParitySpec`: for each command,
+the host medium and the object medium land the same two documents on a real bare origin.
+
+*Alternative rejected:* load the run, change it in the caller and save it with the commit it was
+loaded from as the expected value. Between a load and a write one pickup makes other writes of
+its own (the receipt of a park, a re-driven acknowledge), so every caller would thread a revision
+through them. Deciding inside the write needs no revision. *Alternative rejected:* one type for
+the whole of `task.json`, birth facts included. `BasePin` is a type of `app.port.git` that
+`:domain` cannot see, and those facts take part in no transition. *Alternative rejected:* the
+engine works on `TaskRun` instead of the context and state it passes through a run. Inside one
+run no outcome is recorded, so the pair is the run; the change would touch every engine class
+for no rule gained.
+
+**D18. A round and its outcome stay two commits (2026-12-18).** The session of 2026-12-18
+considered landing the outcome in the round's commit, to close the window between the two.
+It is rejected. The window is already a named state with one owner: the round commit records the
+stop, the position or the spent counter, and a pickup that finds no outcome raises the same
+outcome from that record through the function the live path uses (`StopEscalation`,
+`TaskState.attemptsExhausted`, the gate position; crash-consistency items 12 and 14). The fact is
+recorded, not inferred. One commit would remove no scenario of "One recovery owner per shape" or
+"Escalation parks and exits", since a scenario cannot leave a requirement, and it would rework
+the round commit of both media, which is the most specified code of the factory.
+
+**D19. A branch shape is the outcome of reading a branch, and a run state is the run's own
+(2026-12-18).** Today one sealed type of thirteen names answers two questions. Six names say why
+a copy of a branch cannot be read as a task run (`Bare`, `Unregistered`, `ForeignRange`,
+`UnsupportedVersion`, `Corrupt`, `Unknown`), and `Delivered` says that the run is gone. Six say
+where a readable run stands. The second group is worked out twice. `BranchTipFactsReader` pulls
+four content facts out of the two documents for the classifier. Then `TakeDispositionResume`
+sends all six through one arm, and `TakeLoadedBranchRoutes.route` loads the branch and finds the
+same answer again, in an `if` chain whose order no compiler checks. The glossary bans three
+synonyms to keep the two vocabularies apart, and a scenario asserts that the names do not
+collide with domain types. `Parked` covers three recorded outcomes, of which `Aborted` awaits no
+human.
+
+- `RunState` is a sealed type in `domain.engine` with seven values, and `TaskRun.runState()`
+  answers it: `AwaitingApproval` when the position is a gate, whatever the outcome; otherwise
+  `CompletedUncleaned`, `Aborted` or `Parked` from the recorded outcome (`Paused` at a position
+  that is no gate reads as `Parked`, as today); with no outcome `InProgress` when a round of the
+  current visit is recorded, `Answered` when none is and a decision opened the visit, and
+  `Created` otherwise.
+- `BranchShape` keeps its name and its meaning in `docs/adr/0003-crash-consistency.md`: what a
+  pickup finds, with one recovery owner. Its variants are the six reasons, `Delivered`, and
+  `Run(RunState)`. The names of the run states are the words the specs and the operator already
+  use, so no reader of `gnomish tasks` learns a new word but `Aborted`.
+- `BranchTipFacts` carries `Optional<TaskRun> run` in place of its four content facts.
+  `BranchTipFactsReader` builds the run through `StateJsonMapper.fromDto` and
+  `TaskJsonMapper.fromDto`, the parse a resume uses (crash-consistency item 14). A tip with
+  `task.json` and no `state.json` stays `Run(Created)`, decided in the classifier.
+- The recovery owner, the disposition and the four other queries of `BranchShape` are answered
+  for `Run` by the run state. `Aborted` takes the owner and the disposition `Parked` has today.
+- The foreign range keeps the rule of D28 of `harden-verification-integrity`, stated by what it
+  rests on: a tip above a registered commit whose run state is `Parked`, `Aborted` or
+  `AwaitingApproval`. `GitOperatorAdmission` reads an `Aborted` run as it reads a `Parked` one,
+  and its line for it is "its run was aborted (Aborted) with nothing above its factory register
+  <commit>".
+- `TakeLoadedBranchRoutes.route` switches over the run state with no `default`. The mark of an
+  owed tracker write stays a fact of the run that the arms read; it is no state.
+
+*Alternative rejected:* keep the thirteen names in one flat type and only compute them from the
+run. The reader that wants a run state still names seven shapes that are not one. *Alternative
+rejected:* new names taken from the state table ("at stage", "pipeline end"). About 120 lines of
+five capability specs and the operator guides use the present words, each for one thing.
+*Alternative rejected:* drop the word "shape". It is the term of `docs/adr/0003-crash-consistency.md`
+for both media, and the tracker has its own closed set under the same word.
+
 ## Risks / Trade-offs
 
-- A legacy record is read by two rules that survive in two named places → both are listed as
-  exemptions in D12 with the change that removes them, and each has a spec on a recorded fixture.
+- A task in flight at the upgrade is refused → UX2, and the release notes carry the steps, proved
+  by `VersionOneBranchMigrationSpec` on a recorded version 1 branch.
+- Groups 4 and 5 built the legacy read that group 11 deletes → the cost is paid once. The fixture
+  files of the legacy scenarios become the version 1 branch of the migration spec.
+- The three transitions become package-private, and Groovy specs ignore that → a spec in another
+  module builds the expected state through `TaskRun.handle`, never through the transition.
+- The port changes under about twenty-five call sites and many spec doubles → group 9 adds
+  `apply` beside the old methods and moves one command at a time, so every task leaves the build
+  green, and deletes the old methods last.
+- A reader that named `Parked` for an aborted task now meets `Aborted` → the compiler finds every
+  switch, and task 12.2 lists the `instanceof` tests, which it does not check.
 - The `Answered` correction changes one classification → both shapes take the same resume route;
   `ResumableShapeSpec` asserts the route is unchanged for the corrected state.
 - Twenty files change an import → compile-only edits, done in one task, verified by compilation.
@@ -207,8 +469,10 @@ here because this change is the first to cite it; `add-signal-transitions` exten
 
 ## Migration Plan
 
-No step for the operator. A new instance writes the visit; an old instance ignores it and keeps
-inferring. A task moved from a new instance to an old one and back loses the visit record for the
-rounds the old one wrote; the legacy read covers them.
+An operator finishes the tasks in flight before the upgrade, or restarts them afterwards by the
+steps of `docs/releases/v0.2.0.md`. An instance of release 0.1.0 and an instance of this release
+do not share a task: each refuses the other's branch by its version. The kill windows of every
+transition are unchanged: this change adds no durable step and moves none. `gnomish tasks` and
+`gnomish status` print `Aborted` where they printed `Parked` for a task whose run was aborted.
 
-**Requirement map.** D1, D2: FR1, FR2. D3: FR4, NFR-R2. D4: FR3. D5: FR5, FR8. D6: FR6. D7: FR7. D8: FR9. D10: FR10. D11 to D14 serve every requirement.
+**Requirement map.** D1, D2: FR1, FR2. D3: FR4, NFR-R2, G6. D4: FR3. D5: FR5, FR8. D6: FR6. D7: FR7. D8: FR9, FR11, G5. D10: FR10. D15: FR13. D16: FR12, UX3. D17: FR14, G2. D18: NFR-R1. D19: FR15, FR16. D11 to D14 serve every requirement.

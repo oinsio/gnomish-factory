@@ -437,6 +437,11 @@ Decisions:
 Reply in the tracker and move the task back to ready to continue.
 ```
 
+The last line says whether a reply is required. A question ends as above. A task parked on a
+spent attempt limit or a spent budget ends with "Move the task back to ready to continue. A reply
+in the tracker is optional and is recorded as a decision.": moving it back is enough, and a
+reply, when you write one, reaches the gnome as a decision.
+
 A tracker refuses a comment over its length limit on every retry, so no text the factory
 publishes is longer than the **comment budget** (28,000 characters, under Jira Cloud's 32,767).
 A report or a park comment that would be longer is shortened in a fixed order: the round list of
@@ -561,7 +566,7 @@ this order, before you return the task to work:
 3. **Admit** them: `gnomish admit --dir=<clone> <task>`, where `<clone>` is the registered
    clone the factory works in.
 
-Then reply with the decision, if one is asked for, and move the task back to ready.
+Then reply with the decision, if the park comment asks for one, and move the task back to ready.
 
 `gnomish admit` reconciles with origin as a resume of the task does — through the task's
 worktree when the clone has one, through the clone's refs otherwise — reads the branch, and
@@ -610,6 +615,7 @@ continued over the admission and completed (exit 0); for a tracker task, move it
 | The line says                                                     | What it means and the fix                                                                                                                                                                                                                                                                                         |
 |-------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `it awaits a human (Parked) with nothing above its factory register <commit>` | No foreign range: nothing was pushed, or the range is already admitted. The line ends with whether origin holds the branch and its register; running the command again after a lost push delivers it. Nothing to fix.                                                                                    |
+| `its run was aborted (Aborted) with nothing above its factory register <commit>` | The same for a task whose last pickup was aborted: nothing was pushed above the register, and the factory retries the task itself. Nothing to fix. |
 | `it awaits no human — its branch classifies as <shape>`           | The task is not waiting for a human at its registered commit: a round is open, it was answered, or it is delivered. An admission is not the way through; a push onto an open round is judged by content at the next closing commit. A task parked by the abort fuse or by a quarantine while its registered commit records an open round is in this case too. |
 | `commit <id> has a second parent (history was merged in)`         | A merge commit — a pull request's "update branch" makes one. Remove the range from origin's branch with the command the line prints (`git push --force-with-lease=gnomish/<task>:<tip> origin <register>:gnomish/<task>`), then push your edits again as ordinary commits on top of the register and admit again.                                     |
 | `commit <id> carries a service subject the factory did not write` | A commit whose subject starts `gnomish: `. Remove the range the same way, and reword the commit.                                                                                                                                                                                                                    |
