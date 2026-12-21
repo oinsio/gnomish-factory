@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.UsageProvenance
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import java.nio.file.Path
 import java.time.Duration
 import spock.lang.Specification
@@ -36,7 +37,7 @@ class CommandRoundUsageSpec extends Specification {
     new UsageCost(new BigDecimal('0.42'), [:], true), 1, null)
 
     TaskState arriving() {
-        new TaskState(new Position.AtStage('build'), 0, [], EARLIER, ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AtStage('build'), 0, [], EARLIER, ExecutorVersions.none())
     }
 
     // Scenario: executor/command-executor / Command round spends no tokens

@@ -53,7 +53,7 @@ class TaskStateSpec extends Specification {
     // (pins requireNonNegative's return against a return-value mutation)
     def "a validated attemptsUsed round-trips the constructed literal"() {
         expect: 'the accessor returns the exact non-zero burn count it was built with'
-        new TaskState(new Position.AtStage('s'), 3, [], UsageSnapshot.EMPTY, ExecutorVersions.none()).attemptsUsed() == 3
+        StartStates.inFirstVisit(new Position.AtStage('s'), 3, [], UsageSnapshot.EMPTY, ExecutorVersions.none()).attemptsUsed() == 3
     }
 
     // FR13: an unburned round is appended to history without burning an attempt
@@ -184,7 +184,7 @@ class TaskStateSpec extends Specification {
         where:
         where | state
         'at a stage' | StartStates.at('build')
-        'at a gate' | new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY,
+        'at a gate' | StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY,
         ExecutorVersions.none())
     }
 
@@ -274,7 +274,7 @@ class TaskStateSpec extends Specification {
         def source = [round(0)]
 
         when: 'a state is created and the source is then mutated'
-        def state = new TaskState(new Position.AtStage('build'), 0, source, UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('build'), 0, source, UsageSnapshot.EMPTY, ExecutorVersions.none())
         source.add(round(1))
 
         then: 'the state keeps the snapshot taken at construction'
@@ -284,7 +284,7 @@ class TaskStateSpec extends Specification {
     // FR13: the exposed attempts list is unmodifiable
     def "the exposed attempts list is unmodifiable"() {
         given: 'a state carrying one round'
-        def state = new TaskState(new Position.AtStage('build'), 0, [round(0)], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('build'), 0, [round(0)], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when: 'a caller tries to mutate the exposed list'
         state.attempts().add(round(1))
@@ -296,7 +296,7 @@ class TaskStateSpec extends Specification {
     // FR13: a burn count cannot be negative — a negative attemptsUsed is rejected
     def "a negative attemptsUsed is rejected with the component named"() {
         when: 'a state is created with a negative burn count'
-        new TaskState(new Position.AtStage('build'), attemptsUsed, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AtStage('build'), attemptsUsed, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         then: 'construction fails and the message names the component'
         def failure = thrown(IllegalArgumentException)
@@ -309,12 +309,12 @@ class TaskStateSpec extends Specification {
     // FR8, FR13, FR14: TaskState is inert value data compared by content
     def "task states with the same components are equal values"() {
         expect: 'two independently constructed states with equal components are equal'
-        new TaskState(new Position.AtStage('build'), 1, [round(0)], UsageSnapshot.EMPTY, ExecutorVersions.none()) ==
-        new TaskState(new Position.AtStage('build'), 1, [round(0)], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AtStage('build'), 1, [round(0)], UsageSnapshot.EMPTY, ExecutorVersions.none()) ==
+        StartStates.inFirstVisit(new Position.AtStage('build'), 1, [round(0)], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         and: 'a differing burn count makes them unequal'
-        new TaskState(new Position.AtStage('build'), 1, [round(0)], UsageSnapshot.EMPTY, ExecutorVersions.none()) !=
-        new TaskState(new Position.AtStage('build'), 2, [round(0)], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AtStage('build'), 1, [round(0)], UsageSnapshot.EMPTY, ExecutorVersions.none()) !=
+        StartStates.inFirstVisit(new Position.AtStage('build'), 2, [round(0)], UsageSnapshot.EMPTY, ExecutorVersions.none())
     }
 
     private static ExecutorUsage usage(long wallSecs, long tokensIn, long tokensOut, String tool, int calls) {
@@ -417,19 +417,19 @@ class TaskStateSpec extends Specification {
         def snapshot = Snapshots.executed(['model-a': new TokenUsage(100, 20, 0, 0)])
 
         expect: 'states differing only in totals are unequal'
-        new TaskState(new Position.AtStage('build'), 0, [], snapshot, ExecutorVersions.none()) !=
-        new TaskState(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AtStage('build'), 0, [], snapshot, ExecutorVersions.none()) !=
+        StartStates.at('build')
 
         and: 'states with equal totals are equal'
-        new TaskState(new Position.AtStage('build'), 0, [], snapshot, ExecutorVersions.none()) ==
-        new TaskState(new Position.AtStage('build'), 0, [], Snapshots.executed(['model-a': new TokenUsage(100, 20, 0, 0)]), ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AtStage('build'), 0, [], snapshot, ExecutorVersions.none()) ==
+        StartStates.inFirstVisit(new Position.AtStage('build'), 0, [], Snapshots.executed(['model-a': new TokenUsage(100, 20, 0, 0)]), ExecutorVersions.none())
     }
 
     // FR7, D7 of model-task-run-aggregate: the one rule of attempt exhaustion — the burned
     //      quality failures have reached the resolved limit; below it the stage may run a round
     def "attemptsExhausted is true once attemptsUsed reaches the limit"() {
         expect:
-        new TaskState(new Position.AtStage('build'), used, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AtStage('build'), used, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         .attemptsExhausted(limit) == exhausted
 
         where:

@@ -5,10 +5,12 @@ import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
+import com.github.oinsio.gnomish.app.port.git.DeliveredRecord
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskListRow
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Specification
@@ -80,9 +82,9 @@ class RemoteOutageSignalingTaskBranchGitSpec extends Specification {
 
         where:
         lookup | answer
-        'classifyShape' | new BranchShape.InProgress()
+        'classifyShape' | new BranchShape.Run(new RunState.InProgress())
         'readState' | new BranchStateResult.NotFound()
-        'readDelivered' | new DeliveredBranchState(null, null)
+        'readDelivered' | new DeliveredRecord.Read(new DeliveredBranchState(null, null))
         'locate' | new BranchLocation.Local('refs/heads/gnomish/PROJ-1')
     }
 
@@ -94,7 +96,7 @@ class RemoteOutageSignalingTaskBranchGitSpec extends Specification {
         def tracking = new BranchLocation.RemoteTracking('refs/remotes/origin/gnomish/PROJ-1', new BranchLocation.OriginRead.Observed('a' * 40))
         def unavailable = new BranchLocation.Unavailable(UntrustedText.subprocess(CAUSE))
         def outage = new BranchLocationUnavailableException(TASK, UntrustedText.subprocess(CAUSE))
-        def answer = new BranchShape.CompletedUncleaned()
+        def answer = new BranchShape.Run(new RunState.CompletedUncleaned())
         delegate.classifyShape(CLONE, TASK, tracking) >> answer
         delegate.classifyShape(CLONE, TASK, unavailable) >> { throw outage }
 

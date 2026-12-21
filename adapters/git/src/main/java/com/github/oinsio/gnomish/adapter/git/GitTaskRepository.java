@@ -14,15 +14,10 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.atomicfile.AtomicFileWriter;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
-import com.github.oinsio.gnomish.domain.engine.Decision;
-import com.github.oinsio.gnomish.domain.engine.Position;
-import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
-import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
-import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -31,16 +26,12 @@ import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Objects;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * The git realization of {@link TaskRepository} (design D1): creates the task branch and worktree
- * and writes the first {@code task.json} commit at start, appends resume {@link Decision}s
- * (resetting {@code outcome} to null in the same commit, FR5/D9), opens a checkpoint gate
- * ({@link #approveCheckpoint}, FR3 of make-checkpoint-gate-durable), consumes a recorded outcome
- * without a decision ({@link #resumeFrom}, FR7), and records the terminal {@link
- * TaskOutcome} — populating {@code lastEscalation} for {@code Escalated} — at completion or parking.
+ * and writes the first {@code task.json} commit at start, and lands every later lifecycle event of
+ * the run ({@link #apply}) as one worktree commit, the event decided by {@link LifecycleWrite}
+ * (design D17 of model-task-run-aggregate).
  * Shares the branch with {@link GitAttemptPersistence}, split by file (D3): this class owns {@code
  * task.json} exclusively. Worktree setup is an internal concern (not on the port): every method
  * resolves the deterministic worktree via {@link TaskWorktreeManager#storeWorktree}, idempotent
@@ -66,25 +57,18 @@ import org.slf4j.LoggerFactory;
  * ObjectId} — the caller's single peel of its law binding — resolve no base <em>name</em> of their
  * own, verify the object is a commit this repository holds, and record that same commit as {@code
  * baseCommit} beside the {@code (ref, kind, rule)} pin (FR15, D12 of add-base-ref-resolution,
- * revised 2026-09-10); and both make no commit from {@link #recordOutcome} when the rewritten
- * {@code task.json} is byte for byte what the tip already carries, deciding that through {@link
- * CommittedTaskJson#carries} before any commit step (design D8 of make-run-headless, task 2.6);
- * the three outcome-clearing writes ({@code appendDecision}, {@code approveCheckpoint},
- * {@code resumeFrom}) land the same {@code task.json}/{@code state.json} fields in one commit and
- * refuse on the same tip conditions — the fields composed by {@link OutcomeClearingTaskJson}, the
- * refusals decided by {@link CheckpointApprovalCheck} and {@link ResumedWriteCheck} (design D6 of
- * make-checkpoint-gate-durable) — and remove the consumed requests under {@code decisions/} in that
- * same commit, the removal owned by {@link ConsumedRequestRemoval} (an index removal staged after
- * the envelope here, a tree edit there; FR14, design D7 of make-checkpoint-gate-durable); and
- * both stamp the task file's {@code createdAt} from the injected {@link java.time.InstantSource},
- * never from a clock of their own, so the two media cannot disagree on when a task started (FR20,
- * design D14 of supervise-daemon-loops-and-embed-dashboard); and both write decision records that
- * carry author, scope and supersedes identically, each entry composed by the one {@code task.json}
- * mapper through {@link OutcomeClearingTaskJson#withDecision}, so the two media cannot spell a
- * decision's scope or the record it supersedes differently (FR10, design D8 and D11 of
- * add-decision-arbiter); and neither carries a field of the tip's documents the domain does not
- * model into a rewrite, so the denial read position an earlier contract wrote disappears at the
- * next rewrite on both media alike (FR10 of fix-egress-denial-channel, design D10).
+ * revised 2026-09-10); and both write every lifecycle event of an existing run through {@link
+ * LifecycleWrite}, which reads the run at the registered commit, asks the task run what the event
+ * changes and composes the {@code task.json} to land, so neither medium holds a rule of an event,
+ * a refusal or the outcome record's idempotence of its own (design D17 of
+ * model-task-run-aggregate); what stays mirrored is each medium's way of landing that answer: one
+ * commit per event, with {@code task.json} and {@code state.json} and the removal of the consumed
+ * requests under {@code decisions/} for the events that clear an outcome, the removal owned by
+ * {@link ConsumedRequestRemoval} (an index removal staged after the envelope here, a tree edit there; FR14, design D7 of make-checkpoint-gate-durable), {@code
+ * task.json} alone for an outcome, and no commit for an answer that lands nothing; and both stamp
+ * the task file's {@code createdAt} from the injected {@link java.time.InstantSource}, never from a
+ * clock of their own, so the two media cannot disagree on when a task started (FR20, design D14 of
+ * supervise-daemon-loops-and-embed-dashboard).
  *
  * <p>Implements FR1, FR2, FR3, FR5, FR15 of add-git-workflow; FR3, FR5, FR10 of
  * harden-task-branch-contract; FR9 of add-project-registry; FR10 of make-run-headless; FR3, FR7, FR14
@@ -92,8 +76,6 @@ import org.slf4j.LoggerFactory;
  * fix-egress-denial-channel.
  */
 public final class GitTaskRepository implements TaskLifecycleStore {
-
-    private static final Logger log = LoggerFactory.getLogger(GitTaskRepository.class);
 
     private final GitRunner runner;
     private final Path cloneDir;
@@ -150,90 +132,10 @@ public final class GitTaskRepository implements TaskLifecycleStore {
                 };
 
         Path worktree = ensureWorktree(taskId);
-        TaskJsonDto dto = TaskJsonMapper.toDto(
-                new TaskRecord(context, baseCommit, clock.instant(), null, null, false, pin, List.of()),
-                null,
-                null,
-                false);
+        TaskJsonDto dto = TaskJsonMapper.birth(
+                new TaskRecord(context, baseCommit, clock.instant(), null, null, false, pin, List.of()));
         StateFileWrite.write(worktree, taskId, initialState, TaskLifecycleEvent.STARTED);
         writeAndCommit(taskId, worktree, dto, TaskLifecycleEvent.STARTED);
-    }
-
-    @Override
-    public void appendDecision(String taskId, Decision decision, TaskState resetState) {
-        Path worktree = restoredWorktree(taskId, TaskLifecycleEvent.RESUMED);
-        TaskJsonDto dto = OutcomeClearingTaskJson.withDecision(
-                readCommitted(taskId, worktree, TaskLifecycleEvent.RESUMED).dto(), decision);
-        // One transition, one commit (FR4): the decision and the attempt-counter reset it implies
-        // are staged together, so no tip ever shows one without the other.
-        StateFileWrite.write(worktree, taskId, resetState, TaskLifecycleEvent.RESUMED);
-        writeAndCommitConsuming(taskId, worktree, dto, TaskLifecycleEvent.RESUMED);
-    }
-
-    /**
-     * Opens the gate in one worktree commit (FR3 of make-checkpoint-gate-durable): refused on the
-     * tip's recorded position before anything is staged ({@link CheckpointApprovalCheck}), then
-     * {@code state.json} = {@code approved} and the outcome-cleared {@code task.json} land together.
-     */
-    @Override
-    public void approveCheckpoint(String taskId, Position.AwaitingApproval gate, TaskState approved) {
-        TaskLifecycleEvent event = TaskLifecycleEvent.APPROVED;
-        Path worktree = restoredWorktree(taskId, event);
-        Position tipPosition =
-                RequiredTaskState.atRegisterOf(runner, worktree, taskId, event).position();
-        CheckpointApprovalCheck.requireAdmitted(taskId, gate, tipPosition, approved);
-        TaskJsonDto dto = OutcomeClearingTaskJson.of(
-                readCommitted(taskId, worktree, event).dto());
-        StateFileWrite.write(worktree, taskId, approved, event);
-        writeAndCommitConsuming(taskId, worktree, dto, event);
-        CheckpointApprovalCheck.approved(taskId, gate, approved);
-    }
-
-    /**
-     * Consumes the recorded outcome in one worktree commit (FR7, design D4 of
-     * make-checkpoint-gate-durable): refused on the tip's {@code task.json} before anything is
-     * staged ({@link ResumedWriteCheck}), then {@code state.json} = {@code reset} and the
-     * outcome-cleared {@code task.json} land together.
-     */
-    @Override
-    public void resumeFrom(String taskId, TaskState reset) {
-        TaskLifecycleEvent event = TaskLifecycleEvent.RESUMED;
-        Path worktree = restoredWorktree(taskId, event);
-        TaskJsonDto tip = readCommitted(taskId, worktree, event).dto();
-        RecordedOutcome consumed = ResumedWriteCheck.requireRecordedOutcome(taskId, TaskJsonMapper.fromDto(tip));
-        StateFileWrite.write(worktree, taskId, reset, event);
-        writeAndCommitConsuming(taskId, worktree, OutcomeClearingTaskJson.of(tip), event);
-        ResumedWriteCheck.resumed(taskId, consumed, reset);
-    }
-
-    @Override
-    public void recordOutcome(String taskId, TaskOutcome outcome, TrackerWrite trackerWrite) {
-        TaskLifecycleEvent event = TaskOutcomeLifecycleEvent.of(outcome);
-        Path worktree = restoredWorktree(taskId, event);
-        CommittedTaskJson committed = readCommitted(taskId, worktree, event);
-        TaskJsonDto currentDto = committed.dto();
-        TaskRecord current = TaskJsonMapper.fromDto(currentDto);
-        var lastEscalation =
-                outcome instanceof TaskOutcome.Escalated escalated ? escalated.report() : current.lastEscalation();
-
-        // Durable "terminal write pending" marker (FR10, D10 of add-claim-heartbeat; FR10 of
-        // harden-task-branch-contract): a terminal outcome whose external effect is still owed sets
-        // it — a PARK (Escalated/Paused) until its tracker park confirms, a Completed until its
-        // tracker finish confirms and the cleanup commit removes the whole envelope. This commit is
-        // the durable intent, recorded before the tracker write, never after it. A record that owes
-        // no tracker write (a manual run's park, design D8 of make-run-headless) sets no marker, and
-        // Aborted's tracker write is best-effort and carries none either way.
-        boolean pending = trackerWrite == TrackerWrite.OWED && !(outcome instanceof TaskOutcome.Aborted);
-        TaskJsonDto dto = TaskJsonMapper.toDto(current, outcome, lastEscalation, pending);
-        String json = serialize(taskId, dto, event);
-        // Idempotence (design D8 of make-run-headless; crash-consistency item 8): a park re-recorded
-        // identically leaves the tip as it is — the record is already there, and a commit of it would
-        // only fail on "nothing to commit".
-        if (committed.carries(json)) {
-            log.debug("outcome record for task {} is a no-op: the tip already carries it, event={}", taskId, event);
-            return;
-        }
-        writeAndCommit(taskId, worktree, json, event);
     }
 
     /**
@@ -335,9 +237,9 @@ public final class GitTaskRepository implements TaskLifecycleStore {
     }
 
     /**
-     * The branch's current {@code task.json} as its raw wire DTO, which the outcome-clearing
-     * rewrites compose from ({@link OutcomeClearingTaskJson}) and the idempotence check of {@link
-     * #recordOutcome} compares bytes against ({@link CommittedTaskJson#carries}).
+     * The branch's current {@code task.json} as its raw wire DTO, which {@link LifecycleWrite}
+     * builds the run from and compares the outcome record's bytes against ({@link
+     * CommittedTaskJson#carries}).
      *
      * <p>The read goes through {@link RequiredTaskJson}, which owns it for both host-side
      * rewrites: it resolves at the worktree's {@code HEAD} rather than its working copy, and
@@ -367,16 +269,12 @@ public final class GitTaskRepository implements TaskLifecycleStore {
     }
 
     /**
-     * The commit of an outcome-clearing write ({@code appendDecision}, {@code approveCheckpoint},
-     * {@code resumeFrom}): the envelope is staged, then the consumed requests' removal is staged on
-     * top of it ({@link ConsumedRequestRemoval}, FR14 of make-checkpoint-gate-durable), and one
-     * commit lands both — the removal after {@code add -A}, so nothing under {@code decisions/} the
-     * worktree held is re-added by the staging.
+     * The commit of an event that clears an outcome (the two returns, the arbiter's decision, the
+     * approval): the envelope is staged, then the consumed requests' removal is staged on top of it
+     * ({@link ConsumedRequestRemoval}, FR14 of make-checkpoint-gate-durable), and one commit lands
+     * both — the removal after {@code add -A}, so nothing under {@code decisions/} the worktree held
+     * is re-added by the staging.
      */
-    private void writeAndCommitConsuming(String taskId, Path worktree, TaskJsonDto dto, TaskLifecycleEvent event) {
-        writeAndCommitConsuming(taskId, worktree, serialize(taskId, dto, event), event);
-    }
-
     private void writeAndCommitConsuming(String taskId, Path worktree, String json, TaskLifecycleEvent event) {
         writeTaskJson(taskId, worktree, json, event);
         stageAll(taskId, worktree, event);
@@ -392,7 +290,7 @@ public final class GitTaskRepository implements TaskLifecycleStore {
         }
     }
 
-    /** Stages the worktree whole and commits it — every transition but the outcome-clearing three. */
+    /** Stages the worktree whole and commits it — every transition but those that clear an outcome. */
     private void commitWith(String taskId, Path worktree, TaskLifecycleEvent event) {
         stageAll(taskId, worktree, event);
         commitStaged(taskId, worktree, event);

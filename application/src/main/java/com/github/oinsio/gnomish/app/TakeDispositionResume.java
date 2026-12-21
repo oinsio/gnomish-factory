@@ -78,12 +78,9 @@ record TakeDispositionResume<B extends ResumedBranch>(
         return switch (shape) {
             // Delivery is terminal: the branch is done and only the tracker write may be owed.
             case BranchShape.Delivered() -> new TakeReconcileFinish(git).deliverCompleted(order, retry);
-            case BranchShape.Created(),
-                    BranchShape.InProgress(),
-                    BranchShape.AwaitingApproval(),
-                    BranchShape.Answered(),
-                    BranchShape.Parked(),
-                    BranchShape.CompletedUncleaned() -> routes().route(order);
+            // A readable run, in any of its states: the loaded-branch routes switch over the state
+            // (design D19 of model-task-run-aggregate).
+            case BranchShape.Run _ -> routes().route(order);
             // The first read decides nothing for a foreign range (design D28 rule 2 of
             // harden-verification-integrity): it is taken before the reconcile with origin, so a
             // push not yet fetched is missing and a range removed at origin is still here. The

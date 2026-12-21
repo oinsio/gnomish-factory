@@ -11,6 +11,9 @@ import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -107,7 +110,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         given:
         taskRepository().createTask(new TaskContext('PROJ-3', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         persistRound('PROJ-3', StartStates.at('implement'))
-        taskRepository().recordOutcome('PROJ-3', new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        taskRepository().apply('PROJ-3', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
 
         when:
         registerTip(cloneDir, 'PROJ-3')
@@ -127,7 +130,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        taskRepository().recordOutcome('PROJ-4', new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, escalation), TrackerWrite.OWED)
+        taskRepository().apply('PROJ-4', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, escalation)), TrackerWrite.OWED))
 
         when:
         registerTip(cloneDir, 'PROJ-4')
@@ -144,7 +147,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         given:
         taskRepository().createTask(new TaskContext('PROJ-5', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         persistRound('PROJ-5', StartStates.at('implement'))
-        taskRepository().appendDecision('PROJ-5', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), StartStates.at('implement'))
+        taskRepository().apply('PROJ-5', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
 
         when:
         registerTip(cloneDir, 'PROJ-5')
@@ -228,7 +231,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         persistRound('PROJ-7', StartStates.at('implement'))
         def worktree = worktreeFor('PROJ-7')
         def stateFile = new File(worktree.toFile(), '.gnomish-task/state.json')
-        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*1/, '"version":2')
+        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*2/, '"version":1')
         runner.run(worktree, 'add', '-A')
         runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'corrupt version')
 
@@ -240,8 +243,8 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         noExceptionThrown()
         def shape = (result as BranchStateResult.Shaped).shape() as BranchShape.UnsupportedVersion
         shape.fileName() == 'state.json'
-        shape.observedVersion() == 2
-        shape.supportedVersion() == 1
+        shape.observedVersion() == 1
+        shape.supportedVersion() == 2
     }
 
     def "FR16: unknown task.json version classifies as UnsupportedVersion naming task.json"() {
@@ -250,7 +253,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         persistRound('PROJ-8', StartStates.at('implement'))
         def worktree = worktreeFor('PROJ-8')
         def taskFile = new File(worktree.toFile(), '.gnomish-task/task.json')
-        taskFile.text = taskFile.text.replaceFirst(/"version"\s*:\s*1/, '"version":7')
+        taskFile.text = taskFile.text.replaceFirst(/"version"\s*:\s*2/, '"version":7')
         runner.run(worktree, 'add', '-A')
         runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'corrupt version')
 
@@ -290,7 +293,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
         taskRepository().createTask(new TaskContext('PROJ-11', UntrustedText.tracker('T'), UntrustedText.tracker('B'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         persistRound('PROJ-11', StartStates.at('implement'))
         def repository = taskRepository()
-        repository.recordOutcome('PROJ-11', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-11', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('PROJ-11')
 
         when:
@@ -318,7 +321,7 @@ class BranchStateReaderSpec extends Specification implements BareGitRepoFixture,
 
         then:
         noExceptionThrown()
-        (result as BranchStateResult.Shaped).shape() instanceof BranchShape.Created
+        (result as BranchStateResult.Shaped).shape() == new BranchShape.Run(new RunState.Created())
     }
 
     def "read-only guarantee (M3): reading a remote-only task branch creates no local branch, no worktree, leaves the clone clean"() {

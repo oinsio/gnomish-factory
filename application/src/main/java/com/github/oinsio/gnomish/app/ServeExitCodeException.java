@@ -26,7 +26,7 @@ public final class ServeExitCodeException extends RuntimeException {
         this.exitCode = exitCode;
     }
 
-    /** Returns the exit code {@link ServeExitCodeExceptionMapper} reports to Spring Boot. */
+    /** Returns the exit code {@link RunExitCodeMapper} reports to Spring Boot. */
     public int exitCode() {
         return exitCode;
     }

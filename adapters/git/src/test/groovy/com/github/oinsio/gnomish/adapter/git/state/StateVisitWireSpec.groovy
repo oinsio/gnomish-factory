@@ -24,12 +24,11 @@ import spock.lang.Specification
  * only fails here (testing.md, "Every wire vocabulary has a round-trip spec"); an unknown word is a
  * malformed state file naming the field.
  *
- * <p>A state that records no visit ({@link StageVisit#UNRECORDED}) writes no {@code visit} field and
- * a round stamped with no visit (number 0) writes none either, so their documents are the ones
- * written before the fields existed; a document without them reads back the same way. The legacy
- * reading of such a document, the old {@code PASSED} rule, is {@code StateLegacyReadSpec}'s subject.
+ * <p>Both fields are required since version 2 of the format (design D3): every state records a visit,
+ * since no {@link StageVisit} without one exists, and a document without either field, or with a
+ * visit number that is not positive, is refused on read with an error naming the file and the field.
  *
- * <p>FR1, FR2 of model-task-run-aggregate (task 4.1).
+ * <p>FR1, FR2 of model-task-run-aggregate (task 4.1); FR4 (task 11.1).
  */
 class StateVisitWireSpec extends Specification {
 
@@ -57,10 +56,6 @@ class StateVisitWireSpec extends Specification {
                 UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
-    /** The visit a state carrying {@code opening} is in: the unrecorded one, or visit 3. */
-    private static StageVisit visitOpenedBy(VisitOpening opening) {
-        opening == VisitOpening.UNRECORDED ? StageVisit.UNRECORDED : new StageVisit(3, opening)
-    }
 
     private static String write(TaskState state) {
         TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(state))
@@ -78,18 +73,19 @@ class StateVisitWireSpec extends Specification {
         TaskStateJson.mapper().writeValueAsString(tree)
     }
 
-    // FR1, D3: no hand-listed subset — every constant comes back equal, the unrecorded one included
+    // FR1, D3: no hand-listed subset — every constant comes back equal, but the unrecorded one,
+    //     which version 2 has no wire form for and refuses to write (FR4)
     // Scenario: git/git-task-persistence / Every opening word survives the wire
     def "a state whose visit was opened #opening survives the state.json write and read"() {
         given:
-        def state = inVisit(visitOpenedBy(opening))
+        def state = inVisit(new StageVisit(3, opening))
 
         expect:
         read(write(state)) == state
         read(write(state)).visit().opening() == opening
 
         where:
-        opening << VisitOpening.values().toList()
+        opening << VisitOpening.values().toList() - VisitOpening.UNRECORDED
     }
 
     // FR1, D3: the five words are the spec's, lower case, beside the number
@@ -167,33 +163,31 @@ class StateVisitWireSpec extends Specification {
 
         where:
         number | message
-        0 | 'only the visit numbered 0 is unrecorded'
-        -1 | 'must not be negative'
+        0 | 'must be positive, got 0'
+        -1 | 'must be positive, got -1'
     }
 
-    // D3: a state that records no visit writes no field, and its round no visit either
-    def "a state that records no visit writes no visit field, at the root or on its rounds"() {
-        when:
-        def json = tree(write(inVisit(StageVisit.UNRECORDED)))
-
-        then:
-        !json.has('visit')
-        !json.get('attempts').get(0).has('visit')
-    }
-
-    // D3: a document written before the fields existed reads as no visit and rounds of visit 0
-    def "a document without visit fields reads as the unrecorded visit with rounds of visit 0"() {
+    // D3, FR4: a version 2 document without a visit field is refused, never read as no visit
+    def "a document without the #field visit field is refused, naming the file and the field"() {
         given:
         def json = tree(write(inVisit(new StageVisit(2, VisitOpening.DECIDED))))
-        json.remove('visit')
-        (json.get('attempts').get(0) as ObjectNode).remove('visit')
+        remove(json)
 
         when:
-        def state = read(text(json))
+        read(text(json))
 
         then:
-        state.visit() == StageVisit.UNRECORDED
-        state.attempts()*.visit() == [0]
+        def e = thrown(MalformedStateFileException)
+        e.message == message
+
+        where:
+        field | remove || message
+        'root' | { ObjectNode it ->
+            it.remove('visit')
+        } || 'state.json: visit is missing'
+        'round' | { ObjectNode it ->
+            (it.get('attempts').get(0) as ObjectNode).remove('visit')
+        } || 'state.json: an attempt names no visit'
     }
 
     // FR2: each round names its visit on the wire, and a round of an earlier visit keeps its number
@@ -243,15 +237,33 @@ class StateVisitWireSpec extends Specification {
     }
 
     // FR2: a negative round visit on the branch is refused, not read as a visit
-    def "a round whose visit is negative is refused on read"() {
+    def "a round whose visit is #visit is refused on read"() {
         given:
         def json = tree(write(inVisit(new StageVisit(2, VisitOpening.RESUMED))))
-        (json.get('attempts').get(0) as ObjectNode).put('visit', -1)
+        (json.get('attempts').get(0) as ObjectNode).put('visit', visit)
 
         when:
         read(text(json))
 
         then:
-        thrown(IllegalArgumentException)
+        def refused = thrown(IllegalArgumentException)
+        refused.message == 'AttemptRecord.visit must not be negative'
+
+        where:
+        visit << [-1, -2]
+    }
+
+    // D3; G6: the visit is read as recorded, and no rule of an earlier release is applied to it: a
+    //     last round that passed at a stage keeps the number of the visit it ran in
+    def "a state whose last round passed at a stage keeps its rounds' visit numbers"() {
+        given:
+        def state = new TaskState(new Position.AtStage('test'), new StageVisit(2, VisitOpening.DECIDED), 0,
+                [
+                    round(0, AttemptRecord.Result.PASSED).inVisit(2)
+                ], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
+
+        expect:
+        read(write(state)) == state
+        read(write(state)).attempts()*.visit() == [2]
     }
 }

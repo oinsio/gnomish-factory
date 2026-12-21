@@ -168,7 +168,7 @@ class TrackerAdvisoryNoteSpec extends Specification {
     }
 
     // FR3 of model-task-run-aggregate, D4: a visit a bare return opened owes no note, whoever decided last;
-    // neither does a visit the start opened, nor a state that records no visit (a legacy record)
+    // neither does a visit the start opened, nor a state that records no visit
     // Scenario: pipeline/decision-arbiter / A bare return after an older arbiter decision posts no note
     def "FR3: a tip whose visit #label, no round since, posts no note though an arbiter decided last"() {
         given:
@@ -185,6 +185,6 @@ class TrackerAdvisoryNoteSpec extends Specification {
         label | state
         'a bare return opened' | withRound(decided()).resumed()
         'the start opened' | StartStates.at('build')
-        'is not recorded' | new TaskState(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 1)
+        'is not recorded' | StartStates.inFirstVisit(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 1)
     }
 }

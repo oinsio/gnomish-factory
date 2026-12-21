@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.serveobservability.InstanceInfo
@@ -56,7 +57,7 @@ class RunSummaryLedgerWriterSpec extends Specification implements RotatingLedger
     }
 
     private static TaskState delivered(Map<String, TokenUsage> tokensByModel) {
-        return new TaskState(new Position.AtStage('build'), 0, [], Snapshots.executed(tokensByModel), ExecutorVersions.none())
+        return StartStates.inFirstVisit(new Position.AtStage('build'), 0, [], Snapshots.executed(tokensByModel), ExecutorVersions.none())
     }
 
     // Scenario: observability/serve-observability / Drain boundary gets a summary

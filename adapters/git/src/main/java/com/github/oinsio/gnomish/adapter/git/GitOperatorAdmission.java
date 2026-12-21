@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
 import com.github.oinsio.gnomish.domain.branch.BranchShapeClassifier;
+import com.github.oinsio.gnomish.domain.engine.RunState;
 import com.github.oinsio.gnomish.gitobjects.GitObjects;
 import com.github.oinsio.gnomish.gitobjects.StaleTipException;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
@@ -35,7 +36,7 @@ import java.util.Objects;
  * the parked shape it had, so a second run lands nothing and only pushes the pair ({@link
  * OperatorAdmission.NothingAbove}).
  *
- * <p>Implements FR22 of harden-verification-integrity.
+ * <p>Implements FR22 of harden-verification-integrity; FR16 of model-task-run-aggregate.
  */
 public final class GitOperatorAdmission implements OperatorAdmissionGit {
 
@@ -98,7 +99,10 @@ public final class GitOperatorAdmission implements OperatorAdmissionGit {
     enum Step {
         /** A foreign range: judge it and land the admission commit. */
         ADMIT,
-        /** A task awaiting a human with nothing above its register: deliver the pair, admit nothing. */
+        /**
+         * A task awaiting a human, or whose run was aborted, with nothing above its register: deliver
+         * the pair, admit nothing.
+         */
         NOTHING_ABOVE,
         /** Anything else: no admission is the way through, and nothing is pushed. */
         NOT_AWAITING
@@ -108,13 +112,17 @@ public final class GitOperatorAdmission implements OperatorAdmissionGit {
     static Step stepFor(BranchShape shape) {
         return switch (shape) {
             case BranchShape.ForeignRange _ -> Step.ADMIT;
-            case BranchShape.Parked(), BranchShape.AwaitingApproval() -> Step.NOTHING_ABOVE;
+            // The three run states a foreign range stands on: an aborted run takes the step of a
+            // parked one (design D19 of model-task-run-aggregate).
+            case BranchShape.Run(RunState.Parked()),
+                    BranchShape.Run(RunState.Aborted()),
+                    BranchShape.Run(RunState.AwaitingApproval()) -> Step.NOTHING_ABOVE;
             // Every other shape awaits no human, or is quarantined for another reason.
-            case BranchShape.Bare(),
-                    BranchShape.Created(),
-                    BranchShape.InProgress(),
-                    BranchShape.Answered(),
-                    BranchShape.CompletedUncleaned(),
+            case BranchShape.Run(RunState.Created()),
+                    BranchShape.Run(RunState.InProgress()),
+                    BranchShape.Run(RunState.Answered()),
+                    BranchShape.Run(RunState.CompletedUncleaned()),
+                    BranchShape.Bare(),
                     BranchShape.Delivered(),
                     BranchShape.Unregistered _,
                     BranchShape.UnsupportedVersion _,

@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTask
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Instant
@@ -104,7 +105,7 @@ class TakeRepairObservabilitySpec extends Specification implements RunChainFakes
     // NFR-O1: one line per non-clean pickup, naming shape, task, epoch and action.
     def "a non-clean pickup leaves one repair line naming shape, task, epoch and action"() {
         when:
-        def events = pickup(claimingTracker(), new BranchShape.CompletedUncleaned(), AbortFacts.none(),
+        def events = pickup(claimingTracker(), new BranchShape.Run(new RunState.CompletedUncleaned()), AbortFacts.none(),
                 stoppingStore())
 
         then:
@@ -125,16 +126,16 @@ class TakeRepairObservabilitySpec extends Specification implements RunChainFakes
 
         where:
         shape << [
-            new BranchShape.InProgress(),
-            new BranchShape.Created(),
-            new BranchShape.Answered()
+            new BranchShape.Run(new RunState.InProgress()),
+            new BranchShape.Run(new RunState.Created()),
+            new BranchShape.Run(new RunState.Answered())
         ]
     }
 
     // NFR-O1: "repeated" is judged against the task's persisted recovery accounting (FR14).
     def "a repair of a task whose accounting already records one warns"() {
         when:
-        def events = pickup(claimingTracker(), new BranchShape.CompletedUncleaned(),
+        def events = pickup(claimingTracker(), new BranchShape.Run(new RunState.CompletedUncleaned()),
                 new AbortFacts(3, Instant.EPOCH, 2), stoppingStore())
 
         then:

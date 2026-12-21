@@ -81,8 +81,12 @@ stateDiagram-v2
 - **THEN** the shape is `AwaitingApproval` in all three cases, and never `InProgress` or `Parked`
 
 #### Scenario: Pre-contract tip is a legal initial shape
-- **WHEN** the tip carries `task.json` but no `state.json`
+- **WHEN** the tip carries a `task.json` that records no outcome, and no `state.json`
 - **THEN** the shape is `Created` and resume starts the first stage from scratch
+
+#### Scenario: An outcome recorded without a state file is Unknown
+- **WHEN** the tip carries a `task.json` that records an outcome, and no `state.json`
+- **THEN** the shape is `Unknown`, its diagnosis says that `task.json` records an outcome without `state.json`, and it is never `Created`, `Parked` or `CompletedUncleaned`
 
 #### Scenario: Unsupported envelope version is its own shape, not a parse failure
 - **WHEN** a state file at the tip declares an envelope version the factory does not support

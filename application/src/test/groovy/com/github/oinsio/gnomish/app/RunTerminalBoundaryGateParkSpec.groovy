@@ -13,6 +13,8 @@ import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.git.WorktreeSalvager
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -30,7 +32,7 @@ import spock.lang.TempDir
  * the park commit"): every manual-run terminal boundary — {@link GitModeRunner#run}, the shared tail
  * of {@link GitResumeContinuation}, {@link ContainerTerminalDrive#run} — handed a state at a gate
  * receives {@code Paused(stage)} from the Engine with no execution or persistence port invoked,
- * records that park through the repository exactly once (whose {@code recordOutcome} is a content
+ * records that park through the repository exactly once (whose {@code apply} of the run's {@code End} is a content
  * no-op on a tip that already carries it: {@code RecordOutcomeLostParkSpec}), renders the stop
  * through {@link TerminalOutcomeRender#paused}, and leaves by the checkpoint exit.
  *
@@ -92,9 +94,7 @@ class RunTerminalBoundaryGateParkSpec extends Specification implements RunChainF
         stop.checkpoint()
 
         and: 'one park record, owing no tracker write; the worktree kept by the park disposal'
-        1 * lifecycleStore.recordOutcome('PROJ-1', {
-            isGatePark(it)
-        }, TrackerWrite.NONE)
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.End(new RecordedOutcome.Paused('build'), TrackerWrite.NONE))
         1 * worktrees.cleanUp(cloneDir, _, { isGatePark(it) })
         0 * lifecycleStore.finishCleanup(_)
 
@@ -120,9 +120,7 @@ class RunTerminalBoundaryGateParkSpec extends Specification implements RunChainF
         then:
         def stop = thrown(RunParkedException)
         stop.checkpoint()
-        1 * lifecycleStore.recordOutcome('PROJ-1', {
-            isGatePark(it)
-        }, TrackerWrite.NONE)
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.End(new RecordedOutcome.Paused('build'), TrackerWrite.NONE))
         1 * worktrees.cleanUp(cloneDir, worktree, { isGatePark(it) })
         0 * lifecycleStore.finishCleanup(_)
 

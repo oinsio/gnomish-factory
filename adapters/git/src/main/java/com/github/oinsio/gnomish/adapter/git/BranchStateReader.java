@@ -127,7 +127,7 @@ public final class BranchStateReader {
      * finalState}, which is redundant here (the report already exposes it via {@link
      * StatusReport}'s own state-derived fields, same as {@link Outcome}'s own class-level note).
      * {@link Outcome.Escalated} reuses {@code taskContent.lastEscalation()} rather than re-mapping
-     * {@code outcomeDto}'s nested report DTO: {@link GitTaskRepository#recordOutcome} always writes
+     * {@code outcomeDto}'s nested report DTO: the outcome record ({@code TaskRun#handle} of an {@code End}) always writes
      * an {@code Escalated} outcome's report into the top-level {@code lastEscalation} field in the
      * same commit, so the two are always in lock-step for every {@code task.json} this reader
      * reads, and reusing it avoids duplicating {@code TaskJsonMapper}'s private DTO-to-domain

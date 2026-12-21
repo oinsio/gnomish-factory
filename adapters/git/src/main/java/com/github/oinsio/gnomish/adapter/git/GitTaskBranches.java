@@ -4,7 +4,7 @@ import com.github.oinsio.gnomish.app.port.git.BranchAdoption;
 import com.github.oinsio.gnomish.app.port.git.BranchLocation;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.BranchStateResult;
-import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState;
+import com.github.oinsio.gnomish.app.port.git.DeliveredRecord;
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict;
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit;
 import com.github.oinsio.gnomish.app.port.git.TaskListRow;
@@ -148,7 +148,7 @@ public final class GitTaskBranches implements TaskBranchGit {
     }
 
     @Override
-    public DeliveredBranchState readDelivered(Path cloneDir, String taskId) {
+    public DeliveredRecord readDelivered(Path cloneDir, String taskId) {
         return deliveredReader.read(cloneDir, taskId);
     }
 

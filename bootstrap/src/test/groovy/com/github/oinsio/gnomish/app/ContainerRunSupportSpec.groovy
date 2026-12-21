@@ -35,6 +35,7 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -314,7 +315,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
         def afterPark = tipOfTaskBranch()
 
         and: 'the return lands its commit while the box is kept'
-        support.taskRepository().resumeFrom('T-1', StartStates.at('build'))
+        support.taskRepository().apply('T-1', new RunCommand.ReturnWithoutReply())
         def afterReturn = tipOfTaskBranch()
         def keptAtTheWrite = docker.objects.of(KEY)
 
@@ -358,7 +359,7 @@ class ContainerRunSupportSpec extends Specification implements BareGitRepoFixtur
 
         and: 'the park of that round, and the return that consumed it, landed while the box was kept'
         support.recordPark(new TaskOutcome.Escalated(parked, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
-        support.taskRepository().resumeFrom('T-1', parked.resumed())
+        support.taskRepository().apply('T-1', new RunCommand.ReturnWithoutReply())
         def resumed = tipOfTaskBranch()
 
         when:

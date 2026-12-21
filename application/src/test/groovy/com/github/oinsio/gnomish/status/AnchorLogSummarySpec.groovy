@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.time.Duration
@@ -133,7 +134,7 @@ class AnchorLogSummarySpec extends Specification {
     }
 
     private static TaskState state(Position position, int attempts, UsageSnapshot totals) {
-        new TaskState(position, attempts, [], totals, ExecutorVersions.none())
+        StartStates.inFirstVisit(position, attempts, [], totals, ExecutorVersions.none())
     }
 
     /** A summary through the one factory, its task usage the given tokens, nothing spent in the pickup. */

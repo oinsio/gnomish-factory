@@ -6,7 +6,7 @@ import java.util.List;
 /**
  * The {@code docker} argument vectors the sweep-lifecycle policy reads the host with (FR4, FR8 of
  * add-serve-sandbox-lifecycle) — project-scoped listings, the timing inspects an object's age is
- * measured from, and the existence probe a disposal's outcome is read back with. Split out of
+ * measured from, and the existence probe of an object the pass could not read. Split out of
  * {@link DockerCommands}, which owns the create/exec/dispose argv of one task's own environment:
  * these commands answer questions about objects this process did not create and holds no key for,
  * which is a different job on a different population (file-size target, {@code
@@ -95,28 +95,31 @@ final class DockerLifecycleCommands {
     }
 
     /**
-     * {@code inspect} the object's own id — the "does this still exist" probe the sweep-lifecycle
-     * evaluator reads a key-triple disposal's outcome back with, since that disposal runs through
-     * the best-effort {@code TaskEnvironmentDisposal} port, which reports no exit code. A separate
-     * command from the created-at inspects above: the probe asks a different question and must be
-     * answerable (and scriptable) on its own.
+     * The listing of the objects of {@code kind} whose name contains {@code name}: the "is this object
+     * still there" read of {@link SandboxLifecycleActions#stillExists} (design D21 of
+     * model-task-run-aggregate, as amended by the review of task 13.2). The runtime's name filter
+     * matches a part of the name, so the reader compares each listed name with the whole name; an
+     * answered listing that does not name it is the runtime's answer that the object is gone, and a
+     * listing it does not answer is no such answer. The error text of an {@code inspect} is never read
+     * for the same question.
      *
      * @param kind the object's Docker type; never null
      * @param name the object's own name; never blank
-     * @return the argv whose zero exit means "still there"
+     * @return the argv whose answer lists one name per line
      */
-    static List<String> inspectExists(ObjectKind kind, String name) {
+    static List<String> listByName(ObjectKind kind, String name) {
         return switch (kind) {
-            case CONTAINER -> List.of("inspect", "-f", "{{.Id}}", name);
-            case VOLUME -> List.of("volume", "inspect", "-f", "{{.Name}}", name);
-            case NETWORK -> List.of("network", "inspect", "-f", "{{.Id}}", name);
+            case CONTAINER -> List.of("ps", "-a", "--filter", "name=" + name, "--format", "{{.Names}}");
+            case VOLUME -> List.of("volume", "ls", "--filter", "name=" + name, "--format", "{{.Name}}");
+            case NETWORK -> List.of("network", "ls", "--filter", "name=" + name, "--format", "{{.Name}}");
         };
     }
 
     /**
      * The names of the objects of {@code kind} whose stamps the selector names (design D12, D14 of
      * harden-verification-integrity) — the one listing {@link KeptBoxes} finds an existing box by,
-     * never a name computed from a key.
+     * never a name computed from a key. The listing of every factory object names each object's
+     * labels after a tab, as the sweep's listings do (design D21 of model-task-run-aggregate).
      */
     static List<String> listStamped(ObjectKind kind, StampSelector selector) {
         List<String> head =
@@ -127,7 +130,8 @@ final class DockerLifecycleCommands {
                 };
         List<String> argv = new ArrayList<>(head);
         argv.addAll(selector.filterArgs());
-        argv.addAll(List.of("--format", kind == ObjectKind.CONTAINER ? "{{.Names}}" : "{{.Name}}"));
+        String name = kind == ObjectKind.CONTAINER ? "{{.Names}}" : "{{.Name}}";
+        argv.addAll(List.of("--format", selector.everyKey() ? name + "\t{{.Labels}}" : name));
         return List.copyOf(argv);
     }
 }

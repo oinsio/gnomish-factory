@@ -28,7 +28,7 @@ class SandboxLifecycleUnreadableObjectSpec extends SandboxLifecycleSweepSpecBase
         given: 'the container is listed, but its timing inspect no longer resolves'
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return ok('present') // the object really is still there: unreadable, not reclaimed
+                return present(args) // the object really is still there: unreadable, not reclaimed
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
                 return ok("gnomish-box-t1\t${LABELS}\n")
@@ -53,14 +53,14 @@ class SandboxLifecycleUnreadableObjectSpec extends SandboxLifecycleSweepSpecBase
         verdicts[0].age() == null
 
         and:
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 
     def "an inspect whose output is not the shape the reader parses is a read failure too"() {
         given: 'the timing inspect answers, but with fewer fields than the reader expects'
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return ok('present') // the object really is still there: unreadable, not reclaimed
+                return present(args) // the object really is still there: unreadable, not reclaimed
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
                 return ok("gnomish-box-t1\t${LABELS}\n")
@@ -82,8 +82,11 @@ class SandboxLifecycleUnreadableObjectSpec extends SandboxLifecycleSweepSpecBase
 
     // Scenario: sandbox/sandbox-lifecycle / Unreadable object still gets a verdict
     def "an object that vanished between the listing and the inspect is not a degradation"() {
-        given: 'the volume is listed, but by inspect time it is gone — and its existence probe agrees'
+        given: 'the volume is listed, but by inspect time it is gone — and its listing by name agrees'
         docker.onRun = { List<String> args ->
+            if (existenceProbe(args)) {
+                return absent()
+            }
             if (args == DockerLifecycleCommands.listFactoryVolumesWithLabels(PROJECT)) {
                 return ok("gnomish-vol-t1\t${LABELS}\n")
             }
@@ -101,11 +104,37 @@ class SandboxLifecycleUnreadableObjectSpec extends SandboxLifecycleSweepSpecBase
         verdicts.isEmpty()
     }
 
+    // Scenario: sandbox/sandbox-lifecycle / Unreadable object still gets a verdict
+    def "D21: an object whose read fails and whose listing by name the runtime does not answer still gets its verdict"() {
+        given: 'the volume is listed, then the runtime answers neither its inspect nor its listing by name'
+        docker.onRun = { List<String> args ->
+            if (args == DockerLifecycleCommands.listFactoryVolumesWithLabels(PROJECT)) {
+                return ok("gnomish-vol-t1\t${LABELS}\n")
+            }
+            if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)
+                    || args == DockerLifecycleCommands.listFactoryNetworksWithLabels(PROJECT)) {
+                return ok('')
+            }
+            if (existenceProbe(args)) {
+                throw new DockerUnavailableException('the daemon went away', null as Throwable)
+            }
+            gone()
+        }
+
+        when:
+        sweep.evaluate(SCOPE, OwnershipFixture.holding(), NOW, THRESHOLDS)
+
+        then: 'no answer of the runtime showed the volume gone, so it is an object left in an unknown state'
+        verdicts.size() == 1
+        verdicts[0].category() == SweepVerdictCategory.SKIPPED_NO_VERDICT
+        verdicts[0].objectName() == 'gnomish-vol-t1'
+    }
+
     def "an enumerated remnant whose creation time cannot be read gets the same verdict"() {
         given:
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return ok('present') // the object really is still there: unreadable, not reclaimed
+                return present(args) // the object really is still there: unreadable, not reclaimed
             }
             if (args == DockerLifecycleCommands.listFactoryVolumesWithLabels(PROJECT)) {
                 return ok("gnomish-vol-t1\t${LABELS}\n")

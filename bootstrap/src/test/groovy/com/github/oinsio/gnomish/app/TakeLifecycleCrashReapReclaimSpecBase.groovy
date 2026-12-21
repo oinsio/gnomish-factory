@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -109,7 +110,7 @@ abstract class TakeLifecycleCrashReapReclaimSpecBase extends Specification imple
         }
 
         and: 'the shape the reclaim will route on is the salvaged tip\'s own content — InProgress, not a quarantine over A\'s stamp (FR1, FR6)'
-        shapeAt(TASK_BRANCH) instanceof BranchShape.InProgress
+        shapeAt(TASK_BRANCH) == new BranchShape.Run(new RunState.InProgress())
 
         when: 'instance B — a freshly assembled TakeCommand sharing nothing in-process with A — takes the same ref'
         def tipBeforeReclaim = gitOutput(projectDir, 'rev-parse', TASK_BRANCH)

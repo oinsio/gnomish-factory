@@ -12,6 +12,8 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -156,10 +158,10 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
         createTask(taskId)
         def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
-        def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
+        def escalatedState = new TaskState(afterRound.position(), afterRound.visit(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none(), [], 0)
         def report = new EscalationReport.CannotVerify(
                 new CheckRef(0, UntrustedText.manifest('tests')), UntrustedText.subprocess('down'), UntrustedText.subprocess(''))
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         repository().confirmTerminalWrite(taskId)
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -197,8 +199,8 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
                 [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, inVisit2)
         def abortedState = RoundStates.withRound(inVisit2, new AttemptKey(taskId, 'build', 0))
-        repository().recordOutcome(taskId, new TaskOutcome.Aborted(abortedState, FinalContextFixture.ANY,
-                new AttemptKey(taskId, 'build', 0), UntrustedText.subprocess('disk full')), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(abortedState, FinalContextFixture.ANY,
+                new AttemptKey(taskId, 'build', 0), UntrustedText.subprocess('disk full'))), TrackerWrite.OWED))
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
 
@@ -224,7 +226,7 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
         given: 'a manual pass at the gate, its park recorded and delivered'
         def taskId = 'PROJ-6'
         def gated = gateRound(taskId)
-        repository().recordOutcome(taskId, new TaskOutcome.Paused(gated, FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(gated, FinalContextFixture.ANY, 'build')), TrackerWrite.OWED))
         repository().confirmTerminalWrite(taskId)
 
         when:
@@ -276,7 +278,7 @@ class TakeResumeRunnerWithoutDecisionSpec extends TakeResumeSpecBase {
     private TaskState gateRound(String taskId) {
         createTask(taskId)
         def passed = StartStates.at('build')
-        def gated = new TaskState(new Position.AwaitingApproval('build'), 1, passed.attempts(), passed.totals(), ExecutorVersions.none())
+        def gated = new TaskState(new Position.AwaitingApproval('build'), passed.visit(), 1, passed.attempts(), passed.totals(), ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, gated)
         gated
     }

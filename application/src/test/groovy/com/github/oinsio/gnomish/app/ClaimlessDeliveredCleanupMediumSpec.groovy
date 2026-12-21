@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -25,10 +26,10 @@ class ClaimlessDeliveredCleanupMediumSpec extends ClaimlessDeliveredCleanupWorld
 
         then:
         1 * branches.locate(CLONE_DIR, 'PROJ 1') >> LOCAL
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1', LOCAL) >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1', LOCAL) >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * tracker.fetchTask(TASK_REF) >> finished()
         1 * branches.adopt(CLONE_DIR, 'PROJ 1', LOCAL) >> new BranchAdoption.AlreadyLocal('PROJ 1')
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
 
         then:
         1 * boxStore.finishCleanup('PROJ 1')
@@ -86,7 +87,7 @@ class ClaimlessDeliveredCleanupMediumSpec extends ClaimlessDeliveredCleanupWorld
 
         then:
         1 * branches.locate(CLONE_DIR, 'PROJ 1') >> LOCAL
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1', LOCAL) >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1', LOCAL) >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * branches.adopt(CLONE_DIR, 'PROJ 1', LOCAL) >> new BranchAdoption.AlreadyLocal('PROJ 1')
         0 * hostStore._
         0 * worktreeDisposal._

@@ -15,6 +15,8 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -98,7 +100,7 @@ final class DeliveredCleanupWorld implements BareGitRepoFixture, AppAssemblyFixt
         TaskLifecycleStore store = medium.store(clone, taskId)
         store.createTask(context(taskId), TaskStart.commit(projectDir, base),
                 TaskStart.pin(base, BaseRule.LOCAL_HEAD), StartStates.at('build'))
-        store.recordOutcome(taskId, new TaskOutcome.Completed(StartStates.at('build'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        store.apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('build'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         medium.seedWorkspace(taskId)
         assert shape(taskId) == 'CompletedUncleaned'
         assert !medium.workspaceGone(clone, taskId): 'the seeded workspace must exist for its removal to mean anything'
@@ -124,7 +126,7 @@ final class DeliveredCleanupWorld implements BareGitRepoFixture, AppAssemblyFixt
     }
 
     String shape(String taskId = TASK_ID) {
-        git.branches().classifyShape(projectDir, taskId).class.simpleName
+        git.branches().classifyShape(projectDir, taskId).label()
     }
 
     /**
@@ -135,7 +137,7 @@ final class DeliveredCleanupWorld implements BareGitRepoFixture, AppAssemblyFixt
     String shapeAtHeldTracking(String taskId = TASK_ID) {
         git.branches().classifyShape(projectDir, taskId, new BranchLocation.RemoteTracking(trackingRef(taskId),
                 new BranchLocation.OriginRead.Observed(gitOutput(projectDir, 'rev-parse', trackingRef(taskId)))))
-                .class.simpleName
+                .label()
     }
 
     boolean workspaceGone() {

@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.app.RegisteredCloneFixture
 import com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException
+import com.github.oinsio.gnomish.app.port.LifecycleRefusal
 import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
 import com.github.oinsio.gnomish.app.port.git.BasePin
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
@@ -288,6 +289,8 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
         }
         def head = rev(medium, HEAD)
         def register = rev(medium, REGISTER)
+        def read = record(medium).run(state(medium))
+        def named = LifecycleRefusal.of(TASK, read, (read.handle(command) as RunChange.Refused).refusal(), command)
         def logs = LogCaptureSupport.attach(CheckpointApprovalCheck)
 
         when:
@@ -297,6 +300,10 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
         def refused = thrown(Exception)
         refused.class == refusal
         refused.message.contains(names)
+
+        and: 'the refusal is the exception LifecycleRefusal names for the run the write read (D23)'
+        refused.class == named.class
+        refused.message == named.message
 
         and: 'no commit landed and neither ref moved'
         rev(medium, HEAD) == head
@@ -349,6 +356,14 @@ class LifecycleWriteParitySpec extends Specification implements BareGitRepoFixtu
                     new RunCommand.ReturnWithReply(REPLY),
                     ResumedWriteRefusedException,
                     'records the outcome Aborted'
+                ],
+                [
+                    'a reply at a gate',
+                    atGate(),
+                    new RecordedOutcome.Paused('implement'),
+                    new RunCommand.ReturnWithReply(REPLY),
+                    ResumedWriteRefusedException,
+                    'records the outcome Paused'
                 ],
                 [
                     "an arbiter's decision while an outcome is recorded",

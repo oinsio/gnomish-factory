@@ -58,7 +58,7 @@ class StatusReportSpec extends Specification {
     // Scenario: observability/status-report / No current stage at the pipeline end
     def "produces a null currentStage for a task at pipelineEnd"() {
         given: 'a state advanced to the pipeline end'
-        def state = new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when: 'a report is built'
         def report = StatusReport.build(context(), state, null, null, [])
@@ -73,7 +73,7 @@ class StatusReportSpec extends Specification {
     // Scenario: observability/status-report / A gate renders as awaiting approval
     def "describes the stage that passed for a task held at a gate"() {
         given: 'a state at the gate of release, its passing round recorded'
-        def state = new TaskState(new Position.AwaitingApproval('release'), 0, [passedRound()], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AwaitingApproval('release'), 0, [passedRound()], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when: 'a report is built'
         def report = StatusReport.build(context(), state, null, null, [])

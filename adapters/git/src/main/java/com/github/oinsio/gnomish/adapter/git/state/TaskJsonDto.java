@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Implements FR3, FR4 of add-git-workflow; FR10, FR16 of fix-egress-denial-channel.
  *
- * @param version the state-file contract version, {@code 1}
+ * @param version the task branch format's version, {@code 2} (design D3 of model-task-run-aggregate)
  * @param taskId the opaque task identifier
  * @param title the task's human title
  * @param body the task's human description

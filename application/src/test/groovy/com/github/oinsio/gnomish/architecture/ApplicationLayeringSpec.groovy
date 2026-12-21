@@ -60,6 +60,8 @@ class ApplicationLayeringSpec extends Specification {
         'com.github.oinsio.gnomish.app.workspace',
         'com.github.oinsio.gnomish.board',
         'com.github.oinsio.gnomish.board.json',
+        // FR22 of model-task-run-aggregate: the writers of the two box documents
+        'com.github.oinsio.gnomish.boxes.json',
         'com.github.oinsio.gnomish.dashboard',
         // `..doctor` itself holds no class here — the command lives in `:bootstrap`; only the
         // writer of its `--json` document does (design D5 of add-doctor-command).

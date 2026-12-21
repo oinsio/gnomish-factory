@@ -57,8 +57,11 @@ class ArgumentsAbsoluteDirSpec extends Specification {
         name << RECORDS.keySet()
     }
 
-    /** Subcommands whose record has no directory: the conformance kit works in no project (FR12 of define-executor-contract). */
-    private static final Set<String> PROJECTLESS = ['executor'] as Set
+    /**
+     * Subcommands whose record has no directory: the conformance kit (FR12 of define-executor-contract)
+     * and the box inventory (FR18 of model-task-run-aggregate) work in no project.
+     */
+    private static final Set<String> PROJECTLESS = ['executor', 'boxes'] as Set
 
     def "FR7: a record exists here for every subcommand that works in a directory"() {
         expect:
@@ -66,6 +69,7 @@ class ArgumentsAbsoluteDirSpec extends Specification {
             it.name().toLowerCase()
         } as Set
         !ExecutorVerifyArguments.recordComponents*.name.contains('dir')
+        !BoxesArguments.recordComponents*.name.contains('dir')
     }
 
     def "FR2 of add-doctor-command: --dir names the directory exactly when it is given: #args"() {

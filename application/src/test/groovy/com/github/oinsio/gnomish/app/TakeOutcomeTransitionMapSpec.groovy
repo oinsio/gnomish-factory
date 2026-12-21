@@ -79,7 +79,7 @@ class TakeOutcomeTransitionMapSpec extends Specification {
     // Scenario: tracker/tracker-port / Outcome-to-transition mapping
     def "Completed is finished and Paused is parked at its checkpoint"() {
         when:
-        dispatch(new TaskOutcome.Completed(new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT))
+        dispatch(new TaskOutcome.Completed(StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT))
 
         then:
         1 * tracker.finish(REF, _ as String)

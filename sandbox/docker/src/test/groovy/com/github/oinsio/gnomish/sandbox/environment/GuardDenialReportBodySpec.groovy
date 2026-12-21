@@ -57,7 +57,7 @@ class GuardDenialReportBodySpec extends Specification {
         given: 'a passing round that recorded the hostile denial'
         def attempt = AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(),
         denials(), Stop.none())
-        def state = new TaskState(new Position.AtStage('implement'), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
         def document = rendered(StatusReport.build(CONTEXT, state, null, null, []))

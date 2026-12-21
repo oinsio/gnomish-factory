@@ -1,10 +1,8 @@
 package com.github.oinsio.gnomish.app
 
-import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
+import com.github.oinsio.gnomish.app.port.LifecycleRefusal
 import com.github.oinsio.gnomish.app.port.TaskRepository
 import com.github.oinsio.gnomish.app.port.git.BasePin
-import com.github.oinsio.gnomish.domain.engine.Decision
-import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.RunCommand
@@ -12,7 +10,6 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
-import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.gitobjects.ObjectId
 
 /**
@@ -58,13 +55,13 @@ class RunRepositoryDouble implements TaskRepository {
 
     /**
      * What a write over {@code run} answers {@code command}: the run's own answer, a refusal thrown
-     * as the write throws it. For a mocked repository: {@code apply(id, _) >> { String taskId,
+     * as the write throws it, through {@code LifecycleRefusal.of}. For a mocked repository: {@code apply(id, _) >> { String taskId,
      * RunCommand command -> RunRepositoryDouble.answer(run, taskId, command) }}.
      */
     static RunChange answer(TaskRun run, String taskId, RunCommand command) {
         RunChange answer = run.handle(command)
         if (answer instanceof RunChange.Refused) {
-            throw new ResumedWriteRefusedException(taskId)
+            throw LifecycleRefusal.of(taskId, run, (answer as RunChange.Refused).refusal(), command)
         }
         answer
     }
@@ -72,25 +69,5 @@ class RunRepositoryDouble implements TaskRepository {
     @Override
     void createTask(TaskContext context, ObjectId lawCommit, BasePin pin, TaskState initialState) {
         throw new UnsupportedOperationException('createTask')
-    }
-
-    @Override
-    void appendDecision(String taskId, Decision decision, TaskState resetState) {
-        throw new UnsupportedOperationException('appendDecision')
-    }
-
-    @Override
-    void approveCheckpoint(String taskId, Position.AwaitingApproval gate, TaskState approved) {
-        throw new UnsupportedOperationException('approveCheckpoint')
-    }
-
-    @Override
-    void resumeFrom(String taskId, TaskState reset) {
-        throw new UnsupportedOperationException('resumeFrom')
-    }
-
-    @Override
-    void recordOutcome(String taskId, TaskOutcome outcome, TrackerWrite trackerWrite) {
-        throw new UnsupportedOperationException('recordOutcome')
     }
 }

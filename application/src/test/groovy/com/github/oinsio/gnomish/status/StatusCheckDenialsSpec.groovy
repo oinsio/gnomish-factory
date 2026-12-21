@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -46,7 +47,7 @@ class StatusCheckDenialsSpec extends Specification {
     private static StatusReport report(List<CheckResult> checks, List<Denial> roundDenials) {
         def round = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, STARTED, checks,
                 ExecutorUsage.none(), roundDenials, Stop.none())
-        def state = new TaskState(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def context = new TaskContext('t-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
         StatusReport.build(context, state, null, null, [])
     }

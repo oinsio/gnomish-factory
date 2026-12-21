@@ -8,6 +8,8 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -55,7 +57,7 @@ final class ResumedKillPoints {
                     returnedEscalation(worldFor.call(definition) as TakeKillPointWorld)
                 },
                 step: { TakeKillPointWorld w, int index ->
-                    w.store.resumeFrom(w.taskId, w.tipState().resumed())
+                    w.store.apply(w.taskId, new RunCommand.ReturnWithoutReply())
                 },
                 shape: { TakeKillPointWorld w -> w.shape() },
                 // The round re-parks the task, and a parked task is taken by nobody until its human
@@ -101,7 +103,7 @@ final class ResumedKillPoints {
                     parkedAndReturned(w)
                 },
                 step: { TakeKillPointWorld w, int index ->
-                    w.store.resumeFrom(w.taskId, w.tipState().resumed())
+                    w.store.apply(w.taskId, new RunCommand.ReturnWithoutReply())
                 },
                 shape: { TakeKillPointWorld w -> w.shape() },
                 pickup: { TakeKillPointWorld w -> KeptBoxRows.settle(w) },
@@ -129,8 +131,8 @@ final class ResumedKillPoints {
 
     /** The exhausted park of the tip's round, delivered and receipted, then the human's return. */
     private static TakeKillPointWorld parkedAndReturned(TakeKillPointWorld world) {
-        world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(world.tipState(), FinalContextFixture.ANY,
-                new EscalationReport.AttemptsExhausted(1)), TrackerWrite.OWED)
+        world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(world.tipState(), FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.OWED))
         world.tracker.park(world.ref, ParkReason.ESCALATION, 'stopped for a human')
         world.store.confirmTerminalWrite(world.taskId)
         world.returnedAndReclaimed()

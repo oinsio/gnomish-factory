@@ -21,8 +21,11 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -94,12 +97,12 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
     }
 
     protected static TaskState pipelineEndState() {
-        new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        new TaskState(new Position.PipelineEnd(), StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
     /** At the gate of the one stage: a manual pass left it there (FR1 of make-checkpoint-gate-durable). */
     protected static TaskState gateState() {
-        new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        new TaskState(new Position.AwaitingApproval('build'), StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
     /**
@@ -174,7 +177,9 @@ abstract class ContainerResumeSpecBase extends Specification implements BareGitR
 
     /** Hand-commits task.json (the crash-window shapes recordOutcome never leaves behind). */
     protected void commitTaskJson(String taskId, TaskOutcome outcome, EscalationReport lastEscalation) {
-        def dto = TaskJsonMapper.toDto(new TaskRecord(context(taskId), gitOutput(cloneDir, 'rev-parse', 'HEAD').trim(), Instant.parse('2026-01-01T00:00:00Z'), null, null, false, BasePin.UNPINNED, []), outcome, lastEscalation, false)
+        def birth = new TaskRecord(context(taskId), gitOutput(cloneDir, 'rev-parse', 'HEAD').trim(), Instant.parse('2026-01-01T00:00:00Z'), null, null, false, BasePin.UNPINNED, [])
+        def run = new TaskRun(birth.context(), outcome.finalState(), RecordedOutcome.of(outcome), lastEscalation, false)
+        def dto = TaskJsonMapper.toDto(birth, run)
         def bytes = TaskStateJson.mapper().writeValueAsString(dto).getBytes('UTF-8')
         commitOnBranch(taskId, '.gnomish-task/task.json', bytes, 'outcome')
     }

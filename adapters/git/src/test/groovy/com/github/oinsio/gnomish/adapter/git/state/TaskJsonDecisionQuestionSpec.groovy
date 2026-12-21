@@ -37,7 +37,7 @@ class TaskJsonDecisionQuestionSpec extends Specification {
     }
 
     private static TaskJsonDto write(TaskContext context) {
-        TaskJsonMapper.toDto(new TaskRecord(context, 'abc123', AT, null, null, false, BasePin.UNPINNED, []), null, null, false)
+        TaskJsonMapper.birth(new TaskRecord(context, 'abc123', AT, null, null, false, BasePin.UNPINNED, []))
     }
 
     private static TaskJsonDto wire(TaskJsonDto dto) {
@@ -81,13 +81,13 @@ class TaskJsonDecisionQuestionSpec extends Specification {
     def "a decision entry with only body, stage, author and time reads with no question and is written back unchanged"() {
         given: 'a task.json whose decision carries the four fields of the old contract'
         def entry = '{"body":"patch in place","author":"operator","stage":"plan","at":"2026-07-16T14:21:30Z"}'
-        def json = """{"version":1,"taskId":"task-1","title":"t","body":"b","createdAt":"2026-07-18T09:00:00Z",
+        def json = """{"version":2,"taskId":"task-1","title":"t","body":"b","createdAt":"2026-07-18T09:00:00Z",
                      "baseCommit":"abc123","decisions":[${entry}],"outcome":null,"lastEscalation":null}"""
 
         when:
         def record = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(json)))
         def decision = record.context().decisions().first()
-        def rewritten = TaskJsonMapper.toDto(new TaskRecord(record.context(), 'abc123', AT, null, null, false, BasePin.UNPINNED, []), null, null, false)
+        def rewritten = TaskJsonMapper.birth(new TaskRecord(record.context(), 'abc123', AT, null, null, false, BasePin.UNPINNED, []))
 
         then: 'the decision reads as before, answering nothing'
         decision == new Decision('patch in place', 'plan', 'operator', Instant.parse('2026-07-16T14:21:30Z'), DecisionScope.TASK)

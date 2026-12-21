@@ -1,40 +1,77 @@
 package com.github.oinsio.gnomish.domain.branch
 
+import com.github.oinsio.gnomish.domain.engine.AttemptRecord
+import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
+import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunState
+import com.github.oinsio.gnomish.domain.engine.StageVisit
+import com.github.oinsio.gnomish.domain.engine.Stop
+import com.github.oinsio.gnomish.domain.engine.TaskContext
+import com.github.oinsio.gnomish.domain.engine.TaskRun
+import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
+import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.untrustedtext.UntrustedText
+import java.time.Instant
 import spock.lang.Specification
 
 /**
  * FR1, FR3, FR13, FR15, NFR-R2 of harden-task-branch-contract, FR1 and FR2 of
  * fix-claim-epoch-fence: one classifier maps a tip's file set and envelope versions onto exactly
  * one named shape — including the pre-contract tip, the unsupported version, the unreadable
- * envelope and the unrecognized combination, none of which may throw.
+ * envelope and the unrecognized combination, none of which may throw. A readable tip is a run in
+ * the state the run answers (FR15, FR16, G8 of model-task-run-aggregate, design D19).
  */
 class BranchShapeClassifierSpec extends Specification {
 
-    def classifier = new BranchShapeClassifier()
+    static final TaskContext CONTEXT = new TaskContext('TASK-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
+    static final RecordedOutcome ESCALATED = new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(3))
+    static final RecordedOutcome PAUSED = new RecordedOutcome.Paused('build')
+    static final RecordedOutcome ABORTED = new RecordedOutcome.Aborted('TASK-1/build/0', UntrustedText.subprocess('disk full'))
+    static final RecordedOutcome COMPLETED = new RecordedOutcome.Completed()
+    static final Position AT_STAGE = new Position.AtStage('implement')
+    static final Position GATE = new Position.AwaitingApproval('review')
+
+    /** A run at {@code position} with {@code outcome}, holding one round or none, in a visit opened {@code opening}. */
+    static TaskRun run(Map spec = [:]) {
+        def position = (spec.position ?: AT_STAGE) as Position
+        def opening = (spec.opening ?: VisitOpening.STARTED) as VisitOpening
+        def visit = opening == VisitOpening.STARTED ? StageVisit.first() : new StageVisit(2, opening)
+        def rounds = spec.rounds ? [
+            AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(), [], Stop.none())
+            .inVisit(visit.number())
+        ] : []
+        def state = new TaskState(position, visit, 0, rounds, UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
+        new TaskRun(CONTEXT, state, spec.outcome as RecordedOutcome, null, false)
+    }
 
     private static BranchTipFacts facts(Map overrides = [:]) {
         def base = [
             taskEnvelope: new EnvelopeStatus.Parsed(),
             stateEnvelope: new EnvelopeStatus.Parsed(),
-            recordedOutcome: RecordedTerminal.NONE,
-            recordedPosition: Optional.empty(),
-            roundsRecorded: false,
-            visitOpening: VisitOpening.UNRECORDED,
+            run: Optional.of(run()),
+            taskRecordsOutcome: false,
             registeredCleanup: false,
             tipRelation: new TipRelation.AtRegister()
         ] + overrides
         new BranchTipFacts(
                 base.taskEnvelope as EnvelopeStatus,
                 base.stateEnvelope as EnvelopeStatus,
-                base.recordedOutcome as RecordedTerminal,
-                base.recordedPosition as Optional<Position>,
-                base.roundsRecorded as boolean,
-                base.visitOpening as VisitOpening,
+                base.run as Optional<TaskRun>,
+                base.taskRecordsOutcome as boolean,
                 base.registeredCleanup as boolean,
                 base.tipRelation as TipRelation)
     }
+
+    private static BranchShape shape(RunState state) {
+        new BranchShape.Run(state)
+    }
+
+    def classifier = new BranchShapeClassifier()
 
     // FR1: the happy-path progression, one row per shape it passes through — every row read with
     // the tip at the register (FR13 of tighten-spec-contract), the default of facts() above.
@@ -46,29 +83,86 @@ class BranchShapeClassifierSpec extends Specification {
     // Scenario: lifecycle/task-branch-contract / An appended decision with the outcome cleared is Answered
     // Scenario: lifecycle/task-branch-contract / A recorded completion awaiting cleanup is CompletedUncleaned
     // Scenario: lifecycle/task-branch-contract / A cleanup commit in the task's own history is Delivered
+    // Scenario: lifecycle/task-branch-contract / An aborted outcome is Aborted
     def "the content progression classifies to #expected"() {
         expect:
         classifier.classify(facts(overrides)) == expected
 
         where:
         overrides || expected
-        [taskEnvelope: new EnvelopeStatus.Absent(), stateEnvelope: new EnvelopeStatus.Absent()] || new BranchShape.Bare()
-        [:] || new BranchShape.Created()
-        [roundsRecorded: true] || new BranchShape.InProgress()
-        [recordedOutcome: RecordedTerminal.PARKED, roundsRecorded: true] || new BranchShape.Parked()
-        [visitOpening: VisitOpening.DECIDED] || new BranchShape.Answered()
-        [recordedOutcome: RecordedTerminal.COMPLETED, roundsRecorded: true] || new BranchShape.CompletedUncleaned()
+        [taskEnvelope: new EnvelopeStatus.Absent(), stateEnvelope: new EnvelopeStatus.Absent(), run: Optional.empty()] || new BranchShape.Bare()
+        [:] || shape(new RunState.Created())
+        [run: Optional.of(run(rounds: true))] || shape(new RunState.InProgress())
+        [run: Optional.of(run(rounds: true, outcome: ESCALATED))] || shape(new RunState.Parked())
+        [run: Optional.of(run(rounds: true, outcome: PAUSED))] || shape(new RunState.Parked())
+        [run: Optional.of(run(rounds: true, outcome: ABORTED))] || shape(new RunState.Aborted())
+        [run: Optional.of(run(opening: VisitOpening.DECIDED))] || shape(new RunState.Answered())
+        [run: Optional.of(run(rounds: true, position: new Position.PipelineEnd(), outcome: COMPLETED))] || shape(new RunState.CompletedUncleaned())
         [registeredCleanup: true, taskEnvelope: new EnvelopeStatus.Absent(),
-            stateEnvelope: new EnvelopeStatus.Absent()] || new BranchShape.Delivered()
+            stateEnvelope: new EnvelopeStatus.Absent(), run: Optional.empty()] || new BranchShape.Delivered()
+    }
+
+    // FR15, FR16 of model-task-run-aggregate (design D19): the classifier holds no rule of its own
+    // about a readable run — the shape carries the state the run answers, whatever it is.
+    def "a readable tip is a run in the state the run itself answers"() {
+        given:
+        def runs = [
+            run(),
+            run(rounds: true),
+            run(opening: VisitOpening.DECIDED),
+            run(position: GATE),
+            run(outcome: ESCALATED),
+            run(outcome: ABORTED),
+            run(position: new Position.PipelineEnd(), outcome: COMPLETED)
+        ]
+
+        expect:
+        runs.collect {
+            classifier.classify(facts(run: Optional.of(it)))
+        } == runs.collect {
+            shape(it.runState())
+        }
+        runs*.runState()*.getClass() as Set == RunState.permittedSubclasses as Set
     }
 
     // FR3: a branch created before this contract carries task.json alone — a legal initial shape
     // that resumes the first stage from scratch, never a corruption.
     // Scenario: git/git-task-persistence / A pre-contract tip is a legal shape
     // Scenario: lifecycle/task-branch-contract / Pre-contract tip is a legal initial shape
-    def "a pre-contract tip is Created, not corrupt"() {
+    def "a pre-contract tip is a Created run, not corrupt"() {
         expect:
-        classifier.classify(facts(stateEnvelope: new EnvelopeStatus.Absent())) == new BranchShape.Created()
+        classifier.classify(facts(stateEnvelope: new EnvelopeStatus.Absent(), run: Optional.empty())) == shape(new RunState.Created())
+    }
+
+    // FR15, NFR-R1 of model-task-run-aggregate (design D19 as amended 2026-12-20): no run can be
+    // built without a state, and no writer of this format lands an outcome without state.json, so
+    // the tip is a combination the contract does not recognize, never a guessed run state.
+    // Scenario: lifecycle/task-branch-contract / An outcome recorded without a state file is Unknown
+    def "a task.json recording #kind with no state.json is Unknown"() {
+        when:
+        def result = classifier.classify(facts(stateEnvelope: new EnvelopeStatus.Absent(), run: Optional.empty(), taskRecordsOutcome: true))
+
+        then:
+        result == new BranchShape.Unknown('task.json records an outcome without state.json')
+
+        where:
+        kind << [
+            'an escalation',
+            'a pause',
+            'an abort',
+            'a completion'
+        ]
+    }
+
+    // NFR-R2: parsed envelopes the reader built no run from are a combination this contract does
+    // not recognize — Unknown naming both files, never a guessed run state.
+    def "both envelopes parsed with no run is Unknown"() {
+        when:
+        def result = classifier.classify(facts(run: Optional.empty()))
+
+        then:
+        result instanceof BranchShape.Unknown
+        (result as BranchShape.Unknown).reason() == 'task.json and state.json parsed without a task run'
     }
 
     // FR1: a decision followed by a round is a run underway again, not a still-Answered branch —
@@ -76,7 +170,7 @@ class BranchShapeClassifierSpec extends Specification {
     // Scenario: lifecycle/task-branch-contract / A run underway is InProgress
     def "a decision with a round recorded since is InProgress"() {
         expect:
-        classifier.classify(facts(visitOpening: VisitOpening.DECIDED, roundsRecorded: true)) == new BranchShape.InProgress()
+        classifier.classify(facts(run: Optional.of(run(opening: VisitOpening.DECIDED, rounds: true)))) == shape(new RunState.InProgress())
     }
 
     // FR3 of model-task-run-aggregate (design D4): with no round recorded, the opening of the
@@ -86,16 +180,15 @@ class BranchShapeClassifierSpec extends Specification {
     // Scenario: lifecycle/task-branch-contract / A visit a bare return opened is Created though an older decision exists
     def "a visit opened #opening with no round is #expected"() {
         expect:
-        classifier.classify(facts(visitOpening: opening)) == expected
+        classifier.classify(facts(run: Optional.of(run(opening: opening)))) == expected
 
         where:
         opening || expected
-        VisitOpening.DECIDED || new BranchShape.Answered()
-        VisitOpening.RESUMED || new BranchShape.Created()
-        VisitOpening.STARTED || new BranchShape.Created()
-        VisitOpening.ADVANCED || new BranchShape.Created()
-        VisitOpening.APPROVED || new BranchShape.Created()
-        VisitOpening.UNRECORDED || new BranchShape.Created()
+        VisitOpening.DECIDED || shape(new RunState.Answered())
+        VisitOpening.RESUMED || shape(new RunState.Created())
+        VisitOpening.STARTED || shape(new RunState.Created())
+        VisitOpening.ADVANCED || shape(new RunState.Created())
+        VisitOpening.APPROVED || shape(new RunState.Created())
     }
 
     // FR1: delivery is searched for in history, so a commit made after cleanup does not hide it —
@@ -173,15 +266,16 @@ class BranchShapeClassifierSpec extends Specification {
     }
 
     // FR1: an outcome recorded without any round is legal — an abort before the first round
-    // persists produces exactly that — and parks rather than confusing the classifier.
+    // persists produces exactly that — and classifies by the outcome rather than as Created.
     def "an outcome with no rounds still classifies by the outcome"() {
         expect:
-        classifier.classify(facts(stateEnvelope: new EnvelopeStatus.Absent(), recordedOutcome: outcome)) == expected
+        classifier.classify(facts(run: Optional.of(run(outcome: outcome)))) == expected
 
         where:
         outcome || expected
-        RecordedTerminal.PARKED || new BranchShape.Parked()
-        RecordedTerminal.COMPLETED || new BranchShape.CompletedUncleaned()
+        ESCALATED || shape(new RunState.Parked())
+        ABORTED || shape(new RunState.Aborted())
+        COMPLETED || shape(new RunState.CompletedUncleaned())
     }
 
     // FR11 of make-checkpoint-gate-durable: a tip at a gate classifies by its position, not by the
@@ -190,42 +284,39 @@ class BranchShapeClassifierSpec extends Specification {
     // Scenario: lifecycle/task-branch-contract / A gate classifies by its position, not by the park
     def "a gate with #variant classifies as AwaitingApproval"() {
         expect:
-        classifier.classify(facts(
-                        recordedPosition: Optional.of(new Position.AwaitingApproval('review')),
-                        roundsRecorded: true,
-                        recordedOutcome: outcome,
-                        visitOpening: opening)) == new BranchShape.AwaitingApproval()
+        classifier.classify(facts(run: Optional.of(run(position: GATE, rounds: true, outcome: outcome, opening: opening)))) ==
+        shape(new RunState.AwaitingApproval())
 
         where:
         variant | outcome | opening
-        'no outcome (park lost)' | RecordedTerminal.NONE | VisitOpening.STARTED
-        'the paused outcome (park landed)' | RecordedTerminal.PARKED | VisitOpening.STARTED
-        'a stale earlier outcome' | RecordedTerminal.COMPLETED | VisitOpening.DECIDED
+        'no outcome (park lost)' | null | VisitOpening.STARTED
+        'the paused outcome (park landed)' | PAUSED | VisitOpening.STARTED
+        'a stale earlier outcome' | COMPLETED | VisitOpening.DECIDED
     }
 
     // FR11 of make-checkpoint-gate-durable: only the gate position reroutes — a tip at a stage or
     // at the pipeline end keeps classifying by its outcome and rounds.
     def "a non-gate position #position classifies by the content progression"() {
         expect:
-        classifier.classify(facts(recordedPosition: Optional.of(position), roundsRecorded: true, recordedOutcome: outcome)) == expected
+        classifier.classify(facts(run: Optional.of(run(position: position, rounds: true, outcome: outcome)))) == expected
 
         where:
         position | outcome || expected
-        new Position.AtStage('implement') | RecordedTerminal.NONE || new BranchShape.InProgress()
-        new Position.AtStage('implement') | RecordedTerminal.PARKED || new BranchShape.Parked()
-        new Position.PipelineEnd() | RecordedTerminal.COMPLETED || new BranchShape.CompletedUncleaned()
+        AT_STAGE | null || shape(new RunState.InProgress())
+        AT_STAGE | ESCALATED || shape(new RunState.Parked())
+        new Position.PipelineEnd() | COMPLETED || shape(new RunState.CompletedUncleaned())
     }
 
     // FR11 of make-checkpoint-gate-durable: the gate check runs after delivery and the envelope
     // diagnoses — a delivered branch stays delivered, and a broken task envelope is still named.
     def "delivery and envelope faults outrank the gate"() {
         given:
-        def gate = Optional.of(new Position.AwaitingApproval('review'))
+        def gate = Optional.of(run(position: GATE))
 
         expect:
-        classifier.classify(facts(recordedPosition: gate, registeredCleanup: true)) == new BranchShape.Delivered()
-        classifier.classify(facts(recordedPosition: gate, taskEnvelope: new EnvelopeStatus.Unreadable('truncated'))) ==
+        classifier.classify(facts(run: gate, registeredCleanup: true)) == new BranchShape.Delivered()
+        classifier.classify(facts(run: gate, taskEnvelope: new EnvelopeStatus.Unreadable('truncated'))) ==
         new BranchShape.Corrupt('task.json: truncated')
-        classifier.classify(facts(recordedPosition: gate, taskEnvelope: new EnvelopeStatus.Absent())) instanceof BranchShape.Unknown
+        classifier.classify(facts(run: gate, taskEnvelope: new EnvelopeStatus.Absent())) instanceof BranchShape.Unknown
     }
 }

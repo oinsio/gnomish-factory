@@ -33,7 +33,7 @@ class SandboxLifecycleRemnantDecisionSpec extends SandboxLifecycleDecisionSpecBa
 
         then:
         verdicts[1].category() == SweepVerdictCategory.DISPOSED_AGED
-        1 * disposal.dispose('x')
+        1 * disposal.disposeEach('x') >> [Disposal.GONE]
     }
 
     def "an alive remnant is left untouched"() {
@@ -44,7 +44,7 @@ class SandboxLifecycleRemnantDecisionSpec extends SandboxLifecycleDecisionSpecBa
 
         then:
         verdicts[0].category() == SweepVerdictCategory.CHECKED_ALIVE
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 
     def "an absent liveness verdict skips a tracked remnant, and a disposable-on-sight role disposes on sight"() {
@@ -56,7 +56,7 @@ class SandboxLifecycleRemnantDecisionSpec extends SandboxLifecycleDecisionSpecBa
         then:
         verdicts[0].category() == SweepVerdictCategory.SKIPPED_NO_VERDICT
         verdicts[0].skipSource() == SkippedVerdictSource.TRACKER
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
 
         when: 'a judge-role remnant, unowned, disposes on sight rather than waiting for the reap age'
         decision.decideRemnant(
@@ -65,7 +65,7 @@ class SandboxLifecycleRemnantDecisionSpec extends SandboxLifecycleDecisionSpecBa
 
         then:
         verdicts[1].category() == SweepVerdictCategory.DISPOSED_RECONSTRUCTIBLE
-        1 * disposal.dispose('base-j')
+        1 * disposal.disposeEach('base-j') >> [Disposal.GONE]
     }
 
     // FR7: a manual remnant has no claim to consult, so the oracle never gates it — neither to
@@ -123,7 +123,7 @@ class SandboxLifecycleRemnantDecisionSpec extends SandboxLifecycleDecisionSpecBa
 
         then:
         verdicts[0].category() == SweepVerdictCategory.KEPT_UNDER_THRESHOLD
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
 
         where:
         role << [
@@ -144,7 +144,7 @@ class SandboxLifecycleRemnantDecisionSpec extends SandboxLifecycleDecisionSpecBa
         verdicts[0].category() == SweepVerdictCategory.CHECKED_ALIVE
         verdicts[0].reason() == 'under minimum object age'
         docker.runs.isEmpty()
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 
     // The unrecognized object's own name matches no factory pattern, so the environment key's
@@ -160,7 +160,7 @@ class SandboxLifecycleRemnantDecisionSpec extends SandboxLifecycleDecisionSpecBa
         then:
         verdicts[0].category() == SweepVerdictCategory.DISPOSED_AGED
         docker.runs == [expectedArgv]
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
 
         where:
         kind | name | expectedArgv

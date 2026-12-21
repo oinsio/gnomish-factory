@@ -17,6 +17,7 @@ import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
@@ -55,12 +56,13 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
 
         when:
         def events = capture {
-            repository.appendDecision(TASK_ID, new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), StartStates.at('work'))
+            repository.apply(TASK_ID, new RunCommand.ReturnWithReply(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK)))
         }
 
         then:
-        1 * delegate.appendDecision(TASK_ID, _, _) >> {
+        1 * delegate.apply(TASK_ID, _) >> {
             commitOnTaskBranch('resumed')
+            new RunChange.Applied(PushBestEffortTaskRepositorySpec.RUN)
         }
         noExceptionThrown()
 
@@ -84,12 +86,13 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
 
         when:
         def events = capture {
-            repository.recordOutcome(TASK_ID, outcome, TrackerWrite.OWED)
+            repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.OWED))
         }
 
         then:
-        1 * delegate.recordOutcome(TASK_ID, _, TrackerWrite.OWED) >> {
+        1 * delegate.apply(TASK_ID, _) >> {
             commitOnTaskBranch(event)
+            new RunChange.Applied(PushBestEffortTaskRepositorySpec.RUN)
         }
         events.size() == 1
         events[0].formattedMessage.contains("event=${event}")
@@ -104,26 +107,6 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
                 new AttemptKey('T-1', 'work', 0), UntrustedText.subprocess('violation'))
     }
 
-    // FR3, NFR-O1 of make-checkpoint-gate-durable: a lost approval push names the approval event.
-    def "a failed approval push names the APPROVED event in its single WARN"() {
-        given:
-        FixtureGitConfig.setRemoteUrl(cloneDir, 'origin', tempDir.resolve('nowhere.git').toString())
-        def delegate = Mock(TaskRepository)
-        def repository = decorated(delegate)
-
-        when:
-        def events = capture {
-            repository.approveCheckpoint(TASK_ID, new Position.AwaitingApproval('work'), StartStates.at('next'))
-        }
-
-        then:
-        1 * delegate.approveCheckpoint(TASK_ID, _, _) >> {
-            commitOnTaskBranch('approved')
-        }
-        events.size() == 1
-        events[0].formattedMessage.contains('event=approved')
-    }
-
     // NFR-R2 of make-checkpoint-gate-durable: a refused approval wrote nothing, so nothing is pushed.
     def "a refused approval propagates and pushes nothing"() {
         given:
@@ -133,10 +116,10 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
         def gate = new Position.AwaitingApproval('work')
 
         when:
-        repository.approveCheckpoint(TASK_ID, gate, StartStates.at('next'))
+        repository.apply(TASK_ID, new RunCommand.Approve(gate, PassPipelines.gated('work')))
 
         then:
-        1 * delegate.approveCheckpoint(TASK_ID, gate, _) >> {
+        1 * delegate.apply(TASK_ID, _) >> {
             throw new CheckpointApprovalRefusedException(TASK_ID, gate, new Position.PipelineEnd())
         }
         thrown(CheckpointApprovalRefusedException)
@@ -152,10 +135,10 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
         def repository = decorated(delegate)
 
         when:
-        repository.resumeFrom(TASK_ID, StartStates.at('work'))
+        repository.apply(TASK_ID, new RunCommand.ReturnWithoutReply())
 
         then:
-        1 * delegate.resumeFrom(TASK_ID, _) >> {
+        1 * delegate.apply(TASK_ID, _) >> {
             throw new ResumedWriteRefusedException(TASK_ID)
         }
         thrown(ResumedWriteRefusedException)
@@ -190,11 +173,11 @@ class PushBestEffortTaskRepositoryFailureSpec extends Specification implements L
         def repository = decorated(delegate)
 
         when:
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Aborted(StartStates.at('work'), FinalContextFixture.ANY,
-                new AttemptKey(TASK_ID, 'work', 0), UntrustedText.subprocess('violation')), TrackerWrite.OWED)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(StartStates.at('work'), FinalContextFixture.ANY,
+                new AttemptKey(TASK_ID, 'work', 0), UntrustedText.subprocess('violation'))), TrackerWrite.OWED))
 
         then:
-        1 * delegate.recordOutcome(TASK_ID, _, TrackerWrite.OWED) >> {
+        1 * delegate.apply(TASK_ID, _) >> {
             throw new IllegalStateException('boom')
         }
         thrown(IllegalStateException)

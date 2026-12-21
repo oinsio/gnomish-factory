@@ -22,7 +22,9 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.ModelUsage
 import com.github.oinsio.gnomish.domain.engine.Participants
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -109,8 +111,7 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
         def failed = escalatedAfterFailure()
 
         when: 'the decision resets the stage, and the stage restarts at round 0 under a new token'
-        git.store().taskRepository(registered).appendDecision(TASK, new Decision('go on', null, null, null, DecisionScope.TASK),
-                failed.decided())
+        git.store().taskRepository(registered).apply(TASK, new RunCommand.ReturnWithReply(new Decision('go on', null, null, null, DecisionScope.TASK)))
         persist(registered, failed.decided()
                 .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), implement(), PIPELINE, ExecutorVersions.none()))
 
@@ -126,7 +127,7 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
         TaskState pickedUp = pickedUpByOther()
 
         when: 'it consumes the escalation and passes the stage'
-        git.store().taskRepository(other).resumeFrom(TASK, pickedUp.resumed())
+        git.store().taskRepository(other).apply(TASK, new RunCommand.ReturnWithoutReply())
         persist(other, pickedUp.resumed()
                 .recordPassAndAdvance(round('implement', 0, AttemptRecord.Result.PASSED), implement(), PIPELINE, ExecutorVersions.none()))
 
@@ -144,7 +145,7 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
 
         when: 'a second instance picks it up, records the human decision, resets the stage and passes it'
         TaskState reset = pickedUpByOther().decided()
-        git.store().taskRepository(other).appendDecision(TASK, new Decision('go on', null, null, null, DecisionScope.TASK), reset)
+        git.store().taskRepository(other).apply(TASK, new RunCommand.ReturnWithReply(new Decision('go on', null, null, null, DecisionScope.TASK)))
         persist(other, reset.recordPassAndAdvance(round('review', 0, AttemptRecord.Result.PASSED),
                 PIPELINE.findStage('review'), PIPELINE, ExecutorVersions.none()))
 
@@ -164,8 +165,7 @@ class UsageSnapshotIdentitySpec extends Specification implements BareGitRepoFixt
     private TaskState escalatedAfterFailure(TaskState state = StartStates.at('implement'), String stage = 'implement') {
         def failed = state.recordQualityFailure(round(stage, 0, AttemptRecord.Result.QUALITY_FAILURE), ExecutorVersions.none())
         persist(registered, failed)
-        git.store().taskRepository(registered).recordOutcome(TASK,
-                new TaskOutcome.Escalated(failed, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
+        git.store().taskRepository(registered).apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(failed, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1))), TrackerWrite.NONE))
         failed
     }
 

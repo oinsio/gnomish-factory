@@ -8,7 +8,6 @@ import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepInstance
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdict
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictCategory
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepVerdictListener
-import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import java.time.Duration
 import java.time.Instant
 
@@ -115,7 +114,8 @@ class TenureSweepOrderSpec extends TenureWorld {
         } as OwnershipListing, { StampFixture.INSTANCE } as SweepInstance)
         new SandboxLifecycleSweep(host, { String key ->
             disposed << key
-        } as TaskEnvironmentDisposal,
+            [Disposal.GONE]
+        } as KeyDisposal,
         { SweepVerdict v -> verdicts << v } as SweepVerdictListener)
         .evaluate(new ProjectScope(ScriptedSandboxDocker.PROJECT, Optional.empty()), ownership, NOW, THRESHOLDS)
         def acts = host.runs.findAll {

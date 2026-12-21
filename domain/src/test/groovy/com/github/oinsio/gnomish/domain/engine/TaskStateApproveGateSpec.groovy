@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import java.time.Duration
 import java.time.Instant
@@ -26,7 +27,7 @@ class TaskStateApproveGateSpec extends Specification {
 
     static TaskState gateAt(String stage) {
         def passed = AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(), [], Stop.none())
-        new TaskState(new Position.AwaitingApproval(stage), 2, [passed], TOTALS, ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AwaitingApproval(stage), 2, [passed], TOTALS, ExecutorVersions.none())
     }
 
     // FR3: the approved position is the one following the gate's stage — the next stage in the
@@ -55,7 +56,7 @@ class TaskStateApproveGateSpec extends Specification {
     // FR3: only a gate can be approved — any other position is refused, no state produced
     def "the approval transition refuses a state that is not at a gate"() {
         when: 'a state at a stage or at the pipeline end is approved'
-        new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()).approved(DEFINITION)
+        StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()).approved(DEFINITION)
 
         then: 'the approval is refused'
         def failure = thrown(IllegalStateException)

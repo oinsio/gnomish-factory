@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.VisitOpening
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Clock
@@ -46,7 +47,7 @@ class EscalationResumeSpec extends Specification {
     private static final TaskContext CONTEXT =
     new TaskContext('manual-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
     /** Two attempts burned at `build`: the reset has something to undo. */
-    private static final TaskState BURNED = new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+    private static final TaskState BURNED = StartStates.inFirstVisit(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
     private static final TerminalOutcomeRender.ReturnPath RETURN_PATH =
     new TerminalOutcomeRender.ReturnPath(Path.of('/work/clone'), 'manual-1')
 
@@ -129,12 +130,13 @@ class EscalationResumeSpec extends Specification {
         ]
     }
 
-    // FR1 of make-checkpoint-gate-durable: the decision is scoped to the stage the position names —
-    //     at a gate the stage that passed — and to none past the pipeline's end
+    // FR1 of make-checkpoint-gate-durable: the decision is scoped to the stage the position names,
+    //     and to none past the pipeline's end. At a gate the run refuses the reply (below); the
+    //     scope a gate names is DecisionBuilderSpec's.
     def "the decision is scoped to the stage #position names"() {
         given:
         def escalated = new TaskOutcome.Escalated(
-                new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, ATTEMPTS_EXHAUSTED)
+                StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, ATTEMPTS_EXHAUSTED)
 
         when:
         def resumption = resume.resume(RunRepositoryDouble.escalated(escalated), escalated, 'go on')
@@ -147,8 +149,25 @@ class EscalationResumeSpec extends Specification {
         where:
         position | stage
         new Position.AtStage('build') | 'build'
-        new Position.AwaitingApproval('release') | 'release'
         new Position.PipelineEnd() | null
+    }
+
+    // FR9, G5 of model-task-run-aggregate (the state table's note of 2026-12-19): a gate asks no
+    //     question, so a reply on the escalation a gate carries is the write's refusal, and nothing lands
+    def "a decision on an escalation recorded at a gate is refused by the write, and nothing lands"() {
+        given:
+        def escalated = new TaskOutcome.Escalated(
+                StartStates.inFirstVisit(new Position.AwaitingApproval('release'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()),
+                CONTEXT, ATTEMPTS_EXHAUSTED)
+        def repository = RunRepositoryDouble.escalated(escalated)
+
+        when:
+        resume.resume(repository, escalated, 'go on')
+
+        then:
+        thrown(ResumedWriteRefusedException)
+        repository.commits == 0
+        io.printed.isEmpty()
     }
 
     def "FR4: a DecisionNeeded without a decision restates the question with the return path and refuses"() {

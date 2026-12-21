@@ -53,7 +53,7 @@ class ResumeDecisionCommitSpec extends Specification {
     //     past the pipeline's end to no stage
     def "a reply at #position is stamped with stage #stage and the tracker author"() {
         when:
-        def decision = ResumeDecisionCommit.decisionFor(new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), null, CONTEXT, 'go on', AT)
+        def decision = ResumeDecisionCommit.decisionFor(StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), null, CONTEXT, 'go on', AT)
 
         then:
         decision.body() == 'go on'

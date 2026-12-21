@@ -23,6 +23,7 @@ import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.domain.pipeline.Severity
@@ -53,7 +54,7 @@ class SummaryAccumulatorListenerSpec extends Specification {
     }
 
     private static TaskState state(int attemptsUsed = 2, Position position = new Position.AtStage('implement')) {
-        new TaskState(position, attemptsUsed, [], Snapshots.executed(['sonnet': new TokenUsage(11, 22, 33, 44)]), ExecutorVersions.none())
+        StartStates.inFirstVisit(position, attemptsUsed, [], Snapshots.executed(['sonnet': new TokenUsage(11, 22, 33, 44)]), ExecutorVersions.none())
     }
 
     private static void run(SummaryAccumulatorListener listener, TaskOutcome outcome) {

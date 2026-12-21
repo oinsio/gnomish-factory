@@ -26,7 +26,8 @@ import org.springframework.boot.ApplicationArguments;
  * <p>A class rather than a record: PIT cannot hot-swap a mutant into a record's methods
  * (hcoles/pitest#1285, {@code testing.md}), and every method here holds a decision.
  *
- * <p>Implements FR3 of add-project-registry; FR1, FR2, FR7 of add-doctor-command.
+ * <p>Implements FR3 of add-project-registry; FR1, FR2, FR7 of add-doctor-command; FR18 of
+ * model-task-run-aggregate.
  */
 @NullMarked
 final class ConfigurationTarget {
@@ -73,7 +74,9 @@ final class ConfigurationTarget {
                             ArgumentsParsingSupport.projectDir(args), null, ArgumentsParsingSupport.namesDir(args));
                 case PROJECT -> project(args);
                 // FR12 of define-executor-contract: the conformance kit works in no project.
-                case EXECUTOR -> NONE;
+                // FR18 of model-task-run-aggregate (design D21): the box inventory reads the runtime
+                // only, so it works in no project and resolves no directory.
+                case EXECUTOR, BOXES -> NONE;
                 case STATUS, USAGE, ADMIT ->
                     dir(ArgumentsParsingSupport.requiredProjectDir(
                             args, subcommand.name().toLowerCase(Locale.ROOT)));

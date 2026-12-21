@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
@@ -60,7 +61,7 @@ class TakeFenceScopeSpec extends Specification implements RunChainFakes {
         branches.adopt(_, _, _) >> { Path clone, String taskId, BranchLocation location ->
             new BranchAdoption.AlreadyLocal(taskId)
         }
-        branches.classifyShape(_, _) >> new BranchShape.InProgress()
+        branches.classifyShape(_, _) >> new BranchShape.Run(new RunState.InProgress())
         worktrees.ensureWorktree(_, _) >> worktree
         worktrees.salvage(_) >> Stub(WorktreeSalvager)
         store.taskRepository(_) >> lifecycleStore
@@ -86,7 +87,7 @@ class TakeFenceScopeSpec extends Specification implements RunChainFakes {
 
         when:
         def result = chain().resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then:
         0 * branches.fenceParkDelivery(_, _)

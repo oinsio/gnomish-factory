@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.app.take.TakeOutcomeMapper;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
+import com.github.oinsio.gnomish.domain.engine.TaskRun;
 import com.github.oinsio.gnomish.status.DecisionLines;
 import com.github.oinsio.gnomish.status.ReportPlane;
 import com.github.oinsio.gnomish.status.TrackerCommentFit;
@@ -23,7 +24,8 @@ import java.util.List;
  * ReportPlane#COMMENT} plane), the task's decisions (the {@code Decisions:} block {@link
  * DecisionLines#block} spells for every tracker report, so a human asked to act reads every
  * decision with its number and author, the number a {@code Supersedes: #<n>} line names), and the
- * return path for the park's reason, then the delivery note of a park whose fence found origin
+ * return path for the park's reason (for an {@code ESCALATION} park, a sentence that says whether a
+ * reply is required, design D16 of model-task-run-aggregate), then the delivery note of a park whose fence found origin
  * behind, a part of its own that never shortens (D16 as amended 2026-12-07). A task with no decision has no decisions section. The three
  * are named parts of one {@link TrackerCommentFit} (design D16 of add-decision-arbiter): over the
  * comment budget the decision list keeps its newest records under one line naming how many are not
@@ -37,14 +39,23 @@ import java.util.List;
  * <p>A condition park — an abort, an unreadable law, a failed base, a quarantine — asks nothing of
  * the task and does not come here: it carries no decisions.
  *
- * <p>Implements FR8, D9, NFR-R3, D16, NFR-O1, UX2 of add-decision-arbiter; FR13, D12, UX3 of add-tracker-port.
+ * <p>Implements FR8, D9, NFR-R3, D16, NFR-O1, UX2 of add-decision-arbiter; FR13, D12, UX3 of add-tracker-port;
+ * FR12, D16, UX3 of model-task-run-aggregate.
  */
 final class EscalationParkComment {
 
-    private static final String ESCALATION_RETURN_PATH =
+    /** The return path of an {@code ESCALATION} park that asks a question: a reply is required (UX3). */
+    static final String REPLY_REQUIRED_RETURN_PATH =
             "Reply in the tracker and move the task back to ready to continue.";
-    private static final String INFRA_RETURN_PATH =
+
+    /** The return path of any other {@code ESCALATION} park: a reply is optional (UX3). */
+    static final String REPLY_OPTIONAL_RETURN_PATH = "Move the task back to ready to continue. A reply in the"
+            + " tracker is optional and is recorded as a decision.";
+
+    /** The return path of an {@code INFRA} park: a fix, then a bare return. */
+    static final String INFRA_RETURN_PATH =
             "Fix the environment or pipeline issue, then move the task back to ready to retry.";
+
     private static final String SECTION_BREAK = "\n\n";
 
     private EscalationParkComment() {}
@@ -63,7 +74,7 @@ final class EscalationParkComment {
         List<Part> parts = new ArrayList<>(question(escalation));
         parts.add(Part.fixed(SECTION_BREAK));
         parts.add(TrackerCommentFit.decisionList(decisions, ReportPlane.COMMENT, "\n"));
-        parts.add(Part.fixed(returnPath(TakeOutcomeMapper.parkReason(escalation))));
+        parts.add(Part.fixed(returnPath(escalation)));
         return TrackerCommentFit.fitted(parts, note);
     }
 
@@ -84,7 +95,15 @@ final class EscalationParkComment {
         return List.of(Part.fixed(TerminalOutcomeRender.renderEscalation(escalation, ReportPlane.COMMENT)));
     }
 
-    private static String returnPath(ParkReason reason) {
-        return reason == ParkReason.ESCALATION ? ESCALATION_RETURN_PATH : INFRA_RETURN_PATH;
+    /**
+     * The last sentence, chosen from the park reason ({@link TakeOutcomeMapper#parkReason}, its one
+     * owner) and, for {@code ESCALATION}, from {@link TaskRun#replyRequired}: only a question requires
+     * a reply (design D16 of model-task-run-aggregate).
+     */
+    private static String returnPath(EscalationReport escalation) {
+        if (TakeOutcomeMapper.parkReason(escalation) != ParkReason.ESCALATION) {
+            return INFRA_RETURN_PATH;
+        }
+        return TaskRun.replyRequired(escalation) ? REPLY_REQUIRED_RETURN_PATH : REPLY_OPTIONAL_RETURN_PATH;
     }
 }

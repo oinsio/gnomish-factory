@@ -4,14 +4,10 @@ import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.TaskRepository;
 import com.github.oinsio.gnomish.app.port.git.BasePin;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
-import com.github.oinsio.gnomish.domain.engine.Decision;
-import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskContext;
-import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
-import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import com.github.oinsio.gnomish.gitobjects.ObjectId;
 import com.github.oinsio.gnomish.logtext.RepeatSuppressor;
 import java.nio.file.Path;
@@ -79,30 +75,6 @@ public final class PushBestEffortTaskRepository implements TaskRepository {
     public void createTask(TaskContext context, ObjectId lawCommit, BasePin pin, TaskState initialState) {
         delegate.createTask(context, lawCommit, pin, initialState);
         firstPush.deliver(context.taskId(), cloneDir, TaskIdSanitizer.branchName(context.taskId()));
-    }
-
-    @Override
-    public void appendDecision(String taskId, Decision decision, TaskState resetState) {
-        delegate.appendDecision(taskId, decision, resetState);
-        pushFor(taskId, TaskLifecycleEvent.RESUMED);
-    }
-
-    @Override
-    public void approveCheckpoint(String taskId, Position.AwaitingApproval gate, TaskState approved) {
-        delegate.approveCheckpoint(taskId, gate, approved);
-        pushFor(taskId, TaskLifecycleEvent.APPROVED);
-    }
-
-    @Override
-    public void resumeFrom(String taskId, TaskState reset) {
-        delegate.resumeFrom(taskId, reset);
-        pushFor(taskId, TaskLifecycleEvent.RESUMED);
-    }
-
-    @Override
-    public void recordOutcome(String taskId, TaskOutcome outcome, TrackerWrite trackerWrite) {
-        delegate.recordOutcome(taskId, outcome, trackerWrite);
-        pushFor(taskId, TaskOutcomeLifecycleEvent.of(outcome));
     }
 
     /**

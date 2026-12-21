@@ -720,7 +720,7 @@ advancement: auto
         bootstrapGitTask('manual-test-badversion')
         def worktree = registeredClone().worktrees().resolve('manual-test-badversion')
         def taskJson = worktree.resolve('.gnomish-task').resolve('task.json')
-        def rewritten = Files.readString(taskJson).replaceFirst(/"version"\s*:\s*1/, '"version":2')
+        def rewritten = Files.readString(taskJson).replaceFirst(/"version"\s*:\s*2/, '"version":1')
         Files.writeString(taskJson, rewritten)
         commitAll(worktree, 'bump version')
 

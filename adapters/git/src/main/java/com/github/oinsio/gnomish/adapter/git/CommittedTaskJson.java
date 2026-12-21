@@ -13,7 +13,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  * is already there.
  *
  * <p>That question is {@link #carries}, the single owner of the "unchanged, so no commit" decision
- * of {@code recordOutcome} (design D8 of make-run-headless, "Idempotence"; crash-consistency item
+ * of the outcome record, the {@code End} {@link LifecycleWrite} decides (design D8 of make-run-headless, "Idempotence"; crash-consistency item
  * 8). A park re-recorded identically — a {@code --resume} without {@code --decision} over an {@code
  * AttemptsExhausted} park whose rerun exhausts the same limit — must leave the tip as it is rather
  * than fail on git's "nothing to commit", and both media decide that here, before any commit step,

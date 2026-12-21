@@ -33,11 +33,12 @@ public sealed interface OperatorAdmission {
     }
 
     /**
-     * The task awaits a human and nothing stands above its register: no admission is owed. A pair
+     * The task awaits a human, or its run was aborted, and nothing stands above its register: no
+     * admission is owed. A pair
      * an earlier admission landed but never delivered is pushed, so the run that repeats a lost push
      * still delivers it.
      *
-     * @param shape the branch's shape, {@code Parked} or {@code AwaitingApproval}
+     * @param shape the branch's shape, a run {@code Parked}, {@code Aborted} or {@code AwaitingApproval}
      * @param register the registered commit, which is the tip
      * @param delivery whether origin holds the pair
      */

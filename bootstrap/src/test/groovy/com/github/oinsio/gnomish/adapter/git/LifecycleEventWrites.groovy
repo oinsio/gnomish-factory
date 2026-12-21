@@ -8,8 +8,12 @@ import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.GitObjects
@@ -98,14 +102,12 @@ class LifecycleEventWrites implements BareGitRepoFixture {
         TaskStart.commit(clone, 'refs/remotes/origin/base'), PIN, initial)
     }
 
-    void appendDecision() {
-        repository.appendDecision(TASK, new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), START)
+    void returnWithReply() {
+        repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
     }
 
-    void approveCheckpoint() {
-        def gate = gated()
-        repository.approveCheckpoint(TASK, GATE, new TaskState(new Position.AtStage('verify'), gate.attemptsUsed(),
-                gate.attempts(), gate.totals(), ExecutorVersions.none()))
+    void approve() {
+        repository.apply(TASK, new RunCommand.Approve(GATE, PassPipelines.auto('implement', 'verify')))
     }
 
     void complete() {
@@ -146,13 +148,14 @@ class LifecycleEventWrites implements BareGitRepoFixture {
     }
 
     private void record(TaskOutcome outcome) {
-        repository.recordOutcome(TASK, outcome, TrackerWrite.OWED)
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.OWED))
     }
 
     /** The state a passing {@code manual} round leaves: at the gate, its passing round recorded. */
     private static TaskState gated() {
-        new TaskState(GATE, 0, [
+        new TaskState(GATE, StageVisit.first(), 0, [
             AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(), [], Stop.none())
-        ], UsageSnapshot.EMPTY, ExecutorVersions.none())
+            .inVisit(StageVisit.first().number())
+        ], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 }

@@ -1,24 +1,19 @@
 package com.github.oinsio.gnomish.adapter.git;
 
-import com.github.oinsio.gnomish.adapter.git.state.StateJsonDto;
+import com.github.oinsio.gnomish.adapter.git.state.StateFileFault;
 import com.github.oinsio.gnomish.adapter.git.state.StateJsonMapper;
-import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
-import com.github.oinsio.gnomish.adapter.git.state.TaskOutcomeDto;
+import com.github.oinsio.gnomish.app.port.git.TaskRecord;
 import com.github.oinsio.gnomish.app.port.git.UnsupportedStateFileVersionException;
 import com.github.oinsio.gnomish.domain.branch.BranchTipFacts;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.branch.EnvelopeStatus;
-import com.github.oinsio.gnomish.domain.branch.RecordedTerminal;
 import com.github.oinsio.gnomish.domain.branch.TipRelation;
-import com.github.oinsio.gnomish.domain.engine.Position;
-import com.github.oinsio.gnomish.domain.engine.StageVisit;
-import com.github.oinsio.gnomish.domain.engine.VisitOpening;
+import com.github.oinsio.gnomish.domain.engine.TaskRun;
+import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Turns one {@link BranchTipSource} into the {@link BranchTipFacts} the classifier decides on: this
@@ -30,21 +25,24 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Reading never throws on content (NFR-R2): a version the build does not support becomes {@link
  * EnvelopeStatus.UnsupportedVersion} carrying both versions, and anything else that fails to parse
- * or bind becomes {@link EnvelopeStatus.Unreadable} carrying the failure's own message. Only
+ * or bind becomes {@link EnvelopeStatus.Unreadable} carrying the detail alone of a {@link
+ * StateFileFault}, whose file the classifier names, or the failure's own message for any other
+ * failure. Only
  * environment unavailability reaches the caller, and it does so out of the source before any
  * parsing happens — how a git invocation's outcome is classified as absence versus infrastructure
  * is the tip source's own concern.
  *
- * <p>The visit opening is read off the same commit's {@code state.json}. A state file that records
- * no visit is a legacy record, and this is the one place its opening is inferred: no round and a
- * decision recorded read as a visit a decision opened (design D4 of model-task-run-aggregate), the
- * rule the classifier applied before the visit was recorded. The legacy arm is the exemption design
- * D12 grants in {@code VisitRecordBoundarySpec}, removed by the change that raises the state file
- * version.
+ * <p>The content fact is the task run, built through the parse a resume uses: {@link
+ * StateJsonMapper#fromDto} and {@link TaskJsonMapper#fromDto}, then {@link TaskRecord#run}
+ * (design D19 of model-task-run-aggregate; crash-consistency item 14). So a document that reads as
+ * JSON and fails the mapping to the domain, an unknown word in a round record for one, is an
+ * unreadable envelope: a resume could not load that branch either. The run is built only when both
+ * envelopes are parsed; a {@code task.json} with no {@code state.json} carries none, and the
+ * classifier names that tip.
  *
  * <p>Implements FR1, FR3, FR13, FR15, NFR-R2 of harden-task-branch-contract; FR11 of
- * make-checkpoint-gate-durable (the recorded position, read from the same commit's {@code
- * state.json}); FR13, NFR-S2 of tighten-spec-contract; FR3, FR4 of model-task-run-aggregate.
+ * make-checkpoint-gate-durable; FR13, NFR-S2 of tighten-spec-contract; FR3, FR4, FR15, FR16, G8 of
+ * model-task-run-aggregate.
  */
 public final class BranchTipFactsReader {
 
@@ -94,14 +92,12 @@ public final class BranchTipFactsReader {
             Optional<UntrustedText> stateJson,
             boolean registeredCleanup,
             TipRelation relation) {
-        Optional<TaskJsonDto> task = Optional.empty();
-        Optional<StateJsonDto> state = Optional.empty();
-        Optional<Position> position = Optional.empty();
-        StageVisit visit = StageVisit.UNRECORDED;
+        Optional<TaskRecord> task = Optional.empty();
+        Optional<TaskState> state = Optional.empty();
 
         EnvelopeStatus taskEnvelope;
         try {
-            task = taskJson.map(TaskJsonMapper::readDto);
+            task = taskJson.map(TaskJsonMapper::readDto).map(TaskJsonMapper::fromDto);
             taskEnvelope = statusOf(taskJson.isPresent());
         } catch (RuntimeException e) {
             taskEnvelope = faultOf(e);
@@ -109,45 +105,21 @@ public final class BranchTipFactsReader {
 
         EnvelopeStatus stateEnvelope;
         try {
-            state = stateJson.map(StateJsonMapper::readDto);
-            // Mapped inside the guard: a position the domain refuses (a blank stage name) makes the
-            // envelope unreadable rather than a throw (NFR-R2). FR11 of make-checkpoint-gate-durable.
-            position = state.map(StateJsonDto::position).map(StateJsonMapper::fromPosition);
-            // So is a visit the state mapper refuses (FR4 of model-task-run-aggregate).
-            visit = state.map(StateJsonDto::visit)
-                    .map(StateJsonMapper::fromVisit)
-                    .orElse(StageVisit.UNRECORDED);
+            // Mapped to the domain inside the guard: a document the mapper refuses (a blank stage
+            // name, an unrecorded visit, an unknown word) makes the envelope unreadable rather than
+            // a throw (NFR-R2; design D19 of model-task-run-aggregate).
+            state = stateJson.map(StateJsonMapper::readDto).map(StateJsonMapper::fromDto);
             stateEnvelope = statusOf(stateJson.isPresent());
         } catch (RuntimeException e) {
             stateEnvelope = faultOf(e);
         }
 
-        boolean rounds = state.map(dto -> isNotEmpty(dto.attempts())).orElse(false);
-        return new BranchTipFacts(
-                taskEnvelope,
-                stateEnvelope,
-                task.map(TaskJsonDto::outcome)
-                        .map(BranchTipFactsReader::terminalOf)
-                        .orElse(RecordedTerminal.NONE),
-                position,
-                rounds,
-                openingOf(
-                        visit,
-                        rounds,
-                        task.map(dto -> isNotEmpty(dto.decisions())).orElse(false)),
-                registeredCleanup,
-                relation);
-    }
-
-    /**
-     * The opening of {@code visit}; for a legacy record, which records none, the visit a decision
-     * opened when no round and a decision are recorded (design D4, D12 of model-task-run-aggregate).
-     */
-    private static VisitOpening openingOf(StageVisit visit, boolean roundsRecorded, boolean decisionsRecorded) {
-        if (visit.opening() == VisitOpening.UNRECORDED && !roundsRecorded && decisionsRecorded) {
-            return VisitOpening.DECIDED;
-        }
-        return visit.opening();
+        Optional<TaskState> recordedState = state;
+        Optional<TaskRun> run = task.flatMap(record -> recordedState.map(record::run));
+        // The one fact read where no run can be built: an outcome in a task.json that has no
+        // state.json beside it (design D19 as amended 2026-12-20 of model-task-run-aggregate).
+        boolean taskRecordsOutcome = task.map(TaskRecord::outcome).isPresent();
+        return new BranchTipFacts(taskEnvelope, stateEnvelope, run, taskRecordsOutcome, registeredCleanup, relation);
     }
 
     private static EnvelopeStatus statusOf(boolean present) {
@@ -156,32 +128,22 @@ public final class BranchTipFactsReader {
 
     /**
      * Classifies a read failure: the version gate's own refusal keeps both versions so the
-     * diagnosis can name them (FR15), and every other failure is an unreadable envelope carrying
-     * whatever the parser said went wrong.
+     * diagnosis can name them (FR15), a {@link StateFileFault} (a document that does not parse, does
+     * not bind or breaks a content rule) is an unreadable envelope carrying its detail without the
+     * file name, since the classifier names the file (UX2 of model-task-run-aggregate), and every
+     * other failure is an unreadable envelope carrying its own message.
+     *
+     * <p>Shared with {@link DeliveredBranchReader}, which reads the files of the {@code Completed}
+     * commit behind a delivered tip, so a file is diagnosed in the same words wherever it is met
+     * (design D3 as amended 2026-12-20 of model-task-run-aggregate).
      */
-    private static EnvelopeStatus faultOf(RuntimeException failure) {
+    static EnvelopeStatus faultOf(RuntimeException failure) {
         if (failure instanceof UnsupportedStateFileVersionException version) {
             return new EnvelopeStatus.UnsupportedVersion(version.foundVersion(), version.supportedVersion());
         }
+        if (failure instanceof StateFileFault fault) {
+            return new EnvelopeStatus.Unreadable(fault.detail());
+        }
         return new EnvelopeStatus.Unreadable(Objects.requireNonNullElse(failure.getMessage(), failure.toString()));
-    }
-
-    /**
-     * The recorded outcome's kind. A {@code task.json} with no outcome never reaches here — the
-     * absent field is an empty {@link Optional} at the call site, so "no outcome" has exactly one
-     * representation rather than two.
-     */
-    private static RecordedTerminal terminalOf(TaskOutcomeDto outcome) {
-        return switch (outcome) {
-            case TaskOutcomeDto.Completed ignored -> RecordedTerminal.COMPLETED;
-            case TaskOutcomeDto.Paused ignored -> RecordedTerminal.PARKED;
-            case TaskOutcomeDto.Escalated ignored -> RecordedTerminal.PARKED;
-            case TaskOutcomeDto.Aborted ignored -> RecordedTerminal.PARKED;
-        };
-    }
-
-    /** A wire list is absent as {@code null} when the document never carried the field at all. */
-    private static boolean isNotEmpty(@Nullable List<?> values) {
-        return values != null && !values.isEmpty();
     }
 }

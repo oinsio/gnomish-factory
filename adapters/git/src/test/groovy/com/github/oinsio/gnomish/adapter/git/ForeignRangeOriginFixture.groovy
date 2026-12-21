@@ -6,6 +6,8 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -52,7 +54,7 @@ trait ForeignRangeOriginFixture implements BareGitRepoFixture, TaskSeedFixture {
         seedTask(TASK)
         if (parked) {
             new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-                    .recordOutcome(TASK, new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+                    .apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
             registerTip(cloneDir, TASK)
         }
         gitOutput(cloneDir, 'push', 'origin', HEAD, REGISTER)

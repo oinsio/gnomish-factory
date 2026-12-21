@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.domain.engine
 
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.pendingkey.PendingKey
@@ -42,7 +43,7 @@ class TaskStatePendingPollsSpec extends Specification {
 
     /** A state of the open round with two pending polls, at {@code position}, after one {@code last} round. */
     static TaskState pendingAt(Position position, AttemptRecord.Result last) {
-        new TaskState(position, 1, [round(last)], UsageSnapshot.EMPTY, ExecutorVersions.none()).withPendingPolls(POLLS)
+        StartStates.inFirstVisit(position, 1, [round(last)], UsageSnapshot.EMPTY, ExecutorVersions.none()).withPendingPolls(POLLS)
     }
 
     /**
@@ -60,7 +61,7 @@ class TaskStatePendingPollsSpec extends Specification {
     // D21: the one writer sets the list and leaves position, attempts, counter and carried fields as they were
     def "withPendingPolls sets the open round's list and changes nothing else"() {
         given:
-        def state = new TaskState(new Position.AtStage('build'), 1, [
+        def state = StartStates.inFirstVisit(new Position.AtStage('build'), 1, [
             round(AttemptRecord.Result.QUALITY_FAILURE)
         ],
         UsageSnapshot.EMPTY, ExecutorVersions.none())
@@ -98,7 +99,7 @@ class TaskStatePendingPollsSpec extends Specification {
         writer | build
         'atStart' | { TaskState.atStart(AdvancementStartSpec.DEFINITION) }
         'the short constructor' | {
-            new TaskState(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+            StartStates.at('build')
         }
         'recordUnburnedRound' | {
             pendingAt(new Position.AtStage('build'), AttemptRecord.Result.QUALITY_FAILURE)

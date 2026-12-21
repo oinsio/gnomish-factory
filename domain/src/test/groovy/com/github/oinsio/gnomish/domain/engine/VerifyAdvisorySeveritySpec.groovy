@@ -84,7 +84,7 @@ class VerifyAdvisorySeveritySpec extends VerifyOrchestratorSpecBase {
         def advisory = chain([A, B], [FAIL, FAIL]).results()
         def round = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, advisory,
                 ExecutorUsage.none(), [], Stop.none())
-        def state = new TaskState(new Position.AtStage('build'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('build'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         expect:
         RoundRecords.priorFailures(state) == [advisory[1]]

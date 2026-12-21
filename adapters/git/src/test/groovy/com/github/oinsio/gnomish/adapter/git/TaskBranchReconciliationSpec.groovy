@@ -7,6 +7,8 @@ import com.github.oinsio.gnomish.app.port.TaskRepository
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -74,7 +76,7 @@ class TaskBranchReconciliationSpec extends Specification implements BareGitRepoF
         def repository = undecoratedHostRepository()
         repository.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('Fix it'), UntrustedText.tracker('Body'), []), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def started = registerTip()
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         started
     }
 
@@ -112,7 +114,7 @@ class TaskBranchReconciliationSpec extends Specification implements BareGitRepoF
         registerTip()
         assert new ClosingPush(runner).push(cloneDir, TASK_ID).exitCode() == 0
         def deliveredTip = originTip()
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         def parked = registerTip()
         assert originTip() == deliveredTip
 

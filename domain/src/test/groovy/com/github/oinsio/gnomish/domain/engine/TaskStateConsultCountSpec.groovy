@@ -24,7 +24,7 @@ class TaskStateConsultCountSpec extends Specification {
     }
 
     static TaskState consulted(Position position, int consults) {
-        new TaskState(position, 1, [
+        StartStates.inFirstVisit(position, 1, [
             round(AttemptRecord.Result.QUALITY_FAILURE)
         ], UsageSnapshot.EMPTY,
         ExecutorVersions.none(), [], consults)
@@ -34,7 +34,7 @@ class TaskStateConsultCountSpec extends Specification {
     def "NFR-C1: a starting state and the short constructor carry no consult"() {
         expect:
         StartStates.at('build').consultsUsed() == 0
-        new TaskState(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()).consultsUsed() == 0
+        StartStates.at('build').consultsUsed() == 0
     }
 
     // NFR-C1, D12: the consult is counted in the value that records its asking round, unburned
@@ -49,7 +49,7 @@ class TaskStateConsultCountSpec extends Specification {
         then:
         next.consultsUsed() == 2
         next.attemptsUsed() == 1
-        next.attempts().last() == asking
+        next.attempts().last() == asking.inVisit(state.visit().number())
         next.position() == state.position()
         def unburned = state.recordUnburnedRound(asking, ExecutorVersions.none())
         next.totals() == unburned.totals()

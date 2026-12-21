@@ -13,6 +13,8 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
@@ -94,7 +96,7 @@ class RoundTimeoutDenialReportSpec extends Specification implements BareGitRepoF
         def outcome = runRoundKilledBy(killed('round timed out after PT15M', [denial]), context)
         def repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
         repository.createTask(context, TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
-        repository.recordOutcome(TASK_ID, outcome, TrackerWrite.OWED)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.OWED))
         registerTip(cloneDir, TASK_ID)
 
         then: 'the escalation carries the denial, and the killed round burned no attempt (FR1)'

@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -57,7 +58,9 @@ class DecisionScopeMediaSpec extends Specification implements BareGitRepoFixture
         RegisteredClone registered = RegisteredCloneFixture.registered(root.resolve('home'), cloneDir)
         def repository = new GitTaskRepository(new GitProcessRunner(), registered, ClaimEpochSource.NONE, new VirtualClock())
         repository.createTask(context(), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), state())
-        decisions.each { repository.appendDecision('PROJ-1', it, state()) }
+        decisions.each {
+            repository.apply('PROJ-1', new RunCommand.ArbiterDecided(it))
+        }
         gitOutput(registered.worktrees().resolve('PROJ-1'), 'show', 'HEAD:' + TASK_JSON)
     }
 
@@ -77,7 +80,9 @@ class DecisionScopeMediaSpec extends Specification implements BareGitRepoFixture
                 ClaimEpochSource.NONE)
         repository.createTask(context(), TaskStart.commit(bareDir, 'refs/heads/base'),
                 new BasePin('base', BaseRefKind.BRANCH, BaseRule.EXPLICIT_ARGUMENT), state())
-        decisions.each { repository.appendDecision('PROJ-1', it, state()) }
+        decisions.each {
+            repository.apply('PROJ-1', new RunCommand.ArbiterDecided(it))
+        }
         gitOutput(bareDir, 'show', 'refs/heads/gnomish/PROJ-1:' + TASK_JSON)
     }
 

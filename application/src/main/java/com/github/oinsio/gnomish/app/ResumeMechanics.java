@@ -89,16 +89,17 @@ public interface ResumeMechanics<B extends ResumedBranch> {
     /**
      * Opens the gate the branch tip is held at — the <em>approval</em>, the pivot write a returned
      * checkpoint is continued through (FR3, design D2, D6 of make-checkpoint-gate-durable). Reads
-     * the tip's state, derives the position past the gate through {@link
-     * TaskState#approved} against the order's pinned definition, and hands both the gate read
-     * off the tip and that state to {@code TaskRepository#approveCheckpoint} — one commit,
+     * the tip's state and applies the approval of the gate read off it, with the order's pinned
+     * definition, through {@link CheckpointApproval#approve}. The task run decides the state past
+     * the gate inside the write (design D17 of model-task-run-aggregate). That is one commit,
      * landed before any environment is materialized. In container mode the kept box survives the
      * write and the continuation settles it after the commit (design D20 of model-task-run-aggregate),
      * as for {@link #appendDecision}.
      *
      * <p>Implements FR3, FR4 of make-checkpoint-gate-durable.
      *
-     * @return the approved state the continuation runs from; never null, never at a gate
+     * @return the state of the applied run, which the continuation runs from; never null, never at
+     *     a gate
      * @throws IllegalStateException when the tip is not at a gate the definition declares; nothing
      *     was written
      * @throws com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException when the

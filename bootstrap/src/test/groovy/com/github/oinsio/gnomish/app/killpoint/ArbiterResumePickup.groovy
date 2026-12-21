@@ -4,10 +4,12 @@ import com.github.oinsio.gnomish.adapter.git.GitProcessRunner
 import com.github.oinsio.gnomish.adapter.git.HostRoundPersistence
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.app.DecisionLog
-import com.github.oinsio.gnomish.app.port.TaskRepository
+import com.github.oinsio.gnomish.app.port.LifecycleEvents
 import com.github.oinsio.gnomish.app.take.AdvisoryNote
 import com.github.oinsio.gnomish.app.workspace.DirectoryWorkspace
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
@@ -44,7 +46,7 @@ final class ArbiterResumePickup {
     /** Gnome rounds the pickup ran. */
     int gnomeRounds
 
-    /** The reset states the pickup's decision appends carried. */
+    /** The states of the runs the pickup's decision commits applied. */
     final List<TaskState> resets = []
 
     /** The engine's outcome of the pickup. */
@@ -65,6 +67,15 @@ final class ArbiterResumePickup {
     /** The worktree HEAD right after each decision append of this world: the decision commits. */
     final List<String> decisionCommits = []
 
+    /**
+     * For each decision the pickup applied, whether the run the write answered with is the run its
+     * decision commit records: the state and the context at the tip right after the commit (D17).
+     */
+    final List<Boolean> appliedAsRecorded = []
+
+    /** The decisions in the context of each gnome round the pickup ran, in order. */
+    final List<List<Decision>> roundDecisions = []
+
     /** Forgets the previous world's pickup. */
     void reset() {
         frozen = null
@@ -73,12 +84,18 @@ final class ArbiterResumePickup {
         resets.clear()
         outcome = null
         decisionCommits.clear()
+        appliedAsRecorded.clear()
+        roundDecisions.clear()
     }
 
-    /** Appends a decision through the world's store and notes the commit it made on the worktree. */
-    void append(TakeKillPointWorld world, Decision decision, TaskState reset) {
-        world.store.appendDecision(world.taskId, decision, reset)
+    /**
+     * Applies an arbiter's decision through the world's store and notes the commit it made on the
+     * worktree: the lifecycle port of the run's medium, as the run's decision log applies it.
+     */
+    RunChange append(TakeKillPointWorld world, Decision decision) {
+        def change = world.store.apply(world.taskId, new RunCommand.ArbiterDecided(decision))
         decisionCommits << world.gitOutput(world.worktree, 'rev-parse', 'HEAD').trim()
+        change
     }
 
     /**
@@ -94,6 +111,7 @@ final class ArbiterResumePickup {
         def persistence = HostRoundPersistence.over(new GitProcessRunner(), world.worktree, world.taskId, world.epochs)
         def gnome = { StageExecutor.Request request ->
             gnomeRounds++
+            roundDecisions << request.context().decisions()
             def trace = new ToolTrace(new AttemptKey(world.taskId, ArbiterKillPoints.STAGE, request.attempt()), [])
             request.context().decisions().isEmpty()
                     ? ExecutionResult.decisionNeeded(ArbiterKillPoints.REQUEST.question(), ArbiterKillPoints.REQUEST.options(), ExecutorUsage.none(), trace, [])
@@ -107,15 +125,19 @@ final class ArbiterResumePickup {
                     }
 
                     @Override
-                    void record(String taskId, Decision decision, TaskState reset) {
-                        resets << reset
-                        // The run's decision log: the decision commit, then its announcement (D9, D12).
-                        new DecisionLog([appendDecision: { String id, Decision d, TaskState r ->
-                                append(world, d, r)
-                            }] as TaskRepository,
-                        note).record(taskId, decision, reset)
+                    TaskRun record(String taskId, Decision decision) {
+                        // The run's decision log over the store: the decision commit, then its
+                        // announcement (D9, D12), the run continuing from what the commit records (D17).
+                        def events = { String id, RunCommand command ->
+                            append(world, (command as RunCommand.ArbiterDecided).decision())
+                        } as LifecycleEvents
+                        def applied = new DecisionLog(events, note).record(taskId, decision)
+                        resets << applied.state()
+                        appliedAsRecorded << (applied.state() == world.tipState()
+                                && applied.context() == TaskJsonMapper.fromDto(world.tipTask()).context())
                         // The next round opens on the decision commit, as the run's round source opens it.
                         persistence.openRound()
+                        applied
                     }
                 }
         def clock = new VirtualClock(ArbiterKillPoints.AT)
@@ -125,6 +147,6 @@ final class ArbiterResumePickup {
                 RuntimeDiskProbe.noRuntime(), arbiter)
         def context = TaskJsonMapper.fromDto(world.tipTask()).context()
         outcome = new Engine().run(world.definition, context, world.tipState(), new DirectoryWorkspace(world.worktree), ports)
-        world.store.recordOutcome(world.taskId, outcome, TrackerWrite.OWED)
+        world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.OWED))
     }
 }

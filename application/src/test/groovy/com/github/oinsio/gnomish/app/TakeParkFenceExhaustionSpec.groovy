@@ -43,7 +43,9 @@ class TakeParkFenceExhaustionSpec extends HostResumeReplicationSpecBase {
         def result = resume(parkingChain())
 
         then: 'the outcome commit records the park with the marker owed'
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Escalated, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Escalated, TrackerWrite.OWED)
+        })
 
         then: 'the fence exhausts its attempts and answers a note, touching no lifecycle write'
         1 * branches.fenceParkDelivery(CLONE_DIR, 'PROJ-1') >> new ParkDeliveryVerdict.Undelivered(BEHIND_NOTE)

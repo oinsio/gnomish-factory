@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.executorcontract.usagewire.UsageSnapshotDto;
 import java.util.List;
 import java.util.Map;
@@ -35,15 +36,15 @@ import org.jspecify.annotations.Nullable;
  * absent field reads as zero.
  *
  * <p>{@code visit} is the current stage visit ({@link StateVisitDto}; design D3 of
- * model-task-run-aggregate). Additive under contract v1 and written only when the state records a
- * visit: absent in every document written before the field existed, and an absent field reads as
- * a state that records none.
+ * model-task-run-aggregate). Required since version 2, which records the visit: a document without
+ * it is refused while it is bound, with a {@link MalformedStateFileException} naming the document and
+ * the field, never read as a state that records none (FR4 of model-task-run-aggregate).
  *
  * <p>Implements FR3, FR4 of add-git-workflow; FR13 of define-executor-contract; FR2, FR20 of
  * migrate-verify-to-executor-contract; FR6, NFR-C1 of add-decision-arbiter; FR10 of
- * fix-egress-denial-channel; FR1 of model-task-run-aggregate.
+ * fix-egress-denial-channel; FR1, FR4 of model-task-run-aggregate.
  *
- * @param version the state-file contract version, {@code 1}
+ * @param version the task branch format's version, {@code 2} (design D3 of model-task-run-aggregate)
  * @param position where the task sits in its pipeline
  * @param attemptsUsed quality failures burned in the current stage
  * @param attempts every executed round of the current stage, in order;
@@ -55,7 +56,7 @@ import org.jspecify.annotations.Nullable;
  *     written before the field existed, which reads as no pin
  * @param pendingPolls the open round's pending polls; {@code null} (omitted) when there is none
  * @param consultsUsed the current stage's recorded arbiter consults; omitted when zero
- * @param visit the current stage visit; {@code null} (omitted) when the state records none
+ * @param visit the current stage visit; required
  */
 public record StateJsonDto(
         int version,
@@ -66,4 +67,17 @@ public record StateJsonDto(
         @Nullable Map<String, String> executorVersions,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<StatePendingPollDto> pendingPolls,
         @JsonInclude(JsonInclude.Include.NON_DEFAULT) int consultsUsed,
-        @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable StateVisitDto visit) {}
+        StateVisitDto visit) {
+
+    /**
+     * Refuses a document with no visit: the binder hands the absent field over as {@code null},
+     * which no version 2 document carries.
+     *
+     * @throws MalformedStateFileException if {@code visit} is absent
+     */
+    public StateJsonDto {
+        if (visit == null) {
+            throw new MalformedStateFileException(EnvelopePaths.STATE_FILE, "visit is missing");
+        }
+    }
+}

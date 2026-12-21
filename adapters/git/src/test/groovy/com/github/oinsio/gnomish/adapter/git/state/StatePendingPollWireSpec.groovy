@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.domain.engine.PendingPollRecord
 import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
@@ -41,7 +42,7 @@ class StatePendingPollWireSpec extends Specification {
     private static TaskState state() {
         def last = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, STARTED, [], ExecutorUsage.none(), [],
         Stop.none())
-        new TaskState(new Position.AtStage('verify'), 1, [last], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        new TaskState(new Position.AtStage('verify'), StageVisit.first(), 1, [last], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
     private static String write(TaskState state) {

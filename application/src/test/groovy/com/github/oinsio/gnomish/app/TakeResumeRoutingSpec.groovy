@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app
 
+import com.github.oinsio.gnomish.app.branch.BranchQuarantineException
 import com.github.oinsio.gnomish.app.lease.ClaimBeat
 import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.lease.ClaimLossFlag
@@ -8,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.git.BranchTipUnavailableException
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
+import com.github.oinsio.gnomish.app.port.git.DeliveredRecord
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
@@ -32,6 +34,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskRun
@@ -105,7 +108,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         branches.adopt(_, _, _) >> { Path clone, String taskId, BranchLocation location ->
             new BranchAdoption.AlreadyLocal(taskId)
         }
-        branches.classifyShape(_, _) >> new BranchShape.InProgress()
+        branches.classifyShape(_, _) >> new BranchShape.Run(new RunState.InProgress())
         // FR4 of fix-lifecycle-push: the park path runs the delivery fence; a sealed verdict has no
         // Spock dummy, so the routing specs state the delivered case explicitly.
         branches.fenceParkDelivery(_, _) >> new ParkDeliveryVerdict.Delivered()
@@ -129,6 +132,11 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
      * lifecycle write gives it, keeping an applied run.
      */
     private RunChange written(String taskId, RunCommand command) {
+        if (command instanceof RunCommand.End) {
+            // The outcome of the run's end (task 9.5) is no subject of these routing features, and
+            // the terminal boundary reads no answer from it.
+            return null
+        }
         def record = store.readTaskRecord(CLONE_DIR, taskId).orElseThrow()
         def answer = RunRepositoryDouble.answer(record.run(stateRead.call().orElseThrow()), taskId, command)
         if (answer instanceof RunChange.Applied) {
@@ -156,7 +164,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
     private TakeResult resume(TakeDispositionResume chain, boolean discardWork = false, TrackerTask task = heldByUs(),
             PipelineDefinition definition = completingPipeline()) {
         def run = new RunOrder(CLONE_DIR, null, definition, discardWork)
-        chain.resumeExisting(takeOrder(task, tracker, run), new BranchShape.InProgress())
+        chain.resumeExisting(takeOrder(task, tracker, run), new BranchShape.Run(new RunState.InProgress()))
     }
 
     /** {@link #completingPipeline} with its one stage {@code manual}: a pass leaves the task at its gate. */
@@ -179,8 +187,8 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         // the read answers empty. That empty IS the route — no cause chain is inspected.
         store.readTaskRecord(_, _) >> Optional.empty()
         tracker.fetchTask(_) >> heldByUs()
-        branches.readDelivered(_, _) >> new DeliveredBranchState(
-                new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), StartStates.at('build'))
+        branches.readDelivered(_, _) >> new DeliveredRecord.Read(new DeliveredBranchState(
+                        new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), List.<Decision> of()), StartStates.at('build')))
 
         when:
         def result = resume(resumeChain(executor))
@@ -191,6 +199,35 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
 
         and: 'no round was paid for'
         executor.requests.isEmpty()
+    }
+
+    // UX2 of model-task-run-aggregate (design D3 as amended 2026-12-20): the finish is built from
+    // the completed commit's record, so a record that cannot be read stops the run for the
+    // quarantine park, in its delivered form, before any finish or round.
+    def "UX2: a delivered branch whose completed record is #shape stops for the delivered quarantine, with no finish and no round"() {
+        given:
+        def executor = new ScriptedExecutor([completedRound()])
+        tracker.fetchTask(_) >> heldByUs()
+        branches.readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredRecord.Unreadable(shape)
+
+        when:
+        resumeChain(executor).resumeExisting(
+                takeOrder(heldByUs(), tracker, new RunOrder(CLONE_DIR, null, completingPipeline(), false)),
+                new BranchShape.Delivered())
+
+        then:
+        def quarantine = thrown(BranchQuarantineException)
+        quarantine.delivered()
+        quarantine.shape() == shape
+        quarantine.message.contains('is delivered, but the record of its completed commit classifies as')
+        0 * tracker.finish(_, _)
+        executor.requests.isEmpty()
+
+        where:
+        shape << [
+            new BranchShape.UnsupportedVersion('task.json', 1, 2),
+            new BranchShape.Corrupt('state.json: not a document')
+        ]
     }
 
     // FR3 of harden-task-branch-contract: a PRE-CONTRACT tip — task.json present, state.json
@@ -265,10 +302,16 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         def result = resume(resumeChain(executor), false, heldByUs(), gatedPipeline())
 
         then:
-        1 * lifecycleStore.approveCheckpoint('PROJ-1', new Position.AwaitingApproval('build'), {
-            it.position() == new Position.PipelineEnd() && it.attempts() == recordedState.attempts()
+        1 * lifecycleStore.apply('PROJ-1', {
+            it instanceof RunCommand.Approve && it.gate() == new Position.AwaitingApproval('build')
+        }) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state().position() == new Position.PipelineEnd() && landed.state().attempts() == recordedState.attempts()
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.End(new RecordedOutcome.Completed(), TrackerWrite.OWED))
+        0 * lifecycleStore.apply(_, {
+            !(it instanceof RunCommand.Approve) && !(it instanceof RunCommand.End)
         })
-        0 * lifecycleStore.apply(*_)
         0 * tracker.park(_, _, _)
         1 * tracker.finish(REF, _)
         result instanceof TakeResult.Delivered
@@ -290,11 +333,10 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         def result = resume(resumeChain(executor), false, heldByUs(), gatedPipeline())
 
         then:
-        1 * lifecycleStore.recordOutcome('PROJ-1', new TaskOutcome.Paused(recordedState, recordWith(null, null, false).context(), 'build'), TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.End(new RecordedOutcome.Paused('build'), TrackerWrite.OWED))
         1 * tracker.park(REF, ParkReason.CHECKPOINT, _)
         1 * lifecycleStore.confirmTerminalWrite('PROJ-1')
-        0 * lifecycleStore.approveCheckpoint(*_)
-        0 * lifecycleStore.apply(*_)
+        0 * lifecycleStore.apply(_, { !(it instanceof RunCommand.End) })
         0 * tracker.finish(*_)
         result instanceof TakeResult.AwaitingHuman
         executor.requests.isEmpty()
@@ -423,8 +465,8 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
 
         where:
         label | shape | state
-        'Created (a bare return\'s visit, an older decision)' | new BranchShape.Created() | StartStates.at('build').resumed()
-        'Answered (a decision\'s visit)' | new BranchShape.Answered() | StartStates.at('build').decided()
+        'Created (a bare return\'s visit, an older decision)' | new BranchShape.Run(new RunState.Created()) | StartStates.at('build').resumed()
+        'Answered (a decision\'s visit)' | new BranchShape.Run(new RunState.Answered()) | StartStates.at('build').decided()
     }
 
     // FR9, FR12, D3: with a reply present the decision is acknowledged on the tracker and appended
@@ -587,7 +629,7 @@ class TakeResumeRoutingSpec extends Specification implements RunChainFakes {
         where:
         finalState || expectedStage
         StartStates.at('build') || 'build'
-        new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()) || null
+        StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none()) || null
     }
 
     // FR9, FR13: a run whose claim is lost mid-flight does not finish the task — the engine stops at

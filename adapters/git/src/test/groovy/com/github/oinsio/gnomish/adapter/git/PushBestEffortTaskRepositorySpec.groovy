@@ -14,6 +14,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -59,73 +60,32 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         remoteTip() == Optional.of(recorded)
     }
 
-    def "appendDecision's commit reaches origin"() {
+    // FR1, FR2 of fix-lifecycle-push; FR3, FR7 of make-checkpoint-gate-durable; FR14 of
+    //     model-task-run-aggregate: every lifecycle event is a write like the others, so its commit
+    //     is replicated before the call returns.
+    def "the #event commit of apply reaches origin"() {
         given:
         def delegate = Mock(TaskRepository)
         def repository = decorated(delegate)
         String recorded = null
 
         when:
-        repository.appendDecision(TASK_ID, new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK), StartStates.at('work'))
+        repository.apply(TASK_ID, command)
 
         then:
-        1 * delegate.appendDecision(TASK_ID, _, _) >> {
-            recorded = commitOnTaskBranch('resumed')
+        1 * delegate.apply(TASK_ID, command) >> {
+            recorded = commitOnTaskBranch(event)
+            new RunChange.Applied(RUN)
         }
         remoteTip() == Optional.of(recorded)
-    }
 
-    // FR3 of make-checkpoint-gate-durable: the approval is a lifecycle write like the others, so
-    //     its commit is replicated before the call returns.
-    def "approveCheckpoint's commit reaches origin"() {
-        given:
-        def delegate = Mock(TaskRepository)
-        def repository = decorated(delegate)
-        def gate = new Position.AwaitingApproval('work')
-        String recorded = null
-
-        when:
-        repository.approveCheckpoint(TASK_ID, gate, StartStates.at('next'))
-
-        then:
-        1 * delegate.approveCheckpoint(TASK_ID, gate, StartStates.at('next')) >> {
-            recorded = commitOnTaskBranch('approved')
-        }
-        remoteTip() == Optional.of(recorded)
-    }
-
-    // FR7 of make-checkpoint-gate-durable: the resumed write is a lifecycle write like the others,
-    //     so its commit is replicated before the call returns.
-    def "resumeFrom's commit reaches origin"() {
-        given:
-        def delegate = Mock(TaskRepository)
-        def repository = decorated(delegate)
-        String recorded = null
-
-        when:
-        repository.resumeFrom(TASK_ID, StartStates.at('work'))
-
-        then:
-        1 * delegate.resumeFrom(TASK_ID, StartStates.at('work')) >> {
-            recorded = commitOnTaskBranch('resumed')
-        }
-        remoteTip() == Optional.of(recorded)
-    }
-
-    def "recordOutcome's commit reaches origin"() {
-        given:
-        def delegate = Mock(TaskRepository)
-        def repository = decorated(delegate)
-        String recorded = null
-
-        when:
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Paused(StartStates.at('work'), FinalContextFixture.ANY, 'work'), TrackerWrite.OWED)
-
-        then:
-        1 * delegate.recordOutcome(TASK_ID, _, TrackerWrite.OWED) >> {
-            recorded = commitOnTaskBranch('paused')
-        }
-        remoteTip() == Optional.of(recorded)
+        where:
+        event | command
+        'decision' | new RunCommand.ReturnWithReply(new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK))
+        'arbiter decision' | new RunCommand.ArbiterDecided(new Decision('do it', null, null, Instant.parse('2026-01-01T00:00:00Z'), DecisionScope.TASK))
+        'approval' | new RunCommand.Approve(new Position.AwaitingApproval('work'), PassPipelines.gated('work'))
+        'resumed write' | new RunCommand.ReturnWithoutReply()
+        'outcome' | new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('work'), FinalContextFixture.ANY, 'work')), TrackerWrite.OWED)
     }
 
     // Scenario: git/git-task-persistence / Park commit is pushed before the tracker signal
@@ -136,16 +96,17 @@ class PushBestEffortTaskRepositorySpec extends Specification implements Lifecycl
         String recorded = null
 
         when:
-        repository.recordOutcome(TASK_ID, new TaskOutcome.Escalated(StartStates.at('work'), FinalContextFixture.ANY,
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('work'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
                     UntrustedText.agent('yes'),
                     UntrustedText.agent('no')
-                ])), TrackerWrite.OWED)
+                ]))), TrackerWrite.OWED))
         def tipAtReturn = remoteTip()
 
         then:
-        1 * delegate.recordOutcome(TASK_ID, _, TrackerWrite.OWED) >> {
+        1 * delegate.apply(TASK_ID, { it instanceof RunCommand.End }) >> {
             recorded = commitOnTaskBranch('escalated')
+            new RunChange.Applied(RUN)
         }
         tipAtReturn == Optional.of(recorded)
     }

@@ -10,6 +10,8 @@ import com.github.oinsio.gnomish.app.port.agent.RoundClose
 import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths
 import com.github.oinsio.gnomish.domain.engine.*
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.port.DecisionRound
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor
@@ -140,10 +142,11 @@ final class ArbiterSnapshotKillPoints {
                     }
 
                     @Override
-                    void record(String taskId, Decision decision, TaskState reset) {
-                        // The task's one decision append, as ConsultRound#record makes it.
+                    TaskRun record(String taskId, Decision decision) {
+                        // The task's one decision append, as ConsultRound#record makes it through the
+                        // run's decision log, the run continuing from what the commit records (D17).
                         pickup.recorded << decision
-                        pickup.world.store.appendDecision(taskId, decision, reset)
+                        (pickup.world.store.apply(taskId, new RunCommand.ArbiterDecided(decision)) as RunChange.Applied).run()
                     }
                 }
         pickup.world
@@ -174,7 +177,7 @@ final class ArbiterSnapshotKillPoints {
             return
         }
         pickup.outcome = pickup.kill.pickUp()
-        pickup.world.store.recordOutcome(pickup.world.taskId, pickup.outcome, TrackerWrite.OWED)
+        pickup.world.store.apply(pickup.world.taskId, new RunCommand.End(RecordedOutcome.of(pickup.outcome), TrackerWrite.OWED))
     }
 
     private static String author() {

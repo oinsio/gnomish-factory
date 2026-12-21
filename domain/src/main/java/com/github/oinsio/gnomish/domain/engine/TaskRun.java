@@ -90,6 +90,43 @@ public final class TaskRun {
     }
 
     /**
+     * Where this run stands (design D19 of model-task-run-aggregate): {@link RunState.AwaitingApproval}
+     * at a gate, whatever the outcome; otherwise the recorded outcome decides, a pause at a position
+     * that is no gate reading as {@link RunState.Parked}; with no outcome, {@link
+     * RunState.InProgress} when any round is recorded, {@link RunState.Answered} when none is and a
+     * decision opened the visit, and {@link RunState.Created} otherwise.
+     *
+     * <p>Asked of the state as recorded, before {@link TaskState#startOfStage} filters it: a run that
+     * just advanced or was just approved holds the closed visit's rounds and reads {@code InProgress}
+     * (NFR-R1, NFR-O1). The decision and resume transitions empty the round list, so "no round
+     * recorded" and "no round of the current visit" are one fact where {@code Answered} is judged.
+     *
+     * <p>Implements FR15, FR16, G8 of model-task-run-aggregate.
+     *
+     * @return the run state; never null
+     */
+    public RunState runState() {
+        if (state.position() instanceof Position.AwaitingApproval) {
+            return new RunState.AwaitingApproval();
+        }
+        return switch (outcome) {
+            case null -> resumable();
+            case RecordedOutcome.Completed ignored -> new RunState.CompletedUncleaned();
+            case RecordedOutcome.Aborted ignored -> new RunState.Aborted();
+            case RecordedOutcome.Paused ignored -> new RunState.Parked();
+            case RecordedOutcome.Escalated ignored -> new RunState.Parked();
+        };
+    }
+
+    /** The run state with no outcome recorded: the round list and the visit's opening decide. */
+    private RunState resumable() {
+        if (!state.attempts().isEmpty()) {
+            return new RunState.InProgress();
+        }
+        return state.visit().opening() == VisitOpening.DECIDED ? new RunState.Answered() : new RunState.Created();
+    }
+
+    /**
      * What {@code command} changes in this run. Pure: this run is not changed, and an answer other
      * than {@link RunChange.Applied} names no new run.
      *
@@ -130,7 +167,12 @@ public final class TaskRun {
         };
     }
 
+    // A gate asks no question, so a reply is refused there before the outcome is read: the
+    // escalation a gate may carry answers nothing either (the state table's note of 2026-12-19).
     private RunChange returnWithReply(Decision decision) {
+        if (state.position() instanceof Position.AwaitingApproval) {
+            return new RunChange.Refused(RunRefusal.REPLY_AT_GATE);
+        }
         return switch (outcome) {
             case null -> new RunChange.Refused(RunRefusal.NO_OUTCOME);
             case RecordedOutcome.Escalated ignored -> cleared(context.withDecision(decision), state.decided());

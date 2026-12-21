@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.git.BranchStateResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.TipRelation
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RunState
 import java.nio.file.Path
 import spock.lang.Specification
 import spock.lang.TempDir
@@ -30,7 +31,7 @@ class RegisterReadSpec extends Specification implements RegisteredRoundFixture {
     def "FR13: a tip at the register classifies by the registered commit"() {
         expect:
         RefTipSource.at(runner, cloneDir, TASK, TIP_REF).tipRelation() == new TipRelation.AtRegister()
-        shape() == new BranchShape.InProgress()
+        shape() == new BranchShape.Run(new RunState.InProgress())
     }
 
     // F135: a Completed outcome the gnome commits above the register — alone, or with a matching
@@ -47,7 +48,7 @@ class RegisterReadSpec extends Specification implements RegisteredRoundFixture {
 
         then:
         RefTipSource.at(runner, cloneDir, TASK, TIP_REF).tipRelation() instanceof TipRelation.AboveRegister
-        shape() == new BranchShape.InProgress()
+        shape() == new BranchShape.Run(new RunState.InProgress())
         store.readTaskRecord(worktree(), TASK).get().outcome() == null
         store.readRecordedState(worktree(), TASK).get().position() == new Position.AtStage('implement')
         ((branches.readState(cloneDir, TASK) as BranchStateResult.Found).report().outcome()) == null
@@ -71,7 +72,7 @@ class RegisterReadSpec extends Specification implements RegisteredRoundFixture {
         }
 
         then:
-        shape() == new BranchShape.InProgress()
+        shape() == new BranchShape.Run(new RunState.InProgress())
         store.readRecordedState(worktree(), TASK).get().position() == new Position.AtStage('implement')
         store.readTaskRecord(worktree(), TASK).get().outcome() == null
     }

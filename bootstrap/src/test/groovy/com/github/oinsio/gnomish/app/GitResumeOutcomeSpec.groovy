@@ -6,6 +6,9 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -116,9 +119,9 @@ class GitResumeOutcomeSpec extends GitResumeSpecBase {
         given: 'a task paused after "build" passed — its recorded position the gate of "build"'
         def taskId = 'PROJ-12'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
-        def gateState = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def gateState = new TaskState(new Position.AwaitingApproval('build'), StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, gateState)
-        repository().recordOutcome(taskId, new TaskOutcome.Paused(gateState, FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(gateState, FinalContextFixture.ANY, 'build')), TrackerWrite.OWED))
 
         def out = new ByteArrayOutputStream()
 

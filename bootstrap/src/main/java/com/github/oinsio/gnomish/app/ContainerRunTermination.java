@@ -5,6 +5,8 @@ import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore;
 import com.github.oinsio.gnomish.app.sandboxlifecycle.SweepOwnership;
 import com.github.oinsio.gnomish.app.serve.SandboxLifecyclePass;
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
+import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite;
 import java.nio.file.Path;
@@ -20,6 +22,8 @@ import org.slf4j.LoggerFactory;
  * <p>An instance per run, built by {@link ContainerRunSupport} over the run's own collaborators:
  * the rounds whose box it disposes or stops, the lifecycle store whose push replicates each record
  * (FR1, FR6 of fix-lifecycle-push), and the tip reader its remote reconciliation reads from.
+ *
+ * <p>Every outcome is applied as the run's {@code End} (FR14 of model-task-run-aggregate).
  */
 final class ContainerRunTermination {
 
@@ -81,7 +85,7 @@ final class ContainerRunTermination {
         rounds.dispose();
         // The completion's marker is owed on both paths: take's finish clears it on receipt, and a
         // manual run's cleanup commit removes it with the whole envelope at once.
-        taskRepository.recordOutcome(taskId, completed, TrackerWrite.OWED);
+        end(completed, TrackerWrite.OWED);
         reconcileRemote();
     }
 
@@ -94,7 +98,7 @@ final class ContainerRunTermination {
      * last factory-side commit until the box is disposed.
      */
     void recordPark(TaskOutcome outcome, TrackerWrite trackerWrite) {
-        taskRepository.recordOutcome(taskId, outcome, trackerWrite);
+        end(outcome, trackerWrite);
     }
 
     /**
@@ -125,7 +129,16 @@ final class ContainerRunTermination {
     void recordAborted(TaskOutcome.Aborted outcome) {
         // An Aborted record never carries the pending marker whatever is stated here; OWED names
         // take's best-effort tracker write, the one external effect an abort still has.
-        taskRepository.recordOutcome(taskId, outcome, TrackerWrite.OWED);
+        end(outcome, TrackerWrite.OWED);
+    }
+
+    /**
+     * Records {@code outcome} as the {@link RunCommand.End} of the task run (design D17 of
+     * model-task-run-aggregate): the run decides the last escalation and the mark, and its answer,
+     * applied or already recorded, asks nothing more of this boundary.
+     */
+    private void end(TaskOutcome outcome, TrackerWrite trackerWrite) {
+        taskRepository.apply(taskId, new RunCommand.End(RecordedOutcome.of(outcome), trackerWrite));
     }
 
     /**

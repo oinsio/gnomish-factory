@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import java.nio.file.Files
 import java.nio.file.Path
 import spock.lang.Specification
@@ -105,7 +106,7 @@ abstract class TakeLifecycleEscalateResumeSpecBase extends Specification impleme
         assert stampOf(tipBeforeReclaim) == firstEpoch
 
         and: 'the shape the reclaim will route on is the tip\'s own content — Parked, not a quarantine over the ended tenure\'s stamp (FR1, FR6)'
-        assert shapeAt(tipBeforeReclaim) instanceof BranchShape.Parked
+        assert shapeAt(tipBeforeReclaim) == new BranchShape.Run(new RunState.Parked())
 
         and: 'instance B — a second, freshly built TakeCommand sharing nothing in-process with instance A — takes the same ref'
         def instanceB = newCommand('instance-b')
@@ -146,7 +147,7 @@ abstract class TakeLifecycleEscalateResumeSpecBase extends Specification impleme
 
         and: 'the second tenure resumed the branch as Answered: its first act was to append the human decision, and the branch at that commit is what the engine then ran from (FR6, scenario "Escalated, returned, reclaimed")'
         subjectOf(reclaimCommits.first()) == 'gnomish: task resumed'
-        shapeAt(reclaimCommits.first()) instanceof BranchShape.Answered
+        shapeAt(reclaimCommits.first()) == new BranchShape.Run(new RunState.Answered())
     }
 
     /**

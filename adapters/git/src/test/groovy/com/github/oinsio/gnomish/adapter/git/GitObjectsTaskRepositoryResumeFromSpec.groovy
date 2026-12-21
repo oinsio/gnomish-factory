@@ -14,6 +14,8 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -78,7 +80,7 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
     /** A task branch whose tip records an {@code escalated} park owing a tracker write. */
     private void parked() {
         started()
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(exhausted(), FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(exhausted(), FinalContextFixture.ANY, EXHAUSTED)), TrackerWrite.OWED))
     }
 
     private TaskState tipState() {
@@ -118,7 +120,7 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
         def logs = LogCaptureSupport.attach(ResumedWriteCheck)
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resumed())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then: 'exactly one commit, labelled as a resumed visit'
         commitCount() == before + 1
@@ -154,7 +156,7 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
         def logs = LogCaptureSupport.attach(ResumedWriteCheck)
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resumed())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         def refused = thrown(ResumedWriteRefusedException)
@@ -172,11 +174,11 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
     def "NFR-R2: a repeated resumed write finds the tip it already moved and refuses"() {
         given:
         parked()
-        repository.resumeFrom('PROJ-1', exhausted().resumed())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
         def before = commitCount()
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resumed())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         thrown(ResumedWriteRefusedException)
@@ -199,7 +201,7 @@ class GitObjectsTaskRepositoryResumeFromSpec extends Specification implements Ba
         assert gitOutput(bareDir, 'show', "${REF}:.gnomish-task/state.json").contains('egressCursor')
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resumed())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         !gitOutput(bareDir, 'show', "${REF}:.gnomish-task/state.json").contains('egressCursor')

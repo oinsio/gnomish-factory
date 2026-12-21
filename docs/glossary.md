@@ -679,9 +679,10 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
 - **Awaiting approval** — the pipeline position a passing `manual` stage
   leaves on the task branch, naming that stage: the round commit itself
   records it, so a pickup that finds it pauses without running anything,
-  however many times it runs. Type: `Position.AwaitingApproval`; the branch
-  shape of such a tip is `BranchShape.AwaitingApproval` (introduced by
-  `make-checkpoint-gate-durable`). *Not:* the `Paused` task outcome, which is
+  however many times it runs. Type: `Position.AwaitingApproval`; the run
+  state of such a tip is `RunState.AwaitingApproval`, carried by the branch
+  shape `BranchShape.Run` (introduced by `make-checkpoint-gate-durable`; the
+  run state by `model-task-run-aggregate`, design D19). *Not:* the `Paused` task outcome, which is
   the run's report that it stopped at the gate.
 - **Approval** — the pivot write that opens a gate: one commit that moves the
   position from **awaiting approval** to the position following the gate stage

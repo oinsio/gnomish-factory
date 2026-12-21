@@ -36,6 +36,7 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.EngineEvent
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
@@ -250,7 +251,7 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
         def branches = Stub(TaskBranchGit) {
             locate(_, _) >> new BranchLocation.Local('refs/heads/gnomish/PROJ-1')
             adopt(_, _, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
-            classifyShape(_, _) >> new BranchShape.InProgress()
+            classifyShape(_, _) >> new BranchShape.Run(new RunState.InProgress())
         }
         def worktrees = Mock(TaskWorktreeGit)
         def store = Stub(TaskStoreGit) {
@@ -703,9 +704,9 @@ class TakeClaimAndWorkSpec extends Specification implements RunChainFakes {
         // D28 rule 2); the third is the completion's delivered cleanup classifying the tip it
         // cleans (FR4 of fix-terminal-receipt-convergence).
         3 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >>> [
-            new BranchShape.InProgress(),
-            new BranchShape.InProgress(),
-            new BranchShape.CompletedUncleaned()
+            new BranchShape.Run(new RunState.InProgress()),
+            new BranchShape.Run(new RunState.InProgress()),
+            new BranchShape.Run(new RunState.CompletedUncleaned())
         ]
         1 * branches.locate(CLONE_DIR, 'PROJ-1') >> new BranchLocation.Local('refs/heads/gnomish/PROJ-1')
         // FR8 of fix-terminal-receipt-convergence: the bootstrap adopts over that location before

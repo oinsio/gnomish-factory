@@ -35,8 +35,12 @@ import org.slf4j.LoggerFactory;
  * violation's sentence where a shape's diagnosis stands (design D28 rule 4 of
  * harden-verification-integrity).
  *
+ * <p>A delivered task whose record behind the tip cannot be read takes the same park, with the
+ * report's delivered form (design D3 as amended 2026-12-20 of model-task-run-aggregate).
+ *
  * <p>Implements FR15, NFR-O2, UX2 of harden-task-branch-contract; FR23 of
- * harden-verification-integrity; FR16 of fix-untruthful-operator-reports.
+ * harden-verification-integrity; FR16 of fix-untruthful-operator-reports; UX2 of
+ * model-task-run-aggregate.
  */
 public final class TakeQuarantinePark {
 
@@ -63,11 +67,13 @@ public final class TakeQuarantinePark {
      * @return the terminal {@link TakeResult.AwaitingHuman} carrying the report
      */
     public TakeResult onQuarantine(TakeOrder order, BranchQuarantineException quarantine) {
-        return park(
-                order,
-                BranchQuarantineReport.of(
-                        order.taskId(), quarantine.shape(), order.trackerTask().abortFacts()),
-                quarantine);
+        String taskId = order.taskId();
+        var facts = order.trackerTask().abortFacts();
+        // A delivered task's report says that only the finish is owed (UX2 of model-task-run-aggregate).
+        String report = quarantine.delivered()
+                ? BranchQuarantineReport.ofDelivered(taskId, quarantine.shape(), facts)
+                : BranchQuarantineReport.of(taskId, quarantine.shape(), facts);
+        return park(order, report, quarantine);
     }
 
     /**

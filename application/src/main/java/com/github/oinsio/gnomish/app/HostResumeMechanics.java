@@ -39,7 +39,7 @@ record HostResumeMechanics(
     @Override
     public @Nullable ResumeBootstrap loadBranch(Path cloneDir, String taskId) {
         // An empty read is the delivered-but-unfinished shape, not a fault: the branch's own
-        // cleanup commit (GitTaskRepository#recordOutcome on Completed, FR15) removed
+        // cleanup commit (GitTaskRepository#finishCleanup after a Completed outcome, FR15) removed
         // .gnomish-task/ from the tip entirely — the task record AND the state, in the same commit
         // — so the tip carries no task envelope. Absence travels as a value now, so no cause chain
         // has to be inspected to tell it apart from a fault (design D2 of fix-envelope-medium).

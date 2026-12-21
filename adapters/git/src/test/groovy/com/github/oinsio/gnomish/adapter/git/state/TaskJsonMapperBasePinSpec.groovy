@@ -39,7 +39,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
         def pin = new BasePin("origin/release", BaseRefKind.BRANCH, BaseRule.DESIGNATOR)
 
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, pin, []), null, null, false)
+        def dto = TaskJsonMapper.birth(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, pin, []))
 
         then: "the wire document carries the ref and the rule's wire token"
         dto.baseRef() == "origin/release"
@@ -87,7 +87,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
         def pin = new BasePin("release/1.18", null, BaseRule.EXPLICIT_ARGUMENT)
 
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, pin, []), null, null, false)
+        def dto = TaskJsonMapper.birth(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, pin, []))
 
         then:
         dto.baseKind() == null
@@ -100,7 +100,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
     // as unpinned — never a guessed rule.
     def "toDto/fromDto round-trip BasePin.UNPINNED as null/null"() {
         when:
-        def dto = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []), null, null, false)
+        def dto = TaskJsonMapper.birth(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, BasePin.UNPINNED, []))
 
         then:
         dto.baseRef() == null
@@ -122,7 +122,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
         given: 'a version-1 document with no baseRef/baseRule fields'
         def json = '''
         {
-          "version": 1,
+          "version": 2,
           "taskId": "task-1",
           "title": "Title",
           "body": "Body",
@@ -149,7 +149,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
         given:
         def json = '''
         {
-          "version": 1,
+          "version": 2,
           "taskId": "task-1",
           "title": "Title",
           "body": "Body",
@@ -176,7 +176,7 @@ class TaskJsonMapperBasePinSpec extends Specification {
     def "readDto refuses a task.json whose baseRef is not a well-formed ref name: '#baseRef'"() {
         given:
         def json = TaskStateJson.mapper().writeValueAsString([
-            version: 1, taskId: 'task-1', title: 'Title', body: 'Body',
+            version: 2, taskId: 'task-1', title: 'Title', body: 'Body',
             createdAt: '2026-07-18T09:00:00Z', baseCommit: 'abc123', decisions: [],
             baseRef: baseRef, baseRule: 'designator', baseKind: 'branch'])
 
@@ -208,11 +208,11 @@ class TaskJsonMapperBasePinSpec extends Specification {
     // pin forward preserves it unchanged — the "flows through identically" half of the contract.
     def "a rewrite built from the read-back pin preserves it unchanged"() {
         given: 'a pinned document, read back into a TaskRecord'
-        def original = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, new BasePin("origin/release", BaseRefKind.TAG, BaseRule.DESIGNATOR), []), null, null, false)
+        def original = TaskJsonMapper.birth(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, new BasePin("origin/release", BaseRefKind.TAG, BaseRule.DESIGNATOR), []))
         def record = TaskJsonMapper.fromDto(original)
 
         when: 'a rewrite carries the read-back pin forward, as GitTaskRepository does'
-        def rewritten = TaskJsonMapper.toDto(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, record.pin(), []), null, null, false)
+        def rewritten = TaskJsonMapper.birth(new TaskRecord(someContext, baseCommit, createdAt, null, null, false, record.pin(), []))
 
         then:
         rewritten.baseRef() == original.baseRef()

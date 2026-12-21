@@ -33,11 +33,11 @@ plugins {
 // type changed, so no pre-1.0 version bump is owed and `japicmpApiGate` stays green.
 //
 // Every version bump since 0.1.0 — the change and decisions behind it, and what it broke — is
-// recorded once, as a row of README, "Versioning" (0.21.0 of fix-untruthful-operator-reports, D2,
-// is the nineteenth BREAKING move). Pre-1.0, a breaking change is a MINOR bump, and
+// recorded once, as a row of README, "Versioning" (0.22.0 of model-task-run-aggregate, D24,
+// is the twentieth BREAKING move). Pre-1.0, a breaking change is a MINOR bump, and
 // `compat-baseline/` is regenerated (`updateApiCompatibilityBaseline`) in the same change, so a
 // reviewer sees the break and the bump that accepts it in one diff.
-version = '0.21.0'
+version = '0.22.0'
 
 description = 'Third-party contract surface: tracker/secrets ports, the tracker SPI factory with its validator, and the findings sanitizer.'
 

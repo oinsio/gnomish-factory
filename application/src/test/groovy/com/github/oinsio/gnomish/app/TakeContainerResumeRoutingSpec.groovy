@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.git.BaseRefGit
 import com.github.oinsio.gnomish.app.port.git.BaseRefKind
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
+import com.github.oinsio.gnomish.app.port.git.DeliveredRecord
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
@@ -30,6 +31,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -123,12 +125,12 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
             }
         }
         tracker.fetchTask(_) >> heldByUs()
-        branches.readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredBranchState(
-                taskContext(), StartStates.at('build'))
+        branches.readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredRecord.Read(new DeliveredBranchState(
+                        taskContext(), StartStates.at('build')))
 
         when:
         disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then:
         1 * branches.ensureLocalTaskBranch(CLONE_DIR, 'PROJ-1') >> new BranchAdoption.AlreadyLocal('PROJ-1')
@@ -147,8 +149,8 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         given:
         def branches = Mock(TaskBranchGit) {
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
-            readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredBranchState(
-                    taskContext(), StartStates.at('build'))
+            readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredRecord.Read(new DeliveredBranchState(
+                            taskContext(), StartStates.at('build')))
         }
         builtSupport = Mock(SandboxRunSupport) {
             readTaskJson() >> {
@@ -159,7 +161,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then: 'the finish is posted from branch history, and no box is reattached or salvaged'
         1 * tracker.finish(REF, _)
@@ -184,7 +186,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then:
         def ex = thrown(IllegalStateException)
@@ -214,7 +216,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then:
         1 * branches.requireRefFormat(CLONE_DIR)
@@ -231,7 +233,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
     // the checkpoint park, the receipt — with no box reattached and no round run.
     def "a gate whose park was lost is parked without reattaching or running"() {
         given:
-        def gated = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def gated = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def branches = Mock(TaskBranchGit) {
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
         }
@@ -243,7 +245,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.AwaitingApproval())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.AwaitingApproval()))
 
         then:
         1 * builtSupport.recordPark(new TaskOutcome.Paused(gated, taskContext(), 'build'), TrackerWrite.OWED)
@@ -264,7 +266,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
     // Scenario: sandbox/execution-environment / An approval of the last gate removes the kept box
     def "a returned gate is approved before the run continues, and the kept box is removed after the approval"() {
         given:
-        def gated = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def gated = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def repository = Mock(TaskLifecycleStore)
         def calls = []
         def branches = Mock(TaskBranchGit) {
@@ -284,15 +286,22 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(manual(completingPipeline()))), new BranchShape.AwaitingApproval())
+                takeOrder(heldByUs(), tracker, runOrder(manual(completingPipeline()))), new BranchShape.Run(new RunState.AwaitingApproval()))
 
         then:
         1 * builtSupport.disposeExistingEnvironment() >> { calls << 'dispose' }
-        1 * repository.approveCheckpoint('PROJ-1', new Position.AwaitingApproval('build'), {
-            it.position() == new Position.PipelineEnd()
-        }) >> { calls << 'approve' }
+        1 * repository.apply('PROJ-1', {
+            it instanceof RunCommand.Approve && it.gate() == new Position.AwaitingApproval('build')
+        }) >> { String id, RunCommand command ->
+            calls << 'approve'
+            def answer = RunRepositoryDouble.answer(builtSupport.readTaskJson().run(gated), id, command)
+            assert (answer as RunChange.Applied).run().state().position() == new Position.PipelineEnd()
+            answer
+        }
         1 * tracker.finish(REF, _) >> { calls << 'finish' }
-        0 * repository.apply(*_)
+        0 * repository.apply(_, {
+            !(it instanceof RunCommand.Approve)
+        })
         0 * tracker.park(*_)
         0 * builtSupport.salvageLeftovers(_)
         calls == [
@@ -321,7 +330,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, new RunOrder(CLONE_DIR, null, completingPipeline(), true)), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, new RunOrder(CLONE_DIR, null, completingPipeline(), true)), new BranchShape.Run(new RunState.InProgress()))
 
         then:
         1 * builtSupport.disposeExistingEnvironment()
@@ -349,7 +358,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then:
         0 * builtSupport.firstBox(_)
@@ -373,7 +382,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
         given:
         def branches = Mock(TaskBranchGit) {
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
-            classifyShape(_, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+            classifyShape(_, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         }
         def store = Mock(TaskLifecycleStore)
         builtSupport = Mock(SandboxRunSupport) {
@@ -386,7 +395,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.CompletedUncleaned())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.CompletedUncleaned()))
 
         then: 'the deferred finish is written, and only then is the envelope stripped'
         1 * tracker.finish(REF, _)
@@ -422,7 +431,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then:
         0 * builtSupport.firstBox(_)
@@ -458,7 +467,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then: 'FR7 of make-checkpoint-gate-durable: the reset lands through the resumed write first'
         1 * repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->
@@ -512,7 +521,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUsNamingConflictingBase(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUsNamingConflictingBase(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then:
         0 * tracker.park(*_)
@@ -551,7 +560,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then: 'FR12: the decision is durable on the branch before the acknowledge posts'
         1 * repository.apply('PROJ-1', {
@@ -597,7 +606,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then:
         1 * tracker.park(REF, ParkReason.ESCALATION, {
@@ -632,7 +641,7 @@ class TakeContainerResumeRoutingSpec extends Specification implements RunChainFa
 
         when:
         def result = disposition(gitWith(branches)).resumeExisting(
-                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+                takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
 
         then: 'the return is asked of the write, and the task run still asks its question'
         1 * repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply()) >> { String id, RunCommand command ->

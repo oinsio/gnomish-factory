@@ -37,7 +37,7 @@ Required by `.claude/rules/domain-driven-design.md`. Terms are defined in D10.
 | Domain service | `Advancement`: which position follows a stage, and where a task starts.                |
 | Run state      | A query on the task run: `Created`, `InProgress`, `Answered`, `AwaitingApproval`, `Parked`, `Aborted`, `CompletedUncleaned` (D19). The first three are the state "at stage S" of the table below, told apart by the visit record and the rounds. |
 | Domain event   | The existing `EngineEvent` set. This change adds none.                                 |
-| Repository     | `TaskRepository` for lifecycle events and `AttemptPersistence` for rounds: two files, one commit per transition. A lifecycle write reads the run at the registered commit, asks the run what the event changes and lands the answer over that same commit (D17). |
+| Repository     | `TaskRepository` for lifecycle events and `AttemptPersistence` for rounds: two files, one commit per transition. A lifecycle write reads the run at the registered commit, asks the run what the event changes and lands the answer over that same commit (D17). A run with no task branch keeps its run in memory behind the same two ports (D23). |
 
 The box is an entity of the sandbox context with states of its own. Its state diagram and
 transition table are in `docs/adr/0021-one-box-per-attempt.md`, which D21 and D22 extend with
@@ -57,7 +57,7 @@ The table states today's behaviour. Each row is one transition method (D6).
 | 6 | at stage S      | round failed verification               | attempts exhausted           | record round, escalate                              | parked at S     |
 | 7 | at stage S      | round stopped, arbiter decided          | consult cap not spent        | record round and decision; open a visit, `decided`  | at stage S      |
 | 8 | at stage S      | round stopped otherwise                 | none                            | record round, escalate                              | parked at S     |
-| 9 | parked at S     | returned with a reply                   | the recorded outcome is an escalation | record decision, clear outcome; open a visit, `decided` | at stage S  |
+| 9 | parked at S     | returned with a reply                   | the recorded outcome is an escalation, and the position is no gate | record decision, clear outcome; open a visit, `decided` | at stage S  |
 | 10 | parked at S    | returned with no reply                  | the escalation asks no question | clear outcome; open a visit, `resumed`           | at stage S      |
 | 11 | awaiting approval of S | approval                         | the tip is at that gate      | clear outcome; open a visit, `approved`             | at next stage or pipeline end |
 | 12 | at stage S     | executor could not run, budget spent    | none                            | record round when one ran, escalate                 | parked at S     |
@@ -69,13 +69,31 @@ Checks of the rule: every state but "(none)" has a row entering it; every state 
 has a row leaving it. Rows 13 and 14 describe the `take` route only: a manual `run --resume`
 refuses an aborted tip (`GitResumeRunner`). Pairs with no row: an approval away from a gate is
 **forbidden** (refused, nothing written, as today); a human reply at the pipeline end is
-**forbidden** (today `ResumeDecisionGuard`); a reply while aborted is **forbidden**: the rule of D8
+**forbidden** (today `ResumeDecisionGuard`); a human reply at a gate is **forbidden** whatever the
+outcome says, and the task run refuses it with `RunRefusal.REPLY_AT_GATE` (amended 2026-12-19,
+below); a reply while aborted is **forbidden**: the rule of D8
 refuses it, `run` reports a usage error and `take` never offers one, since it reads replies only
 for a park whose reason is `ESCALATION`; a round event while parked or aborted is **impossible**,
 since no round runs while an outcome is recorded: the commit that clears it comes first.
 
+A reply at a gate (amended 2026-12-19, found by task 9.6). A gate asks no question, so the
+scenario "Decision without a question is a usage error" of `cli/manual-run` refuses a
+`--decision` over a branch at a gate. A gate can still carry an escalation: the engine records
+`PipelineMismatch` when the pipeline no longer declares the gate's stage
+(`EnginePreflight.admit`). The first form of row 9 admitted a reply on any escalation, so
+`TaskRun` admitted that pair and `ResumeDecisionGuard` in `:application` refused it. Nothing
+could break, because `run` ends a `PipelineMismatch` as an internal error before the write and
+`take` reads no reply for that park. But a rule of the domain was then decided outside
+`:domain`, and `ResumeDecisionGuardRuleSpec` had to set the pair aside. Now `returnWithReply`
+refuses a reply while the position is a gate, before it looks at the outcome, and the guard and
+the run agree on every pair. Rejected: rewording the exemption of D12 to "everywhere but one
+pair". It keeps a legality test in `:application` that the domain contradicts, and the next
+escalation a gate may carry would widen the gap unseen. A bare return of that escalation is
+unchanged: it resumes at the gate, and the engine then pauses again or reports the mismatch
+again.
+
 Rows 9, 10, 14 and 15 are one event, the **return** of a task, and D8 gives them one owner. Row 9
-holds for every escalation kind. That `take` reads a reply only for three kinds is a rule of the
+holds for every escalation kind at a stage. That `take` reads a reply only for three kinds is a rule of the
 tracker protocol, the park reason, and stays in `:application` (D8).
 
 ## Decisions
@@ -104,6 +122,40 @@ reads a branch of release 0.1.0. *Rationale:* D15; G6. *Alternative rejected:* t
 with a legacy read, which groups 4 and 5 built first. It keeps two old rules alive in two places
 for branches nobody has, and each later change of the format would add a third. Group 11 removes
 it.
+
+The record behind a delivered tip (amended 2026-12-20, found by task 11.3). A `Delivered` tip
+carries no envelope, so the classifier never meets the version of its files. One reader still
+goes behind the tip: `TaskBranchGit.readDelivered` reads the `Completed` commit, for the finish
+that never reached the tracker (`TakeReconcileFinish.deliverCompleted`) and for `run --resume`
+of a delivered task (`CompletedResume.readDelivered`). On a branch of release 0.1.0 that read is
+refused by the version gate, and on any branch it is refused by a file that does not parse.
+`Delivered` is a clean shape, so the refusal was no failed recovery: it reached the crash
+boundary of `take`, the task went back to ready as an `instance_crash`, and the third abort in
+a row parked it with the words of the abort fuse. The first form of UX2 promised that such a
+task is never parked.
+
+- `readDelivered` answers a sealed value: the delivered record, or the shape the classifier
+  names for the file it could not read, `UnsupportedVersion` or `Corrupt`. The fault is mapped
+  by the function the tip read already uses, so a file is diagnosed in the same words wherever
+  it is met. A commit that carries no state files, and an origin that could not be asked, keep
+  their exceptions.
+- `take` parks the task once through the quarantine park, with no abort counted. The report says
+  that the task was delivered, that only its finish in the tracker is owed, and gives the
+  diagnosis. `run --resume` refuses as `gnomish status <task>` refuses a tip of that shape.
+- No commit lands and no round runs. The park is the one tracker write, by its existing owner,
+  and a second pickup does not meet the task, because it is no longer ready.
+
+Alternative zero, do nothing: three pickups, two ERROR lines with a stack, an abort count that
+names a crash where none happened, and a park whose words name the fuse and not the cause.
+Rejected: finishing the task in the tracker without reading the record. It keeps "never
+parked", but the finish report is built from the recorded state and the recorded rounds, and a
+finish with neither is an outcome the factory made up. `DeliveredBranchReader` exists so that
+the finish is posted "from the branch's own recorded outcome rather than fabricating one". The
+report would also need a second form for a population of branches the policy of
+`docs/adr/0025-breaking-changes-below-1-0.md` says nobody is asked to carry. Rejected:
+classifying such a tip as `UnsupportedVersion`. The tip is delivered, `gnomish status` would
+then pay a read of the `Completed` commit for every delivered branch it lists, and a task whose
+finish did land would be shown as broken.
 
 **D4. Two readers read the opening.** `BranchTipFacts` carries the opening in place of the bare
 "decisions recorded" flag for the resumable arm: rounds recorded, of any visit, gives
@@ -268,6 +320,9 @@ round that closed, and one read of the task's round history when a box was found
 - The walk of a task's round history gains a second consumer in D20, the identities a kept guard
   is merged against, beside the usage report. It is one walk with two consumers, no pair.
 - `TaskRun.handle` serves `run` and `take` on both media. It adds no second implementation.
+- `LifecycleWrite` and `InMemoryLifecycleEvents` (D23) both ask `TaskRun.handle` and both throw a
+  refusal through `LifecycleRefusal.of`. Neither holds a rule of its own, so they are no pair.
+  What differs is the medium: two documents at a registered commit, or one run in memory.
 - The removal of D21 and the sweep's removal are one path: both read the guard through
   `SweptGuardRead` and remove through `ContainerEnvironmentDisposal`. They differ in who judges,
   the operator's scope or the decision matrix. No second implementation.
@@ -286,14 +341,16 @@ round that closed, and one read of the task's round history when a box was found
 | `TaskState`, current visit | visit number and opening (a value type) | none | the state mapper; `BranchTipFactsReader`; `TrackerAdvisoryNote`; `Engine.resumedFrom` | the `PASSED` test in `startOfStage`; the "no rounds and a decision" tests in the two readers; the legacy read of the state mapper and the legacy arm of the facts reader (group 11) | `VisitRecordBoundarySpec` scans for the old tests, with no exemption but the display-only readers it lists |
 | `TaskState`, visit-opening transitions | `TaskState` | none | `TaskRun.handle` alone | `resetAttempts()`; the body of `approveGate`; the six calls of `resumed()` and `decided()` in `:application`, the call in `DecisionTransition.acted`, the call of `approved` in `CheckpointApproval` | the old methods no longer exist; `resumed()`, `decided()` and `approved(PipelineDefinition)` are package-private |
 | `TaskState`, attempt exhaustion | `boolean` from a query; the limit stays an `int` the stage resolves | none | `EnginePreflight`; `StageAttemptLoop` | the two comparisons of `attemptsUsed` with the limit | `VisitRecordBoundarySpec` bans a comparison of `attemptsUsed()` outside `TaskState` |
-| `TaskRun.handle`, what a lifecycle event changes | `RunChange` (sealed) | none: a pure function of the run and the command | `LifecycleWrite`, for both task repositories, and no other caller (D20) | `OutcomeClearingTaskJson`; the refusal tests of `ResumedWriteCheck` and `CheckpointApprovalCheck`; the last-escalation carry and the pending-mark rule in both `recordOutcome` bodies; the four port methods that took a state the caller had computed; the two `instanceof` tests of a question in `EscalationResume.decide`; the switch of `TakeDecisionResume.resume`; the outcome test of `resumeReturned`; the preview of the first form of D17 | the port has no method that takes a `TaskState` but `createTask`; the three transitions are package-private; `LifecycleWriteBoundarySpec`; `EscalationClassificationBoundarySpec`. Exemption: `ResumeDecisionGuard` words the refusal per outcome for the operator, and `ResumeDecisionGuardRuleSpec` asserts that it refuses exactly where `ReturnWithReply` is refused |
+| `TaskRun.handle`, what a lifecycle event changes | `RunChange` (sealed) | none: a pure function of the run and the command | `LifecycleWrite`, for both task repositories, and `InMemoryLifecycleEvents`, for the in-place run (D23). No other caller (D20) | `OutcomeClearingTaskJson`; the refusal tests of `ResumedWriteCheck` and `CheckpointApprovalCheck`; the last-escalation carry and the pending-mark rule in both `recordOutcome` bodies; the four port methods that took a state the caller had computed; the two `instanceof` tests of a question in `EscalationResume.decide`; the switch of `TakeDecisionResume.resume`; the outcome test of `resumeReturned`; the preview of the first form of D17 | the port has no method that takes a `TaskState` but `createTask`; the three transitions are package-private; `LifecycleWriteBoundarySpec`, which allows the call in exactly those two files (D23); `EscalationClassificationBoundarySpec`. Exemption: `ResumeDecisionGuard` words the refusal per outcome for the operator, and `ResumeDecisionGuardRuleSpec` asserts, over every pair of recorded outcome and position, that it refuses exactly where `ReturnWithReply` is refused. No pair is set aside: the run refuses a reply at a gate itself (amended 2026-12-19, the state table's note) |
 | `ContainerResumePreparation.prepare`, what becomes of the boxes an earlier tenure left | `@Nullable PendingVerification`, the existing answer of the preparation | a container runtime, the claim of the task, and a tip with no recorded outcome | `TakeContainerResumeRunner.resumeWithoutDecision` and `ContainerResumeOutcomes.resumeFromRecordedPosition`, which call it today; `TakeContainerResumeRunner.resumeDecided`, `ContainerResumeOutcomes.resumeEscalated` and `ContainerResumeOutcomes.resumePaused`, which gain the call (D20) | the five disposals before a lifecycle write (`ContainerResumeMechanics.resumeFrom` and `approveCheckpoint`, `TakeContainerResumeRunner.appendDecision`, `ContainerResumeOutcomes.resumeEscalated` and `resumePaused`); the `beforeWrite` parameter of `CheckpointApproval.approve` and `continuePause` | `KeptBoxSettlementBoundarySpec`; the kill-point spec of D20 |
 | `TipRecordedDenials`, which denials the task's record already reports | `Set<DenialIdentity>` | the factory clone; no box and no claim | the settlement of a kept box, through the supplier `ContainerTipReader.recordedDenials` hands the box seam | none: the read of the tip stays, and the round history is added to it (D20) | `KeptGuardDenialsStepSpec`, the third premise of D20; `GuardLogReadOwnerSpec` already keeps the guard's read in one place |
-| `ContainerEnvironmentDisposal`, whether a box is gone | `Disposal` (sealed: `Gone`, `Left`) | a container runtime | `ContainerTaskExecutionEnvironment.dispose`; `KeptBox.dispose`; `SandboxLifecycleActions`, for the sweep and the aged reaper; the removal of `BoxInventory` (D21, D22) | the unconditional `disposed` line; the read-back of `SandboxLifecycleActions` (`gone`, and the read after the key disposal) | the return type; `BoxDisposalOwnerSpec` in `:bootstrap` bans `removeContainer`, `removeVolume` and `removeNetwork` of `DockerCommands` outside `ContainerEnvironmentDisposal` and the files it lists with a reason, each asserted reached |
+| `ContainerEnvironmentDisposal`, whether a box is gone | `Disposal` (sealed: `Gone`, `Left`) | a container runtime | `ContainerTaskExecutionEnvironment.dispose`; `KeptBox.dispose`; `SandboxLifecycleActions`, for the sweep and the aged reaper; the removal of `BoxInventory` (D21, D22) | the unconditional `disposed` line; the read-back of `SandboxLifecycleActions` (`gone`, and the read after the key disposal) | the return type; `BoxDisposalOwnerSpec` in `:bootstrap` bans `removeContainer`, `removeVolume` and `removeNetwork` of `DockerCommands` outside `ContainerEnvironmentDisposal` and the files it lists with a reason, each asserted reached: `DockerCommands`, which declares them, `SandboxLifecycleActions`, which removes one object by its own name, and `SalvageHelperCommands`, for containers only |
 | `BoxInventory`, what the factory left on a host and what the operator removes | `InventoriedBox`, `BoxRemovalReport` | a container runtime, and no project directory | the `boxes` command alone | none: the listing by label in the operator guide was the only way | the port has no method that takes an object name or a raw key; `BoxScope` has one factory; the two JSON contracts each have a reference file |
 | `TaskRun.replyRequired` | `boolean`. A primitive, read only to choose one of two sentences; the decision itself travels as `RunChange` | none | `TaskRun.handle`; `EscalationParkComment` | none; the sentence was one constant | `EscalationClassificationBoundarySpec` |
 | `TaskRun.runState`, where a readable run stands | `RunState` (sealed) | none | `BranchShapeClassifier`; `TakeLoadedBranchRoutes.route`; every reader of a run state listed in task 12.2 | the content facts of `BranchTipFacts` (`recordedOutcome`, `recordedPosition`, `roundsRecorded`, `visitOpening`) and `RecordedTerminal`; the ordered `if` chain of `TakeLoadedBranchRoutes.route` | `BranchTipFacts` carries the run and no content fact; `RunStateIdentitySpec` |
+| `LifecycleRefusal.of`, which exception a refused event is thrown as | `RuntimeException`: `ResumedWriteRefusedException` or `CheckpointApprovalRefusedException` | none | `LifecycleWrite`; `InMemoryLifecycleEvents` (D23) | the private `refusal` method of `LifecycleWrite` | `InMemoryLifecycleEventsSpec` and `LifecycleWriteParitySpec` assert the same exception for the same refused event |
 | `TakeOutcomeMapper.parkReason` | `ParkReason` | none | `TakeOutcomeMapper.map`; `TakeEscalationExit`; `EscalationParkComment`; `TakeLoadedBranchRoutes.isEscalationDecision`; the guard of `TakeDecisionResume.resume` | the `instanceof` chain of `isEscalationDecision`; the `default` arm of `TakeDecisionResume.resume` | `EscalationClassificationBoundarySpec`; `ReturnRuleParkReasonSpec` |
+| `TaskBranchGit.readDelivered`, the record behind a delivered tip | `DeliveredRecord` (sealed): the record, or the shape of the file that could not be read | none | `TakeReconcileFinish.deliverCompleted`; `CompletedResume.readDelivered`, for `GitResumeRunner` and `ContainerResumeRunner`; the decorator `RemoteOutageSignalingTaskBranchGit` | the version gate's and the binder's exceptions thrown through the port | the sealed return type: a consumer does not compile until it answers both arms; `VersionOneBranchInspectionSpec` |
 
 Identity spec for the first row: `RecordedPositionIdentitySpec` runs a two-stage pipeline on a real
 bare origin and asserts that the stage the engine ran second is the stage the pass commit named.
@@ -393,7 +450,8 @@ The decision:
 - `TaskRun.handle(RunCommand)` is pure and returns one `RunChange`: `Applied(TaskRun)`,
   `Unchanged(TaskRun)` for an `End` the run already records, `StillAsked(DecisionNeeded)`, or
   `Refused(RunRefusal)`. `RunRefusal` names why: no outcome to consume, not at that gate, the
-  outcome is no escalation, an outcome is recorded.
+  outcome is no escalation, an outcome is recorded, a reply at a gate. The fifth was added on
+  2026-12-19 (the state table's note).
 - The port becomes `createTask` as it is and `RunChange apply(String taskId, RunCommand command)`.
   `confirmTerminalWrite` and `finishCleanup` of `TaskLifecycleStore` stay: they are steps of the
   delivery sequence, and no row of the state table names them.
@@ -404,8 +462,10 @@ The decision:
   compare-and-swap of the ref transaction. A decision made on a commit another writer has since
   replaced never lands, because the transaction holds the commit the decision was read from.
 - The domain port `DecisionRound.record(String taskId, Decision decision, TaskState reset)`
-  becomes `TaskState record(String taskId, Decision decision)`, and `DecisionTransition.acted`
-  continues from the state it returns.
+  becomes `TaskRun record(String taskId, Decision decision)` (amended 2026-12-19, D23). It
+  returns the run the write applied. `DecisionTransition.acted` continues from the context and
+  the state of that run. It no longer calls `decided()`, and it no longer appends the decision
+  to the context itself. A run with no task branch answers through the same port (D23).
 - A run is built from what a load already holds, by the record's own constructor and no rule:
   `TaskRecord` (`app.port.git`) gains `TaskRun run(TaskState state)`, and `ResumedBranch` gains
   the same method over its own accessors. `LifecycleWrite` and `BranchTipFactsReader` use the
@@ -492,7 +552,7 @@ human.
   `InProgress`, as it does today (NFR-R1, NFR-O1). The decision and resume transitions empty
   the list, so "no round recorded" and "no round of the current visit" are one fact where
   `Answered` is judged. *Alternative rejected:* `InProgress` only for a round of the current
-  visit. A task that passed a stage would then be shown as `Created` in `gnomish tasks`, and
+  visit. A task that passed a stage would then be shown as `Created` in the list of `gnomish status`, and
   two kill windows would change their shape.
 - The scenario "No shape name collides with a domain type" keeps its two promises about run
   states: a run whose escalation waits is `Parked`, never `Escalated`, and a run a decision
@@ -507,11 +567,34 @@ human.
 - `BranchShape` keeps its name and its meaning in `docs/adr/0003-crash-consistency.md`: what a
   pickup finds, with one recovery owner. Its variants are the six reasons, `Delivered`, and
   `Run(RunState)`. The names of the run states are the words the specs and the operator already
-  use, so no reader of `gnomish tasks` learns a new word but `Aborted`.
+  use, so no reader of the list of `gnomish status` learns a new word but `Aborted`.
 - `BranchTipFacts` carries `Optional<TaskRun> run` in place of its four content facts.
   `BranchTipFactsReader` builds the run through `StateJsonMapper.fromDto` and
   `TaskJsonMapper.fromDto`, the parse a resume uses (crash-consistency item 14). A tip with
-  `task.json` and no `state.json` stays `Run(Created)`, decided in the classifier.
+  `task.json` and no `state.json` stays `Run(Created)`, decided in the classifier, when its
+  `task.json` records no outcome.
+- A tip whose `task.json` records an outcome and that carries no `state.json` is `Unknown`, with
+  the diagnosis "task.json records an outcome without state.json" (amended 2026-12-20, found by
+  task 12.1). No run can be built without a state, so the classifier cannot ask a run here.
+  `BranchTipFacts` carries one more fact for it, `taskRecordsOutcome`, which the reader takes
+  from the parsed task record, and the classifier decides. No writer of this format makes such
+  a tip. The birth lands both files in one commit on both media (`GitTaskRepository.createTask`,
+  `GitObjectsTaskRepository.createTask` through `putTaskAndState`). Every later commit keeps or
+  rewrites `state.json`, and the cleanup removes both. A lifecycle event is refused when the
+  registered commit has no `state.json`, since `apply` reads the state as required on both
+  media (`RequiredTaskState.atRegisterOf`, `TaskLifecycleCommitWriter.readCommittedState`). The
+  writers that did leave an outcome beside no state predate the STARTED state of
+  `harden-task-branch-contract`, and their `task.json` is of version 1, which the version gate
+  answers first as `UnsupportedVersion` (D3). So no kill window freezes this tip, and NFR-R1
+  holds. *Alternative zero:* no rule, the tip reads `Run(Created)`. A task whose record says it
+  was escalated or completed would then run its first stage again, a wrong result with no word.
+  *Alternative rejected:* keep the old answers `Parked` and `CompletedUncleaned` through a
+  second rule about outcomes in the classifier. That is the second owner D19 removes, and the
+  return of such a parked task would fail in `apply`, which needs the state, and be counted as
+  a crash of the instance. `Unknown` parks it once with its diagnosis.
+- Parsed envelopes with no run built from them are `Unknown` too ("task.json and state.json
+  parsed without a task run"). The reader never produces these facts. The arm exists so that
+  the classification is total over every value of `BranchTipFacts`.
   Today the reader stops at the wire documents (`StateJsonMapper.readDto`,
   `TaskJsonMapper.readDto`) and takes four facts from them. The full parse is stricter: a file
   that reads as a document and fails the mapping to the domain, an unknown word in a round
@@ -527,6 +610,14 @@ human.
   <commit>".
 - `TakeLoadedBranchRoutes.route` switches over the run state with no `default`. The mark of an
   owed tracker write stays a fact of the run that the arms read; it is no state.
+  One route differs from the ordered chain it replaces (confirmed 2026-12-20, task 12.2). A
+  `Completed` outcome recorded at a gate now takes the gate's route, which records the park
+  again and waits for the approval. The chain tested `Completed` first and finished the task
+  past its gate, while the classifier already answered `AwaitingApproval` for the same tip
+  (the scenario "A gate classifies by its position, not by the park"). The engine reports
+  `Completed` only at the pipeline end, so no writer makes this tip. The route now agrees
+  with the classifier and with crash-consistency item 12: nothing is delivered past a gate
+  without its approval.
 
 *Alternative rejected:* keep the thirteen names in one flat type and only compute them from the
 run. The reader that wants a run state still names seven shapes that are not one. *Alternative
@@ -732,8 +823,10 @@ The decision. The operator is a third actor, present on every host, and acts thr
   removed, so the order running, stopped, disposed holds here too. The condition is read again
   for each box at the moment it is removed, so a box that started after the listing is skipped
   like any running box.
-- An object that carries the ownership label and no full stamp is listed as unrecognized and is
-  removed only under `--all`, by its own name, as the sweep removes it.
+- An object that carries the ownership label and is no object of a box is listed as
+  unrecognized. A scope covers it by the project identity and the task key its labels carry, and
+  an object with no project identity is removed only under `--all`. It is removed by its own
+  name, as the sweep removes it.
 - Before a guard is removed it is read, and what it held is reported in one coded warning. That
   is the rule the sweep already follows and its owner, `SweptGuardRead`. The command reads no
   task branch, as the sweep reads none.
@@ -748,8 +841,9 @@ The decision. The operator is a third actor, present on every host, and acts thr
   left.
 - Exit codes: 0 when every box in scope is gone, when the scope matched nothing, and for a dry
   run; 2 for a usage error; 8 for a container runtime that cannot be reached; 4 when an object
-  was left. Code 4 is free: the `cli/manual-run` capability retired it and keeps it for a tool
-  failure.
+  was left. The `cli/manual-run` capability retired code 4 and forbade returning it, with a note
+  that a later tool failure may fill it. This change fills it, so its delta modifies that
+  requirement: code 4 is a `boxes rm` that left an object, and no run returns it.
 - The command touches no task branch and no tracker. A later resume of a task whose box was
   removed starts from the branch, as after the aged reaper.
 
@@ -769,6 +863,108 @@ Remnant to Disposed, and Orphaned or Running to Kept and then to Disposed under
 `--include-running`. The ADR's "Never" clause forbids a round box to go from Running straight to
 Disposed, with `--discard-work` as its one exception. The command adds no second exception: it
 stops the box first.
+
+As built by task 13.2, and what its review changes (recorded 2026-12-20):
+
+- The inventory reads the host through `KeptBoxes.survey()`, which lists every factory object
+  with its labels and fails when the runtime does not answer. `KeptBoxes.find` stays for the
+  removal, which finds a running box by its stamp to stop it.
+- A task key that boxes of more than one project carry, given with no project, is refused by
+  `preview` and `remove` with `BoxScopeAmbiguousException`, which names the projects. The
+  listing shows the boxes of every project, since the rows name them.
+- The guard warning keeps its code `[GF221]` and names who removed the guard: the sweep or the
+  operator's removal.
+- `BoxSelection`, `InventoriedBox` and `BoxGrouping` are final classes and no records. PIT
+  cannot redefine a record's methods in place (`testing.md`, the JVMTI limit), and a class
+  needs no exemption.
+- **Whether an object is still there has one owner, and it answers "gone" only from an answer
+  of the runtime.** `SandboxLifecycleActions.stillExists` reads `inspect` and takes every
+  failure for "not there". Three readers rest on it. `BoxReading.container` reads a container
+  whose state it could not read as a remnant when that read fails too, and the removal then
+  takes it with `rm -f` while it may run, which is the second exception to the ADR's "Never"
+  clause that this decision refuses. `BoxRemoval.stillThere` reports an unrecognized object as
+  removed when the runtime did not answer, against D22. `SandboxLifecycleDecision.skipUnreadable`
+  gives an object no verdict when the runtime is down. So the owner answers from a listing by
+  the object's name, as `KeptBoxes.remaining` judges a box: a listing the runtime did not
+  answer means the object is still there. A container whose state cannot be read then counts
+  as running unless the runtime answered that it is gone. *Alternative rejected:* read the
+  word "No such object" in the error text of `inspect`. That is a second parser of the
+  runtime's prose, and the listing already has an answer with no words in it.
+- **A stamped object that is no object of a box goes with its stamp.** A helper or a probe a
+  killed process left carries a project identity and a task key. The first build listed it as
+  unrecognized and removed it only with the whole host. An operator who clears one abandoned
+  project would then have to remove every project's boxes to take that project's helper,
+  against UX5. So a scope covers such an object by the project identity and the task key its
+  labels carry, and it is removed by its own name. An object whose labels carry no project
+  identity in the label grammar goes only with the whole host, as before.
+- **Code 4 is filled through the requirement that retired it (review of task 13.3).** The first
+  text of this decision called code 4 free. The main spec said "Code 4 is retired and SHALL NOT
+  be returned", in the requirement that lists the codes of every command, so the premise was
+  wrong. The removal that left an object is a failure of the tool, so its code belongs below
+  10, and 4 is the only code below 10 that no command returns. The requirement's own note
+  foresaw a tool failure filling the gap. So the `cli/manual-run` delta modifies the
+  requirement and adds the scenario "Code 4 is a box removal that left an object". The scenario
+  "Retired code is never returned" keeps its title and its text: it speaks of a run, and
+  no run throws the exception of a removal that left an object. The one mapper returns 4 for
+  that exception alone (see "The exit code of a failure has one owner" below).
+  *Alternative zero:* no code of its own, exit 1. A script could then not tell objects left
+  from a crash of the tool, which UX5 asks for. *Alternative rejected:* a code of 10 or above,
+  such as 13. That family says the factory reached a legitimate outcome for a task, and a
+  script that tests `$? -ge 10` would read a failed removal as one.
+- **The exit code of a failure has one owner, one mapper (found by the final gate).** Spring
+  Boot hands the `ExitCodeExceptionMapper` beans to `ExitCodeGenerators`, which asks them in
+  the order the beans were registered and keeps the first code that is not 0. An `@Order` on a
+  mapper is not read, because Boot sorts its own wrappers, and they carry no order. The beans
+  come from a component scan, so the order is the alphabet of the class names. Four mappers
+  stood there: `BoxesLeftExitCodeMapper`, `RunExitCodeMapper`, `ServeExitCodeExceptionMapper`
+  and `TakeExitCodeExceptionMapper`. Three of them answered 1 for an exception they did not
+  claim, on the premise, written in three javadocs, that Boot keeps the highest code. So the
+  first mapper in the alphabet decided. The new mapper of this change came first and ended
+  every usage error and park of `run` with 1. `RunExitCodeMapper` comes before the mappers of
+  `take` and `serve`, so by a probe over Boot's real `ExitCodeGenerators` a
+  `TakeExitCodeException` that carries 10 ends the process with 1. That contradicts the
+  scenario "Escalation park exit" of `tracker/tracker-take`, and no spec on the packaged
+  application runs `take` to a code of 10 or above, so nothing was red. The probe is a
+  measurement and the packaged spec of task 14.3c is its confirmation.
+
+  So one mapper answers for every exception. `RunExitCodeMapper` gains the rows of the three
+  exceptions that carry a code: `TakeExitCodeException` and `ServeExitCodeException` give the
+  code they carry, and `BoxesLeftException` gives 4. `BoxesLeftExitCodeMapper`,
+  `TakeExitCodeExceptionMapper`, `ServeExitCodeExceptionMapper` and their base
+  `SingleExceptionExitCodeMapper` are deleted. With one bean no order exists to depend on. No
+  run returns 4, because only `boxes rm` throws `BoxesLeftException`.
+
+  | Mechanism | Owner | Consumers | Enforcement | Identity spec |
+  |---|---|---|---|---|
+  | Exception to exit code | `RunExitCodeMapper` | every command that ends by an exception: `run`, `take`, `serve`, `admit`, `boxes rm`, `status`, `usage`, `doctor`, `dashboard` | an architecture spec in `:bootstrap` that finds exactly one implementor of `ExitCodeExceptionMapper` under every `src/main` and asserts the scan reached the owner | a spec on the packaged application: `take` that parks an escalation exits 10 |
+
+  *Alternative zero:* no mapper at all, each exception implementing Boot's `ExitCodeGenerator`.
+  Boot asks the mappers first and falls back to the exception only on 0, so the one table that
+  the operator guide mirrors would be spread over fifteen exception classes. *Alternative
+  rejected:* keep four mappers, three answering 0 for what they do not claim and one falling
+  back to 1. It works, and it rests on a convention that the next mapper must know: the defect
+  just found is that convention broken twice. *Alternative rejected:* a follow-up change. This
+  change added the fourth mapper and met the defect at its own gate, and the fix deletes four
+  small classes.
+- **"Full stamp" is no longer the test of an unrecognized object.** The scenario "An
+  unrecognized object goes only with the whole host" said "no full stamp". After the second
+  correction above an object with a project identity and no role label goes with its project,
+  so the words no longer said what decides. What decides is the project identity in the label
+  grammar: a scope needs nothing else to place an object. The two scenarios now say "no project
+  identity" and "a project identity". This narrows the first scenario's WHEN on purpose, by
+  this review: the ownership label shows the object is the factory's, and the project label
+  shows whose it is, which is all the operator's consent to clear a project rests on.
+- **The command is answered with no project directory, after the Spring context starts.** It
+  takes `ConfigurationTarget` `NONE`, as `executor` does, and not the path of `VersionCommand`,
+  which answers before the context. It needs `factory.docker-command-timeout` and the log file
+  for the warnings `[GF221]` and `[GF224]`. It passes the minimum git version check as every
+  command but `doctor` does.
+- **The name of an object is parsed into a box in one place.** `KeptBoxes.find`,
+  `BoxGrouping.boxOf` and `SweptGuardRead.guardBox` each hold the list of the four prefixes and the same match of prefix,
+  key and minted suffix. The second consumer extracts the shared part
+  (`manual-sync-pairs.md`, the rule of two): one function beside `BoxName`,
+  `BoxObjectName.parse`, which all three call. The review named two holders and task 13.2a
+  found the third.
 
 A box whose task awaits a human is not marked in the inventory. Whether a task waits is known to
 its project's tracker, and the command reads none. What a mistaken removal costs is bounded: the
@@ -824,12 +1020,139 @@ The decision:
   since the host worktree implements it too. Inside the container adapter it delegates to the
   method that answers.
 
+As built by task 13.1 (recorded 2026-12-20):
+
+- A listing the runtime did not answer counts every object of that kind as left. `Gone` is
+  never answered without a listing that shows it.
+- The warning has one writer, `ContainerEnvironmentDisposal.disposeReporting`, and both callers
+  that report on their own plane go through it. Its code is `[GF224]`,
+  `OperatorEvent.BOX_DISPOSAL_LEFT_OBJECTS`.
+- The sweep takes the owner through the role interface `KeyDisposal`
+  (`List<Disposal> disposeEach(String environmentKey)`), in the owner's package, with
+  `ContainerEnvironmentDisposal` as its one implementation. The sweep's specs fake the disposal
+  and a record cannot be faked, so the seam is a role interface of the owning module
+  (`process-invariants.md`, the three clauses for where a dependency goes).
+- A key of which the sweep finds no box is a disposal that did not take, as a box that left an
+  object is. Before this change the sweep read the object back by its own name and reported
+  it disposed when the name no longer resolved. The cases behind an empty answer cannot be
+  told apart by the key: the runtime did not list, another process removed the box between
+  the sweep's read and its removal, or the object's name fits no box name of the key. The
+  verdict says no more than was done. Its cost is one verdict of a failed disposal for a box
+  another process removed in that window, and the next pass no longer lists the object.
+  *Alternative rejected:* read an answered, empty listing as gone. An object whose name fits
+  no box name of the key would then be reported as disposed on every pass while it stays.
+  *Alternative rejected:* keep the read by the object's own name for this case. With the
+  runtime down that read fails too, and a failed read was taken for "gone".
+
 *Rationale:* "disposed" was a report that could be false, the class
 `fix-untruthful-operator-reports` removed elsewhere. One owner of "is the box gone" also ends the
 second implementation the sweep kept for itself. *Alternative rejected:* raise the DEBUG line of
 a failed step to a warning. A repeated disposal fails its steps on objects already gone, which is
 the expected case, so the line would warn about nothing. *Alternative rejected:* leave it to the
 inventory to show remnants. The operator would learn of a failure only by looking.
+
+**D23. A run with no task branch keeps its task run in memory, and an event is applied there by
+the same rule (2026-12-19).** Driven by FR14 and G2. It answers the escalation of task 9.3.
+
+What the code does today, read on 2026-12-19. The in-place run (`gnomish run --mode=in-place`)
+records rounds in `InMemoryAttemptPersistence` and has no `TaskRepository`.
+`ManualRunDrive.driveInPlace` attaches no decision log, so `ExecutorAdapterSelector` (line 150)
+hands `ConsultRound` a `null` one, and `ConsultRound.record` then writes nothing. The run still
+continues after an arbiter's decision, because `DecisionTransition.acted` (line 161) computes
+`recorded.decided()` itself. `PaidSmokeDecisionArbiterSpec` pins that continuation. The class
+comment of `TaskRepository` says that the round port and the lifecycle port are implemented by the
+same adapter over the same medium. The in-place run implements the first port only, and the engine
+filled the gap with its own copy of the rule. D17 removes that copy, so the gap shows.
+
+The same shape elsewhere. The in-place run has one lifecycle event, the arbiter's decision. It has
+no return and no approval, because it has no resume (`cli/manual-run`, "Run mode"). Its end is the
+exit of the process and is recorded nowhere ("An in-place stop records nothing"). Every other run
+attaches a decision log over a git repository: `GitModeRunner`, `GitResumeContinuation`,
+`ContainerTerminalDrive`, `TakeEngineExecution` and `TakeContainerEngineExecution`. The spec
+doubles of `DecisionRound` have the same gap as the in-place run: they are told a decision and
+hold no state to answer from.
+
+The decision:
+
+- `LifecycleEvents` is a new role interface in `app.port` with the one method
+  `RunChange apply(String taskId, RunCommand command)` and the contract `apply` has today.
+  `TaskRepository` extends it and keeps `createTask`. The creation of a task takes a commit and a
+  base pin, which a run with no branch does not have, so the two halves are two roles.
+- `InMemoryLifecycleEvents` in `adapter.engine`, beside `InMemoryAttemptPersistence`, implements
+  the role for the in-place run. It is built once per run from the task context, the initial
+  state and the run's `InMemoryAttemptPersistence`. Together the two objects are the run's medium
+  in memory, as the two files are on a branch. `InMemoryAttemptPersistence` keeps the last state
+  the medium recorded, whichever port recorded it. `InMemoryLifecycleEvents` keeps the context,
+  the outcome, the last escalation and the mark.
+- `apply` in memory reads that last state (the initial state when nothing was recorded yet),
+  builds the `TaskRun`, and asks `handle`. For `Applied` it keeps the applied run, records its
+  state as the last state, and returns the answer. For `Unchanged` and `StillAsked` it keeps
+  nothing. A `Refused` is thrown and nothing is kept.
+- `LifecycleRefusal.of(String taskId, TaskRun run, RunRefusal refusal, RunCommand command)` in
+  `app.port`, beside the two exceptions, is the one owner of which exception a refusal becomes.
+  `LifecycleWrite` and `InMemoryLifecycleEvents` both throw through it. The catalogued WARN line
+  of a refused approval stays in `CheckpointApprovalCheck`, which `LifecycleWrite` calls before
+  it throws. The in-place run can meet no approval, so it writes no such line. A reply at
+  a gate is refused before the run reads its outcome, so the gate may record none:
+  `ResumedWriteRefusedException` then carries the outcome when one is recorded and the task
+  alone when none is.
+- `DecisionLog` takes a `LifecycleEvents` in place of a `TaskRepository`. Its `record` becomes
+  `TaskRun record(String taskId, Decision decision)`. It applies `ArbiterDecided` and switches
+  over the answer with no `default`. `Applied` posts the note and returns the run. `Unchanged`
+  and `StillAsked` cannot arise for this event and throw `IllegalStateException`.
+  `RunAssembly.withDecisionLog` takes a `LifecycleEvents` too.
+- `ConsultRound` holds a decision log that is never `null`, and its `record` returns what the
+  log returns. `ManualRunDrive.driveInPlace` attaches
+  `withDecisionLog(new InMemoryLifecycleEvents(...), AdvisoryNote.NONE)`. An assembly that
+  attached none gets `DecisionLog.unattached()`, a Local Default of `:application` whose `record`
+  throws `IllegalStateException`. That is a wiring fault, as a `record` on `NoArbiter` is, and
+  the engine ends the run as aborted with the line of `RoundFailures.decisionRecordFailed`.
+- The in-place run applies the arbiter's decision and no other event. Its end stays unrecorded,
+  because no reader of that record exists and the scenario "An in-place stop records nothing"
+  promises none.
+- The spec doubles of `DecisionRound` that have no task branch answer from one fixture in
+  `:test-fixtures`, `InMemoryTaskRun`. It is built from the spec's task context and its fake
+  attempt persistence, reads the last state that fake holds, asks `handle` and returns the
+  applied run. A double that works on a real task branch answers through the lifecycle write of
+  that branch, `TaskRepository.apply` with `ArbiterDecided`, because the branch is its medium
+  and a memory beside it would be a second record. No double scripts a state per spec, and none
+  calls `decided()`.
+- `InMemoryLifecycleEvents` is built for one task. An event that names another task is a wiring
+  fault, and `apply` throws `IllegalArgumentException` for it.
+
+Crash consistency. The decision adds no durable step. The memory of an in-place run ends with
+its process, and that run has no pickup. The branch media are unchanged.
+
+Locks. `InMemoryLifecycleEvents` takes no lock. An in-place run has one thread that writes, the
+thread the engine runs on, and no other process shares its memory.
+
+Enforcement. `LifecycleWriteBoundarySpec` scans the production Java of every module, comments
+stripped, for `.handle(` on a `TaskRun`. The files that match must be exactly `LifecycleWrite`
+and `InMemoryLifecycleEvents`, each asserted reached. The parameter type keeps the rest: the port
+returns a `TaskRun`, so the engine has no state of its own to continue from, and `decided()` is
+package-private after task 9.6. The identity spec is `InPlaceArbiterDecisionSpec` in
+`:bootstrap`. It drives an in-place run through the real assembly with an arbiter that decides,
+and asserts that the round after the decision ran in a visit opened `decided`, with the attempt
+counter reset and the decision in its context. `InMemoryLifecycleEventsSpec` in `:adapters`
+asserts, for each command, that the answer is the run's, that the next `apply` reads what the
+last one kept, and that a refusal throws and keeps nothing.
+
+*Alternative zero:* delete the mechanism. A port that returns nothing leaves the engine computing
+`decided()` itself, which is the second owner D12 removes. Ending an in-place run at an arbiter's
+decision removes the continuation `PaidSmokeDecisionArbiterSpec` pins, and nobody carries it.
+*Alternative rejected:* the engine asks `handle` on its own pair and the port stays write-only.
+On a branch the write would then decide a second time, and a check that the two answers agree is
+a guard that compares a value with its own re-read (`crash-consistency.md`, item 14).
+*Alternative rejected:* the port returns an optional state, and the engine falls back to
+`decided()` when it is empty. The old way survives inside `domain.engine` as an escape hatch,
+and the rule keeps two owners for one medium. *Alternative rejected:* defer task 9.3. The gap of
+the in-place run is the same in a later change, and task 9.6 would keep the `reset` parameter
+and `appendDecision` as survivors. *Alternative rejected:* an in-memory implementation of the
+whole `TaskRepository`. `createTask` takes an `ObjectId` and a `BasePin`, so the in-place run
+would have to invent both or the method would have to refuse. *Alternative rejected:* make
+`DecisionLog` the seam, with one form per medium. The in-memory form would ask `handle` from
+`:application`, outside any write of a medium, and the next event a run without a branch needs
+would add a second seam of the same kind.
 
 ## Risks / Trade-offs
 
@@ -839,6 +1162,9 @@ inventory to show remnants. The operator would learn of a failure only by lookin
   files of the legacy scenarios become the version 1 branch of the migration spec.
 - The three transitions become package-private, and Groovy specs ignore that → a spec in another
   module builds the expected state through `TaskRun.handle`, never through the transition.
+- The engine continues from the context the write returns, not from its own (D23) → on a branch
+  that context is parsed from `task.json`. `TaskContext` has four fields and all four are in the
+  document, and a resumed run already works from the parsed context.
 - The port changes under about twenty-five call sites and many spec doubles → group 9 adds
   `apply` beside the old methods and moves one command at a time, so every task leaves the build
   green, and deletes the old methods last.
@@ -869,7 +1195,30 @@ An operator finishes the tasks in flight before the upgrade, or restarts them af
 steps of `docs/releases/v0.2.0.md`. An instance of release 0.1.0 and an instance of this release
 do not share a task: each refuses the other's branch by its version. This change adds no durable
 step. It moves one, in the container medium: the kept box of a parked task is settled after the
-commit that continues the task, and no longer before it (D20). `gnomish tasks` and
+commit that continues the task, and no longer before it (D20). The list of `gnomish status` and
 `gnomish status` print `Aborted` where they printed `Parked` for a task whose run was aborted.
 
 **Requirement map.** D1, D2: FR1, FR2. D3: FR4, NFR-R2, G6. D4: FR3. D5: FR5, FR8. D6: FR6. D7: FR7. D8: FR9, FR11, G5. D10: FR10. D15: FR13. D16: FR12, UX3. D17: FR14, G2. D18: NFR-R1. D20: FR17, NFR-R3, G9. D21: FR18, FR19, FR20, FR22, UX5, G10. D22: FR21, G10. D19: FR15, FR16. D11 to D14 serve every requirement.
+
+**D24. The change takes a breaking bump of the plugin API, 0.21.0 to 0.22.0 (2026-12-20).**
+Driven by FR13 and by the final gate of task 14.4. `:gnomish-plugin-api` exposes `:domain` as
+`api`, so a plugin compiles against the domain types, and `japicmpApiGate` compares them with
+`compat-baseline/`. The first text of this change said the module gets one javadoc. That missed
+what the gate reports: `TaskState` lost `advanceTo`, `approveGate`, `atStageStart`,
+`recordPassAndAdvance`, `resetAttempts` and two constructors (D1, D12, task 11.5). Six variants
+of `BranchShape` gave way to `BranchShape.Run` (D19). `BranchTipFacts` carries the task run, and
+`RecordedTerminal` is removed (D19). `DecisionRound.record` returns the `TaskRun` (D17, D23).
+
+Each of these removals is what the change exists for: the escape hatches of the run state must
+not stay reachable, by the factory or by a plugin (`implementation.md`, item 3). So the version
+moves to 0.22.0, `compat-baseline/` is regenerated by `updateApiCompatibilityBaseline` in this
+change, and `gnomish-plugin-api/README.md`, "Versioning", gains the row of 0.22.0, the twentieth
+breaking move. That is the module's own policy for a break below 1.0, stated in its build file,
+and `docs/adr/0025-breaking-changes-below-1-0.md` covers it.
+
+*Alternative zero:* take the domain types of the run off the published surface, so that no bump
+is owed. The ports of the plugin API are typed in `:domain` values, which is why the edge is
+`api`; separating the run's types from them is a module split of its own and no part of this
+change. *Alternative rejected:* keep the removed methods as deprecated delegates until 1.0. A
+delegate of `advanceTo` is the method that accepts an arbitrary position, and keeping it keeps
+the defect M1 measures.

@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 import java.nio.file.Path
@@ -29,21 +30,21 @@ class DeliveredBranchPassSpec extends DeliveredBranchPassWorld {
 
         then:
         1 * branches.list(CLONE_DIR) >> [
-            row('PROJ-1', new BranchShape.CompletedUncleaned())
+            row('PROJ-1', new BranchShape.Run(new RunState.CompletedUncleaned()))
         ]
 
         then:
         1 * branches.locate(CLONE_DIR, 'PROJ-1') >> local('PROJ-1')
 
         then:
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1', local('PROJ-1')) >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1', local('PROJ-1')) >> new BranchShape.Run(new RunState.CompletedUncleaned())
 
         then:
         1 * tracker.fetchTask(new TaskRef('PROJ-1')) >> finished('PROJ-1')
 
         then:
         1 * branches.adopt(CLONE_DIR, 'PROJ-1', local('PROJ-1')) >> new BranchAdoption.AlreadyLocal('PROJ-1')
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * store.finishCleanup('PROJ-1')
         1 * disposal.dispose('PROJ-1')
         0 * tracker._
@@ -55,10 +56,10 @@ class DeliveredBranchPassSpec extends DeliveredBranchPassWorld {
 
         then:
         1 * branches.list(CLONE_DIR) >> [
-            row('PROJ-1', new BranchShape.CompletedUncleaned())
+            row('PROJ-1', new BranchShape.Run(new RunState.CompletedUncleaned()))
         ]
         1 * branches.locate(CLONE_DIR, 'PROJ-1') >> local('PROJ-1')
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1', _) >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1', _) >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * tracker.fetchTask(new TaskRef('PROJ-1')) >>
                 TrackerTaskFixtures.taskWith(new TaskRef('PROJ-1'), new TrackerTaskState.Ready())
         1 * branches.adopt(CLONE_DIR, 'PROJ-1', _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
@@ -73,7 +74,7 @@ class DeliveredBranchPassSpec extends DeliveredBranchPassWorld {
 
         then:
         1 * branches.list(CLONE_DIR) >> [
-            row('PROJ 1', new BranchShape.CompletedUncleaned())
+            row('PROJ 1', new BranchShape.Run(new RunState.CompletedUncleaned()))
         ]
         0 * branches.locate(_, _)
         0 * tracker._
@@ -90,14 +91,14 @@ class DeliveredBranchPassSpec extends DeliveredBranchPassWorld {
 
         then:
         1 * branches.list(CLONE_DIR) >> [
-            row('PROJ-1', new BranchShape.CompletedUncleaned()),
-            row('PROJ-2', new BranchShape.CompletedUncleaned()),
-            row('PROJ-3', new BranchShape.CompletedUncleaned())
+            row('PROJ-1', new BranchShape.Run(new RunState.CompletedUncleaned())),
+            row('PROJ-2', new BranchShape.Run(new RunState.CompletedUncleaned())),
+            row('PROJ-3', new BranchShape.Run(new RunState.CompletedUncleaned()))
         ]
         3 * branches.locate(CLONE_DIR, _) >> { Path dir, String taskId ->
             local(taskId)
         }
-        3 * branches.classifyShape(CLONE_DIR, _, _) >> new BranchShape.CompletedUncleaned()
+        3 * branches.classifyShape(CLONE_DIR, _, _) >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * tracker.fetchTask(new TaskRef('PROJ-1')) >> {
             throw new IllegalStateException('tracker down')
         }
@@ -106,7 +107,7 @@ class DeliveredBranchPassSpec extends DeliveredBranchPassWorld {
             throw new IllegalStateException('tracker still down')
         }
         1 * branches.adopt(CLONE_DIR, 'PROJ-2', _) >> new BranchAdoption.AlreadyLocal('PROJ-2')
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ-2') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ-2') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * store.finishCleanup('PROJ-2')
         1 * disposal.dispose('PROJ-2')
 

@@ -7,6 +7,8 @@ import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -88,11 +90,11 @@ final class DecisionKillPoints {
 
     /** The state a decision is reached from: a settled escalation park of {@code parked} with a reply waiting. */
     private static KillPointWorld escalated(KillPointWorld world, TaskState parked) {
-        world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(
+        world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(
                         parked, FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
                             UntrustedText.agent('a'),
                             UntrustedText.agent('b')
-                        ])), TrackerWrite.OWED)
+                        ]))), TrackerWrite.OWED))
         world.store.confirmTerminalWrite(world.taskId)
         world.trackerHarness.reply(world.ref, REPLY, Instant.parse('2026-01-01T00:00:00Z'))
         world
@@ -102,8 +104,7 @@ final class DecisionKillPoints {
         if (index == 0) {
             // the decision transition of the parked state, as TakeDecisionResume lands it (D6 of
             // model-task-run-aggregate): the commit opens the next visit, decided
-            world.store.appendDecision(
-                    world.taskId, new Decision(REPLY, null, null, null, DecisionScope.TASK), parked.decided())
+            world.store.apply(world.taskId, new RunCommand.ReturnWithReply(new Decision(REPLY, null, null, null, DecisionScope.TASK)))
         } else {
             world.tracker.acknowledgeDecision(world.ref, REPLY)
         }

@@ -5,6 +5,9 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.TipRelation
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -44,7 +47,7 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
         boolean killed = false
         try {
             new GitTaskRepository(killing, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-                    .recordOutcome(TASK, new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+                    .apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         } catch (KilledProcess ignored) {
             killed = true
         }
@@ -152,7 +155,7 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
         seedClone(tempDir, bare.toString(), peer, '--branch', 'main', '--single-branch')
 
         expect:
-        branches.classifyShape(peer, TASK) == new BranchShape.InProgress()
+        branches.classifyShape(peer, TASK) == new BranchShape.Run(new RunState.InProgress())
         registeredId(peer, TASK) == registeredId(cloneDir, TASK)
     }
 
@@ -179,7 +182,7 @@ class RegisterRelationSpec extends Specification implements RegisteredRoundFixtu
         seedClone(tempDir, bare.toString(), peer, '--branch', 'main', '--single-branch')
 
         expect:
-        branches.classifyShape(peer, TASK) == new BranchShape.InProgress()
+        branches.classifyShape(peer, TASK) == new BranchShape.Run(new RunState.InProgress())
         registeredId(peer, TASK) == registeredId(cloneDir, TASK)
     }
 }

@@ -25,10 +25,14 @@ import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.RunRefusal
+import com.github.oinsio.gnomish.domain.engine.RunState
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.VisitOpening
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -76,7 +80,7 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
 
     private static TaskState exhaustedAt(String stage) {
         def gated = CheckpointMechanicsFixtures.gatedAt(stage)
-        new TaskState(new Position.AtStage(stage), 1, gated.attempts(), gated.totals(), ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AtStage(stage), 1, gated.attempts(), gated.totals(), ExecutorVersions.none())
     }
 
     private static RecordedOutcome escalated() {
@@ -98,6 +102,66 @@ class TakeLoadedBranchRoutesSpec extends Specification implements RunChainFakes 
                 'base-commit',
                 pending,
                 BasePin.UNPINNED)
+    }
+
+    /** The first step a route takes, thrown by the mocked mechanics so the route is named and nothing else runs. */
+    static class RouteTaken extends RuntimeException {
+        RouteTaken(String route) {
+            super(route)
+        }
+    }
+
+    /** A recorded state no round has touched, in a visit a decision opened. */
+    private static TaskState answeredAt(String stage) {
+        new TaskState(new Position.AtStage(stage), new StageVisit(2, VisitOpening.DECIDED), 0, [], UsageSnapshot.EMPTY,
+        ExecutorVersions.none(), [], 0)
+    }
+
+    // FR15, FR16 of model-task-run-aggregate (design D19): the routes switch over the run state the
+    //     run answers, with no default arm, so a run state added later fails the build until the
+    //     pickup names it; each state is routed to its own first step
+    // Scenario: lifecycle/task-branch-contract / A pickup routes a readable run by its state with no catch-all
+    def "a run #expected.simpleName is routed to #step"() {
+        given:
+        mechanics.resumeWithoutDecision(*_) >> { throw new RouteTaken('run') }
+        mechanics.approveCheckpoint(*_) >> { throw new RouteTaken('approve') }
+        mechanics.resumeFrom(*_) >> { throw new RouteTaken('return') }
+        mechanics.deliveredCleanup(_) >> { throw new RouteTaken('finish') }
+        tracker.collectDecisions(_) >> { throw new RouteTaken('dialog') }
+
+        expect: 'the row stands in the state it names'
+        branch.run(recorded).runState().getClass() == expected
+
+        when:
+        route(branch, recorded)
+
+        then:
+        def taken = thrown(RouteTaken)
+        taken.message == step
+
+        where:
+        expected | branch | recorded || step
+        RunState.Created | bootstrap(null, false) | StartStates.at('build') || 'run'
+        RunState.InProgress | bootstrap(null, false) | exhaustedAt('build') || 'run'
+        RunState.Answered | bootstrap(null, false) | answeredAt('build') || 'run'
+        RunState.AwaitingApproval | bootstrap(paused(), false) | CheckpointMechanicsFixtures.gatedAt('build') || 'approve'
+        RunState.Parked | parkedOn(new EscalationReport.AttemptsExhausted(3)) | exhaustedAt('build') || 'dialog'
+        RunState.Aborted | bootstrap(new RecordedOutcome.Aborted('build#0', UntrustedText.subprocess('box died')), false) | exhaustedAt('build') || 'return'
+        RunState.CompletedUncleaned | bootstrap(new RecordedOutcome.Completed(), false) | exhaustedAt('build') || 'finish'
+    }
+
+    // FR15 of model-task-run-aggregate: the table above names every run state there is.
+    def "the routing table names every run state"() {
+        expect:
+        [
+            RunState.Created,
+            RunState.InProgress,
+            RunState.Answered,
+            RunState.AwaitingApproval,
+            RunState.Parked,
+            RunState.Aborted,
+            RunState.CompletedUncleaned
+        ] as Set == RunState.permittedSubclasses as Set
     }
 
     // FR10, D10, NFR-C1: a branch is an orphaned park to reconcile ONLY when the tracker-write marker

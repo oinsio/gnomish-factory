@@ -1,8 +1,8 @@
 package com.github.oinsio.gnomish.adapter.git.state;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.executorcontract.usagewire.ParticipantUsageDto;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -41,12 +41,13 @@ import org.jspecify.annotations.Nullable;
  * as an empty list, never as null.
  *
  * <p>{@code visit} is the number of the stage visit the round ran in (design D2, D3 of
- * model-task-run-aggregate). Additive under contract v1 and written only when not zero: absent in
- * every document written before the field existed and on a round no visit was stamped on, and an
- * absent field reads as zero.
+ * model-task-run-aggregate). Required since version 2 and written on every round: a round without
+ * it is refused while it is bound, with a {@link MalformedStateFileException} naming the document
+ * and the field, never read as a round of no visit (FR4 of model-task-run-aggregate). It is boxed so
+ * that the binder can hand an absent field over as {@code null} rather than as 0.
  *
  * <p>Implements FR3, FR4 of add-git-workflow; FR4 of fix-denial-report-attachment; FR10 of
- * make-checkpoint-gate-durable; FR14, FR15, FR16, FR21 of define-executor-contract; FR2 of
+ * make-checkpoint-gate-durable; FR14, FR15, FR16, FR21 of define-executor-contract; FR2, FR4 of
  * model-task-run-aggregate.
  *
  * @param taskId the task the round belongs to; required
@@ -62,7 +63,7 @@ import org.jspecify.annotations.Nullable;
  * @param usage the round's participant entries
  * @param stop the stop the round raised; {@code none} when it raised none or the document
  *     predates the field
- * @param visit the number of the stage visit the round ran in; omitted when zero
+ * @param visit the number of the stage visit the round ran in; required
  */
 public record StateAttemptDto(
         String taskId,
@@ -75,9 +76,17 @@ public record StateAttemptDto(
         List<StateDenialDto> denials,
         @JsonSetter(nulls = Nulls.AS_EMPTY) List<ParticipantUsageDto> usage,
         StateStopDto stop,
-        @JsonInclude(JsonInclude.Include.NON_DEFAULT) int visit) {
+        Integer visit) {
 
+    /**
+     * Normalizes the additive fields and refuses a round with no visit.
+     *
+     * @throws MalformedStateFileException if {@code visit} is absent
+     */
     public StateAttemptDto {
+        if (visit == null) {
+            throw new MalformedStateFileException(EnvelopePaths.STATE_FILE, "an attempt names no visit");
+        }
         denials = StateDenialMapper.absentAsEmpty(denials);
         stop = StateStopMapper.absentAsNone(stop);
     }

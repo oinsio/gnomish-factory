@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.PendingSubject
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.port.PendingTurn
 import com.github.oinsio.gnomish.pendingkey.PendingKey
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -90,7 +91,7 @@ class HostPendingRoundCommitSpec extends Specification implements HostSnapshotRo
         def found = new SnapshotTipCheck(runner, cloneDir).inspect(TASK).get()
 
         then: 'the shape is InProgress, the shape of the pending-round snapshot below'
-        atSnapshot == new BranchShape.InProgress()
+        atSnapshot == new BranchShape.Run(new RunState.InProgress())
         shape() == atSnapshot
 
         and: 'the recogniser names a pending round of the round\'s token, its chain from the register down'

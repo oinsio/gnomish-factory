@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskGit
 import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Files
 import java.nio.file.Path
@@ -127,11 +128,12 @@ class AdmitCommandSpec extends Specification {
 
         where:
         found | result | code | line
-        'a parked task, nothing above' | new OperatorAdmission.NothingAbove(new BranchShape.Parked(), R, new Delivery.Delivered()) | 15 | "no admission for task PROJ-1: it awaits a human (Parked) with nothing above its factory register ${R}; origin holds the pair"
-        'a task awaiting no human' | new OperatorAdmission.NotAwaiting(new BranchShape.InProgress()) | 15 | 'no admission for task PROJ-1: it awaits no human — its branch classifies as InProgress; an admission closes only commits pushed onto the branch of a task that awaits a human'
+        'a parked task, nothing above' | new OperatorAdmission.NothingAbove(new BranchShape.Run(new RunState.Parked()), R, new Delivery.Delivered()) | 15 | "no admission for task PROJ-1: it awaits a human (Parked) with nothing above its factory register ${R}; origin holds the pair"
+        'an aborted task, nothing above' | new OperatorAdmission.NothingAbove(new BranchShape.Run(new RunState.Aborted()), R, new Delivery.Delivered()) | 15 | "no admission for task PROJ-1: its run was aborted (Aborted) with nothing above its factory register ${R}; origin holds the pair"
+        'a task awaiting no human' | new OperatorAdmission.NotAwaiting(new BranchShape.Run(new RunState.InProgress())) | 15 | 'no admission for task PROJ-1: it awaits no human — its branch classifies as InProgress; an admission closes only commits pushed onto the branch of a task that awaits a human'
         'a range that fails' | new OperatorAdmission.RangeRefused(R, T, UntrustedText.factory("commit ${T} has a second parent")) | 15 | "no admission for task PROJ-1: commit ${T} has a second parent; nothing moved — remove the range from origin's branch (git push --force-with-lease=gnomish/PROJ-1:${T} origin ${R}:gnomish/PROJ-1) and push the edits again as ordinary commits"
         'an undelivered admission' | new OperatorAdmission.Admitted(R, T, A, new Delivery.Undelivered(UntrustedText.factory('rejected'))) | 16 | 'the push to origin did not land (rejected) — nothing was forced; run `gnomish admit PROJ-1` again to deliver it'
-        'an undelivered rerun' | new OperatorAdmission.NothingAbove(new BranchShape.AwaitingApproval(), R, new Delivery.Undelivered(UntrustedText.factory('rejected'))) | 16 | 'it awaits a human (AwaitingApproval)'
+        'an undelivered rerun' | new OperatorAdmission.NothingAbove(new BranchShape.Run(new RunState.AwaitingApproval()), R, new Delivery.Undelivered(UntrustedText.factory('rejected'))) | 16 | 'it awaits a human (AwaitingApproval)'
     }
 
     def "FR22: #why is a usage error raised before anything is read"() {

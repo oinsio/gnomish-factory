@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.RunOrder
 import com.github.oinsio.gnomish.app.TakeOrder
 import com.github.oinsio.gnomish.app.branch.BranchQuarantineException
+import com.github.oinsio.gnomish.app.branch.BranchQuarantineReport
 import com.github.oinsio.gnomish.app.port.git.SampleBoundaryViolation
 import com.github.oinsio.gnomish.app.port.tracker.*
 import com.github.oinsio.gnomish.domain.branch.BranchShape
@@ -99,6 +100,31 @@ class TakeQuarantineParkSpec extends Specification {
         event != null
         event.level == Level.ERROR
         event.formattedMessage.contains('PROJ-1')
+
+        cleanup:
+        logs.detach()
+    }
+
+    // UX2 of model-task-run-aggregate (design D3 as amended 2026-12-20): a delivered task whose
+    //     record cannot be read parks once with the report's delivered form, and no abort.
+    def "UX2: a delivered task whose record cannot be read parks INFRA with the delivered report and records no abort"() {
+        given:
+        def facts = AbortFacts.none()
+        def shape = new BranchShape.UnsupportedVersion('task.json', 1, 2)
+        def logs = LogCaptureSupport.attach(TakeQuarantinePark)
+
+        when:
+        def result = park.onQuarantine(order(claimedTask(facts)), BranchQuarantineException.ofDeliveredRecord('PROJ-1', shape))
+
+        then: 'the park carries the delivered form, word for word'
+        1 * tracker.park(REF, ParkReason.INFRA, BranchQuarantineReport.ofDelivered('PROJ-1', shape, facts))
+        0 * tracker.recordAbort(*_)
+        (result as TakeResult.AwaitingHuman).report() == BranchQuarantineReport.ofDelivered('PROJ-1', shape, facts)
+
+        and: 'through the same coded ERROR'
+        logs.list.any {
+            it.formattedMessage.startsWith(OperatorEvent.TASK_QUARANTINED.head()) && it.level == Level.ERROR
+        }
 
         cleanup:
         logs.detach()

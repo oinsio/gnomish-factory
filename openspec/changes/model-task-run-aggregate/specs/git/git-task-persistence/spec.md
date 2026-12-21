@@ -132,8 +132,12 @@ what an event changes.
 - **THEN** the branch classifies as `UnsupportedVersion`, the task parks once with a diagnosis naming the file and the version, and no round runs
 
 #### Scenario: A delivered branch of release 0.1.0 stays Delivered
-- **WHEN** a pickup or `gnomish tasks` meets a branch written by release 0.1.0 whose register names its cleanup commit
-- **THEN** the shape is `Delivered`, the task is not parked, and no commit lands
+- **WHEN** a branch written by release 0.1.0 whose register names its cleanup commit is classified, by a pickup or by `gnomish status`
+- **THEN** the shape is `Delivered`, and no commit lands
+
+#### Scenario: A delivered task whose record cannot be read parks once
+- **WHEN** a pickup claims a task whose branch is `Delivered`, whose finish never reached the tracker, and whose completed commit carries a state file of an unsupported version or one that cannot be read
+- **THEN** the task parks once with a report that says it was delivered and names the file and the fault, no abort is counted, no round runs and no commit lands
 
 #### Scenario: The steps of the release notes restart a refused task
 - **WHEN** an operator applies to a refused version 1 branch the steps `docs/releases/v0.2.0.md` gives, and a pickup claims the task

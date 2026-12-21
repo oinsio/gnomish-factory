@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
 import com.github.oinsio.gnomish.domain.pipeline.StageDefinition
@@ -24,7 +25,7 @@ class DecisionCapSpec extends DecisionTransitionSpecBase {
     }
 
     static TaskState consultedAlready(int consults) {
-        new TaskState(new Position.AtStage('plan'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], consults)
+        StartStates.inFirstVisit(new Position.AtStage('plan'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], consults)
     }
 
     // NFR-C1, FR6: a request arriving with the cap spent parks with no consult, the cap and the history named

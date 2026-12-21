@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.git.state
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -27,7 +28,7 @@ class StatePositionWireSpec extends Specification {
 
     private static String write(Position position) {
         TaskStateJson.mapper().writeValueAsString(
-                StateJsonMapper.toDto(new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())))
+                StateJsonMapper.toDto(new TaskState(position, StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)))
     }
 
     // FR10: no hand-listed subset — every permitted subclass has a sample and comes back equal
@@ -67,13 +68,14 @@ class StatePositionWireSpec extends Specification {
         (Position.PipelineEnd) : 'pipelineEnd',
     ]
 
-    // FR10, D5: the gate is its own token carrying the stage, and the document stays version 1
-    def "a gate is written as awaitingApproval with its stage, at version 1"() {
+    // FR10, D5: the gate is its own token carrying the stage, in a document of the one version, 2
+    //     (FR4 of model-task-run-aggregate)
+    def "a gate is written as awaitingApproval with its stage, at version 2"() {
         when:
         def json = TaskStateJson.mapper().readTree(write(new Position.AwaitingApproval('release')))
 
         then:
-        json.get('version').asInt() == 1
+        json.get('version').asInt() == 2
         json.get('position').get('type').asText() == 'awaitingApproval'
         json.get('position').get('stage').asText() == 'release'
     }

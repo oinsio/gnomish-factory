@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import java.nio.file.Path
 import spock.lang.Specification
 
@@ -43,7 +44,7 @@ class DeliveredCleanupMediaSpec extends Specification {
         then:
         1 * storeGit.taskRepository(clone) >> store
         1 * worktrees.environmentDisposal(clone) >> disposal
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * store.finishCleanup('PROJ 1')
         1 * disposal.dispose('PROJ-1')
     }
@@ -58,7 +59,7 @@ class DeliveredCleanupMediaSpec extends Specification {
 
         then:
         1 * support.taskRepository() >> store
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * store.finishCleanup('PROJ 1')
 
         then:

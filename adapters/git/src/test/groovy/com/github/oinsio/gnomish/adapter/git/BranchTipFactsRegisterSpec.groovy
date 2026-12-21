@@ -13,7 +13,7 @@ import spock.lang.Specification
  */
 class BranchTipFactsRegisterSpec extends Specification {
 
-    private static final String TASK = '{"version":1,"taskId":"PROJ-1","title":"T","body":"B",' +
+    private static final String TASK = '{"version":2,"taskId":"PROJ-1","title":"T","body":"B",' +
     '"createdAt":"2026-07-18T09:00:00Z","baseCommit":"abc","decisions":[],"outcome":{"type":"completed"}}'
 
     private static BranchTipFactsReaderSpec.FixedTip source(TipRelation relation) {

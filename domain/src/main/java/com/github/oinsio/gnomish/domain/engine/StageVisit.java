@@ -7,19 +7,17 @@ package com.github.oinsio.gnomish.domain.engine;
  * which event began the visit. The transition that opens a visit sets both, in the state that
  * already carries the position.
  *
- * <p>The visit numbered 0 is {@link #UNRECORDED}: a state that records no visit, as a state file
- * written before the visit was recorded reads (design D3). Its opening is {@link
- * VisitOpening#UNRECORDED}, and every other visit's opening is one of the five events.
+ * <p>Every visit is recorded: its number is positive and its opening is one of the five events,
+ * never {@link VisitOpening#UNRECORDED}, which only the branch facts carry for an envelope that is
+ * absent or not readable (design D3; FR4, G6). So every state has the wire form the state mapper
+ * writes.
  *
  * <p>Implements FR1 of model-task-run-aggregate.
  *
- * @param number the visit number; 0 only for {@link #UNRECORDED}, otherwise positive
- * @param opening the event that began the visit; never null
+ * @param number the visit number; positive
+ * @param opening the event that began the visit; never null, never {@link VisitOpening#UNRECORDED}
  */
 public record StageVisit(int number, VisitOpening opening) {
-
-    /** The visit of a state that records none (design D3). */
-    public static final StageVisit UNRECORDED = new StageVisit(0, VisitOpening.UNRECORDED);
 
     public StageVisit {
         requireOpeningOfNumber(number, opening);
@@ -41,17 +39,16 @@ public record StageVisit(int number, VisitOpening opening) {
     }
 
     /**
-     * Refuses a negative number, and a number and opening of which only one says "unrecorded"; a
-     * static method, not inline, because PIT's record filter would exempt a guard in the canonical
-     * constructor from the mutation gate.
+     * Refuses a number that is not positive and the {@link VisitOpening#UNRECORDED} opening, which
+     * names no event; a static method, not inline, because PIT's record filter would exempt a guard
+     * in the canonical constructor from the mutation gate.
      */
     private static void requireOpeningOfNumber(int number, VisitOpening opening) {
-        if (number < 0) {
-            throw new IllegalArgumentException("StageVisit.number must not be negative");
+        if (number < 1) {
+            throw new IllegalArgumentException("StageVisit.number must be positive, got " + number);
         }
-        if ((number == 0) != (opening == VisitOpening.UNRECORDED)) {
-            throw new IllegalArgumentException(
-                    "StageVisit: only the visit numbered 0 is unrecorded, got " + number + " " + opening);
+        if (opening == VisitOpening.UNRECORDED) {
+            throw new IllegalArgumentException("StageVisit: a recorded visit names its opening event, got " + opening);
         }
     }
 }

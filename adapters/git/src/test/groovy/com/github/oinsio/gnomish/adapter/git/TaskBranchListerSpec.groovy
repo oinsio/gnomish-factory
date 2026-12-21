@@ -15,6 +15,10 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -82,7 +86,7 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
     private void createLocalTask(String taskId, String stage = 'implement', int attemptsUsed = 0) {
         createTaskAtHead(registeredClone, taskId)
         def worktree = worktreeFor(registeredClone, taskId)
-        def state = new TaskState(new Position.AtStage(stage), attemptsUsed, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = new TaskState(new Position.AtStage(stage), StageVisit.first(), attemptsUsed, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         def trace = new ToolTrace(new AttemptKey(taskId, stage, 0), [
             new ToolCall(0, 'bash', Instant.parse('2026-07-18T09:00:00Z'), Duration.ofMillis(100))
         ])
@@ -124,7 +128,7 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
     def "FR13: a task held at a gate is listed with the stage that passed"() {
         given:
         createTaskAtHead(registeredClone, 'PROJ-1')
-        def state = new TaskState(new Position.AwaitingApproval('release'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = new TaskState(new Position.AwaitingApproval('release'), StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         HostRoundPersistence.over(runner, worktreeFor(registeredClone, 'PROJ-1'), 'PROJ-1', ClaimEpochSource.NONE)
                 .persist('PROJ-1', RoundStates.withRound(state, new AttemptKey('PROJ-1', 'release', 0)),
                 new ToolTrace(new AttemptKey('PROJ-1', 'release', 0), []))
@@ -186,7 +190,7 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         def observer = register(observerClone)
         // BOTH also gets a local branch in the observer clone, at a further-along stage than origin.
         createTaskAtHead(observer, 'BOTH')
-        def state = new TaskState(new Position.AtStage('verify'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = new TaskState(new Position.AtStage('verify'), StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         HostRoundPersistence.over(runner, worktreeFor(observer, 'BOTH'), 'BOTH', ClaimEpochSource.NONE)
                 .persist('BOTH', RoundStates.withRound(state, new AttemptKey('BOTH', 'verify', 0)),
                 new ToolTrace(new AttemptKey('BOTH', 'verify', 0), [
@@ -291,14 +295,14 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         given: 'a delivered branch, a freshly created one, an in-flight one and a parked one'
         def repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
         createLocalTask('DELIVERED-1')
-        repository.recordOutcome('DELIVERED-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('DELIVERED-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('DELIVERED-1')
         registerTip(cloneDir, 'DELIVERED-1')
         createTaskAtHead(registeredClone, 'FRESH-1')
         createLocalTask('FLIGHT-1')
         recordRound('FLIGHT-1')
         createLocalTask('PARKED-1')
-        repository.recordOutcome('PARKED-1', new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.apply('PARKED-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         registerTip(cloneDir, 'PARKED-1')
 
         when:
@@ -309,9 +313,9 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         rows.size() == 4
         def byId = rows.collectEntries { [(it.taskId()): it] }
         byId['DELIVERED-1'].shape() instanceof BranchShape.Delivered
-        byId['FRESH-1'].shape() instanceof BranchShape.Created
-        byId['FLIGHT-1'].shape() instanceof BranchShape.InProgress
-        byId['PARKED-1'].shape() instanceof BranchShape.Parked
+        byId['FRESH-1'].shape() == new BranchShape.Run(new RunState.Created())
+        byId['FLIGHT-1'].shape() == new BranchShape.Run(new RunState.InProgress())
+        byId['PARKED-1'].shape() == new BranchShape.Run(new RunState.Parked())
 
         and: 'the in-flight row still carries its content facts'
         byId['FLIGHT-1'].attemptsUsed() == 1
@@ -339,10 +343,10 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         rows.size() == 3
         rows.find {
             it.taskId() == 'HEALTHY-1'
-        }.shape() instanceof BranchShape.InProgress
+        }.shape() == new BranchShape.Run(new RunState.InProgress())
         rows.find {
             it.taskId() == 'HEALTHY-2'
-        }.shape() instanceof BranchShape.InProgress
+        }.shape() == new BranchShape.Run(new RunState.InProgress())
 
         and: 'the bad branch is one row naming its shape, identified by its branch name'
         def broken = rows.find { it.shape() instanceof BranchShape.Corrupt }
@@ -367,7 +371,7 @@ class TaskBranchListerSpec extends Specification implements BareGitRepoFixture, 
         then:
         noExceptionThrown()
         rows.size() == 1
-        rows[0].shape() instanceof BranchShape.Created
+        rows[0].shape() == new BranchShape.Run(new RunState.Created())
         rows[0].taskId() == 'PRE-1'
         rows[0].stage() == null
         rows[0].attemptsUsed() == 0

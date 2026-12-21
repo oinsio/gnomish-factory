@@ -45,7 +45,7 @@ class LoggingEventListenerOutcomeSpec extends Specification {
     private static EngineEvent.AttemptFinished finished(String stage, int attempt, AttemptRecord.Result result,
             Position after, int stageAttempts) {
         def record = AttemptRecords.of(attempt, result, Instant.EPOCH, [], ExecutorUsage.none(), [], Stop.none())
-        def state = new TaskState(after, stageAttempts, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(after, stageAttempts, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def key = new AttemptKey(TASK_ID, stage, attempt)
         new EngineEvent.AttemptFinished(key, state, new ToolTrace(key, []))
     }

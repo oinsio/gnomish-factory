@@ -134,7 +134,7 @@ class DecisionCarryingResumeSpec extends Specification {
         def exhaustedPorts = new EnginePorts(CheckRouting.of(exhaustedExecutor, new ScriptedCheckRounds(), new ScriptedCheckRounds(), new ScriptedCheckRounds()),
                 new RecordingEventListener(), new InMemoryAttemptPersistence(), VirtualTimeEquipment.on(clock, sleeper), RoundIdentity.inPlace())
         def exhausted = new Engine().run(pipeline(stageDef), context,
-                new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), WORKSPACE, exhaustedPorts)
+                StartStates.inFirstVisit(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), WORKSPACE, exhaustedPorts)
 
         then: 'without the reset the engine escalates AttemptsExhausted and never executes'
         exhausted instanceof TaskOutcome.Escalated

@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.app.port.git.CurrentRound
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.fake.RoundStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
@@ -48,7 +49,7 @@ class PendingCommitRecognitionSpec extends Specification implements HostSnapshot
 
         then:
         registeredId(cloneDir, TASK) != snapshot
-        atSnapshot == new BranchShape.InProgress()
+        atSnapshot == new BranchShape.Run(new RunState.InProgress())
         atFirst == atSnapshot
         shape() == atSnapshot
     }

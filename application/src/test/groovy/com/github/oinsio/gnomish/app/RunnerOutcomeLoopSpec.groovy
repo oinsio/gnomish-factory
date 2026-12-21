@@ -98,7 +98,7 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
     // Scenario: cli/manual-run / A checkpoint ends the process with its resume command
     def "FR2: dispatch returns a Paused stop after printing the checkpoint line and the return path"() {
         given: 'a state already advanced past the passed stage'
-        def outcome = new TaskOutcome.Paused(new TaskState(new Position.AtStage('deploy'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, 'build')
+        def outcome = new TaskOutcome.Paused(StartStates.inFirstVisit(new Position.AtStage('deploy'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, 'build')
 
         expect:
         loop.dispatch(outcome, RETURN_PATH).is(outcome)
@@ -112,7 +112,7 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
     def "FR1: dispatch returns an Escalated stop after printing the report and the return path"() {
         given:
         def report = new EscalationReport.AttemptsExhausted(3)
-        def outcome = new TaskOutcome.Escalated(new TaskState(new Position.AtStage('build'), 3, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, report)
+        def outcome = new TaskOutcome.Escalated(StartStates.inFirstVisit(new Position.AtStage('build'), 3, [], UsageSnapshot.EMPTY, ExecutorVersions.none()), CONTEXT, report)
 
         expect:
         loop.dispatch(outcome, RETURN_PATH).is(outcome)
@@ -157,7 +157,7 @@ class RunnerOutcomeLoopSpec extends Specification implements StdoutCaptureFixtur
     // Scenario: cli/manual-run / Persistence failure is Aborted
     def "dispatch throws AbortedException carrying the full outcome after reporting it to stderr only"() {
         given: 'a burned-attempts state that never reached durable storage'
-        def unpersistedState = new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def unpersistedState = StartStates.inFirstVisit(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def outcome = new TaskOutcome.Aborted(unpersistedState, CONTEXT, new AttemptKey('task-1', 'build', 2), UntrustedText.subprocess('connection reset by peer'))
 
         and: 'stderr is captured for the duration of this test only'

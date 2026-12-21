@@ -139,4 +139,36 @@ class BranchQuarantineReportSpec extends Specification {
         report.contains("remove the commit the refusal names from origin's task branch")
         report.contains('`gnomish take PROJ-1 --discard-work`')
     }
+
+    // UX2 of model-task-run-aggregate (design D3 as amended 2026-12-20): a delivered task whose
+    // record cannot be read is told that it was delivered, that only its finish is owed, and why
+    // the factory cannot post it, with the attempts quoted and none spent.
+    def "UX2: the delivered form says the task was delivered, that only its finish is owed, and gives the diagnosis"() {
+        when:
+        def report = BranchQuarantineReport.ofDelivered('PROJ-1', new BranchShape.UnsupportedVersion('task.json', 1, 2), FACTS)
+
+        then:
+        report == 'Delivered task not finished: the task branch for PROJ-1 is delivered, and only its finish in the' +
+                ' tracker is owed, but the record of its completed commit classifies as task.json declaring version 1' +
+                ' where this factory supports 2, so the factory cannot post the finish from it. Neither the task branch' +
+                ' nor its factory register moved; retrying would read the same commit again, so the factory stops on' +
+                ' the first read instead of looping. Recovery attempts consumed so far: 4 (3 crashed runs, 1 failed' +
+                ' branch repairs); this quarantine spent none of them. Next: the work is delivered; close the task in' +
+                ' the tracker by hand.'
+    }
+
+    def "UX2: the delivered quarantine names the delivery and the file, and the ordinary one does not claim a delivery"() {
+        given:
+        def shape = new BranchShape.Corrupt('state.json: not a document')
+
+        expect:
+        with(BranchQuarantineException.ofDeliveredRecord('PROJ-1', shape)) {
+            delivered()
+            it.shape() == shape
+            message == 'the task branch for PROJ-1 is delivered, but the record of its completed commit classifies as' +
+                    ' corrupt content (state.json: not a document), so its finish in the tracker cannot be posted' +
+                    ' from it; a human has to close the task'
+        }
+        !new BranchQuarantineException('PROJ-1', shape).delivered()
+    }
 }

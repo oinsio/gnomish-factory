@@ -8,6 +8,7 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorRole
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.UsageCost
@@ -28,7 +29,7 @@ class TaskHistorySpec extends Specification {
     private static final RegisteredCommit REGISTERED = new RegisteredCommit('a' * 40)
 
     private static String taskJson(String baseCommit) {
-        '{"version":1,"taskId":"PROJ-1","title":"T","body":"B","createdAt":"2026-07-18T09:00:00Z",' +
+        '{"version":2,"taskId":"PROJ-1","title":"T","body":"B","createdAt":"2026-07-18T09:00:00Z",' +
                 '"baseCommit":"' + baseCommit + '","decisions":[]}'
     }
 
@@ -38,7 +39,7 @@ class TaskHistorySpec extends Specification {
     new UsageCost(new BigDecimal('0.25'), [:], true), 41, RoundToken.of('d' * 40))
 
     private static String stateJson(UsageSnapshot totals) {
-        def state = new TaskState(new Position.AtStage('build'), 0, [], totals, ExecutorVersions.none())
+        def state = new TaskState(new Position.AtStage('build'), StageVisit.first(), 0, [], totals, ExecutorVersions.none(), [], 0)
         TaskStateJson.mapper().writeValueAsString(StateJsonMapper.toDto(state))
     }
 

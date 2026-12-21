@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
@@ -65,7 +66,7 @@ abstract class HostResumeReplicationSpecBase extends Specification implements Ru
         branches.adopt(_, _, _) >> { Path clone, String taskId, BranchLocation location ->
             new BranchAdoption.AlreadyLocal(taskId)
         }
-        branches.classifyShape(_, _) >> new BranchShape.InProgress()
+        branches.classifyShape(_, _) >> new BranchShape.Run(new RunState.InProgress())
         worktrees.ensureWorktree(_, _) >> worktree
         worktrees.salvage(_) >> Stub(WorktreeSalvager)
         store.taskRepository(_) >> lifecycleStore
@@ -95,6 +96,6 @@ abstract class HostResumeReplicationSpecBase extends Specification implements Ru
     }
 
     TakeResult resume(TakeDispositionResume chain) {
-        chain.resumeExisting(takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+        chain.resumeExisting(takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
     }
 }

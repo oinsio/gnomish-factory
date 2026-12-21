@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.branch
 
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import spock.lang.Specification
 
 /**
@@ -15,12 +16,12 @@ class BranchShapeDiagnosisSpec extends Specification {
 
     private static final List<BranchShape> EVERY_SHAPE = [
         new BranchShape.Bare(),
-        new BranchShape.Created(),
-        new BranchShape.InProgress(),
-        new BranchShape.AwaitingApproval(),
-        new BranchShape.Parked(),
-        new BranchShape.Answered(),
-        new BranchShape.CompletedUncleaned(),
+        new BranchShape.Run(new RunState.Created()),
+        new BranchShape.Run(new RunState.InProgress()),
+        new BranchShape.Run(new RunState.AwaitingApproval()),
+        new BranchShape.Run(new RunState.Parked()),
+        new BranchShape.Run(new RunState.Answered()),
+        new BranchShape.Run(new RunState.CompletedUncleaned()),
         new BranchShape.Delivered(),
         new BranchShape.Corrupt('task.json: truncated'),
         new BranchShape.Unknown('state.json without task.json'),
@@ -54,12 +55,12 @@ class BranchShapeDiagnosisSpec extends Specification {
 
         where:
         shape << [
-            new BranchShape.Created(),
-            new BranchShape.InProgress(),
-            new BranchShape.AwaitingApproval(),
-            new BranchShape.Parked(),
-            new BranchShape.Answered(),
-            new BranchShape.CompletedUncleaned(),
+            new BranchShape.Run(new RunState.Created()),
+            new BranchShape.Run(new RunState.InProgress()),
+            new BranchShape.Run(new RunState.AwaitingApproval()),
+            new BranchShape.Run(new RunState.Parked()),
+            new BranchShape.Run(new RunState.Answered()),
+            new BranchShape.Run(new RunState.CompletedUncleaned()),
             new BranchShape.Delivered()
         ]
     }
@@ -78,12 +79,12 @@ class BranchShapeDiagnosisSpec extends Specification {
         new BranchShape.Unregistered('refs/gnomish-factory/PROJ-1', 'b' * 40) || true
         new BranchShape.ForeignRange('a' * 40, 'b' * 40) || true
         new BranchShape.Bare() || true
-        new BranchShape.Created() || false
-        new BranchShape.InProgress() || false
-        new BranchShape.AwaitingApproval() || false
-        new BranchShape.Parked() || false
-        new BranchShape.Answered() || false
-        new BranchShape.CompletedUncleaned() || false
+        new BranchShape.Run(new RunState.Created()) || false
+        new BranchShape.Run(new RunState.InProgress()) || false
+        new BranchShape.Run(new RunState.AwaitingApproval()) || false
+        new BranchShape.Run(new RunState.Parked()) || false
+        new BranchShape.Run(new RunState.Answered()) || false
+        new BranchShape.Run(new RunState.CompletedUncleaned()) || false
         new BranchShape.Delivered() || false
     }
 

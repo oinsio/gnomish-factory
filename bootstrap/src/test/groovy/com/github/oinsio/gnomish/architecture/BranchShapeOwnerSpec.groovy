@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.architecture
 
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.testsupport.RepoSourceTree
 import spock.lang.Specification
 
@@ -18,9 +19,10 @@ import spock.lang.Specification
  *       exists to classify ({@code Bare} for no branch, {@code Corrupt} for one git refused); the
  *       classifier itself is built only by the two tip readers. A reader that decided a shape from
  *       a file-presence check of its own would have to construct the shape, and fails here.
- *   <li><b>No silent default.</b> {@code BranchShape} is sealed over the thirteen names, and no
- *       production switch over it carries a {@code default} arm, so a fourteenth shape fails to
- *       compile in every handler until each names it.
+ *   <li><b>No silent default.</b> {@code BranchShape} is sealed over the eight names, and no
+ *       production switch over it carries a {@code default} arm, so a ninth shape fails to
+ *       compile in every handler until each names it. The same holds for {@code RunState}, sealed
+ *       over the seven run states a readable run carries (design D19 of model-task-run-aggregate).
  * </ul>
  *
  * <p>Comments are stripped ({@link RepoSourceTree#code}); every allowlisted file is asserted
@@ -53,10 +55,22 @@ class BranchShapeOwnerSpec extends Specification {
         APP + 'branch/BranchShapeDiagnosis.java',
         APP + 'branch/BranchRepairLog.java',
         APP + 'ClaimlessDeliveredCleanup.java',
+        GIT + 'GitOperatorAdmission.java',
     ]
 
+    /** The per-state handlers: every production switch over the run states (design D19 of model-task-run-aggregate). */
+    private static final List<String> RUN_STATE_HANDLERS = [
+        DOMAIN + 'BranchShape.java',
+        APP + 'TakeLoadedBranchRoutes.java',
+        APP + 'ClaimlessDeliveredCleanup.java',
+        GIT + 'GitOperatorAdmission.java',
+    ]
+
+    private static final String RUN_STATE_NAMES =
+    'Created|InProgress|Answered|AwaitingApproval|Parked|Aborted|CompletedUncleaned'
+
     private static final String SHAPE_NAMES =
-    'Bare|Created|InProgress|AwaitingApproval|Parked|Answered|CompletedUncleaned|Delivered|Unregistered|ForeignRange|UnsupportedVersion|Corrupt|Unknown'
+    'Bare|Run|Delivered|Unregistered|ForeignRange|UnsupportedVersion|Corrupt|Unknown'
 
     // FR2: a shape comes from the classifier's verdict, never from a reader's own file check
     // Scenario: lifecycle/task-branch-contract / No reader bypasses the classifier
@@ -78,8 +92,8 @@ class BranchShapeOwnerSpec extends Specification {
 
     // FR2: the closed set is sealed, and every handler names each shape — no catch-all arm
     // Scenario: lifecycle/task-branch-contract / New shape cannot be silently ignored
-    def "FR2: the shape set is sealed over thirteen names and no production switch over it has a default arm"() {
-        expect: 'sealed: a fourteenth shape must be declared in the one file, and the compiler then sees it'
+    def "FR2: the shape set is sealed over eight names and no production switch over it has a default arm"() {
+        expect: 'sealed: a ninth shape must be declared in the one file, and the compiler then sees it'
         BranchShape.isSealed()
         BranchShape.permittedSubclasses*.simpleName.sort() == SHAPE_NAMES.split(/\|/).toList().sort()
 
@@ -98,6 +112,27 @@ class BranchShapeOwnerSpec extends Specification {
         } == []
     }
 
+    // FR15, FR16 of model-task-run-aggregate (design D19): the run states are sealed, and every
+    //     production switch over them names each state with no catch-all arm
+    // Scenario: lifecycle/task-branch-contract / New shape cannot be silently ignored
+    def "the run state set is sealed over seven names and no production switch over it has a default arm"() {
+        expect:
+        RunState.isSealed()
+        RunState.permittedSubclasses*.simpleName.sort() == RUN_STATE_NAMES.split(/\|/).toList().sort()
+
+        when:
+        def sources = RepoSourceTree.productionSources()
+        def handlers = (filesWhere(sources) {
+            handlesRunStates(it)
+        } + [DOMAIN + 'BranchShape.java']).unique()
+
+        then:
+        handlers.containsAll(RUN_STATE_HANDLERS)
+        handlers.findAll {
+            hasDefaultArm(RepoSourceTree.code(RepoSourceTree.repoRoot().resolve(it).toFile()))
+        } == []
+    }
+
     // The detectors are the gate — a seeded spelling must be found, a mention must not
     def "the detector: #shape"() {
         expect:
@@ -105,12 +140,14 @@ class BranchShapeOwnerSpec extends Specification {
 
         where:
         shape | detector | line || detected
-        'a qualified shape construction' | 'construct' | 'return new BranchShape.Parked();' || true
+        'a qualified shape construction' | 'construct' | 'return new BranchShape.Run(state);' || true
         'a spaced construction' | 'construct' | 'return new  BranchShape . Corrupt (r);' || true
-        'a pattern match' | 'construct' | 'case BranchShape.Parked() -> x;' || false
+        'a pattern match' | 'construct' | 'case BranchShape.Run(RunState.Parked()) -> x;' || false
         'an instanceof' | 'construct' | 'if (s instanceof BranchShape.Bare) {}' || false
-        'a qualified case' | 'handle' | 'case BranchShape.Parked() -> x;' || true
-        'an unqualified case' | 'handle' | 'case Parked() -> x;' || false
+        'a qualified case' | 'handle' | 'case BranchShape.Run(RunState.Parked()) -> x;' || true
+        'an unqualified case' | 'handle' | 'case Run(RunState state) -> x;' || false
+        'a qualified run state' | 'run state' | 'case RunState.Aborted() -> x;' || true
+        'an unqualified run state' | 'run state' | 'case Aborted() -> x;' || false
         'a case of another type' | 'handle' | 'case HOST -> x;' || false
         'an arrow default' | 'default' | 'default -> throw new IllegalStateException();' || true
         'a colon default' | 'default' | 'default: return null;' || true
@@ -137,10 +174,16 @@ class BranchShapeOwnerSpec extends Specification {
         code =~ /case\s+BranchShape\s*\.\s*(${SHAPE_NAMES})\b/
     }
 
+    /** A switch arm naming a run state, qualified, inside a shape's pattern or on its own. */
+    private static boolean handlesRunStates(String code) {
+        code =~ /case\s+(BranchShape\s*\.\s*Run\s*\(\s*)?RunState\s*\.\s*(${RUN_STATE_NAMES})\b/
+    }
+
     private static boolean detect(String detector, String line) {
         switch (detector) {
             case 'construct': return constructsShape(line)
             case 'handle': return handlesShapes(line)
+            case 'run state': return handlesRunStates(line)
             default: return hasDefaultArm(line)
         }
     }

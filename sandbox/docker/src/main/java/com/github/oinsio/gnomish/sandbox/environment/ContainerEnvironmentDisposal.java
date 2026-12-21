@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.sandbox.environment;
 
 import com.github.oinsio.gnomish.app.serve.TaskEnvironmentDisposal;
+import com.github.oinsio.gnomish.operatorevent.OperatorEvent;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,15 +15,18 @@ import org.slf4j.LoggerFactory;
  * cleaner disposes container environments through the same seam it disposes host
  * worktrees through, with no live environment handle in hand.
  *
- * <p>Best-effort and idempotent, exactly like the port's own {@code dispose()}
- * (which delegates here): an already-gone object, or a runtime that is itself
- * down, is a no-op rather than an error, since a repeated or racing disposal for
- * the same key is expected. This is the single home of the three-object teardown
- * for both a box's own {@code dispose()} and the aged-environment sweep.
+ * <p>The one owner of "is the box gone" (design D22 of model-task-run-aggregate): every removal of a
+ * box answers a {@link Disposal}, judged by what the runtime lists for the box after the four
+ * removals ({@link KeptBoxes#remaining}), never by their exit codes. Each removal stays best-effort,
+ * so an object already gone, or a runtime that is down, stops no other step and throws nothing; a
+ * repeated or racing disposal of a box that is gone therefore answers {@link Disposal.Gone}. The
+ * INFO line {@code disposed} is written for that answer only. {@code BoxDisposalOwnerSpec} keeps the
+ * removal commands of a box in this file.
  *
- * <p>Implements FR11, NFR-R2 of add-sandbox-core; FR9 of harden-verification-integrity.
+ * <p>Implements FR11, NFR-R2 of add-sandbox-core; FR9 of harden-verification-integrity; FR21, G10 of
+ * model-task-run-aggregate.
  */
-record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironmentDisposal {
+record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironmentDisposal, KeyDisposal {
 
     private static final Logger log = LoggerFactory.getLogger(ContainerEnvironmentDisposal.class);
 
@@ -32,28 +36,55 @@ record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironment
     ContainerEnvironmentDisposal {}
 
     /**
-     * Removes the objects of the box {@code name} by their names — the port's own {@code
-     * dispose()} of an environment that created that box, {@link KeptBox#dispose}, and the sweep's
-     * removal of a key ({@link #dispose(String)}).
+     * Removes the objects of the box {@code name} by their names, then reads what the runtime still
+     * lists for it. The sweep's removal of a key ({@link #disposeEach}) and {@link #disposeReporting}
+     * answer through it.
      *
      * @param name the name of the box, minted at its creation; never null
+     * @return {@link Disposal.Gone} when the runtime lists no object of the box afterwards, otherwise
+     *     the objects still there; the caller reports a {@link Disposal.Left} on its own plane
      */
-    void dispose(BoxName name) {
+    Disposal dispose(BoxName name) {
         String key = name.environmentKey();
         bestEffort(key, "remove container", DockerCommands.removeContainer(FactoryDockerLabels.containerName(name)));
         // The guard goes before the network: a network with a live endpoint cannot be removed (FR7).
         bestEffort(key, "remove guard", GuardCommands.removeGuard(name));
         bestEffort(key, "remove volume", DockerCommands.removeVolume(FactoryDockerLabels.volumeName(name)));
         bestEffort(key, "remove network", DockerCommands.removeNetwork(FactoryDockerLabels.networkName(name)));
-        disposed(key);
+        List<String> left = new KeptBoxes(docker).remaining(name);
+        if (!left.isEmpty()) {
+            return new Disposal.Left(left);
+        }
+        // FR2 of harden-logging-observability: the disposal anchor, closing the lifecycle the
+        // creation anchor opened, written only when the box is gone (D22).
+        log.info("container environment {} disposed", key);
+        return Disposal.GONE;
+    }
+
+    /**
+     * Removes the box {@code name} and reports what it left in one coded warning naming the task key
+     * and the objects (FR21): the disposal of the environment's own box ({@code
+     * ContainerTaskExecutionEnvironment.dispose}) and of a kept box ({@link KeptBox#dispose}), whose
+     * answer no caller reads further. One site, so the two callers share one code.
+     *
+     * @param name the name of the box, minted at its creation; never null
+     */
+    void disposeReporting(BoxName name) {
+        if (dispose(name) instanceof Disposal.Left left) {
+            log.warn(
+                    OperatorEvent.BOX_DISPOSAL_LEFT_OBJECTS.head()
+                            + "the disposal of a box of task {} left {} in place; the sweep removes"
+                            + " what is left at its retention age",
+                    name.taskKey(),
+                    String.join(", ", left.objects()));
+        }
     }
 
     /**
      * Removes every box of the environment key, each found by its stamp and removed by its own
      * names ({@link KeptBoxes#find} over the key alone) — the sweep holds a key, never a
      * box's name (design D12 of harden-verification-integrity). A box found with only a volume or a
-     * network left (a remnant) is removed the same way. Each removed box logs its own disposal
-     * anchor; a key with no box left logs none, since nothing was disposed.
+     * network left (a remnant) is removed the same way.
      *
      * <p>The sweep's own removal (design D17 of fix-egress-denial-channel): its guards were read just
      * before, by {@code SweptGuardRead}, so each box is removed by its name here, not as a {@link
@@ -61,20 +92,17 @@ record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironment
      * D16; {@code GuardLogReadOwnerSpec}).
      */
     @Override
-    public void dispose(String environmentKey) {
-        new KeptBoxes(docker)
+    public List<Disposal> disposeEach(String environmentKey) {
+        return new KeptBoxes(docker)
                 .find(new StampSelector(environmentKey, null)).stream()
-                        .map(KeptBox::name)
-                        .forEach(this::dispose);
+                        .map(box -> dispose(box.name()))
+                        .toList();
     }
 
-    private static void disposed(String environmentKey) {
-        // FR2 of harden-logging-observability: the disposal anchor, closing the lifecycle the
-        // creation anchor opened. Logged unconditionally after the steps because disposal
-        // is best-effort by contract: the environment is gone as far as the factory is concerned
-        // whether or not every object went with it, and any step that did not is already named on
-        // its own line.
-        log.info("container environment {} disposed", environmentKey);
+    /** The port's form of {@link #disposeEach}: the serve seam takes no answer (design D22). */
+    @Override
+    public void dispose(String environmentKey) {
+        disposeEach(environmentKey);
     }
 
     /**
@@ -83,7 +111,7 @@ record ContainerEnvironmentDisposal(DockerCli docker) implements TaskEnvironment
      * operator can attribute. The line names both the step and the environment key, because "a
      * dispose step failed" without either is unactionable when a sweep is disposing many
      * environments at once. DEBUG, not WARN: a racing or repeated disposal for the same key is the
-     * expected case, and the leftover objects are picked up by the aged-environment sweep.
+     * expected case, and what the steps left is judged afterwards from the runtime's listing (D22).
      */
     private void bestEffort(String environmentKey, String step, List<String> argv) {
         try {

@@ -4,6 +4,8 @@ import com.github.oinsio.gnomish.app.RegisteredCloneFixture
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -41,7 +43,7 @@ class RequiredTaskJsonSpec extends Specification implements BareGitRepoFixture {
         runner.run(cloneDir, 'update-ref', 'refs/gnomish-factory/PROJ-9', 'HEAD')
 
         when:
-        repository.recordOutcome('PROJ-9', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-9', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
 
         then: 'the failure names the task, the path and the exit code'
         def e = thrown(GitTaskRepositoryException)

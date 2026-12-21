@@ -9,7 +9,9 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -90,9 +92,9 @@ class TaskStateHistorySpec extends Specification implements UsageHistoryFixture,
         def parked = StartStates.at('implement').recordQualityFailure(roundDenying('PROJ-2', 0, '3'), ExecutorVersions.none())
         persistRound('PROJ-2', parked, 'implement', 0)
         def repository = taskRepository()
-        repository.recordOutcome('PROJ-2', new TaskOutcome.Escalated(parked, FinalContextFixture.ANY,
-                new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
-        repository.resumeFrom('PROJ-2', parked.resumed())
+        repository.apply('PROJ-2', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(parked, FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.NONE))
+        repository.apply('PROJ-2', new RunCommand.ReturnWithoutReply())
         def tip = RefTipSource.at(runner, cloneDir, 'PROJ-2', TaskBranchRefs.head('PROJ-2'))
 
         expect: 'the tip alone no longer records it'
@@ -152,7 +154,7 @@ class TaskStateHistorySpec extends Specification implements UsageHistoryFixture,
         def failed = StartStates.at('implement').recordQualityFailure(roundDenying('PROJ-5', 0, '6'), ExecutorVersions.none())
         persistRound('PROJ-5', failed, 'implement', 0)
         def repository = taskRepository()
-        repository.recordOutcome('PROJ-5', new TaskOutcome.Completed(failed, FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-5', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(failed, FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('PROJ-5')
 
         when:

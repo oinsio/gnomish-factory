@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
@@ -22,8 +23,8 @@ class StateAttemptResultWireSpec extends Specification {
     private static StateJsonDto written(AttemptRecord.Result result) {
         def record = AttemptRecords.of(0, result, Instant.parse('2026-07-18T09:00:00Z'), [],
         ExecutorUsage.none(), [], Stop.none())
-        StateJsonMapper.toDto(new TaskState(new Position.AtStage('implement'), 0, [record],
-        UsageSnapshot.EMPTY, ExecutorVersions.none()))
+        StateJsonMapper.toDto(new TaskState(new Position.AtStage('implement'), StageVisit.first(), 0, [record],
+        UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0))
     }
 
     // FR3, D15: the state file's word is the owner's, over the whole constant set

@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
 
@@ -35,14 +36,14 @@ class DeliveredBranchPassForwardingSpec extends DeliveredBranchPassWorld {
         1 * branches.locate(CLONE_DIR, 'PROJ-1') >> tracking('PROJ-1')
 
         then: 'the tip is judged over that location, at the register it landed'
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1', tracking('PROJ-1')) >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1', tracking('PROJ-1')) >> new BranchShape.Run(new RunState.CompletedUncleaned())
 
         then: 'one tracker read confirms the finish'
         1 * tracker.fetchTask(new TaskRef('PROJ-1')) >> finished('PROJ-1')
 
         then: 'the branch is adopted over the same location, and the cleanup lands'
         1 * branches.adopt(CLONE_DIR, 'PROJ-1', tracking('PROJ-1')) >> new BranchAdoption.Adopted('PROJ-1')
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * store.finishCleanup('PROJ-1')
         1 * disposal.dispose('PROJ-1')
         0 * branches.locate(_, _)
@@ -73,8 +74,8 @@ class DeliveredBranchPassForwardingSpec extends DeliveredBranchPassWorld {
         then:
         1 * branches.list(CLONE_DIR) >> [
             row('PROJ-1', new BranchShape.Delivered()),
-            row('PROJ-2', new BranchShape.InProgress()),
-            row('PROJ-3', new BranchShape.Parked())
+            row('PROJ-2', new BranchShape.Run(new RunState.InProgress())),
+            row('PROJ-3', new BranchShape.Run(new RunState.Parked()))
         ]
         0 * branches.locate(_, _)
         0 * branches.classifyShape(*_)
@@ -109,9 +110,9 @@ class DeliveredBranchPassForwardingSpec extends DeliveredBranchPassWorld {
 
         where:
         shape << [
-            new BranchShape.Created(),
-            new BranchShape.InProgress(),
-            new BranchShape.Parked(),
+            new BranchShape.Run(new RunState.Created()),
+            new BranchShape.Run(new RunState.InProgress()),
+            new BranchShape.Run(new RunState.Parked()),
             new BranchShape.Bare(),
             new BranchShape.Unknown('diverged')
         ]

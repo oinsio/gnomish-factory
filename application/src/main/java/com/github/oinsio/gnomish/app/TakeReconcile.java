@@ -40,7 +40,8 @@ import org.jspecify.annotations.Nullable;
  * succeeded, so the tracker's current state is always {@code Working} held by this instance here and
  * says nothing about the park. The durable "tracker-write pending" marker on the branch ({@code
  * task.json}, {@link com.github.oinsio.gnomish.app.port.git.TaskLifecycleStore#confirmTerminalWrite})
- * says only that the park's <em>receipt</em> is owed: {@code recordOutcome} sets it when a park is
+ * says only that the park's <em>receipt</em> is owed: the outcome record (the {@code End} of the
+ * task run, {@code TaskRepository#apply}) sets it when a park is
  * recorded and clears it once the park write confirms, so a kill after the tracker write and before
  * the receipt leaves exactly the branch a write that never happened leaves. A set marker therefore
  * cannot by itself tell an orphaned park (the write never landed → the claim went stale → a reaper
@@ -121,7 +122,7 @@ final class TakeReconcile {
             return pauseExit.finish(pausedOutcome, branch.branchName(), order, retry, transition);
         }
         // The only remaining park kind is Escalated: resumeExisting calls deliverPark solely for an
-        // Escalated/Paused branch, and recordOutcome always records lastEscalation alongside an
+        // Escalated/Paused branch, and the outcome record always records lastEscalation alongside an
         // Escalated outcome — so the report is present. The instanceof pattern above already handles
         // a null outcome (it simply doesn't match), so no explicit null case is needed here.
         var escalated = new TaskOutcome.Escalated(
@@ -131,7 +132,7 @@ final class TakeReconcile {
 
     // PIT M4 documented exception: @DoNotMutate — the null branch is provably unreachable on the
     // deliverPark path (an Escalated branch always carries its escalation report; see
-    // TaskRepository#recordOutcome), so no unit test can drive report == null here; the non-null
+    // TaskRun#handle of an End), so no unit test can drive report == null here; the non-null
     // path is exercised by the deferred-park reconcile lifecycle spec. Isolated to its own method so
     // this defensive check has nowhere to hide as a false SURVIVED against the reconcile logic.
     @DoNotMutate

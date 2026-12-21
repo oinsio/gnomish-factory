@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker;
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTask;
 import com.github.oinsio.gnomish.app.project.RegisteredClone;
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
+import com.github.oinsio.gnomish.domain.engine.RunState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
 import java.nio.file.Path;
 import java.util.List;
@@ -149,17 +150,19 @@ public final class ClaimlessDeliveredCleanup {
         }
         BranchShape tip = branches.classifyShape(cloneDir, taskId, location);
         switch (tip) {
-            case BranchShape.CompletedUncleaned() -> clean(cloneDir, taskId, location, finishRead.get(), definition);
+            case BranchShape.Run(RunState.CompletedUncleaned()) ->
+                clean(cloneDir, taskId, location, finishRead.get(), definition);
             case BranchShape.Unregistered _ -> {
                 log.debug("delivered cleanup of {} left: still without its register after the locate", taskId);
                 return Optional.of(location);
             }
-            case BranchShape.Bare(),
-                    BranchShape.Created(),
-                    BranchShape.InProgress(),
-                    BranchShape.AwaitingApproval(),
-                    BranchShape.Parked(),
-                    BranchShape.Answered(),
+            case BranchShape.Run(RunState.Created()),
+                    BranchShape.Run(RunState.InProgress()),
+                    BranchShape.Run(RunState.Answered()),
+                    BranchShape.Run(RunState.AwaitingApproval()),
+                    BranchShape.Run(RunState.Parked()),
+                    BranchShape.Run(RunState.Aborted()),
+                    BranchShape.Bare(),
                     BranchShape.Delivered(),
                     BranchShape.ForeignRange _,
                     BranchShape.UnsupportedVersion _,

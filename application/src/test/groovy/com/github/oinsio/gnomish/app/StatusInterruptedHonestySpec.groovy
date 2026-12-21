@@ -7,6 +7,8 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -91,8 +93,7 @@ class StatusInterruptedHonestySpec extends Specification implements SeededCloneF
     def "NFR-R2: a task with a recorded outcome is distinguishable from the interrupted case"() {
         given: 'contrast fixture — same shape, but recordOutcome was actually called (Paused, not Completed, so FR15 cleanup does not remove .gnomish-task/ before this read)'
         recordInterruptedRound('PROJ-INT-3')
-        new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock()).recordOutcome('PROJ-INT-3',
-                new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock()).apply('PROJ-INT-3', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('verify'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         registerTip(cloneDir, 'PROJ-INT-3')
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir, 'PROJ-INT-3', '--json')
 

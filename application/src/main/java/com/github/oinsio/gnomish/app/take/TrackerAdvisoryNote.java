@@ -92,8 +92,7 @@ public final class TrackerAdvisoryNote implements AdvisoryNote {
      * and an arbiter wrote its last decision ({@link HumanAuthor#arbiterWrote}); does nothing
      * otherwise. The opening is read from the visit record, never inferred from the decisions, so a
      * bare return after an older arbiter decision owes no note, and neither does a state that records
-     * no visit (a legacy record: its note, never blocking, stays unposted and its decision stays on
-     * the branch). The empty-decisions guard only protects the read of the last decision. Authorship
+     * no visit. The empty-decisions guard only protects the read of the last decision. Authorship
      * is read from the record alone, never from the current law, so a human's decision is never
      * announced as an arbiter's, and an arbiter renamed or removed since its decision still has its
      * note re-posted (D9 as amended 2026-12-07).

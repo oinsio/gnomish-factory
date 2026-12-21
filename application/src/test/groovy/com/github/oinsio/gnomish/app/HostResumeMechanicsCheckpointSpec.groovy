@@ -28,8 +28,8 @@ import spock.lang.Specification
  * FR3, FR7 of make-checkpoint-gate-durable (design D2, D4, D6): the host medium's two
  * outcome-clearing writes behind {@link ResumeMechanics} — the approval of a gate and the resumed
  * write — each land through the worktree-rooted lifecycle repository as exactly one call, with the
- * gate read off the worktree's tip and the approved state derived from the order's pinned
- * definition. The container twin is {@code ContainerResumeMechanicsCheckpointSpec}.
+ * gate read off the worktree's tip and the order's pinned definition; the task run decides
+ * the approved state inside the write (design D17 of model-task-run-aggregate). The container twin is {@code ContainerResumeMechanicsCheckpointSpec}.
  */
 class HostResumeMechanicsCheckpointSpec extends Specification implements RunChainFakes {
 
@@ -66,21 +66,28 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
                 null, WORKTREE, new BranchAdoption.AlreadyLocal('PROJ-1'), 'abc123', false, BasePin.UNPINNED)
     }
 
-    // FR3: the approval opens the gate the tip records — one repository write naming that gate, the
-    //      state past it computed through TaskState.approved against the pinned definition — and hands the
-    //      continuation the approved state
+    // FR3: the approval opens the gate the tip records. One Approve names that gate and the pinned
+    //      definition, the task run decides the state past it inside the write (D17 of
+    //      model-task-run-aggregate), and the continuation gets the state of the applied run
     def "FR3: approveCheckpoint writes the approval once and returns the approved state"() {
         when:
         def approved = mechanics().approveCheckpoint(order(), branch())
 
-        then: 'one approval names the gate read off the tip and the state past it'
-        1 * repository.approveCheckpoint('PROJ-1', new Position.AwaitingApproval('build'),
-                recorded.approved(CheckpointMechanicsFixtures.gatedPipeline()))
+        then: 'one approval names the gate read off the tip and the pinned definition'
+        1 * repository.apply('PROJ-1', new RunCommand.Approve(new Position.AwaitingApproval('build'),
+                CheckpointMechanicsFixtures.gatedPipeline())) >> { String id, RunCommand command ->
+                    RunRepositoryDouble.answer(gatedRun(), id, command)
+                }
         0 * repository._
 
         and: 'the continuation runs from the next stage, attempt history untouched'
         approved.position() == new Position.AtStage('test')
         approved.attempts() == recorded.attempts()
+    }
+
+    /** The run the tip records at the gate: its park recorded, as a returned checkpoint has it. */
+    private TaskRun gatedRun() {
+        new TaskRun(CheckpointMechanicsFixtures.context(), recorded, new RecordedOutcome.Paused('build'), null, false)
     }
 
     // FR3, NFR-R2: a refusal decided on the tip propagates unchanged — the repository already
@@ -89,7 +96,7 @@ class HostResumeMechanicsCheckpointSpec extends Specification implements RunChai
         given:
         def refusal = new CheckpointApprovalRefusedException('PROJ-1', new Position.AwaitingApproval('build'),
                 new Position.AtStage('test'))
-        repository.approveCheckpoint(*_) >> { throw refusal }
+        repository.apply(*_) >> { throw refusal }
 
         when:
         mechanics().approveCheckpoint(order(), branch())

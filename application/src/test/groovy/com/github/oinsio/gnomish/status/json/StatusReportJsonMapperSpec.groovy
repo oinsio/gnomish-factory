@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.Severity
 import com.github.oinsio.gnomish.executorcontract.usagewire.UsageCostDto
 import com.github.oinsio.gnomish.executorcontract.usagewire.UsageSnapshotDto
@@ -342,7 +343,7 @@ class StatusReportJsonMapperSpec extends Specification {
                 new UsageCost(new BigDecimal('0.5'), [(ExecutorRole.VERDICT): ['j': new TokenUsage(1, 2, 3, 4)]], false),
                 4,
                 RoundToken.of('9f1c2b7a4e6d8c0b1a2f3e4d5c6b7a8f9e0d1c2b'))
-        def state = new TaskState(new Position.AtStage("implement"), 0, [], snapshot, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage("implement"), 0, [], snapshot, ExecutorVersions.none())
 
         expect:
         mapper.toDto(StatusReport.build(context, state, null, null, [])).totals() == UsageSnapshotWire.toDto(snapshot)
@@ -351,7 +352,7 @@ class StatusReportJsonMapperSpec extends Specification {
 
     private static StatusReport idleReport(Position position) {
         def context = new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), [])
-        def state = new TaskState(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(position, 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         return StatusReport.build(context, state, null, null, [])
     }
 
@@ -396,13 +397,13 @@ class StatusReportJsonMapperSpec extends Specification {
 
     private static StatusReport reportOf(AttemptRecord attempt) {
         def context = new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), [])
-        def state = new TaskState(new Position.AtStage("implement"), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage("implement"), 1, [attempt], UsageSnapshot.EMPTY, ExecutorVersions.none())
         return StatusReport.build(context, state, null, null, [])
     }
 
     private static StatusReport outcomeReport(Outcome outcome) {
         def context = new TaskContext("task-1", UntrustedText.tracker("Title"), UntrustedText.tracker("Body"), [])
-        def state = new TaskState(new Position.AtStage("implement"), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.at('implement')
         return StatusReport.build(context, state, null, outcome, [])
     }
 

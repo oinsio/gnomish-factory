@@ -26,11 +26,19 @@ import org.springframework.boot.ApplicationArguments;
  * <p>{@code admit} is routed here too, beside {@code take} and {@code serve}: it is not a read-only
  * report, so it does not join {@link ReportCommands} (FR22 of harden-verification-integrity).
  *
+ * <p>{@code boxes} is routed here as well (FR18, FR19 of model-task-run-aggregate): its removal is no
+ * read-only report.
+ *
  * <p>Implements FR13, FR14 of add-git-workflow; FR9 of add-tracker-port; FR2 of add-factory-serve;
- * FR1 of add-board-command; FR1 of add-dashboard-page; FR22 of harden-verification-integrity.
+ * FR1 of add-board-command; FR1 of add-dashboard-page; FR22 of harden-verification-integrity; FR18,
+ * FR19 of model-task-run-aggregate.
  */
 record SubcommandDispatch(
-        ReportCommands reportCommands, AdmitCommand admitCommand, TakeCommand takeCommand, ServeCommand serveCommand) {
+        ReportCommands reportCommands,
+        AdmitCommand admitCommand,
+        BoxesCommand boxesCommand,
+        TakeCommand takeCommand,
+        ServeCommand serveCommand) {
 
     /**
      * @param args the raw application arguments, as Spring Boot parsed them
@@ -51,6 +59,12 @@ record SubcommandDispatch(
         // report; it returns normally on a landed admission and throws its exit carrier otherwise.
         if (subcommand == Subcommand.ADMIT) {
             admitCommand.run(args);
+            return true;
+        }
+        // FR18, FR19 of model-task-run-aggregate: the removal is no report either, and it works in
+        // no project; it returns normally unless a removal left an object.
+        if (subcommand == Subcommand.BOXES) {
+            boxesCommand.run(args);
             return true;
         }
         if (subcommand == Subcommand.TAKE) {

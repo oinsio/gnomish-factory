@@ -136,7 +136,7 @@ class StatusTextRendererSpec extends Specification {
     def "renderFull renders pipeline complete at pipelineEnd"() {
         given:
         def renderer = new StatusTextRenderer()
-        def state = new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def report = StatusReport.build(context(), state, null, null, [])
 
         when:
@@ -151,7 +151,7 @@ class StatusTextRendererSpec extends Specification {
     def "renderFull renders a gate as awaiting approval after the stage that passed"() {
         given:
         def renderer = new StatusTextRenderer()
-        def state = new TaskState(new Position.AwaitingApproval('release'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AwaitingApproval('release'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def report = StatusReport.build(context(), state, null, null, [])
 
         when:
@@ -203,7 +203,7 @@ class StatusTextRendererSpec extends Specification {
         def tokens = new TokenUsage(1, 2, 3, 4)
         def snapshot = new UsageSnapshot([(ExecutorRole.TRANSFORM): ['z': tokens, 'a': tokens], (ExecutorRole.VERDICT): ['a': tokens]],
         new UsageCost(BigDecimal.ZERO, [:], false), 2, null)
-        def state = new TaskState(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
 
         when:
         def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
@@ -224,7 +224,7 @@ class StatusTextRendererSpec extends Specification {
         def tokens = new TokenUsage(1, 2, 3, 4)
         def snapshot = new UsageSnapshot([(ExecutorRole.TRANSFORM): ['m': tokens], (ExecutorRole.VERDICT): ['j': tokens]],
         new UsageCost(new BigDecimal('0.25'), [(ExecutorRole.VERDICT): ['j': tokens]], false), 3, null)
-        def state = new TaskState(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
 
         when:
         def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
@@ -241,7 +241,7 @@ class StatusTextRendererSpec extends Specification {
         def renderer = new StatusTextRenderer()
         def snapshot = new UsageSnapshot([(ExecutorRole.TRANSFORM): ['m': new TokenUsage(1, 0, 0, 0)]],
         new UsageCost(new BigDecimal('1.5'), [:], true), 1, null)
-        def state = new TaskState(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 0, [], snapshot, ExecutorVersions.none())
 
         when:
         def text = renderer.renderFull(StatusReport.build(context(), state, null, null, []))
@@ -259,7 +259,7 @@ class StatusTextRendererSpec extends Specification {
         def tokens = new TokenUsage(1, 2, 3, 4)
         def snapshot = new UsageSnapshot([(ExecutorRole.TRANSFORM): ['z': tokens, 'a': tokens], (ExecutorRole.VERDICT): ['a': tokens]],
         new UsageCost(BigDecimal.ZERO, [:], false), 2, null)
-        def state = new TaskState(new Position.PipelineEnd(), 1, [], snapshot, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.PipelineEnd(), 1, [], snapshot, ExecutorVersions.none())
         def capture = LogCaptureSupport.attach(AnchorLog)
 
         when:
@@ -327,7 +327,7 @@ class StatusTextRendererSpec extends Specification {
         def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING, [])
         def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [check],
         ExecutorUsage.none(), [Denial.unidentified(denial)], Stop.none())
-        def state = new TaskState(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
         def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
@@ -353,7 +353,7 @@ class StatusTextRendererSpec extends Specification {
         def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING, [])
         def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [check],
         ExecutorUsage.none(), [Denial.unidentified(denial)], Stop.none())
-        def state = new TaskState(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
         def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
@@ -433,7 +433,7 @@ class StatusTextRendererSpec extends Specification {
     // Scenario: sandbox/sandbox-egress / A quiet task shows nothing
     def "renderFull renders nothing for a round with no denials"() {
         given:
-        def state = new TaskState(new Position.AtStage('implement'), 1, [passedRound(0)], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [passedRound(0)], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
         def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))
@@ -459,7 +459,7 @@ class StatusTextRendererSpec extends Specification {
         def check = new CheckResult(new CheckRef(0, UntrustedText.manifest('builtin:files_exist')), new Verdict.Pass(null, []), Duration.ofMillis(3), Severity.BLOCKING, [])
         def round = AttemptRecords.of(0, AttemptRecord.Result.PASSED, STARTED, [check],
         ExecutorUsage.none(), [denial, marker], Stop.none())
-        def state = new TaskState(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 1, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
         def text = new StatusTextRenderer().renderFull(StatusReport.build(context(), state, null, null, []))

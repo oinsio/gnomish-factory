@@ -18,6 +18,7 @@ import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.operatorevent.OperatorEvent
 import com.github.oinsio.gnomish.testfixtures.logging.LogCaptureSupport
@@ -98,7 +99,7 @@ class TakeClaimLocateOutageSpec extends Specification implements RunChainFakes {
         def store = Mock(TaskStoreGit)
         def worktrees = Mock(TaskWorktreeGit)
         def branches = Stub(TaskBranchGit) {
-            classifyShape(_, _) >> new BranchShape.InProgress()
+            classifyShape(_, _) >> new BranchShape.Run(new RunState.InProgress())
             locate(_, _) >> new BranchLocation.Unavailable(UntrustedText.factory(CAUSE))
             // The adoption owner keeps "origin could not be asked" apart from absence (FR8 of
             // fix-terminal-receipt-convergence): over an unestablished location it throws.

@@ -255,7 +255,8 @@ class UntrustedTextGateSpec extends Specification {
         //     found by.
         'com.github.oinsio.gnomish.sandbox.environment.KeptBoxes':
         'a stamped listing into box names, each held to a factory prefix and the minted-suffix' +
-        ' grammar; none is shown to a reader',
+        ' grammar, and the host listing of the box inventory into names and labels, a box\'s project' +
+        ' held to the label-safe grammar before the inventory shows it',
         'com.github.oinsio.gnomish.sandbox.environment.ImageContractCheck':
         'the sandbox image\'s contract label into whether it names the required version (a boolean)',
         'com.github.oinsio.gnomish.sandbox.environment.ImageFacts':

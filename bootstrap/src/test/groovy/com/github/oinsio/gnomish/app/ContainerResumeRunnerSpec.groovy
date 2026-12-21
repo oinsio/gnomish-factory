@@ -4,6 +4,8 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -44,7 +46,7 @@ class ContainerResumeRunnerSpec extends ContainerResumeSpecBase {
         given:
         repository.createTask(context('T-PAUSED'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         commitStateAtGate('T-PAUSED')
-        repository.recordOutcome('T-PAUSED', new TaskOutcome.Paused(gateState(), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
+        repository.apply('T-PAUSED', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(gateState(), FinalContextFixture.ANY, 'build')), TrackerWrite.OWED))
         def consoleOut = new ByteArrayOutputStream()
 
         when:

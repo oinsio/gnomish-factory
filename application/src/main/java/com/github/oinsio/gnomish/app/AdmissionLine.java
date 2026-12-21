@@ -4,6 +4,8 @@ import com.github.oinsio.gnomish.app.branch.BranchShapeDiagnosis;
 import com.github.oinsio.gnomish.app.git.TaskIdSanitizer;
 import com.github.oinsio.gnomish.app.port.git.OperatorAdmission;
 import com.github.oinsio.gnomish.app.port.git.OperatorAdmission.Delivery;
+import com.github.oinsio.gnomish.domain.branch.BranchShape;
+import com.github.oinsio.gnomish.domain.engine.RunState;
 
 /**
  * The one line {@code gnomish admit <task>} prints (UX5 of harden-verification-integrity): what
@@ -11,7 +13,7 @@ import com.github.oinsio.gnomish.app.port.git.OperatorAdmission.Delivery;
  * variant, so the operator guide can quote each. Captured text leaves its carrier through the log
  * exit before it enters the sentence; the console renders the whole line on its human path.
  *
- * <p>Implements FR22, UX5 of harden-verification-integrity.
+ * <p>Implements FR22, UX5 of harden-verification-integrity; FR16 of model-task-run-aggregate.
  */
 final class AdmissionLine {
 
@@ -31,8 +33,8 @@ final class AdmissionLine {
                         + " commit " + commit + ", which the branch and the register name; "
                         + delivered(taskId, delivery);
             case OperatorAdmission.NothingAbove(var shape, String register, Delivery delivery) ->
-                "no admission for task " + taskId + ": it awaits a human (" + shape.label() + ") with nothing above"
-                        + " its factory register " + register + "; " + delivered(taskId, delivery);
+                "no admission for task " + taskId + ": " + standing(shape) + " with nothing above its factory register "
+                        + register + "; " + delivered(taskId, delivery);
             case OperatorAdmission.NotAwaiting(var shape) ->
                 "no admission for task " + taskId + ": it awaits no human — its branch classifies as "
                         + BranchShapeDiagnosis.phrase(shape) + "; an admission closes only commits pushed onto"
@@ -58,6 +60,16 @@ final class AdmissionLine {
             case OperatorAdmission.NotAwaiting ignored -> false;
             case OperatorAdmission.RangeRefused ignored -> false;
         };
+    }
+
+    /**
+     * What a task with nothing above its register stands at: an aborted run awaits no human, so its
+     * words say it was aborted (design D19 of model-task-run-aggregate).
+     */
+    private static String standing(BranchShape shape) {
+        return shape instanceof BranchShape.Run(RunState.Aborted())
+                ? "its run was aborted (" + shape.label() + ")"
+                : "it awaits a human (" + shape.label() + ")";
     }
 
     private static String delivered(String taskId, Delivery delivery) {

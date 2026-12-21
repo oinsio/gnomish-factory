@@ -168,7 +168,7 @@ class AttemptsExhaustedSpec extends Specification {
                 new RecordingEventListener(), new InMemoryAttemptPersistence(), VirtualTimeEquipment.on(clock, sleeper),
                 RoundIdentity.inPlace())
         def onEntry = new Engine().run(pipeline(stageDef), CONTEXT,
-                new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none()),
+                StartStates.inFirstVisit(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none()),
                 WORKSPACE, entryPorts)
 
         and: 'another task spends its two attempts in failed rounds'

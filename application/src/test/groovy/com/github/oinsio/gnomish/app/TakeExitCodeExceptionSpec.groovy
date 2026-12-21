@@ -4,7 +4,7 @@ import spock.lang.Specification
 
 /**
  * D16 of add-tracker-port: {@link TakeExitCodeException} carries the computed exit code
- * unchanged for {@link TakeExitCodeExceptionMapper} to unwrap.
+ * unchanged for {@link RunExitCodeMapper} to unwrap.
  */
 class TakeExitCodeExceptionSpec extends Specification {
 

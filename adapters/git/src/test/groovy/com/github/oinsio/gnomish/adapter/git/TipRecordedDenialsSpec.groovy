@@ -78,7 +78,7 @@ class TipRecordedDenialsSpec extends Specification {
         """
         """
         {
-          "version": 1, "taskId": "T-1", "title": "t", "body": "b",
+          "version": 2, "taskId": "T-1", "title": "t", "body": "b",
           "createdAt": "2026-09-05T09:00:00Z", "baseCommit": "abc123",
           "decisions": [], "outcome": null, "lastEscalation": ${escalation}
           ${cursor == null ? '' : ', "egressCursor": ' + cursor}
@@ -86,13 +86,14 @@ class TipRecordedDenialsSpec extends Specification {
         """
     }
 
-    private static String stateJson(String cursor = null, int version = 1) {
+    private static String stateJson(String cursor = null, int version = 2) {
         """
         {
           "version": ${version},
           "position": { "type": "atStage", "stage": "build" },
           "attemptsUsed": 0, "attempts": [],
-          "totals": { "byRole": {}, "cost": { "priced": 0, "unpricedTokens": {}, "complete": true }, "rounds": 0 }
+          "totals": { "byRole": {}, "cost": { "priced": 0, "unpricedTokens": {}, "complete": true }, "rounds": 0 },
+          "visit": { "number": 1, "openedBy": "started" }
           ${cursor == null ? '' : ', "egressCursor": ' + cursor}
         }
         """
@@ -128,7 +129,7 @@ class TipRecordedDenialsSpec extends Specification {
     // FR4: a shape the contract quarantines carries nothing this factory trusts
     def "a quarantining shape answers nothing at all"() {
         expect:
-        denials.recorded(tip(taskJson('5'), stateJson(null, 2)), historyRecording('7')).isEmpty()
+        denials.recorded(tip(taskJson('5'), stateJson(null, 1)), historyRecording('7')).isEmpty()
     }
 
     def "a tip with no envelopes at all answers nothing"() {
@@ -179,7 +180,7 @@ class TipRecordedDenialsSpec extends Specification {
     // D20: the history is read only for a tip that carries state, never for a quarantining shape
     def "the history of a tip that carries no state is not read"() {
         when:
-        def recorded = denials.recorded(tip(taskJson('5'), stateJson(null, 2)), historyRecording('7'))
+        def recorded = denials.recorded(tip(taskJson('5'), stateJson(null, 1)), historyRecording('7'))
 
         then:
         recorded.isEmpty()

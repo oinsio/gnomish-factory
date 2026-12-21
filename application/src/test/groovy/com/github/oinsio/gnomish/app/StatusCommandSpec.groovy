@@ -9,6 +9,8 @@ import com.github.oinsio.gnomish.app.port.git.TaskListingFailedException
 import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.app.project.RegisteredClone
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -220,7 +222,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
         given: 'a completed task whose cleanup commit stripped .gnomish-task/ from the tip'
         persistRound('DELIVERED-1', StartStates.at('implement'))
         def repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-        repository.recordOutcome('DELIVERED-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('DELIVERED-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('DELIVERED-1')
         registerTip(cloneDir, 'DELIVERED-1')
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir, 'DELIVERED-1')
@@ -238,13 +240,13 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
     // Scenario: git/git-task-persistence / Unknown version refuses the inspection commands
     // Scenario: cli/task-inspection / Unknown state-file version refuses inspection
     def "FR16: an unknown state-file version refuses inspection with a diagnosis, no stack trace, nothing mutated"() {
-        given: 'a task branch whose state.json declares version 2'
+        given: 'a task branch whose state.json declares version 1, the format of release 0.1.0'
         persistRound('VERSION-2', StartStates.at('implement'))
         def worktree = worktreeFor('VERSION-2')
         def stateFile = new File(worktree.toFile(), '.gnomish-task/state.json')
-        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*1/, '"version":2')
+        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*2/, '"version":1')
         runner.run(worktree, 'add', '-A')
-        runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'version 2')
+        runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'version 1')
         registerTip(cloneDir, 'VERSION-2')
         def tipBefore = runner.run(cloneDir, 'rev-parse', 'gnomish/VERSION-2').stdout().forParsing().trim()
         def args = new DefaultApplicationArguments('status', '--dir=' + cloneDir, 'VERSION-2')
@@ -256,7 +258,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
 
         then: 'the diagnosis names the file, the observed version and the supported one'
         output.contains('Shape: UnsupportedVersion')
-        output.contains('state.json declaring version 2 where this factory supports 1')
+        output.contains('state.json declaring version 1 where this factory supports 2')
 
         and: 'nothing was mutated — the branch tip is where it was'
         runner.run(cloneDir, 'rev-parse', 'gnomish/VERSION-2').stdout().forParsing().trim() == tipBefore
@@ -267,7 +269,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
         persistRound('VERSION-3', StartStates.at('implement'))
         def worktree = worktreeFor('VERSION-3')
         def stateFile = new File(worktree.toFile(), '.gnomish-task/state.json')
-        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*1/, '"version":9')
+        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*2/, '"version":9')
         runner.run(worktree, 'add', '-A')
         runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'version 9')
         registerTip(cloneDir, 'VERSION-3')
@@ -290,7 +292,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
         persistRound('MIXED-OK', StartStates.at('implement'))
         persistRound('MIXED-DONE', StartStates.at('implement'))
         def repository = new GitTaskRepository(runner, registeredClone, ClaimEpochSource.NONE, new VirtualClock())
-        repository.recordOutcome('MIXED-DONE', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('MIXED-DONE', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('MIXED-DONE')
         registerTip(cloneDir, 'MIXED-DONE')
         persistRound('MIXED-BAD', StartStates.at('implement'))
@@ -358,7 +360,7 @@ class StatusCommandSpec extends Specification implements SeededCloneFixture, Std
         persistRound('MACHINE-3', StartStates.at('implement'))
         def worktree = worktreeFor('MACHINE-3')
         def stateFile = new File(worktree.toFile(), '.gnomish-task/state.json')
-        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*1/, '"version":9')
+        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*2/, '"version":9')
         runner.run(worktree, 'add', '-A')
         runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'version 9')
         registerTip(cloneDir, 'MACHINE-3')

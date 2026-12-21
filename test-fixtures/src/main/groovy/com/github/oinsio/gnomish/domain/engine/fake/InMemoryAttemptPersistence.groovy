@@ -11,7 +11,9 @@ import groovy.transform.Canonical
  * (1-based; 0 = never) to make the Nth persist throw a {@link RuntimeException},
  * driving the Aborted-on-broken-durability tests. Each {@code persistPending} call is recorded in
  * {@link #pending}, and {@link #failPending} makes every such call throw after recording it (design
- * D21 of migrate-verify-to-executor-contract).
+ * D21 of migrate-verify-to-executor-contract). {@link #lastState} is the last state the fake
+ * recorded by any write that did not throw, a lifecycle event {@link InMemoryTaskRun} applied
+ * included (design D23 of model-task-run-aggregate), as the production persistence keeps it.
  *
  * <p>Test fake for the add-stage-engine ports; not production code, never
  * PIT-mutated.
@@ -38,12 +40,21 @@ class InMemoryAttemptPersistence implements AttemptPersistence {
     /** When non-null, every {@code persistPending} throws this after recording the call. */
     RuntimeException failPending = null
 
+    /** The last state recorded by a write that did not throw; {@code null} while none was. */
+    TaskState lastState = null
+
+    /** Records the state of a lifecycle event {@link InMemoryTaskRun} applied; no round write. */
+    void recorded(TaskState state) {
+        lastState = state
+    }
+
     @Override
     void persistPending(String taskId, TaskState state) {
         pending << new Entry(taskId, state, null)
         if (failPending != null) {
             throw failPending
         }
+        lastState = state
     }
 
     @Override
@@ -52,5 +63,6 @@ class InMemoryAttemptPersistence implements AttemptPersistence {
         if (failOnCall> 0 && entries.size() == failOnCall) {
             throw new RuntimeException('persist failed on call ' + failOnCall + ' for task ' + taskId)
         }
+        lastState = state
     }
 }

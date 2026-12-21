@@ -9,8 +9,8 @@ import java.io.Serial;
  * load and run in a way the loop never re-validates against (FR9). The message carries the
  * already-rendered escalation text so the eventual CLI boundary can print it verbatim.
  *
- * <p>Unchecked: a later task (7.9) maps this type to the internal-error exit code (1) via Spring
- * Boot's {@code ExitCodeExceptionMapper} (design D10); this task only defines the seam.
+ * <p>Unchecked: {@link RunExitCodeMapper} maps this type to the internal-error exit code (1)
+ * (design D10).
  *
  * <p>Implements FR9, D8 of add-manual-run.
  */

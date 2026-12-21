@@ -72,6 +72,7 @@ class TransitionKillPointSpec extends Specification implements KillPointWorlds, 
     // Scenario: pipeline/decision-arbiter / Kill between the asking round and the decision commit
     // Scenario: pipeline/decision-arbiter / A lost park after an undecided consult keeps the arbiter's reason
     // Scenario: pipeline/decision-arbiter / Kill after commit
+    // Scenario: pipeline/decision-arbiter / A run on a task branch continues from the run its decision commit records
     // Scenario: pipeline/decision-arbiter / Kill between the decision commit and the note
     // Scenario: pipeline/decision-arbiter / Notify comment posted, work continues
     // Scenario: executor/agent-executor / Pending decision survives factory death

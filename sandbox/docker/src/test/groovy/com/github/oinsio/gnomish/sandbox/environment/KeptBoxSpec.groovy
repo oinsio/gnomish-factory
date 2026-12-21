@@ -69,8 +69,8 @@ class KeptBoxSpec extends Specification {
         when:
         KeptBox.rejected(docker, box).dispose()
 
-        then:
-        docker.runs == [
+        then: 'the four removals, then the listings the answer is judged by (D22)'
+        docker.runs.take(4) == [
             DockerCommands.removeContainer('gnomish-box-k1-s1'),
             GuardCommands.removeGuard(box),
             DockerCommands.removeVolume('gnomish-vol-k1-s1'),

@@ -95,9 +95,8 @@ import org.jspecify.annotations.Nullable;
  * @param stop the stop the round raised; never null, {@link Stop.None} when it raised none, and
  *     otherwise of the kind its {@code result} names (FR5 of make-checkpoint-gate-durable)
  * @param visit the number of the {@link StageVisit} the round ran in, stamped by {@link TaskState}
- *     when it records the round; 0 for a round no visit was stamped on, as a round of a state file
- *     written before the visit was recorded reads (design D2, D3 of model-task-run-aggregate);
- *     {@link #CLOSED_UNRECORDED_VISIT} for a round of the visit such a file closed; never lower
+ *     when it records the round; 0 for a round no visit was stamped on yet (design D2 of
+ *     model-task-run-aggregate); never negative
  */
 public record AttemptRecord(
         String taskId,
@@ -162,16 +161,6 @@ public record AttemptRecord(
         }
     }
 
-    /**
-     * The visit number of a round of a visit that closed before the visit was recorded: the state
-     * mapper's legacy read stamps it on the rounds of a state file with no visit record whose last
-     * round passed outside a gate, the old {@code PASSED} rule applied once, there (design D3 of
-     * model-task-run-aggregate). It is below the unrecorded visit's 0 and every recorded number, so
-     * {@link TaskState#startOfStage} keeps such a round in no visit. It is a reading only: no writer
-     * puts it in a state file, and no transition stamps it.
-     */
-    public static final int CLOSED_UNRECORDED_VISIT = -1;
-
     public AttemptRecord {
         taskId = AttemptRecordChecks.requireNonBlank(taskId, "taskId");
         stage = AttemptRecordChecks.requireNonBlank(stage, "stage");
@@ -181,7 +170,7 @@ public record AttemptRecord(
         usage = List.copyOf(usage);
         denials = List.copyOf(denials);
         stop = AttemptRecordChecks.requireStopOfResult(result, stop);
-        visit = AttemptRecordChecks.requireVisit(visit);
+        visit = AttemptRecordChecks.requireNonNegative(visit, "visit");
     }
 
     /**
@@ -211,8 +200,7 @@ public record AttemptRecord(
      * holds no decision; it is covered by TaskStateVisitSpec, which asserts the stamped number and
      * that nothing else changes, and every round writer of TaskState runs through it.
      *
-     * @param number the current visit's number, or {@link #CLOSED_UNRECORDED_VISIT} from the state
-     *     mapper's legacy read; never lower
+     * @param number the current visit's number; never negative
      * @return the round naming its visit; never null
      */
     @DoNotMutate

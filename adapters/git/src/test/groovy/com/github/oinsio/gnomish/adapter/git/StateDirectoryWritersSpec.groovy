@@ -14,6 +14,8 @@ import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -84,13 +86,11 @@ class StateDirectoryWritersSpec extends Specification implements BareGitRepoFixt
 
     // FR3 of harden-task-branch-contract; FR3, FR7 of make-checkpoint-gate-durable: after STARTED,
     //     state.json moves only in a round commit or in a lifecycle commit of its own — the decision,
-    //     the approval, the resumed write — and every lifecycle write carries the state it was handed.
+    //     the approval, the resumed write — and every lifecycle write carries the state the task run gave it.
     // Scenario: git/git-task-persistence / state.json has two writers in disjoint windows
     def "FR3: state.json is written only by a round commit or by its own decision, approval or resumed commit"() {
         given:
         // Each write moves the state somewhere new, so every one of them is a change git records.
-        def reset = StartStates.at('implement').decided()
-        def continued = StartStates.at('deliver')
         def gated = PassPipelines.gated('implement')
         def gate = StartStates.at('implement').recordPassAndAdvance(RoundStates.roundOf(new AttemptKey(TASK, 'implement', 1)),
                 PassPipelines.stageOf(gated, 'implement'), gated, ExecutorVersions.none())
@@ -98,17 +98,17 @@ class StateDirectoryWritersSpec extends Specification implements BareGitRepoFixt
 
         when: 'a round, a park answered by a decision, a round at the gate approved, a park continued without a reply'
         round(StartStates.at('review'), 0, 1)
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
                 new EscalationReport.DecisionNeeded(UntrustedText.agent('which?'), [
                     UntrustedText.agent('a'),
                     UntrustedText.agent('b')
-                ])), TrackerWrite.OWED)
-        repository.appendDecision(TASK, new Decision('a', 'implement', 'operator', null, DecisionScope.TASK), reset)
+                ]))), TrackerWrite.OWED))
+        repository.apply(TASK, new RunCommand.ReturnWithReply(new Decision('a', 'implement', 'operator', null, DecisionScope.TASK)))
         round(gate, 1, 1)
-        repository.recordOutcome(TASK, new TaskOutcome.Paused(gate, FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
-        repository.approveCheckpoint(TASK, new Position.AwaitingApproval('implement'), approved)
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(approved, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3)), TrackerWrite.OWED)
-        repository.resumeFrom(TASK, continued)
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(gate, FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
+        repository.apply(TASK, new RunCommand.Approve(new Position.AwaitingApproval('implement'), gated))
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(approved, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(3))), TrackerWrite.OWED))
+        repository.apply(TASK, new RunCommand.ReturnWithoutReply())
         def writes = stateWritesAfterStart()
 
         then: 'exactly these commits touched state.json, in this order — no outcome commit among them'
@@ -120,10 +120,10 @@ class StateDirectoryWritersSpec extends Specification implements BareGitRepoFixt
             ServiceCommitMessages.subject(TaskLifecycleEvent.RESUMED),
         ]
 
-        and: 'each lifecycle commit carries exactly the state its transition handed it'
-        stateAt(writes[1].substring(0, 40)) == reset
-        stateAt(writes[3].substring(0, 40)) == approved
-        stateAt(writes[4].substring(0, 40)) == continued
+        and: 'each lifecycle commit carries exactly the state the task run gave its event'
+        stateAt(writes[1].substring(0, 40)) == stateAt(writes[0].substring(0, 40)).decided()
+        stateAt(writes[3].substring(0, 40)) == stateAt(writes[2].substring(0, 40)).approved(gated)
+        stateAt(writes[4].substring(0, 40)) == stateAt(writes[3].substring(0, 40)).resumed()
 
         and: 'a lifecycle commit is a commit of its own, never inside a round commit'
         [1, 3, 4].every { int i ->

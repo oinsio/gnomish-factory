@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.status.PickupHolder
 import java.time.Instant
 import spock.lang.Specification
@@ -44,7 +45,7 @@ class TaskOutcomeLineScopesSpec extends Specification {
     private TaskState pickupOfThreeRounds() {
         pickups.pickupStarted(TASK_ID)
         pickups.onEvent(new EngineEvent.RunStarted(TASK_ID, new Position.AtStage('build'), 0, totals(2, ['m': EARLIER])))
-        new TaskState(new Position.AtStage('review'), 1, [], totals(5, [
+        StartStates.inFirstVisit(new Position.AtStage('review'), 1, [], totals(5, [
             'm': new TokenUsage(130L, 13L, 1L, 2L),
             'n': THIS_PICKUP
         ]), ExecutorVersions.none())

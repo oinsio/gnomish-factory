@@ -10,6 +10,8 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.ToolCall
@@ -57,8 +59,7 @@ implements UsageHistoryFixture, FailingSubcommandGitFixture {
 
         and: 'the task then completes, triggering the cleanup commit that removes .gnomish-task/'
         def repository = taskRepository()
-        repository.recordOutcome('PROJ-3',
-                new TaskOutcome.Completed(StartStates.at('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-3', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement').recordUnburnedRound(implementRound, ExecutorVersions.none()), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('PROJ-3')
         assert runner.run(cloneDir, 'cat-file', '-e', registeredId(cloneDir, 'PROJ-3') + ':.gnomish-task').exitCode() != 0
 
@@ -200,7 +201,7 @@ implements UsageHistoryFixture, FailingSubcommandGitFixture {
                 .recordUnburnedRound(round('PROJ-10', 'implement', 0, AttemptRecord.Result.PASSED, 500, 50), ExecutorVersions.none())
         persistRound('PROJ-10', passed, 'implement', 0)
         def repository = taskRepository()
-        repository.recordOutcome('PROJ-10', new TaskOutcome.Completed(passed, FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-10', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(passed, FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('PROJ-10')
         def cleanup = registeredId(cloneDir, 'PROJ-10')
         def logs = LogCaptureSupport.attach(UsageHistoryWalker, Level.DEBUG)

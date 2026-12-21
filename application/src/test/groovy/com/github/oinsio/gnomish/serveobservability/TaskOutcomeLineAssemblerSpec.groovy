@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.status.PickupHolder
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -37,7 +38,7 @@ class TaskOutcomeLineAssemblerSpec extends Specification {
     private static final Instant FINISHED_AT = Instant.parse('2026-08-03T10:05:30Z')
 
     private static TaskState stateAt(Position position, int attemptsUsed, UsageSnapshot totals) {
-        return new TaskState(position, attemptsUsed, [], totals, ExecutorVersions.none())
+        return StartStates.inFirstVisit(position, attemptsUsed, [], totals, ExecutorVersions.none())
     }
 
     def "maps Delivered to a delivered line with no parkReason"() {

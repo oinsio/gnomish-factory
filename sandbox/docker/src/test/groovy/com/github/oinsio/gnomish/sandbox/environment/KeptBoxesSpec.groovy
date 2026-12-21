@@ -151,4 +151,115 @@ class KeptBoxesSpec extends Specification {
         where:
         outage << [true, false]
     }
+    def "FR18, D21: the selector of every factory object filters by the factory label alone and names no key"() {
+        given:
+        def every = StampSelector.everyFactoryObject()
+
+        expect:
+        every.everyKey()
+        !KEY.everyKey()
+        every.filterArgs() == [
+            '--filter',
+            'label=com.github.oinsio.gnomish.factory'
+        ]
+        every.projectId() == null
+        every.excluded().isEmpty()
+
+        when:
+        every.environmentKey()
+
+        then:
+        thrown(IllegalStateException)
+
+        when:
+        every.except(['x=y'])
+
+        then:
+        thrown(IllegalStateException)
+    }
+
+    def "FR18, D21: the listing of every factory object names each object's labels after its name"() {
+        expect:
+        DockerLifecycleCommands.listStamped(kind, StampSelector.everyFactoryObject()) ==
+                head + [
+                    '--filter',
+                    'label=com.github.oinsio.gnomish.factory',
+                    '--format',
+                    format
+                ]
+
+        where:
+        kind || head | format
+        ObjectKind.CONTAINER || ['ps', '-a'] | '{{.Names}}\t{{.Labels}}'
+        ObjectKind.VOLUME || ['volume', 'ls'] | '{{.Name}}\t{{.Labels}}'
+        ObjectKind.NETWORK || ['network', 'ls'] | '{{.Name}}\t{{.Labels}}'
+    }
+
+    def "FR18, D21: the survey groups the host's objects of every kind into boxes, and keeps the rest apart"() {
+        given:
+        def every = StampSelector.everyFactoryObject()
+        def stamp = 'com.github.oinsio.gnomish.task=k1,com.github.oinsio.gnomish.factory=true,' +
+                'com.github.oinsio.gnomish.project=p1,com.github.oinsio.gnomish.role=main'
+        docker.onRun = { List<String> args ->
+            if (args == DockerLifecycleCommands.listStamped(ObjectKind.CONTAINER, every)) {
+                return DockerResult.of(0, "gnomish-box-k1-a1\t${stamp}\nbare\n".toString(), '')
+            }
+            args == DockerLifecycleCommands.listStamped(ObjectKind.VOLUME, every)
+                    ? DockerResult.of(0, "gnomish-vol-k1-a1\t${stamp}\n".toString(), '')
+                    : DockerResult.of(0, '', '')
+        }
+
+        when:
+        def survey = new KeptBoxes(docker).survey()
+
+        then:
+        survey.boxes().collect {
+            [
+                it.name(),
+                it.projectId(),
+                it.mode(),
+                it.present()
+            ]
+        } == [
+            [
+                new BoxName('k1', ObjectRole.MAIN_BOX, 'a1'),
+                'p1',
+                OwnershipMode.TRACKED,
+                [
+                    'gnomish-box-k1-a1',
+                    'gnomish-vol-k1-a1'
+                ]
+            ]
+        ]
+        survey.unrecognized().collect {
+            [
+                it.name(),
+                it.kind(),
+                it.labels()
+            ]
+        } == [
+            [
+                'bare',
+                ObjectKind.CONTAINER,
+                [:]
+            ]
+        ]
+        docker.runs == ObjectKind.values().collect {
+            DockerLifecycleCommands.listStamped(it, every)
+        }
+    }
+
+    def "FR18, D21: a survey whose listing the runtime refuses is a runtime that cannot be reached, never an empty host"() {
+        given:
+        docker.onRun = { List<String> args ->
+            DockerResult.of(args[0] == 'volume' ? 1 : 0, '', 'nope')
+        }
+
+        when:
+        new KeptBoxes(docker).survey()
+
+        then:
+        def refusal = thrown(DockerUnavailableException)
+        refusal.message.contains('VOLUME')
+    }
 }

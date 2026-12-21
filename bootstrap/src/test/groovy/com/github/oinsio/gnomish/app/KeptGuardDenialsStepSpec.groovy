@@ -27,6 +27,7 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -151,7 +152,7 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
         keptBoxHoldingADenial()
 
         when: 'the resume records itself first, then the continuation prepares the box'
-        support.taskRepository().resumeFrom(TASK, StartStates.at('build'))
+        support.taskRepository().apply(TASK, new RunCommand.ReturnWithoutReply())
         def resumed = taskTip()
         def boxKeptAtTheWrite = docker.objects.of(KEY).contains(KEPT_BOX)
         ContainerResumePreparation.prepare(support, false, new Position.AtStage('build'), TASK)
@@ -259,18 +260,18 @@ class KeptGuardDenialsStepSpec extends Specification implements BareGitRepoFixtu
                     round(AttemptRecord.Result.PASSED), pipeline.findStage('build'), pipeline, ExecutorVersions.none())
             commitState(gated)
             support.recordPark(new TaskOutcome.Paused(gated, FinalContextFixture.ANY, 'build'), TrackerWrite.NONE)
-            support.taskRepository().approveCheckpoint(TASK, gated.position() as Position.AwaitingApproval, gated.approved(pipeline))
+            support.taskRepository().apply(TASK, new RunCommand.Approve(gated.position() as Position.AwaitingApproval, pipeline))
             return taskTip()
         }
         def parked = StartStates.at('build').recordQualityFailure(round(AttemptRecord.Result.QUALITY_FAILURE), ExecutorVersions.none())
         commitState(parked)
         if (event == 'a resumed') {
             support.recordPark(new TaskOutcome.Escalated(parked, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
-            support.taskRepository().resumeFrom(TASK, parked.resumed())
+            support.taskRepository().apply(TASK, new RunCommand.ReturnWithoutReply())
         } else {
             support.recordPark(new TaskOutcome.Escalated(parked, FinalContextFixture.ANY, new EscalationReport.DecisionNeeded(
                             UntrustedText.agent('which?'), [UntrustedText.agent('a')])), TrackerWrite.NONE)
-            support.taskRepository().appendDecision(TASK, new Decision('take a', null, null, null, DecisionScope.TASK), parked.decided())
+            support.taskRepository().apply(TASK, new RunCommand.ReturnWithReply(new Decision('take a', null, null, null, DecisionScope.TASK)))
         }
         taskTip()
     }

@@ -7,7 +7,10 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunChange
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -30,7 +33,7 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
  */
 class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
 
-    // FR12: the decision is appended via GitTaskRepository#appendDecision — durably recorded on
+    // FR12: the decision is appended via GitTaskRepository#apply — durably recorded on
     // the branch, findable in a historical task.json blob (the terminal Completed commit's FR15
     // cleanup removes .gnomish-task/ from the tip, so history must be searched, mirroring
     // GitResumeOutcomeSpec's own escalation-resume assertion).
@@ -39,14 +42,14 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def taskId = 'PROJ-1'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
-        def burned = new TaskState(afterRound.position(), 1, [], afterRound.totals(), ExecutorVersions.none())
+        def burned = new TaskState(afterRound.position(), StageVisit.first(), 1, [], afterRound.totals(), ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, burned)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
         def escalatedState = RoundStates.withRound(burned, new AttemptKey(taskId, 'build', 0))
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -56,7 +59,7 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         runner.resumeDecided(
                 resumeOrder(pipeline(), taskId), bootstrap, decided.context(), decided.state())
 
-        then: 'the answered decision text was committed via GitTaskRepository#appendDecision'
+        then: 'the answered decision text was committed via GitTaskRepository#apply'
         def historicalTaskJsons = gitOutput(cloneDir, 'log', "gnomish/${taskId}", '--format=%H')
                 .lines()
                 .findAll {
@@ -84,11 +87,11 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def taskId = 'PROJ-2'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
-        def burned = new TaskState(afterRound.position(), 1, [], afterRound.totals(), ExecutorVersions.none())
+        def burned = new TaskState(afterRound.position(), StageVisit.first(), 1, [], afterRound.totals(), ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, burned)
         def exhaustedState = RoundStates.withRound(burned, new AttemptKey(taskId, 'build', 0))
         def report = new EscalationReport.AttemptsExhausted(1)
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(exhaustedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(exhaustedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)
@@ -110,14 +113,14 @@ class TakeResumeRunnerWithDecisionSpec extends TakeResumeSpecBase {
         def taskId = 'PROJ-3'
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def afterRound = StartStates.at('build')
-        def burned = new TaskState(afterRound.position(), 1, [], afterRound.totals(), ExecutorVersions.none())
+        def burned = new TaskState(afterRound.position(), StageVisit.first(), 1, [], afterRound.totals(), ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, burned)
         def escalatedState = RoundStates.withRound(burned, new AttemptKey(taskId, 'build', 0))
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         def runner = newTakeResumeRunner()
         def bootstrap = runner.bootstrap(cloneDir, taskId)

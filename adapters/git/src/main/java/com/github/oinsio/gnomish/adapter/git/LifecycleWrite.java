@@ -4,12 +4,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonDto;
 import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper;
 import com.github.oinsio.gnomish.adapter.git.state.TaskStateJson;
+import com.github.oinsio.gnomish.app.port.LifecycleRefusal;
 import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException;
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
-import com.github.oinsio.gnomish.domain.engine.Position;
-import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.RunRefusal;
@@ -33,10 +32,9 @@ import org.slf4j.LoggerFactory;
  *       the event's {@link TaskLifecycleEvent}. The facts of the task's birth and the
  *       interrupted-round denials come from the document read; every other field from the run.
  *   <li>{@link RunChange.Unchanged} and {@link RunChange.StillAsked}: nothing to land.
- *   <li>{@link RunChange.Refused}: thrown as the refusal of the event before anything is written —
- *       {@link ResumedWriteRefusedException} for a return and an arbiter's decision, {@link
- *       com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException} with its catalogued
- *       WARN for an approval.
+ *   <li>{@link RunChange.Refused}: thrown before anything is written, as the exception {@link
+ *       LifecycleRefusal#of} names; an approval away from its gate writes its catalogued WARN
+ *       first.
  * </ul>
  *
  * <p>What stays with each medium is its own work: the range closing, the worktree or the tree
@@ -188,24 +186,17 @@ final class LifecycleWrite {
         return new Decided.Keep(unchanged);
     }
 
+    /**
+     * The refusal of {@code command}, thrown as the exception {@link LifecycleRefusal#of} names
+     * (design D23 of model-task-run-aggregate). A refused approval writes its catalogued WARN first:
+     * the run refuses an approval only as away from its gate ({@link RunRefusal#NOT_AT_GATE}).
+     */
     private static RuntimeException refusal(String taskId, TaskRun run, RunRefusal refusal, RunCommand command) {
-        RecordedOutcome outcome = run.outcome();
-        return switch (refusal) {
-            case NO_OUTCOME -> new ResumedWriteRefusedException(taskId);
-            case NOT_AN_ESCALATION, OUTCOME_RECORDED ->
-                new ResumedWriteRefusedException(taskId, Objects.requireNonNull(outcome));
-            case NOT_AT_GATE ->
-                CheckpointApprovalCheck.refused(
-                        taskId, gateOf(command), run.state().position());
-        };
-    }
-
-    /** The gate an approval names: the one command the run refuses as away from its gate. */
-    private static Position.AwaitingApproval gateOf(RunCommand command) {
         if (command instanceof RunCommand.Approve approve) {
-            return approve.gate();
+            CheckpointApprovalCheck.refusedLine(
+                    taskId, approve.gate(), run.state().position());
         }
-        throw new IllegalStateException("only an approval is refused as away from its gate, not " + command);
+        return LifecycleRefusal.of(taskId, run, refusal, command);
     }
 
     private static String serialize(String taskId, TaskJsonDto dto, TaskLifecycleEvent event) {

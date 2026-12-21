@@ -21,6 +21,9 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -28,6 +31,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.gitobjects.CommitIdentity
@@ -73,9 +77,9 @@ class InterruptedDenialsRewriteSpec extends Specification implements BareGitRepo
 
     /** The state a passing {@code manual} round leaves: at the gate, its round recorded. */
     private static TaskState gated() {
-        new TaskState(GATE, 0, [
+        new TaskState(GATE, StageVisit.first(), 0, [
             AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(), [], Stop.none())
-        ], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        ], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
     private TaskRepository writer(String medium) {
@@ -100,11 +104,19 @@ class InterruptedDenialsRewriteSpec extends Specification implements BareGitRepo
     // FR16, NFR-R4, D16: the list is carried by type through toDto and by the withers, on both media
     // Scenario: git/git-task-persistence / A later rewrite keeps the list
     def "FR16: the #medium #rewrite over a tip holding the list writes the same list"() {
-        given: 'a task at a manual gate, parked owing its tracker write, its list holding a denial'
+        given: 'a task parked owing its tracker write, its list holding a denial: at a manual gate, or escalated for a return'
         def repository = writer(medium)
+        def returns = rewrite in [
+            'decision append',
+            'resumed write'
+        ]
+        def start = returns ? STAGE : gated()
         repository.createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
-        TaskStart.commit(cloneDir, 'refs/heads/base'), PIN, gated())
-        repository.recordOutcome(TASK, new TaskOutcome.Paused(gated(), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        TaskStart.commit(cloneDir, 'refs/heads/base'), PIN, start)
+        def park = returns
+                ? new TaskOutcome.Escalated(start, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1))
+                : new TaskOutcome.Paused(start, FinalContextFixture.ANY, 'implement')
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(park), TrackerWrite.OWED))
         assert bareObjects('seed-index').append(TASK, [DENIAL])
         def seeded = gitOutput(cloneDir, 'rev-parse', HEAD)
 
@@ -131,7 +143,7 @@ class InterruptedDenialsRewriteSpec extends Specification implements BareGitRepo
         given: 'a parked task, and its task.json with and without a denials list'
         writer('container').createTask(new TaskContext(TASK, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []),
         TaskStart.commit(cloneDir, 'refs/heads/base'), PIN, STAGE)
-        bareObjects('seed-index').recordOutcome(TASK, new TaskOutcome.Paused(STAGE, FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        bareObjects('seed-index').apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(STAGE, FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
         def plain = gitOutput(cloneDir, 'show', HEAD + ':.gnomish-task/task.json')
         assert bareObjects('append-index').append(TASK, [DENIAL])
         def listed = gitOutput(cloneDir, 'show', HEAD + ':.gnomish-task/task.json')
@@ -154,26 +166,27 @@ class InterruptedDenialsRewriteSpec extends Specification implements BareGitRepo
 
     private static final Map<String, Closure> REWRITES = [
         'park record' : { TaskRepository r ->
-            r.recordOutcome(TASK, new TaskOutcome.Escalated(gated(), FinalContextFixture.ANY,
-            new EscalationReport.AttemptsExhausted(1)), TrackerWrite.OWED)
+            r.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(gated(), FinalContextFixture.ANY,
+            new EscalationReport.AttemptsExhausted(1))), TrackerWrite.OWED))
         },
         'abort record' : { TaskRepository r ->
-            r.recordOutcome(TASK, new TaskOutcome.Aborted(gated(), FinalContextFixture.ANY,
-            new AttemptKey(TASK, 'implement', 0), UntrustedText.factory('killed')), TrackerWrite.OWED)
+            r.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(gated(), FinalContextFixture.ANY,
+            new AttemptKey(TASK, 'implement', 0), UntrustedText.factory('killed'))), TrackerWrite.OWED))
         },
         'completion record': { TaskRepository r ->
-            r.recordOutcome(TASK, new TaskOutcome.Completed(gated(), FinalContextFixture.ANY), TrackerWrite.OWED)
+            r.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(gated(), FinalContextFixture.ANY)), TrackerWrite.OWED))
         },
         'receipt' : { TaskRepository r ->
             r.confirmTerminalWrite(TASK)
         },
         'decision append' : { TaskRepository r ->
-            r.appendDecision(TASK, new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), STAGE)
+            r.apply(TASK, new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
         },
         'approval' : { TaskRepository r ->
-            r.approveCheckpoint(TASK, GATE, new TaskState(new Position.AtStage('verify'), 0, gated().attempts(),
-            UsageSnapshot.EMPTY, ExecutorVersions.none()))
+            r.apply(TASK, new RunCommand.Approve(GATE, PassPipelines.gated('implement')))
         },
-        'resumed write' : { TaskRepository r -> r.resumeFrom(TASK, STAGE) },
+        'resumed write' : { TaskRepository r ->
+            r.apply(TASK, new RunCommand.ReturnWithoutReply())
+        },
     ]
 }

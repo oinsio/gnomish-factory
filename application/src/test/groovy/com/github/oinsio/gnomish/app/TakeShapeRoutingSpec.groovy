@@ -10,6 +10,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskStoreGit
 import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.engine.port.DiskHeadroom
 import com.github.oinsio.gnomish.domain.engine.port.DiskThresholds
@@ -93,11 +94,11 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
 
         when:
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
-                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Parked())
+                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Run(new RunState.Parked()))
 
         then:
         def failed = thrown(BranchRecoveryFailedException)
-        failed.shape() instanceof BranchShape.Parked
+        failed.shape() == new BranchShape.Run(new RunState.Parked())
         failed.cause.message == 'fetch exploded'
         failed.message.contains('PROJ-1')
     }
@@ -118,7 +119,7 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
 
         when:
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
-                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Parked())
+                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Run(new RunState.Parked()))
 
         then:
         def refused = thrown(SampleBoundaryViolation)
@@ -140,7 +141,7 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
 
         when:
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
-                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Parked())
+                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Run(new RunState.Parked()))
 
         then:
         def refused = thrown(RuntimeDiskRefusedException)
@@ -157,7 +158,7 @@ class TakeShapeRoutingSpec extends Specification implements RunChainFakes {
 
         when:
         new TakeDispositionResume(mechanics, new TakeDecisionResume(mechanics), git, VirtualTimeRetries.terminalWrite())
-                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.AwaitingApproval())
+                .resumeExisting(takeOrder(heldByUs(), Stub(Tracker)), new BranchShape.Run(new RunState.AwaitingApproval()))
 
         then:
         1 * mechanics.loadBranch(_, 'PROJ-1') >> {

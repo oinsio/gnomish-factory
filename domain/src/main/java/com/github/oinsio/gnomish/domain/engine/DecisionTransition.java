@@ -24,9 +24,10 @@ import java.util.List;
  * {@code decision} participant entry (D10) and its stop carrying the outcome as a {@link
  * RecordedConsult}, in one commit through the {@link AttemptJournal}; then everything that follows is
  * built from that record by the one function the recovery shares. A decided consult's decision
- * ({@link DecisionBuilder#consulted}) lands with the attempt-counter reset through {@link
- * DecisionRound#record}, the task's one decision append (D7); any other consult escalates the request
- * ({@link StopEscalation#of}, FR6).
+ * ({@link DecisionBuilder#consulted}) is applied through {@link DecisionRound#record}, the task's one
+ * decision append (D7), and the run continues from the {@link TaskRun} it answers with (design D17,
+ * D23 of model-task-run-aggregate); any other consult escalates the request ({@link
+ * StopEscalation#of}, FR6).
  *
  * <p>The consult budget is an engine wall (NFR-C1, D12): a stage at {@code maxDecisions} consults is
  * not consulted again and escalates with {@link DecisionCapReached#report}. A consult that answered is
@@ -42,7 +43,7 @@ import java.util.List;
  * (design D18 of add-subscription-limit-gate); {@link #resumed} asks nothing.
  *
  * <p>Implements FR4, FR5, FR6, NFR-C1, NFR-O1, NFR-R1, NFR-R2 of add-decision-arbiter; FR6 of add-stage-engine; FR4, FR8,
- * FR10 of add-subscription-limit-gate.
+ * FR10 of add-subscription-limit-gate; FR14 of model-task-run-aggregate.
  */
 final class DecisionTransition {
 
@@ -147,8 +148,11 @@ final class DecisionTransition {
 
     /**
      * Acts on an asking round's committed record, on the live path and on recovery alike (item 14):
-     * a decided consult's decision is built from the record and landed with the reset state, the
-     * consult count carried; anything else escalates the report the record raises.
+     * a decided consult's decision is built from the record and applied as the event "arbiter
+     * decided" through the port, and the stage continues from the context and the state of the task
+     * run the port answers with (design D17, D23 of model-task-run-aggregate), the consult count
+     * carried; anything else escalates the report the record raises. The engine computes no state
+     * after a decision itself.
      */
     private Next acted(
             TaskContext context, TaskState recorded, StageDefinition stage, Stop.DecisionNeeded asked, AttemptKey key) {
@@ -158,14 +162,14 @@ final class DecisionTransition {
                     recorded, context, StopEscalation.of(asked).orElseThrow()));
         }
         var decision = built.get();
-        var reset = recorded.decided();
+        TaskRun applied;
         try {
-            arbiter.record(context.taskId(), decision, reset);
+            applied = arbiter.record(context.taskId(), decision);
         } catch (RuntimeException ex) {
             RoundFailures.decisionRecordFailed(key, ex);
             return new Next.Ended(new TaskOutcome.Aborted(recorded, context, key, StackTraces.render(ex)));
         }
-        return new Next.Answered(context.withDecision(decision), reset);
+        return new Next.Answered(applied.context(), applied.state());
     }
 
     /** The round recorded unburned and committed, then {@code report} escalated — as before the arbiter. */

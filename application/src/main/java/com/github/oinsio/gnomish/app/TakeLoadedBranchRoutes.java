@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.app.take.TerminalWriteRetry;
 import com.github.oinsio.gnomish.domain.engine.EscalationReport;
 import com.github.oinsio.gnomish.domain.engine.Position;
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
+import com.github.oinsio.gnomish.domain.engine.RunState;
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import java.nio.file.Path;
@@ -22,9 +23,10 @@ import org.slf4j.LoggerFactory;
  * The routes a resumable branch takes once it is loaded — the second half of {@link
  * TakeDispositionResume}'s table, split out to keep both files inside the project's file-size
  * guidance. The first half decides on the branch's {@linkplain
- * com.github.oinsio.gnomish.domain.branch.BranchShape shape}; this one decides on the sub-state
- * the shape deliberately does not carry: whether a park's pending-write marker is still set, and
- * which kind of park it is.
+ * com.github.oinsio.gnomish.domain.branch.BranchShape shape}; this one loads the run and switches
+ * over its {@link RunState}, with no default arm (design D19 of model-task-run-aggregate). Inside
+ * the arms it reads what a run state deliberately does not carry: whether a park's pending-write
+ * marker is still set, and which kind of park it is.
  *
  * <p>{@code Aborted} is deliberately NOT refused here (contrast manual-run {@link
  * GitResumeRunner}, which refuses it): the abort protocol (FR14) intentionally returns a below-K
@@ -34,7 +36,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Implements FR9, D3 of add-tracker-port; FR10, D10, NFR-C1 of add-claim-heartbeat; FR1 of
  * add-serve-sandbox-lifecycle; FR2, FR9, FR12 of harden-task-branch-contract; FR4, FR7, FR11 of
- * make-checkpoint-gate-durable; FR2 of fix-terminal-receipt-convergence; FR8, NFR-R1 of add-decision-arbiter.
+ * make-checkpoint-gate-durable; FR2 of fix-terminal-receipt-convergence; FR8, NFR-R1 of add-decision-arbiter;
+ * FR15, FR16 of model-task-run-aggregate.
  *
  * @param <B> the loaded-branch bundle {@code mechanics} produces
  * @param retry the bounded terminal-write retry every reconciled tracker write runs under — the
@@ -47,9 +50,9 @@ record TakeLoadedBranchRoutes<B extends ResumedBranch>(
     private static final Logger log = LoggerFactory.getLogger(TakeLoadedBranchRoutes.class);
 
     /**
-     * The loaded-branch routes: the shapes above all resume from what the branch itself records,
-     * and the sub-state each one turns on — a still-set pending-write marker, the kind of park —
-     * is read from the loaded bundle rather than from the shape.
+     * The loaded-branch routes: every run state resumes from what the branch itself records, and
+     * what an arm turns on beyond the state, a still-set pending-write marker or the kind of park,
+     * is read from the loaded run.
      */
     TakeResult route(TakeOrder order) {
         // The one place the order is unpacked for the branch load: the bootstraps behind
@@ -67,71 +70,104 @@ record TakeLoadedBranchRoutes<B extends ResumedBranch>(
             return new TakeReconcileFinish(git).deliverCompleted(order, retry);
         }
         TaskState finalState = mechanics.readFinalState(branch);
-
-        // Reconcile-on-resume, the park case: an Escalated/Paused branch whose durable
-        // "tracker-write pending" marker is still set recorded a park whose receipt never landed.
-        // The marker alone cannot say whether the tracker write did: a kill between the write and
-        // its receipt leaves the same branch as a write that never happened. The tracker's tenure
-        // history can (FR2 of fix-terminal-receipt-convergence): a PARK boundary means the park
-        // landed and a human has since returned the task, so the receipt is recorded and the run
-        // falls through to the ordinary resume below, consuming the human's reply or approval
-        // (design D6: roll forward, no re-drive). Otherwise the deferred park is completed and the
-        // run exits — zero engine rounds, no paid gnome run.
-        if (isOrphanedPark(branch)) {
-            Runnable clearMarker = () -> mechanics.confirmTerminalWrite(cloneDir, branch);
-            if (!ParkLanding.confirmFromHistory(order, clearMarker, log)) {
-                // The same fence a fresh park runs (FR4, FR5 of fix-lifecycle-push): the resume-start
-                // catch-up is best-effort, so an unreachable origin still shows in the re-posted park.
-                return new TakeReconcile(git)
-                        .deliverPark(
-                                branch,
-                                finalState,
-                                clearMarker,
-                                order,
-                                git.branches().fenceParkDelivery(cloneDir, taskId),
-                                retry);
+        // The run state is asked of the state as recorded, the one the classifier asked (design D19
+        // of model-task-run-aggregate). Every state has its own arm and there is no default, so a
+        // run state added later fails the build here until it is routed.
+        return switch (branch.run(finalState).runState()) {
+            case RunState.CompletedUncleaned() -> finishUncleaned(order, branch, finalState);
+            case RunState.AwaitingApproval() -> {
+                TakeResult owed = deliverOwedPark(order, branch, finalState);
+                yield owed != null ? owed : resumeAtGate(order, branch, finalState, gateOf(finalState));
             }
-        }
+            case RunState.Parked() -> {
+                TakeResult owed = deliverOwedPark(order, branch, finalState);
+                yield owed != null ? owed : resumeParked(order, branch, finalState);
+            }
+            // FR7 of make-checkpoint-gate-durable: the abort is continued without a reply, so it is
+            // consumed by the resumed write before the engine runs, never left on the tip under a
+            // live run. An abort owes no park, so no owed park is looked for.
+            case RunState.Aborted() -> decisionResume.resumeReturned(order, branch, finalState);
+            case RunState.Created(), RunState.InProgress(), RunState.Answered() -> {
+                // FR12 of harden-task-branch-contract, D12 step 5 of add-decision-arbiter: a decision
+                // durable on the branch still owes the tracker its acknowledge or its advisory note,
+                // re-driven before any round. Only a run with no outcome pays the reads that detect it.
+                AnsweredTipRedrive.settle(order, git.store(), branch, finalState);
+                yield mechanics.resumeWithoutDecision(order, branch, finalState);
+            }
+        };
+    }
 
-        // The CompletedUncleaned shape (FR9, FR10 of harden-task-branch-contract): the tip records
-        // Completed while its envelope is still there, frozen by a kill between the outcome commit
-        // and the tracker finish. Finish it — probe the tracker, re-drive the write only if it is
-        // genuinely absent, then commit the cleanup — and never re-enter the engine: every stage
-        // passed already, and re-running the last one would pay for delivered work (NFR-C1).
-        if (branch.outcome() instanceof RecordedOutcome.Completed) {
-            DeliveredCleanup cleanup = mechanics.deliveredCleanup(branch);
-            return new TakeReconcileFinish(git)
-                    .finishUncleaned(
-                            branch, finalState, () -> cleanup.cleanUp(cloneDir, branch.branch()), order, retry);
+    /**
+     * Reconcile-on-resume, the park case: a park whose durable "tracker-write pending" marker is
+     * still set recorded a park whose receipt never landed. The marker alone cannot say whether the
+     * tracker write did: a kill between the write and its receipt leaves the same branch as a write
+     * that never happened. The tracker's tenure history can (FR2 of
+     * fix-terminal-receipt-convergence): a PARK boundary means the park landed and a human has since
+     * returned the task, so the receipt is recorded and the caller goes on to the ordinary resume,
+     * consuming the human's reply or approval (design D6: roll forward, no re-drive). Otherwise the
+     * deferred park is completed and the run exits, with zero engine rounds and no paid gnome run.
+     *
+     * @return the result of the re-driven park, or {@code null} when no park is owed or it landed
+     */
+    private @Nullable TakeResult deliverOwedPark(TakeOrder order, B branch, TaskState finalState) {
+        if (!isOrphanedPark(branch)) {
+            return null;
         }
-
-        // The AwaitingApproval shape (FR4, FR11 of make-checkpoint-gate-durable): a manual stage
-        // passed and its gate is closed. Checked before the escalation routing, since a gate's tip
-        // may still carry a stale earlier outcome — which is not its park.
-        if (finalState.position() instanceof Position.AwaitingApproval(String gate)) {
-            return resumeAtGate(order, branch, finalState, gate);
+        Path cloneDir = order.run().cloneDir();
+        Runnable clearMarker = () -> mechanics.confirmTerminalWrite(cloneDir, branch);
+        if (ParkLanding.confirmFromHistory(order, clearMarker, log)) {
+            return null;
         }
+        // The same fence a fresh park runs (FR4, FR5 of fix-lifecycle-push): the resume-start
+        // catch-up is best-effort, so an unreachable origin still shows in the re-posted park.
+        return new TakeReconcile(git)
+                .deliverPark(
+                        branch,
+                        finalState,
+                        clearMarker,
+                        order,
+                        git.branches().fenceParkDelivery(cloneDir, order.taskId()),
+                        retry);
+    }
 
-        // Route only a genuine ESCALATION-kind park through the decision dialog (design D3). The
-        // outcome guard matters because lastEscalation is carried forward across later non-escalated
-        // rounds (GitTaskRepository#recordOutcome), so a Paused/Aborted/null outcome can still carry
-        // a stale escalation report; those must "continue on the return alone" (FR9, D12), not be
-        // steered back into the decision dialog.
+    /**
+     * The CompletedUncleaned run (FR9, FR10 of harden-task-branch-contract): the tip records
+     * Completed while its envelope is still there, frozen by a kill between the outcome commit and
+     * the tracker finish. Finish it: probe the tracker, re-drive the write only if it is genuinely
+     * absent, then commit the cleanup. It never re-enters the engine, since every stage passed
+     * already and re-running the last one would pay for delivered work (NFR-C1).
+     */
+    private TakeResult finishUncleaned(TakeOrder order, B branch, TaskState finalState) {
+        DeliveredCleanup cleanup = mechanics.deliveredCleanup(branch);
+        return new TakeReconcileFinish(git)
+                .finishUncleaned(
+                        branch,
+                        finalState,
+                        () -> cleanup.cleanUp(order.run().cloneDir(), branch.branch()),
+                        order,
+                        retry);
+    }
+
+    /**
+     * A parked run. Only a genuine ESCALATION-kind park goes through the decision dialog (design
+     * D3). The outcome guard matters because the last escalation is carried forward across later
+     * rounds (the task run carries it through every event, {@code TaskRun#handle}), so a pause can
+     * still carry a stale escalation report; such a park continues on the return alone (FR9, D12),
+     * consumed by the resumed write before the engine runs (FR7 of make-checkpoint-gate-durable).
+     */
+    private TakeResult resumeParked(TakeOrder order, B branch, TaskState finalState) {
         if (isEscalationDecision(branch.outcome(), branch.lastEscalation())) {
             return decisionResume.resume(order, branch, finalState);
         }
-        // FR12 of harden-task-branch-contract, D12 step 5 of add-decision-arbiter: a decision durable on
-        // the branch still owes the tracker its acknowledge or its advisory note, re-driven before any
-        // round. Only a branch that records decisions and no outcome pays the reads that detect them.
-        AnsweredTipRedrive.settle(order, git.store(), branch, finalState);
+        return decisionResume.resumeReturned(order, branch, finalState);
+    }
 
-        // FR7 of make-checkpoint-gate-durable: an outcome still recorded here is continued without
-        // a reply, so it is consumed by the resumed write before the engine runs — never left on
-        // the tip under a live run.
-        if (branch.outcome() != null) {
-            return decisionResume.resumeReturned(order, branch, finalState);
-        }
-        return mechanics.resumeWithoutDecision(order, branch, finalState);
+    /**
+     * The gate a run in {@link RunState.AwaitingApproval} stands at. The cast cannot fail: the run
+     * answers that state exactly when its recorded position is a gate.
+     */
+    private static String gateOf(TaskState finalState) {
+        return ((Position.AwaitingApproval) finalState.position()).stage();
     }
 
     /**

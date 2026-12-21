@@ -8,6 +8,8 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.ToolCall
@@ -86,8 +88,8 @@ class TaskJsonChannelSpec extends Specification implements BareGitRepoFixture {
         ]).key()), new ToolTrace(new AttemptKey(TASK, 'implement', 0), [
             new ToolCall(0, 'bash', Instant.parse('2026-08-08T09:00:00Z'), Duration.ofMillis(100))
         ]))
-        repository.recordOutcome(TASK, new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
-                new EscalationReport.AttemptsExhausted(3)), TrackerWrite.OWED)
+        repository.apply(TASK, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(3))), TrackerWrite.OWED))
 
         then: 'the factory branch carries the changed task.json, committed factory-side'
         gitOutput(cloneDir, 'show', "refs/heads/${BRANCH}:${TASK_JSON}").contains('"escalated"')

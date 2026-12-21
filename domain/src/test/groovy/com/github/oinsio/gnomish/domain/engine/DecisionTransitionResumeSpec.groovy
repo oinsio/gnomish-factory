@@ -120,6 +120,7 @@ class DecisionTransitionResumeSpec extends DecisionTransitionSpecBase {
         def frozen = killedAtDecisionCommit(stage('plan'), decided())
         def spent = new TaskState(frozen.position(), frozen.visit(), 5, frozen.attempts(), frozen.totals(),
                 frozen.executorVersions(), [], frozen.consultsUsed())
+        persistence.recorded(spent)
         executor.scripted << completed()
         builtinRunner.scripted << new Verdict.Pass(null, [])
 

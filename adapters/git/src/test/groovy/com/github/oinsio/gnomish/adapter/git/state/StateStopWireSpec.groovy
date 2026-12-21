@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
@@ -54,7 +55,7 @@ class StateStopWireSpec extends Specification {
 
     private static TaskState stateWith(AttemptRecord.Result result, Stop stop) {
         def record = AttemptRecords.of(0, result, STARTED_AT, [], ExecutorUsage.none(), [], stop)
-        new TaskState(new Position.AtStage('implement'), 1, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        new TaskState(new Position.AtStage('implement'), StageVisit.first(), 1, [record], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
     private static String write(TaskState state) {
@@ -68,7 +69,8 @@ class StateStopWireSpec extends Specification {
     private static String documentWithStop(String stopField) {
         """
         {
-          "version": 1,
+          "version": 2,
+          "visit": {"number": 1, "openedBy": "started"},
           "position": {"type": "atStage", "stage": "implement"},
           "attemptsUsed": 1,
           "attempts": [{
@@ -79,6 +81,7 @@ class StateStopWireSpec extends Specification {
             "result": "decisionNeeded",
             "startedAt": "2026-10-07T09:00:00Z",
             "checks": [],
+            "visit": 1,
             "usage": [{"role": "transform", "executor": "claude", "provenance": "absent", "byTool": [], "byModel": {}}]${stopField}
           }],
           "totals": {"byRole": {}, "cost": {"priced": 0, "unpricedTokens": {}, "complete": true}, "rounds": 0}
@@ -105,14 +108,14 @@ class StateStopWireSpec extends Specification {
 
     // FR10, D5: the stop is written on every attempt, with its fields named as the contract states
     // Scenario: git/git-task-persistence / Stop and round are one commit
-    def "the stop is written as a typed object on the attempt, at version 1"() {
+    def "the stop is written as a typed object on the attempt, at version 2"() {
         when:
         def none = TaskStateJson.mapper().readTree(write(stateWith(AttemptRecord.Result.PASSED, Stop.none())))
         def decision = TaskStateJson.mapper().readTree(write(stateWith(*SAMPLES[Stop.DecisionNeeded])))
         def cannotVerify = TaskStateJson.mapper().readTree(write(stateWith(*SAMPLES[Stop.CannotVerify])))
 
         then:
-        none.get('version').asInt() == 1
+        none.get('version').asInt() == 2
         none.get('attempts').get(0).get('stop').toString() == '{"type":"none"}'
         decision.get('attempts').get(0).get('stop').toString() ==
                 '{"type":"decisionNeeded","question":"Ship it?","options":["yes","no"]}'

@@ -58,7 +58,7 @@ class EngineSpec extends Specification {
     //      executor or persistence port, framed by RunStarted and TaskFinished
     def "returns Completed immediately from a PipelineEnd position"() {
         given: 'a state parked at the pipeline end'
-        def state = new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when: 'the run is driven'
         def outcome = new Engine().run(pipeline(stage('build', 3)), CONTEXT, state, WORKSPACE, ports())
@@ -108,7 +108,7 @@ class EngineSpec extends Specification {
     // Scenario: pipeline/stage-engine / Stops without a recorded round are unchanged
     def "escalates AttemptsExhausted when attemptsUsed is at the limit on entry"() {
         given: 'a state at a 2-attempt stage with both attempts already burned'
-        def state = new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when: 'the run is driven'
         def outcome = new Engine().run(pipeline(stage('build', 2)), CONTEXT, state, WORKSPACE, ports())
@@ -133,7 +133,7 @@ class EngineSpec extends Specification {
     //       the terminal outcome — payloads verified end to end
     def "emits RunStarted with the entry position and attemptsUsed and TaskFinished with the outcome"() {
         given: 'a state at the limit so the run terminates in pre-flight'
-        def state = new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when: 'the run is driven'
         def outcome = new Engine().run(pipeline(stage('build', 2)), CONTEXT, state, WORKSPACE, ports())
@@ -154,7 +154,7 @@ class EngineSpec extends Specification {
     //     from — empty for a fresh task, the recorded totals for a resumed one
     def "RunStarted carries the usage totals of the state the run resumes from"() {
         given: 'a state at the limit holding the given totals'
-        def state = new TaskState(new Position.AtStage('build'), 2, [], totals, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('build'), 2, [], totals, ExecutorVersions.none())
 
         when: 'the run is driven'
         new Engine().run(pipeline(stage('build', 2)), CONTEXT, state, WORKSPACE, ports())

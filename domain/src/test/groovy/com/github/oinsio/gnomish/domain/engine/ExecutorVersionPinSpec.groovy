@@ -117,7 +117,7 @@ class ExecutorVersionPinSpec extends Specification {
     def "a further round does not overwrite the pinned version"() {
         given:
         passes(1)
-        def pinned = new TaskState(new Position.AtStage('lint-stage'), 0, [], UsageSnapshot.EMPTY, versions(acme: '1'))
+        def pinned = StartStates.inFirstVisit(new Position.AtStage('lint-stage'), 0, [], UsageSnapshot.EMPTY, versions(acme: '1'))
         def described = new DescribedExecutors(versions(acme: '1', lint: '4'), ExecutorCredentialNames.none(), [] as Set)
 
         when: 'a stage naming lint runs after acme was pinned'
@@ -156,7 +156,7 @@ class ExecutorVersionPinSpec extends Specification {
     def "#row runs the stage"() {
         given:
         passes(1)
-        def pinned = new TaskState(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, versions(acme: '1'))
+        def pinned = StartStates.inFirstVisit(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, versions(acme: '1'))
 
         when:
         def outcome = new Engine().run(pipeline('build'), CONTEXT, pinned, new FakeWorkspace(), ports(described))
@@ -176,7 +176,7 @@ class ExecutorVersionPinSpec extends Specification {
     def "#rewrite carries the pin"() {
         given:
         def pin = versions(acme: '1')
-        def state = new TaskState(position, 2, [], UsageSnapshot.EMPTY, pin)
+        def state = StartStates.inFirstVisit(position, 2, [], UsageSnapshot.EMPTY, pin)
 
         expect:
         transition.call(state).executorVersions().is(pin)

@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app.killpoint
 
+import com.github.oinsio.gnomish.adapter.git.state.TaskJsonMapper
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -71,6 +72,10 @@ final class ArbiterKillPoints {
                         it.consultsUsed() == 1 && it.attempts().isEmpty()
                     }:
                     'the decision commit did not carry the count as recorded'
+                    // D17, D23 of model-task-run-aggregate: the run continues from what the commit records.
+                    assert pickup.appliedAsRecorded.every(): 'the run applied is not the run the decision commit records'
+                    assert pickup.roundDecisions.last() == TaskJsonMapper.fromDto(w.tipTask()).context().decisions():
+                    'the next round did not run from the decisions the commit records'
                     assert pickup.outcome instanceof TaskOutcome.Paused: "the stage did not continue: ${pickup.outcome}"
                 },
                 frozenShapes: [
@@ -134,7 +139,7 @@ final class ArbiterKillPoints {
             world.roundCommit(asking)
         } else if (index == 2) {
             def stop = asking.attempts().last().stop() as Stop.DecisionNeeded
-            world.store.appendDecision(world.taskId, DecisionBuilder.consulted(STAGE, stop).get(), asking.decided())
+            world.store.apply(world.taskId, new RunCommand.ArbiterDecided(DecisionBuilder.consulted(STAGE, stop).get()))
         }
     }
 

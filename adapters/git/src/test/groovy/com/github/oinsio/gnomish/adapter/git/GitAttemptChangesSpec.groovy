@@ -172,12 +172,12 @@ class GitAttemptChangesSpec extends Specification implements BareGitRepoFixture 
         why | content
         'not JSON' | '{not json'
         'a base that is no object id' | taskJson('main')
-        'an unsupported version' | taskJson('b' * 40).replace('"version":1', '"version":99')
+        'an unsupported version' | taskJson('b' * 40).replace('"version":2', '"version":99')
         'a base git cannot read' | taskJson('0' * 40)
     }
 
     private static String taskJson(String baseCommit) {
-        '{"version":1,"taskId":"PROJ-1","title":"T","body":"B","createdAt":"2026-07-18T09:00:00Z",' +
+        '{"version":2,"taskId":"PROJ-1","title":"T","body":"B","createdAt":"2026-07-18T09:00:00Z",' +
                 '"baseCommit":"' + baseCommit + '","decisions":[]}'
     }
 }

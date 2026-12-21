@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.PendingPollRecord
 import com.github.oinsio.gnomish.domain.engine.PendingSubject
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
@@ -56,7 +57,7 @@ class StateCheckDenialsWireSpec extends Specification {
     private static TaskState stateWith(List<CheckResult> checks, List<Denial> roundDenials = []) {
         def record = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, STARTED, checks, ExecutorUsage.none(),
                 roundDenials, Stop.none())
-        new TaskState(new Position.AtStage('verify'), 1, [record], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        new TaskState(new Position.AtStage('verify'), StageVisit.first(), 1, [record], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
     }
 
     private static String write(TaskState state) {
@@ -144,7 +145,8 @@ class StateCheckDenialsWireSpec extends Specification {
         given:
         def json = '''
         {
-          "version": 1,
+          "version": 2,
+          "visit": {"number": 1, "openedBy": "started"},
           "position": {"type": "atStage", "stage": "verify"},
           "attemptsUsed": 1,
           "attempts": [{
@@ -155,7 +157,8 @@ class StateCheckDenialsWireSpec extends Specification {
             "result": "qualityFailure",
             "startedAt": "2026-12-13T09:00:00Z",
             "checks": [{"ref": "command:lint", "verdict": "fail", "findings": [], "durationMillis": 3, "severity": "blocking"}],
-            "usage": [{"role": "transform", "executor": "claude", "provenance": "absent", "byTool": [], "byModel": {}}]
+            "usage": [{"role": "transform", "executor": "claude", "provenance": "absent", "byTool": [], "byModel": {}}],
+            "visit": 1
           }],
           "pendingPolls": [{"subject": "check", "check": {"index": 1, "ref": "executor:ci"}, "attempt": 0,
             "token": "0123456789abcdef0123456789abcdef01234567", "key": "run-1", "since": "2026-12-13T09:00:00Z"}],

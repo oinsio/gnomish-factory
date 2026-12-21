@@ -13,7 +13,9 @@ import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RoundToken
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -133,8 +135,8 @@ final class RequestSnapshotKillPoints {
         def result = new ResumeVerificationStageExecutor(agent, pending.get())
                 .execute(request(world, pending.get().round()))
         if (result.answer() instanceof ExecutionResult.DecisionRequest) {
-            world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(StartStates.at(STAGE), FinalContextFixture.ANY,
-                    new EscalationReport.DecisionNeeded(result.answer().question(), result.answer().options())), TrackerWrite.OWED)
+            world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at(STAGE), FinalContextFixture.ANY,
+                    new EscalationReport.DecisionNeeded(result.answer().question(), result.answer().options()))), TrackerWrite.OWED))
         }
     }
 
@@ -143,7 +145,7 @@ final class RequestSnapshotKillPoints {
      * round, opened by the owner on the answer's tip, reads exactly its own token path: nothing.
      */
     private static void answerThenNextRound(KillPointWorld world) {
-        world.store.appendDecision(world.taskId, new Decision(REPLY, null, null, null, DecisionScope.TASK), StartStates.at(STAGE))
+        world.store.apply(world.taskId, new RunCommand.ReturnWithReply(new Decision(REPLY, null, null, null, DecisionScope.TASK)))
         def rounds = new CurrentRound()
         def next = roundSource(world, rounds).openRound(request(world, 0))
         assert next.environment().readFile(next.answerFilePath().toString(), 1).isEmpty():

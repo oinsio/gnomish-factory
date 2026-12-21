@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.domain.engine.port.AttemptPersistence;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The production {@link AttemptPersistence}: durably records every persisted round
@@ -21,7 +22,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * only (design D21 of migrate-verify-to-executor-contract, "An in-place run keeps the key in
  * memory").
  *
- * <p>Implements D10, M2, NG3 of add-manual-run; FR2 of migrate-verify-to-executor-contract.
+ * <p>It also keeps the last state the medium recorded, whichever port recorded it: a round write,
+ * a pending write, or a lifecycle event {@link InMemoryLifecycleEvents} applied. With that class it
+ * is the in-place run's medium in memory, as the two files are on a task branch (design D23 of
+ * model-task-run-aggregate).
+ *
+ * <p>Implements D10, M2, NG3 of add-manual-run; FR2 of migrate-verify-to-executor-contract; FR14
+ * of model-task-run-aggregate.
  */
 public final class InMemoryAttemptPersistence implements AttemptPersistence {
 
@@ -33,15 +40,38 @@ public final class InMemoryAttemptPersistence implements AttemptPersistence {
 
     private final List<Entry> entries = new CopyOnWriteArrayList<>();
     private final List<PendingWrite> pendingWrites = new CopyOnWriteArrayList<>();
+    private volatile @Nullable TaskState lastState;
 
     @Override
     public void persist(String taskId, TaskState state, ToolTrace trace) {
         entries.add(new Entry(taskId, state, trace));
+        lastState = state;
     }
 
     @Override
     public void persistPending(String taskId, TaskState state) {
         pendingWrites.add(new PendingWrite(taskId, state));
+        lastState = state;
+    }
+
+    /**
+     * Records the state of a lifecycle event {@link InMemoryLifecycleEvents} applied, as the last
+     * state of the medium; no round write and no pending write.
+     *
+     * @param state the state of the applied run; never null
+     */
+    void recorded(TaskState state) {
+        lastState = state;
+    }
+
+    /**
+     * The last state the medium recorded, by any of its writes.
+     *
+     * @return the last state, or {@code null} when nothing was recorded yet
+     */
+    @Nullable
+    TaskState lastState() {
+        return lastState;
     }
 
     /**

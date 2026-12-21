@@ -42,14 +42,14 @@ class EscalationParkCommentSpec extends Specification {
         then: 'exactly the three sections, the middle one the block a tracker report prints'
         comment == TerminalOutcomeRender.renderEscalation(QUESTION, ReportPlane.COMMENT) +
                 '\n\n' + DecisionLines.block(TWO, ReportPlane.COMMENT) +
-                '\nReply in the tracker and move the task back to ready to continue.'
+                '\n' + EscalationParkComment.REPLY_REQUIRED_RETURN_PATH
     }
 
     def "FR8: a task with no decision gets the question and the return path only"() {
         expect:
         EscalationParkComment.compose(QUESTION, [], '') ==
         TerminalOutcomeRender.renderEscalation(QUESTION, ReportPlane.COMMENT) +
-        '\n\nReply in the tracker and move the task back to ready to continue.'
+        '\n\n' + EscalationParkComment.REPLY_REQUIRED_RETURN_PATH
     }
 
     def "UX3: an infra-kind park takes the fix-and-return sentence, the decisions still listed"() {
@@ -61,8 +61,26 @@ class EscalationParkCommentSpec extends Specification {
         def comment = EscalationParkComment.compose(infra, TWO, '')
 
         then:
-        comment.endsWith('\n\nFix the environment or pipeline issue, then move the task back to ready to retry.')
+        comment.endsWith('\n\n' + EscalationParkComment.INFRA_RETURN_PATH)
         comment.contains('Decisions:\n  - #1')
+    }
+
+    // FR12, D16, UX3 of model-task-run-aggregate: an escalation that parks for the task itself and asks
+    // no question needs no reply; the return path says the reply is optional and is recorded.
+    def "FR12: a #kind park ends with the sentence that makes a reply optional, the decisions still listed"() {
+        when:
+        def comment = EscalationParkComment.compose(report, TWO, '')
+
+        then:
+        comment == TerminalOutcomeRender.renderEscalation(report, ReportPlane.COMMENT) +
+                '\n\n' + DecisionLines.block(TWO, ReportPlane.COMMENT) +
+                '\n' + EscalationParkComment.REPLY_OPTIONAL_RETURN_PATH
+        !comment.contains(EscalationParkComment.REPLY_REQUIRED_RETURN_PATH)
+
+        where:
+        kind | report
+        'AttemptsExhausted' | new EscalationReport.AttemptsExhausted(3)
+        'BudgetExhausted' | new EscalationReport.BudgetExhausted(UntrustedText.agent('token bound 1000'))
     }
 
     // NFR-R3, D16: the decision list is a part of the fit; the question and its options are fixed.
@@ -98,7 +116,7 @@ class EscalationParkCommentSpec extends Specification {
         !lines.contains('  - #1 (by tracker) [stage: build]')
 
         and: 'then the return path'
-        comment.endsWith('\n\nReply in the tracker and move the task back to ready to continue.')
+        comment.endsWith('\n\n' + EscalationParkComment.REPLY_REQUIRED_RETURN_PATH)
     }
 
     // UX2: the arbiter's analysis is part of the question's head, which the fit never shortens
@@ -114,7 +132,7 @@ class EscalationParkCommentSpec extends Specification {
         then:
         comment == TerminalOutcomeRender.renderEscalation(asked, ReportPlane.COMMENT) + '\n\n' +
                 DecisionLines.block(TWO, ReportPlane.COMMENT) +
-                '\nReply in the tracker and move the task back to ready to continue.'
+                '\n' + EscalationParkComment.REPLY_REQUIRED_RETURN_PATH
         comment.indexOf('could not decide') <comment.indexOf('Decisions:')
     }
 

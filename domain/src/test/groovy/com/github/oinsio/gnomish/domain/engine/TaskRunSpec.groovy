@@ -159,7 +159,6 @@ class TaskRunSpec extends Specification {
 
         where:
         what | state | outcome || refusal
-        'a pause at its gate' | atGate() | new RecordedOutcome.Paused('build') || RunRefusal.NOT_AN_ESCALATION
         'a completed run' | at(new Position.PipelineEnd()) | new RecordedOutcome.Completed() || RunRefusal.NOT_AN_ESCALATION
         'a run with no outcome' | atBuild() | null || RunRefusal.NO_OUTCOME
     }
@@ -334,17 +333,19 @@ class TaskRunSpec extends Specification {
         refusal | state | outcome | command
         RunRefusal.NO_OUTCOME | atBuild() | null | new RunCommand.ReturnWithoutReply()
         RunRefusal.NOT_AT_GATE | atBuild() | new RecordedOutcome.Paused('build') | new RunCommand.Approve(new Position.AwaitingApproval('build'), GATED)
-        RunRefusal.NOT_AN_ESCALATION | atGate() | new RecordedOutcome.Paused('build') | new RunCommand.ReturnWithReply(REPLY)
+        RunRefusal.NOT_AN_ESCALATION | at(new Position.PipelineEnd()) | new RecordedOutcome.Completed() | new RunCommand.ReturnWithReply(REPLY)
         RunRefusal.OUTCOME_RECORDED | atBuild() | new RecordedOutcome.Escalated(QUESTION) | new RunCommand.ArbiterDecided(REPLY)
+        RunRefusal.REPLY_AT_GATE | atGate() | new RecordedOutcome.Escalated(QUESTION) | new RunCommand.ReturnWithReply(REPLY)
     }
 
-    def "the refusals are exactly the four of design D17"() {
+    def "the refusals are exactly the four of design D17 and the reply at a gate"() {
         expect:
         RunRefusal.values().toList() == [
             RunRefusal.NO_OUTCOME,
             RunRefusal.NOT_AT_GATE,
             RunRefusal.NOT_AN_ESCALATION,
-            RunRefusal.OUTCOME_RECORDED
+            RunRefusal.OUTCOME_RECORDED,
+            RunRefusal.REPLY_AT_GATE
         ]
     }
 

@@ -18,7 +18,7 @@ class EventEmissionEdgeCasesSpec extends EventEmissionSpecBase {
     //      TaskFinished and nothing else — no ExecutionFinished, no per-round events.
     def "a PipelineEnd run emits only the two bookends"() {
         given: 'a state already parked at pipeline end'
-        def state = new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when: 'the run is driven'
         new Engine().run(pipeline(stage('build', 5, [builtin('files_exist')])), CONTEXT, state, WORKSPACE, ports())

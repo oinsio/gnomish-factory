@@ -77,7 +77,7 @@ class ParkDeliveryNoteBudgetSpec extends Specification {
         }
         posted.length() <= TrackerCommentLimit.BUDGET_CHARS
         posted.contains('decisions not listed here')
-        posted.endsWith('Reply in the tracker and move the task back to ready to continue.\n' + NOTE)
+        posted.endsWith(EscalationParkComment.REPLY_REQUIRED_RETURN_PATH + '\n' + NOTE)
         (result as TakeResult.AwaitingHuman).report() == posted
 
         and: 'the backstop cut nothing'

@@ -26,7 +26,7 @@ class SandboxLifecycleNoVerdictPassSpec extends SandboxLifecycleSweepSpecBase {
         given: 'one tracked box, whose verdict needs the tracker, and one manual box running past its age'
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return ok('present')
+                return present(args)
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels(PROJECT)) {
                 return ok('gnomish-box-t1\tcom.github.oinsio.gnomish.task=t1,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n'
@@ -55,6 +55,6 @@ class SandboxLifecycleNoVerdictPassSpec extends SandboxLifecycleSweepSpecBase {
         def manual = verdicts.find { it.objectName() == 'gnomish-box-m1' }
         manual.category() == SweepVerdictCategory.STOPPED_ORPHAN
         docker.runs.contains(DockerCommands.stop('gnomish-box-m1'))
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 }

@@ -33,6 +33,7 @@ import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeRetries
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
@@ -83,7 +84,7 @@ final class HumanUsageRenders {
             UsageFold.fold(snapshot, round)
         }
         def context = new TaskContext(TASK, UntrustedText.tracker('Fix the widget'), UntrustedText.tracker('body'), List.<Decision> of())
-        def state = new TaskState(new Position.PipelineEnd(), 1, rounds, totals, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.PipelineEnd(), 1, rounds, totals, ExecutorVersions.none())
         def recorded = new RecordedRoundsRead([usageHistory: { Path clone, String taskId ->
                 new UsageHistoryResult.Found(rounds.collect {
                     new UsageRow(it)

@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.status.json.FindingDto
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper
 import com.github.oinsio.gnomish.status.json.StopDto
@@ -57,7 +58,7 @@ class StatusConsultDenialsSpec extends Specification {
     private static StatusReport report(Stop stop, List<Denial> roundDenials, EscalationReport escalation = null) {
         def round = AttemptRecords.of(0, AttemptRecord.Result.DECISION_NEEDED, STARTED, [],
         ExecutorUsage.none(), roundDenials, stop)
-        def state = new TaskState(new Position.AtStage('implement'), 0, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('implement'), 0, [round], UsageSnapshot.EMPTY, ExecutorVersions.none())
         def context = new TaskContext('t-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
         StatusReport.build(context, state, escalation, null, [])
     }

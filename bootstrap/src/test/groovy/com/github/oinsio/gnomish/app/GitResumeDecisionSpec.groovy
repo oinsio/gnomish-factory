@@ -8,6 +8,9 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -41,13 +44,13 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         def taskId = 'PROJ-11'
         def branch = TaskIdSanitizer.branchName(taskId)
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
-        def afterRound = new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def afterRound = new TaskState(new Position.AtStage('build'), StageVisit.first(), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         def parkTip = gitOutput(cloneDir, 'rev-parse', branch).trim()
         def out = new ByteArrayOutputStream()
 
@@ -90,9 +93,9 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         def branch = TaskIdSanitizer.branchName(taskId)
         def pipeline = ParkPipelines.escalating()
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
-        def spent = new TaskState(new Position.AtStage('build'), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def spent = new TaskState(new Position.AtStage('build'), StageVisit.first(), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, spent)
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(spent, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1)), TrackerWrite.NONE)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(spent, FinalContextFixture.ANY, new EscalationReport.AttemptsExhausted(1))), TrackerWrite.NONE))
         def parkedTaskJson = gitOutput(cloneDir, 'show', "${branch}:.gnomish-task/task.json")
 
         when:
@@ -128,7 +131,7 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         def afterRound = StartStates.at('build')
         persistOneRound(taskId, afterRound)
         def report = new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [UntrustedText.agent('yes')])
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         def tipBefore = gitOutput(cloneDir, 'rev-parse', branch).trim()
         def out = new ByteArrayOutputStream()
 
@@ -154,9 +157,9 @@ class GitResumeDecisionSpec extends GitResumeSpecBase {
         def taskId = 'PROJ-15'
         def branch = TaskIdSanitizer.branchName(taskId)
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
-        def gateState = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def gateState = new TaskState(new Position.AwaitingApproval('build'), StageVisit.first(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 0)
         persistOneRound(taskId, gateState)
-        repository().recordOutcome(taskId, new TaskOutcome.Paused(gateState, FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(gateState, FinalContextFixture.ANY, 'build')), TrackerWrite.OWED))
         def tipBefore = gitOutput(cloneDir, 'rev-parse', branch).trim()
 
         when:

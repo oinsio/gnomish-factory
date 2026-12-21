@@ -35,12 +35,12 @@ class LifecycleAnchorIdentitySpec extends Specification {
         (TaskLifecycleEvent.RESUMED): [
             BOTH,
             'escalated',
-            'appendDecision'
+            'returnWithReply'
         ],
         (TaskLifecycleEvent.APPROVED): [
             BOTH,
             'paused',
-            'approveCheckpoint'
+            'approve'
         ],
         (TaskLifecycleEvent.COMPLETED): [BOTH, 'create', 'complete'],
         (TaskLifecycleEvent.PAUSED): [BOTH, 'createGated', 'pause'],

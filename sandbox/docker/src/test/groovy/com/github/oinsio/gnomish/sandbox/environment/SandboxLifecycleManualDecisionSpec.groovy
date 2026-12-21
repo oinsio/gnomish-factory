@@ -63,7 +63,7 @@ class SandboxLifecycleManualDecisionSpec extends SandboxLifecycleDecisionSpecBas
         then:
         verdicts[0].category() == SweepVerdictCategory.CHECKED_ALIVE
         docker.runs.isEmpty()
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
 
         where:
         role << [

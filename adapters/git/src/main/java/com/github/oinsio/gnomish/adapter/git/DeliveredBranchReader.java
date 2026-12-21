@@ -6,18 +6,22 @@ import com.github.oinsio.gnomish.app.port.git.BranchLocation;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationRefusedException;
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException;
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState;
+import com.github.oinsio.gnomish.app.port.git.DeliveredRecord;
 import com.github.oinsio.gnomish.app.port.git.GitTaskRepositoryException;
 import com.github.oinsio.gnomish.app.port.git.TaskLifecycleEvent;
 import com.github.oinsio.gnomish.app.port.git.TaskRecord;
+import com.github.oinsio.gnomish.domain.branch.BranchShapeClassifier;
 import com.github.oinsio.gnomish.domain.branch.EnvelopePaths;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.nio.file.Path;
+import java.util.Objects;
 
 /**
  * Recovers a delivered task's pre-cleanup {@code .gnomish-task/} state from branch history, for the
- * reconcile-on-resume path (FR10, D10, NFR-C1 of add-claim-heartbeat). On {@code Completed}, {@link
- * GitTaskRepository#recordOutcome} writes the {@code Completed} {@code task.json} in one commit and
+ * reconcile-on-resume path (FR10, D10, NFR-C1 of add-claim-heartbeat). On {@code Completed}, the
+ * outcome record ({@link GitTaskRepository#apply} with an {@code End}) writes the {@code Completed}
+ * {@code task.json} in one commit and
  * then a follow-up cleanup commit removes {@code .gnomish-task/} from the tip ({@link
  * GitObjectsTerminalCommits#cleanUp}; FR15 of add-git-workflow) — so a delivered branch whose
  * tracker finish never landed carries no live state at its tip, only in history (M4 of
@@ -42,8 +46,14 @@ import java.nio.file.Path;
  * interrupted or timed-out {@code git show} surfaces as unavailability instead of as a missing
  * state file.
  *
+ * <p>A file that is there and cannot be read is an answer, not an exception: {@link
+ * DeliveredRecord.Unreadable} with the shape the classifier names for it, mapped by the function
+ * the tip read uses ({@link BranchTipFactsReader}), so the record's consumers park or refuse with
+ * the diagnosis instead of crashing (design D3 as amended 2026-12-20 of model-task-run-aggregate).
+ *
  * <p>Implements FR10 of add-claim-heartbeat; FR6 of fix-envelope-medium; FR13, NFR-S2 of
- * tighten-spec-contract; FR20 of harden-verification-integrity.
+ * tighten-spec-contract; FR20 of harden-verification-integrity; NFR-R2, UX2 of
+ * model-task-run-aggregate.
  */
 public final class DeliveredBranchReader {
 
@@ -73,7 +83,10 @@ public final class DeliveredBranchReader {
      *
      * @param cloneDir the working directory of the existing git clone (the {@code --dir} target)
      * @param taskId the tracker's original taskId
-     * @return the recovered delivered context and final state
+     * @return the recovered delivered context and final state, or the shape of the file of the
+     *     {@code Completed} commit that could not be read: a version the gate refuses, or a document
+     *     that does not parse, bind or map (design D3 as amended 2026-12-20 of
+     *     model-task-run-aggregate)
      * @throws GitTaskRepositoryException if no branch exists anywhere for {@code taskId}
      * @throws BranchLocationUnavailableException if origin could not be asked whether the branch
      *     exists — unavailability is never reported as absence (FR6 of
@@ -84,12 +97,36 @@ public final class DeliveredBranchReader {
      * @throws BranchStateFileMissingException if no delivered commit can be located, or the
      *     located one does not carry the state files
      */
-    public DeliveredBranchState read(Path cloneDir, String taskId) {
+    public DeliveredRecord read(Path cloneDir, String taskId) {
         RegisteredCommit delivered = resolveDeliveredRef(cloneDir, taskId);
-        TaskRecord content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(show(cloneDir, delivered, TASK_JSON_PATH)));
-        TaskState finalState =
-                StateJsonMapper.fromDto(StateJsonMapper.readDto(show(cloneDir, delivered, STATE_JSON_PATH)));
-        return new DeliveredBranchState(content.context(), finalState);
+        // A file the commit does not carry, or a show that did not run to its own exit, throws from
+        // show(), outside the guards: only a file that is there and cannot be read is an answer.
+        UntrustedText taskJson = show(cloneDir, delivered, TASK_JSON_PATH);
+        TaskRecord content;
+        try {
+            content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(taskJson));
+        } catch (RuntimeException fault) {
+            return unreadable(EnvelopePaths.TASK_FILE, fault);
+        }
+        UntrustedText stateJson = show(cloneDir, delivered, STATE_JSON_PATH);
+        TaskState finalState;
+        try {
+            finalState = StateJsonMapper.fromDto(StateJsonMapper.readDto(stateJson));
+        } catch (RuntimeException fault) {
+            return unreadable(EnvelopePaths.STATE_FILE, fault);
+        }
+        return new DeliveredRecord.Read(new DeliveredBranchState(content.context(), finalState));
+    }
+
+    /**
+     * The file that could not be read, named through the tip read's fault mapping and the
+     * classifier's naming of the file: shared, never copied, so the diagnosis is the one {@code
+     * gnomish status} gives a tip whose file is the same (design D3 as amended 2026-12-20 of
+     * model-task-run-aggregate).
+     */
+    private static DeliveredRecord unreadable(String fileName, RuntimeException fault) {
+        return new DeliveredRecord.Unreadable(
+                Objects.requireNonNull(BranchShapeClassifier.faultOf(fileName, BranchTipFactsReader.faultOf(fault))));
     }
 
     private RegisteredCommit resolveDeliveredRef(Path cloneDir, String taskId) {

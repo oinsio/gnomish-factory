@@ -8,6 +8,8 @@ import com.github.oinsio.gnomish.app.port.tracker.ClaimEpochSource
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -50,12 +52,12 @@ class RecordOutcomeIdempotenceSpec extends Specification implements BareGitRepoF
     def "FR10: a second identical #kind park on the #medium medium leaves the tip as it is, without failing"() {
         given: 'a task parked once'
         TaskLifecycleStore repository = repositoryFor(medium)
-        repository.recordOutcome(TASK_ID, outcome, TrackerWrite.NONE)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.NONE))
         def parkTip = tip()
         def parkCount = commitCount()
 
         when: 'the very same park is recorded again'
-        repository.recordOutcome(TASK_ID, outcome, TrackerWrite.NONE)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.NONE))
 
         then: 'no exception, no new commit: the tip already carries the record'
         notThrown(Exception)
@@ -73,12 +75,12 @@ class RecordOutcomeIdempotenceSpec extends Specification implements BareGitRepoF
     def "FR10: a differing park on the #medium medium commits once more"() {
         given: 'a task parked once, with the attempts exhausted'
         TaskLifecycleStore repository = repositoryFor(medium)
-        repository.recordOutcome(TASK_ID, escalated(), TrackerWrite.NONE)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(escalated()), TrackerWrite.NONE))
         def parkTip = tip()
         def parkCount = commitCount()
 
         when: 'a park of a different content is recorded'
-        repository.recordOutcome(TASK_ID, paused(), TrackerWrite.NONE)
+        repository.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(paused()), TrackerWrite.NONE))
 
         then: 'exactly one new commit carries it'
         tip() != parkTip

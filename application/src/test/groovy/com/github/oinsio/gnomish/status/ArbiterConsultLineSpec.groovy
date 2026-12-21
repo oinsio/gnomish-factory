@@ -62,7 +62,7 @@ class ArbiterConsultLineSpec extends Specification {
     def builtinRunner = new ScriptedCheckRounds()
     def persistence = new InMemoryAttemptPersistence()
     def clock = new VirtualClock(Instant.parse('2026-12-06T10:00:00Z'))
-    def arbiter = new KillableArbiter()
+    def arbiter = new KillableArbiter(CONTEXT, persistence)
 
     def cleanup() {
         logs.detach()

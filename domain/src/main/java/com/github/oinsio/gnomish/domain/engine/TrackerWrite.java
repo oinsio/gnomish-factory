@@ -2,8 +2,7 @@ package com.github.oinsio.gnomish.domain.engine;
 
 /**
  * What a terminal record announces about the tracker write that follows it — the caller's
- * expectation, handed to the task repository's {@code recordOutcome} and carried by {@link
- * RunCommand.End} so the branch tip never claims a write nobody will make (design D8 of
+ * expectation, carried by {@link RunCommand.End} so the branch tip never claims a write nobody will make (design D8 of
  * make-run-headless, revised 2026-10-06). It lives in {@code domain.engine} because {@link
  * TaskRun#handle} decides the mark from it (design D17 of model-task-run-aggregate).
  *

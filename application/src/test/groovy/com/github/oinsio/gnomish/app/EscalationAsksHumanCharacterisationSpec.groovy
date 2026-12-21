@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import java.time.Clock
@@ -23,19 +24,22 @@ import java.time.ZoneOffset
 import spock.lang.Specification
 
 /**
- * Characterisation of "does this escalation ask a human" at the three sites that answer it today
- * (task 2.3 of model-task-run-aggregate; D8, FR9): {@code TakeOutcomeMapper.parkReason}, {@code
- * TakeLoadedBranchRoutes.isEscalationDecision} and {@code EscalationResume.decide}. Each feature
- * runs one row per escalation kind — the rows are drawn from {@code EscalationReport}'s permitted
- * subclasses, so a seventh kind has no expected answer and fails every feature until it is given
- * one. Task 8.1 moves the rule onto {@code EscalationKind}; these features hold the answers it must
- * keep.
+ * Characterisation of "does this escalation ask a human" at the sites that answer it (task 2.3 of
+ * model-task-run-aggregate; D8 as amended on 2026-12-18, FR9): {@code TakeOutcomeMapper.parkReason},
+ * {@code TakeLoadedBranchRoutes.isEscalationDecision} and {@code EscalationResume.resume}. Each
+ * feature runs one row per escalation kind; the rows are drawn from {@code EscalationReport}'s
+ * permitted subclasses, so a seventh kind has no expected answer and fails every feature until it
+ * is given one.
  *
- * <p>The three sites do not answer the same question today. {@code parkReason} and {@code
- * isEscalationDecision} agree: AttemptsExhausted, DecisionNeeded and BudgetExhausted ask a human.
- * {@code EscalationResume.decide} refuses a decisionless resume for DecisionNeeded only:
- * AttemptsExhausted and BudgetExhausted resume with the attempts reset and no decision, and
- * PipelineMismatch is an internal error. The features pin each site as it is.
+ * <p>The sites answer two questions, and D8 gives each its owner. Which park reason an escalation
+ * gets is the tracker protocol's rule, owned by {@code TakeOutcomeMapper.parkReason}: {@code
+ * ESCALATION} for AttemptsExhausted, DecisionNeeded and BudgetExhausted, {@code INFRA} otherwise;
+ * {@code isEscalationDecision} asks it. Whether a return with no reply may continue is the task
+ * run's return rule ({@code TaskRun.handle}, with {@code TaskRun.replyRequired} as its test of a
+ * question): every kind but DecisionNeeded resumes with the attempts reset and no decision, and a
+ * question is asked again. {@code EscalationResume.resume} applies that return and keeps one rule of
+ * {@code run} alone: PipelineMismatch is an internal error. {@code ReturnRuleParkReasonSpec}
+ * asserts that the two owners cannot disagree unseen. The features pin each site as it is.
  */
 class EscalationAsksHumanCharacterisationSpec extends Specification {
 
@@ -94,7 +98,7 @@ class EscalationAsksHumanCharacterisationSpec extends Specification {
     private static final TaskContext CONTEXT =
     new TaskContext('manual-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), [])
     private static final TaskState BURNED =
-    new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+    StartStates.inFirstVisit(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
     def "the samples hold one report per escalation kind, and none other"() {
         expect:

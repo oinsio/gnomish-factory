@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.Snapshots
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.Unpriced
 import com.github.oinsio.gnomish.status.PickupBaseline
 import com.github.oinsio.gnomish.status.TaskSummary
@@ -46,7 +47,7 @@ class RunSummaryAccumulatorSpec extends Specification {
 
     /** A summary whose pickup started from {@code baseline} and ended at {@code totals}. */
     private static TaskSummary summary(TaskSummary.Outcome outcome, UsageSnapshot baseline, UsageSnapshot totals) {
-        def state = new TaskState(new Position.AtStage('build'), 1, [], totals, ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage('build'), 1, [], totals, ExecutorVersions.none())
         return TaskSummary.of(outcome, null, null, state, new PickupBaseline(baseline), Duration.ZERO)
     }
 

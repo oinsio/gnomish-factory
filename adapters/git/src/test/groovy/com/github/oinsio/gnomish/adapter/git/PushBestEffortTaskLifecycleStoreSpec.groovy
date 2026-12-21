@@ -7,11 +7,13 @@ import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
+import com.github.oinsio.gnomish.domain.engine.fake.PassPipelines
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -100,12 +102,12 @@ class PushBestEffortTaskLifecycleStoreSpec extends Specification implements Life
         when:
         write.call(store)
 
-        then: 'the write reached THAT delegate method — named per row, not one of four'
+        then: 'the write reached THAT delegate method — named per row'
         // `*_` rather than a fixed arity: createTask takes four arguments (context, the start
-        // commit, the base pin and the initial state the STARTED commit carries, FR3), the other
-        // others take three.
+        // commit, the base pin and the initial state the STARTED commit carries, FR3), apply two.
         1 * delegate."$delegated"(*_) >> {
             recorded = commitOnTaskBranch(label)
+            null
         }
         remoteTip() == Optional.of(recorded)
 
@@ -114,17 +116,17 @@ class PushBestEffortTaskLifecycleStoreSpec extends Specification implements Life
         'started' | 'createTask' | { TaskLifecycleStore s ->
             s.createTask(new TaskContext(TASK_ID, UntrustedText.tracker('t'), UntrustedText.tracker('b'), []), TaskStart.ANY, TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('work'))
         }
-        'resumed' | 'appendDecision' | { TaskLifecycleStore s ->
-            s.appendDecision(TASK_ID, new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK), StartStates.at('work'))
+        'resumed' | 'apply' | { TaskLifecycleStore s ->
+            s.apply(TASK_ID, new RunCommand.ReturnWithReply(new Decision('go', null, null, Instant.EPOCH, DecisionScope.TASK)))
         }
-        'approved' | 'approveCheckpoint' | { TaskLifecycleStore s ->
-            s.approveCheckpoint(TASK_ID, new Position.AwaitingApproval('work'), StartStates.at('next'))
+        'approved' | 'apply' | { TaskLifecycleStore s ->
+            s.apply(TASK_ID, new RunCommand.Approve(new Position.AwaitingApproval('work'), PassPipelines.gated('work')))
         }
-        'resumed write' | 'resumeFrom' | { TaskLifecycleStore s ->
-            s.resumeFrom(TASK_ID, StartStates.at('work'))
+        'resumed write' | 'apply' | { TaskLifecycleStore s ->
+            s.apply(TASK_ID, new RunCommand.ReturnWithoutReply())
         }
-        'paused' | 'recordOutcome' | { TaskLifecycleStore s ->
-            s.recordOutcome(TASK_ID, new TaskOutcome.Paused(StartStates.at('work'), FinalContextFixture.ANY, 'work'), TrackerWrite.OWED)
+        'paused' | 'apply' | { TaskLifecycleStore s ->
+            s.apply(TASK_ID, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('work'), FinalContextFixture.ANY, 'work')), TrackerWrite.OWED))
         }
     }
 

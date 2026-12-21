@@ -51,7 +51,7 @@ class PendingWriteSpec extends Specification {
         where:
         breach | state || evidence
         'with no pending entry' | StartStates.at('review') || 'the state carries no pending entry'
-        'not positioned at a stage' | new TaskState(new Position.AwaitingApproval('review'), 0, [], StartStates.at('review').totals(),
+        'not positioned at a stage' | StartStates.inFirstVisit(new Position.AwaitingApproval('review'), 0, [], StartStates.at('review').totals(),
         StartStates.at('review').executorVersions()).withPendingPolls([entry(0, 1)]) || 'the state is not positioned at a stage'
     }
 

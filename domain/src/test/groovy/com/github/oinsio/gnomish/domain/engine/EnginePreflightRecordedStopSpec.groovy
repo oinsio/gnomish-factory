@@ -166,7 +166,7 @@ class EnginePreflightRecordedStopSpec extends Specification {
         history | state
         'reset by decided()' | stopped(DECISION_STOP).decided()
         'reset by startOfStage()' | stopped(DECISION_STOP).decided().startOfStage()
-        'a later round without stop' | new TaskState(new Position.AtStage('build'), 1, [
+        'a later round without stop' | StartStates.inFirstVisit(new Position.AtStage('build'), 1, [
             round(0, AttemptRecord.Result.DECISION_NEEDED, DECISION_STOP),
             round(1, AttemptRecord.Result.QUALITY_FAILURE, Stop.none())
         ], UsageSnapshot.EMPTY, ExecutorVersions.none())
@@ -176,7 +176,7 @@ class EnginePreflightRecordedStopSpec extends Specification {
     //      question the record carries
     def "a recorded stop re-escalates before the attempt limit"() {
         given: 'a stop recorded on a state whose counter already reached the limit'
-        def state = new TaskState(new Position.AtStage('build'), 1, [
+        def state = StartStates.inFirstVisit(new Position.AtStage('build'), 1, [
             round(0, AttemptRecord.Result.QUALITY_FAILURE, Stop.none()),
             round(1, AttemptRecord.Result.DECISION_NEEDED, DECISION_STOP)
         ], UsageSnapshot.EMPTY, ExecutorVersions.none())
@@ -192,7 +192,7 @@ class EnginePreflightRecordedStopSpec extends Specification {
     // FR9 of add-stage-engine: a stale stage name is a PipelineMismatch before the recorded stop
     def "a recorded stop on a stage the pipeline no longer declares escalates as PipelineMismatch"() {
         given:
-        def state = new TaskState(new Position.AtStage('gone'), 0, [
+        def state = StartStates.inFirstVisit(new Position.AtStage('gone'), 0, [
             round(0, AttemptRecord.Result.DECISION_NEEDED, DECISION_STOP)
         ], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
@@ -205,7 +205,7 @@ class EnginePreflightRecordedStopSpec extends Specification {
     }
 
     static TaskState stopped(Stop stop) {
-        new TaskState(new Position.AtStage('build'), 0, [
+        StartStates.inFirstVisit(new Position.AtStage('build'), 0, [
             round(0, AttemptRecord.Result.DECISION_NEEDED, stop)
         ], UsageSnapshot.EMPTY, ExecutorVersions.none())
     }

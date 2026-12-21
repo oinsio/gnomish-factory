@@ -39,16 +39,15 @@ import java.util.List;
  * {@link #decided} and {@link #resumed} — raise its number by one and name their opening in the
  * same value; every other transition carries it. Each round writer stamps the recorded round with
  * the current visit's number ({@link AttemptRecord#inVisit}, design D2), the pass commit under the
- * visit it closes. A state built without one records {@link StageVisit#UNRECORDED}, as a state file
- * written before the visit was recorded reads (design D3).
+ * visit it closes. Every state records a visit: no constructor fills one in, so a visit number is
+ * always positive and every state has the wire form the state mapper writes (design D3; FR4, G6).
  *
  * <p>Implements FR8, FR13, FR14, NFR-C1 of add-stage-engine; FR13, FR17 of define-executor-contract;
  * FR2, FR20 of migrate-verify-to-executor-contract; FR6, NFR-C1, NFR-R2 of add-decision-arbiter;
  * FR1, FR2, FR7 of model-task-run-aggregate.
  *
  * @param position     where the task sits in its pipeline; never null
- * @param visit        the current stage visit; never null, {@link StageVisit#UNRECORDED} when none
- *                     is recorded
+ * @param visit        the current stage visit; never null
  * @param attemptsUsed quality failures burned in the current stage; never negative
  * @param attempts     every executed round of the current stage, in order; defensively
  *                     copied, unmodifiable, possibly empty
@@ -72,43 +71,6 @@ public record TaskState(
         attempts = List.copyOf(attempts);
         pendingPolls = List.copyOf(pendingPolls);
         consultsUsed = requireNonNegative(consultsUsed, "consultsUsed");
-    }
-
-    /**
-     * A state that records no visit ({@link StageVisit#UNRECORDED}), as a state file written before
-     * the visit was recorded reads (design D3 of model-task-run-aggregate).
-     */
-    public TaskState(
-            Position position,
-            int attemptsUsed,
-            List<AttemptRecord> attempts,
-            UsageSnapshot totals,
-            ExecutorVersions executorVersions,
-            List<PendingPollRecord> pendingPolls,
-            int consultsUsed) {
-        this(
-                position,
-                StageVisit.UNRECORDED,
-                attemptsUsed,
-                attempts,
-                totals,
-                executorVersions,
-                pendingPolls,
-                consultsUsed);
-    }
-
-    /**
-     * A state with no pending poll, no consult and no recorded visit: the starting form of a stage
-     * (D21) as a state file written before the visit was recorded reads (design D3 of
-     * model-task-run-aggregate).
-     */
-    public TaskState(
-            Position position,
-            int attemptsUsed,
-            List<AttemptRecord> attempts,
-            UsageSnapshot totals,
-            ExecutorVersions executorVersions) {
-        this(position, attemptsUsed, attempts, totals, executorVersions, List.of(), 0);
     }
 
     /**
@@ -243,11 +205,7 @@ public record TaskState(
      * carries it; the approval opens the next visit, which starts without it (FR1, FR12 of
      * make-checkpoint-gate-durable).
      *
-     * <p>A state that records no visit, {@link StageVisit#UNRECORDED}, is a legacy record and goes
-     * through the same filter: its rounds carry visit 0 and are kept, unless the state mapper's
-     * legacy read stamped them as the rounds of the visit the record closed ({@link
-     * AttemptRecord#CLOSED_UNRECORDED_VISIT}, design D3 of model-task-run-aggregate), which this
-     * filter drops. Whether the last round passed is never asked here.
+     * <p>Whether the last round passed is never asked here: the visit each round names decides.
      *
      * <p>Implements FR4, NFR-C1 of harden-task-branch-contract; FR1 of make-checkpoint-gate-durable;
      * FR3, FR4 of model-task-run-aggregate.
@@ -274,15 +232,15 @@ public record TaskState(
      * decided}. The stage's consult count is carried, not reset, so the decision cap still bounds
      * the restarts (D12 of add-decision-arbiter).
      *
-     * <p>The state rides the decision's own commit: every caller that appends a decision hands this
-     * exact state to {@code TaskRepository#appendDecision}, so the decision and the visit it opens
-     * land together.
+     * <p>Package-private: {@link TaskRun#handle} is the one caller (design D12, D17 of
+     * model-task-run-aggregate). The state rides the decision's own commit, so the decision and the
+     * visit it opens land together.
      *
      * <p>Implements FR1, FR6 of model-task-run-aggregate.
      *
      * @return the reset state in a new visit; never null
      */
-    public TaskState decided() {
+    TaskState decided() {
         return rewrite(position, visit.next(VisitOpening.DECIDED), 0, List.of(), consultsUsed);
     }
 
@@ -290,9 +248,8 @@ public record TaskState(
      * Whether a decision opened the current visit and no round of it has run: the visit's opening is
      * {@code decided} and no recorded round carries the visit's number (design D4 of
      * model-task-run-aggregate). The opening is read from the visit record alone, so a visit a bare
-     * return opened ({@code resumed}) answers {@code false} whatever decisions the task records, and
-     * so does a state that records no visit ({@link StageVisit#UNRECORDED}): no rule here infers an
-     * opening from the decisions.
+     * return opened ({@code resumed}) answers {@code false} whatever decisions the task records: no
+     * rule here infers an opening from the decisions.
      *
      * <p>Implements FR3 of model-task-run-aggregate.
      *
@@ -326,11 +283,13 @@ public record TaskState(
      * return of an outcome that is no escalation (an abort retried, a legacy pause past its stage)
      * opens no visit and does not call it (row 14).
      *
+     * <p>Package-private: {@link TaskRun#handle} is the one caller (design D12, D17).
+     *
      * <p>Implements FR1, FR6 of model-task-run-aggregate.
      *
      * @return the reset state in a new visit; never null
      */
-    public TaskState resumed() {
+    TaskState resumed() {
         return rewrite(position, visit.next(VisitOpening.RESUMED), 0, List.of(), consultsUsed);
     }
 
@@ -341,13 +300,15 @@ public record TaskState(
      * next visit, opened {@code approved}, at the next stage or at the pipeline end alike (row 11 of
      * model-task-run-aggregate's state table; D1, D6). No caller hands it a position.
      *
+     * <p>Package-private: {@link TaskRun#handle} is the one caller (design D12, D17).
+     *
      * <p>Implements FR1, FR6 of model-task-run-aggregate.
      *
      * @param definition the pinned pipeline the gate's stage is resolved against; never null
      * @return this state moved past the gate; never null and never itself a gate
      * @throws IllegalStateException when not at a gate, or the gate's stage is not declared
      */
-    public TaskState approved(PipelineDefinition definition) {
+    TaskState approved(PipelineDefinition definition) {
         if (!(position instanceof Position.AwaitingApproval(var gate))) {
             throw new IllegalStateException("TaskState.approved: the position is not a gate");
         }

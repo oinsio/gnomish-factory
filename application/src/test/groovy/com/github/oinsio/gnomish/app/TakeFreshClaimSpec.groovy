@@ -20,6 +20,8 @@ import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.Engine
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.Verdict
@@ -151,11 +153,13 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
                 new BranchAdoption.AlreadyLocal('PROJ-1')
 
         then:
-        1 * lifecycleStore.recordOutcome('PROJ-1', _ as TaskOutcome.Completed, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', {
+            EndCommands.ends(it, RecordedOutcome.Completed, TrackerWrite.OWED)
+        })
         1 * tracker.finish(REF, _)
 
         then: 'FR10: the destructive tail follows the write — through the one delivered cleanup (FR4 of fix-terminal-receipt-convergence)'
-        1 * branches.classifyShape(cloneDir, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(cloneDir, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * worktrees.environmentDisposal(registeredClone) >> disposal
         1 * lifecycleStore.finishCleanup('PROJ-1')
 
@@ -221,7 +225,7 @@ class TakeFreshClaimSpec extends Specification implements RunChainFakes {
                     adopt(_, _, _) >> { Path clone, String taskId, BranchLocation location ->
                         new BranchAdoption.AlreadyLocal(taskId)
                     }
-                    classifyShape(_, _) >> new BranchShape.CompletedUncleaned()
+                    classifyShape(_, _) >> new BranchShape.Run(new RunState.CompletedUncleaned())
                 }, Stub(TaskWorktreeGit), HostGitRounds.NONE, refreshingBaseRefGit(), new ClaimEpochBook())
 
         when:

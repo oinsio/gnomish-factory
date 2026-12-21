@@ -21,7 +21,9 @@ import spock.lang.Specification
  * FR9, FR12, D10 of add-git-workflow, add-manual-run: every terminal exception type maps to
  * its documented exit code, including a fallback of 1 for anything unrecognized. FR7 of
  * make-run-headless: 10 and 11 come from the stop the run ended on, not from an EOF; FR4: a resume
- * refused for want of a decision is the same exit 10.
+ * refused for want of a decision is the same exit 10. D21 of model-task-run-aggregate: the one
+ * mapper also answers for {@code take}, {@code serve} and {@code boxes rm}, whose exceptions carry
+ * or name their code.
  */
 class RunExitCodeMapperSpec extends Specification {
 
@@ -134,6 +136,35 @@ class RunExitCodeMapperSpec extends Specification {
 
         where:
         kind << OperatorPreconditionRefusalSamples.kinds()
+    }
+
+    // D16 of add-tracker-port, FR12 and D7 of add-factory-serve: take and serve compute their code
+    // before they throw, and the mapper hands it on unchanged, 0 and the codes of 10 and above included.
+    def "getExitCode hands on the code a #exception.class.simpleName carries"() {
+        expect:
+        mapper.getExitCode(exception) == expectedCode
+
+        where:
+        exception | expectedCode
+        new TakeExitCodeException(10) | 10
+        new TakeExitCodeException(15) | 15
+        new TakeExitCodeException(0) | 0
+        new ServeExitCodeException(1) | 1
+        new ServeExitCodeException(2) | 2
+        new ServeExitCodeException(0) | 0
+    }
+
+    // FR19, UX5 of model-task-run-aggregate: code 4 belongs to a box removal that left an object,
+    // and to no other ending.
+    // Scenario: cli/manual-run / Code 4 is a box removal that left an object
+    def "UX5: a box removal that left an object maps to 4, whatever number of boxes it left"() {
+        expect:
+        mapper.getExitCode(new BoxesLeftException(1)) == 4
+        mapper.getExitCode(new BoxesLeftException(3)) == 4
+
+        and: 'no other ending of the mapping table takes 4'
+        MAPPING.every { it.code != 4 }
+        mapper.getExitCode(new RuntimeException('other')) == 1
     }
 
     // Scenario: cli/manual-run / Each tool failure has its exit code below 10

@@ -35,7 +35,7 @@ class SandboxLifecycleLegacyScopeSpec extends SandboxLifecycleSweepSpecBase {
     private void listings(Map<List<String>, String> scripted) {
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return gone()
+                return absent()
             }
             if (scripted.containsKey(args)) {
                 return ok(scripted[args])
@@ -79,7 +79,7 @@ class SandboxLifecycleLegacyScopeSpec extends SandboxLifecycleSweepSpecBase {
         verdicts*.category() == [
             SweepVerdictCategory.DISPOSED_AGED
         ]
-        1 * disposal.dispose('old')
+        1 * disposal.disposeEach('old') >> [Disposal.GONE]
     }
 
     // FR3: the per-kind listing runs once per identity in the scope, and the results merge.
@@ -127,7 +127,7 @@ class SandboxLifecycleLegacyScopeSpec extends SandboxLifecycleSweepSpecBase {
         verdicts*.category() == [
             SweepVerdictCategory.DISPOSED_AGED
         ]
-        1 * disposal.dispose('old')
+        1 * disposal.disposeEach('old') >> [Disposal.GONE]
     }
 
     // NFR-R2 (design D5): fail-closed is per listing, not per scope — a legacy listing that cannot
@@ -153,7 +153,7 @@ class SandboxLifecycleLegacyScopeSpec extends SandboxLifecycleSweepSpecBase {
 
         and: 'no verdict escaped before the abort, and nothing was disposed'
         verdicts.isEmpty()
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 
     // NFR-O1: one INFO per pass names how many legacy-labelled objects were found, so the

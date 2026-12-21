@@ -60,7 +60,7 @@ gnomish status --dir=<clone-dir> [<task>] [--json]
   ```
   Task: PROJ-1
   Shape: UnsupportedVersion
-  Diagnosis: state.json declaring version 2 where this factory supports 1
+  Diagnosis: task.json declaring version 1 where this factory supports 2
   ```
 
   Exit code 7 means "the branch is there but this factory cannot read it" — distinct from code 6 ("no such branch") and code 1 (the tool itself broke).
@@ -133,6 +133,6 @@ Each row's `usage` lists one participant entry per executor invocation of the ro
 
 `totals` is the usage snapshot — the one usage fold over every walked round, every participant included: tokens by role and model (never priced there), the cost as a lower bound (`priced` sums the costs the executors reported, `unpricedTokens` names per role and model the tokens reported without a cost, and `complete` is false whenever a token went unpriced or an entry reported nothing), `rounds` folded and `through`, the token of the last folded round (omitted when none had one). `state.json` and `status --json` carry the task's recorded snapshot in the same shape.
 
-**Unreadable history**: a historical commit whose `state.json` cannot be read — an unsupported envelope version, a half-written or hand-edited document — is skipped with a WARN naming the commit, and the walk continues. The table and totals render from the readable commits; only the rounds that broken commit itself would have contributed are missing.
+**Unreadable history**: a historical commit whose `state.json` cannot be read — an unsupported envelope version, a half-written or hand-edited document — is skipped with a WARN naming the commit, and the walk continues. The table and totals render from the readable commits; only the rounds that broken commit itself would have contributed are missing. A branch whose `task.json` has an unsupported version, such as a branch of release 0.1.0, has no walk at all: `usage` prints `task.json: unsupported version 1 (supported: 2)` and exits with code 1, because the walk reads the range of the task's history from that file.
 
 **Task not found**: same as `status` — `usage` prints `task not found: <task>` and exits with code 6 when the branch is gone, which is normal after a squash-merged PR, not a bug.

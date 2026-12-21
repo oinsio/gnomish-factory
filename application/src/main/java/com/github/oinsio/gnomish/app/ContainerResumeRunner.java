@@ -121,7 +121,8 @@ final class ContainerResumeRunner {
         // registered commit names it, and the done report comes from history with no environment
         // and no write (FR4 of fix-terminal-receipt-convergence). Every other shape reads on.
         if (shape instanceof BranchShape.Delivered) {
-            DeliveredBranchState delivered = CompletedResume.readDelivered(git.branches(), cloneDir, taskId, decision);
+            DeliveredBranchState delivered =
+                    CompletedResume.readDelivered(assembly, git.branches(), cloneDir, taskId, decision);
             MDC.put(taskIdMdcKey, delivered.context().taskId());
             CompletedResume.print(assembly, delivered.context(), delivered.finalState());
             return;

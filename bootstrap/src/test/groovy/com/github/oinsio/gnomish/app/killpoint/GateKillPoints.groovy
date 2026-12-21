@@ -10,6 +10,8 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -156,7 +158,7 @@ final class GateKillPoints {
         if (index == 0) {
             world.roundCommit(round)
         } else if (index == 1) {
-            world.store.recordOutcome(world.taskId, outcome(world, reason), TrackerWrite.OWED)
+            world.store.apply(world.taskId, new RunCommand.End(RecordedOutcome.of(outcome(world, reason)), TrackerWrite.OWED))
         } else if (index == 2) {
             world.tracker.park(world.ref, reason, REPORT)
         } else {

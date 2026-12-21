@@ -32,9 +32,7 @@ public final class BranchRecoveryFailedException extends RuntimeException {
      * @param failure what the repair died of; never null
      */
     public BranchRecoveryFailedException(String taskId, BranchShape shape, RuntimeException failure) {
-        super(
-                "recovering the " + shape.getClass().getSimpleName() + " branch of " + taskId + " failed: " + failure,
-                failure);
+        super("recovering the " + shape.label() + " branch of " + taskId + " failed: " + failure, failure);
         this.shape = shape;
     }
 

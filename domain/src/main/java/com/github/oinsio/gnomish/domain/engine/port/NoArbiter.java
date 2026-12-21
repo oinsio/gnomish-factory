@@ -4,7 +4,7 @@ import com.github.oinsio.gnomish.domain.engine.ConsultOutcome;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage;
 import com.github.oinsio.gnomish.domain.engine.Stop;
-import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.engine.TaskRun;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
 
@@ -26,7 +26,7 @@ final class NoArbiter implements DecisionRound {
     }
 
     @Override
-    public void record(String taskId, Decision decision, TaskState reset) {
+    public TaskRun record(String taskId, Decision decision) {
         throw new IllegalStateException("no arbiter is bound to this run, so no consult decided anything to record");
     }
 }

@@ -34,7 +34,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
         verdicts[0].category() == SweepVerdictCategory.CHECKED_ALIVE
         verdicts[0].reason() == 'under minimum object age'
         docker.runs.isEmpty()
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 
     // Scenario: sandbox/sandbox-lifecycle / Freshly claimed task is protected
@@ -73,7 +73,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
         verdicts[0].category() == SweepVerdictCategory.SKIPPED_NO_VERDICT
         verdicts[0].skipSource() == SkippedVerdictSource.TRACKER
         docker.runs.isEmpty()
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
 
         where:
         role << [
@@ -98,7 +98,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
         docker.runs == [
             DockerCommands.stop('gnomish-box-x')
         ]
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
     }
 
     // Scenario: sandbox/sandbox-lifecycle / An unowned stopped main box is left to the aged reaper
@@ -152,7 +152,7 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
         docker.runs == [
             DockerCommands.removeContainer('gnomish-guard-x')
         ]
-        0 * disposal.dispose(_)
+        0 * disposal.disposeEach(_)
 
         where:
         role << [
@@ -169,14 +169,12 @@ class SandboxLifecycleTrackedDecisionSpec extends SandboxLifecycleDecisionSpecBa
                 THRESHOLDS, NO_BOXES)
 
         then:
-        1 * disposal.dispose('base-j')
+        1 * disposal.disposeEach('base-j') >> [Disposal.GONE]
 
-        and: 'the guard read of the key lists its boxes first (design D17 of fix-egress-denial-channel)'
+        and: 'the guard read lists the key first (D17 of fix-egress-denial-channel); the answer needs no read-back (D22)'
         docker.runs == ObjectKind.values().collect {
             DockerLifecycleCommands.listStamped(it, new StampSelector('base-j', null))
-        } + [
-            DockerLifecycleCommands.inspectExists(ObjectKind.CONTAINER, 'gnomish-box-base-j')
-        ]
+        }
 
         where:
         role << [

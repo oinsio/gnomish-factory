@@ -373,8 +373,12 @@ class KeptBoxSettlementSpec extends Specification {
         settlement.stopAll()
         settlement.disposeAll().disposeBoxes()
 
-        then: 'no tenure is excepted: three listings each'
-        docker.runs.count { it.contains('--format') } == 6
+        then: 'no tenure is excepted: three listings each, beside the disposal\'s own by the key alone (D22)'
+        def judged = ObjectKind.values().collect {
+            DockerLifecycleCommands.listStamped(it, new StampSelector('k1', null))
+        }
+        docker.runs.count { it.contains('--format') && !(it in judged) } == 6
+        docker.runs.count { it in judged } == 3
         docker.runs.contains(DockerCommands.stop('gnomish-box-k1-old1'))
         docker.runs.contains(DockerCommands.removeVolume('gnomish-vol-k1-old1'))
     }

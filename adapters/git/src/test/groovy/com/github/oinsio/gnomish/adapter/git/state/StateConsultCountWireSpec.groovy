@@ -5,6 +5,7 @@ import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.Position
+import com.github.oinsio.gnomish.domain.engine.StageVisit
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
@@ -24,7 +25,7 @@ class StateConsultCountWireSpec extends Specification {
     private static TaskState state(int consults) {
         def last = AttemptRecords.of(0, AttemptRecord.Result.QUALITY_FAILURE, Instant.parse('2026-12-06T10:00:00Z'), [],
         ExecutorUsage.none(), [], Stop.none())
-        new TaskState(new Position.AtStage('plan'), 1, [last], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], consults)
+        new TaskState(new Position.AtStage('plan'), StageVisit.first(), 1, [last], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], consults)
     }
 
     private static String write(TaskState state) {

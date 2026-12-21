@@ -118,7 +118,7 @@ class TakeOutcomeDispatchSpec extends Specification {
 
     def "a Completed outcome is finished through the finish transition"() {
         given:
-        def finalState = new TaskState(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def finalState = StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
         def result = dispatch(new TaskOutcome.Completed(finalState, CONTEXT))

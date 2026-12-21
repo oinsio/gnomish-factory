@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.app
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -27,13 +28,13 @@ class ClaimlessDeliveredCleanupSpec extends ClaimlessDeliveredCleanupWorld {
         1 * branches.locate(CLONE_DIR, 'PROJ 1') >> location
 
         then:
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1', location) >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1', location) >> new BranchShape.Run(new RunState.CompletedUncleaned())
 
         then:
         1 * branches.adopt(CLONE_DIR, 'PROJ 1', location) >> adoption
 
         then:
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
 
         then:
         1 * hostStore.finishCleanup('PROJ 1')
@@ -60,7 +61,7 @@ class ClaimlessDeliveredCleanupSpec extends ClaimlessDeliveredCleanupWorld {
         1 * branches.locate(CLONE_DIR, 'PROJ 1') >> TRACKING
 
         then:
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1', TRACKING) >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1', TRACKING) >> new BranchShape.Run(new RunState.CompletedUncleaned())
 
         then:
         1 * tracker.fetchTask(TASK_REF) >> finished()
@@ -69,7 +70,7 @@ class ClaimlessDeliveredCleanupSpec extends ClaimlessDeliveredCleanupWorld {
         1 * branches.adopt(CLONE_DIR, 'PROJ 1', TRACKING) >> new BranchAdoption.Adopted('PROJ 1')
 
         then:
-        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.CompletedUncleaned()
+        1 * branches.classifyShape(CLONE_DIR, 'PROJ 1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * hostStore.finishCleanup('PROJ 1')
         1 * worktreeDisposal.dispose('PROJ-1')
         0 * branches.locate(_, _)
@@ -113,11 +114,13 @@ class ClaimlessDeliveredCleanupSpec extends ClaimlessDeliveredCleanupWorld {
         where:
         tip << [
             new BranchShape.Bare(),
-            new BranchShape.Created(),
-            new BranchShape.InProgress(),
-            new BranchShape.AwaitingApproval(),
-            new BranchShape.Parked(),
-            new BranchShape.Answered(),
+            new BranchShape.Run(new RunState.Created()),
+            new BranchShape.Run(new RunState.InProgress()),
+            new BranchShape.Run(new RunState.AwaitingApproval()),
+            new BranchShape.Run(new RunState.Parked()),
+            new BranchShape.Run(new RunState.Answered()),
+            // FR16 of model-task-run-aggregate: an aborted run owes no cleanup either
+            new BranchShape.Run(new RunState.Aborted()),
             new BranchShape.Delivered(),
             // FR23 of harden-verification-integrity: a foreign range is the operator's, never a cleanup
             new BranchShape.ForeignRange('a' * 40, 'b' * 40),

@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.port.git;
 
 import com.github.oinsio.gnomish.domain.branch.BranchShape;
+import com.github.oinsio.gnomish.domain.engine.RunState;
 import com.github.oinsio.gnomish.status.StatusReport;
 
 /**
@@ -34,7 +35,8 @@ public sealed interface BranchStateResult {
     /**
      * The task branch was found and classified, but its tip carries no report to render — {@link
      * BranchShape#tipCarriesState()} is false, or the tip is a pre-contract {@link
-     * BranchShape.Created} one holding {@code task.json} without {@code state.json} (FR3). The
+     * BranchShape.Run} in {@link RunState.Created} holding {@code task.json} without {@code
+     * state.json} (FR3). The
      * caller renders the shape; the four quarantine shapes are the ones that refuse inspection.
      *
      * @param shape the classifier's verdict for this branch; never null

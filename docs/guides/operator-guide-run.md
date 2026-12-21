@@ -180,7 +180,7 @@ The process exit code reports the outcome — anything `>= 10` means the engine 
 | 1    | internal error                                                                                                                                                                      |
 | 2    | usage error — including a configuration violation or an unregistered `--dir`, reported before anything runs                                                                         |
 | 3    | pipeline load failure — including an `api` stage or an `external` check on an unconfigured provider                                                                                 |
-| 4    | retired — used in the MVP for stdin ending inside an interactive adapter; removed as unneeded; kept as a gap so other codes do not shift; may be filled by a future tool failure    |
+| 4    | never returned by `run`, which used it in the MVP for stdin ending inside an interactive adapter; `gnomish boxes rm` returns it when the runtime left an object of a box it removed |
 | 5    | diverged branch on a claimless resume (see above — under a claim it reconciles automatically)                                                                                       |
 | 6    | task not found (`status`/`usage` only — no `gnomish/<task>` branch)                                                                                                                 |
 | 7    | branch shape refused on pickup (`status` on a branch in a quarantine shape)                                                                                                         |

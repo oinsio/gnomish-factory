@@ -53,7 +53,7 @@ class RunCheckRunContextSpec extends Specification {
     def "supplies no stage name past the end of the pipeline"() {
         given:
         def holder = holderAt('implement')
-        holder.updateState(new TaskState(new Position.PipelineEnd(), 0, [], StartStates.at('x').totals(), ExecutorVersions.none()))
+        holder.updateState(StartStates.inFirstVisit(new Position.PipelineEnd(), 0, [], StartStates.at('x').totals(), ExecutorVersions.none()))
 
         expect:
         RunCheckRunContext.of(TASK, holder).value(HttpRunContext.STAGE_NAME).isEmpty()
@@ -64,7 +64,7 @@ class RunCheckRunContextSpec extends Specification {
     def "supplies no stage name while the task is held at a gate"() {
         given:
         def holder = holderAt('implement')
-        holder.updateState(new TaskState(new Position.AwaitingApproval('release'), 0, [], StartStates.at('x').totals(), ExecutorVersions.none()))
+        holder.updateState(StartStates.inFirstVisit(new Position.AwaitingApproval('release'), 0, [], StartStates.at('x').totals(), ExecutorVersions.none()))
 
         expect:
         RunCheckRunContext.of(TASK, holder).value(HttpRunContext.STAGE_NAME).isEmpty()

@@ -6,9 +6,9 @@ package com.github.oinsio.gnomish.domain.engine;
  * gate ({@link #APPROVED}), a decision was recorded, by a human or by the arbiter ({@link
  * #DECIDED}), or a resumed write returned the task with no reply ({@link #RESUMED}).
  *
- * <p>{@link #UNRECORDED} is not an event: it is the opening of a state that records no visit, as a
- * state file written before the visit was recorded reads (design D3). Only the visit numbered 0
- * carries it, and no transition opens a visit with it.
+ * <p>{@link #UNRECORDED} is not an event: it is the opening the branch facts carry when the state
+ * envelope is absent or not readable (design D3, D4). No {@link StageVisit} carries it, so no
+ * transition opens a visit with it and no state file spells it.
  *
  * <p>Implements FR1 of model-task-run-aggregate.
  */

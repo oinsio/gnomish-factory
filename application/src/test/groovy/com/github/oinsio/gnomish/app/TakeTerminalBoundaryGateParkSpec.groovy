@@ -17,6 +17,8 @@ import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.take.AbortFuse
 import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.app.take.TakeResult
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -34,7 +36,7 @@ import spock.lang.TempDir
  * the park commit"): both {@code take} terminal boundaries — {@link TakeEngineExecution} and {@link
  * TakeContainerEngineExecution} — handed a state at a gate receive {@code Paused(stage)} from the
  * Engine with no execution or persistence port invoked, record the park's durable intent through the
- * repository exactly once (its {@code recordOutcome} is a content no-op on a tip already carrying the
+ * repository exactly once (its {@code apply} of the run's {@code End} is a content no-op on a tip already carrying the
  * same park: {@code RecordOutcomeLostParkSpec}), then park the tracker with the report carrying
  * {@link TerminalOutcomeRender#checkpointLine}, then write the receipt.
  *
@@ -91,9 +93,7 @@ class TakeTerminalBoundaryGateParkSpec extends Specification implements RunChain
         def result = execution.run(order(), bootstrap, CheckpointMechanicsFixtures.context(), gated, null)
 
         then: 'the durable intent: one park record owing the tracker write, then the delivery fence'
-        1 * lifecycleStore.recordOutcome('PROJ-1', {
-            isGatePark(it)
-        }, TrackerWrite.OWED)
+        1 * lifecycleStore.apply('PROJ-1', new RunCommand.End(new RecordedOutcome.Paused('build'), TrackerWrite.OWED))
         1 * branches.fenceParkDelivery(CLONE_DIR, 'PROJ-1') >> new ParkDeliveryVerdict.Delivered()
 
         then: 'the effect, rendered through the one checkpoint sentence'

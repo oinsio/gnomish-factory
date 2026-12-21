@@ -4,6 +4,7 @@ import com.github.oinsio.gnomish.app.lease.ClaimEpochBook
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
+import com.github.oinsio.gnomish.app.port.git.DeliveredRecord
 import com.github.oinsio.gnomish.app.port.git.HostGitRounds
 import com.github.oinsio.gnomish.app.port.git.ParkDeliveryVerdict
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
@@ -21,6 +22,7 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
@@ -118,11 +120,11 @@ class ResumeRoutingParitySpec extends Specification implements RunChainFakes {
             adopt(_, _, _) >> { Path clone, String taskId, BranchLocation location ->
                 new BranchAdoption.AlreadyLocal(taskId)
             }
-            classifyShape(_, _) >> new BranchShape.InProgress()
+            classifyShape(_, _) >> new BranchShape.Run(new RunState.InProgress())
             ensureLocalTaskBranch(_, _) >> new BranchAdoption.AlreadyLocal('PROJ-1')
             fenceParkDelivery(_, _) >> new ParkDeliveryVerdict.Delivered()
-            readDelivered(_, _) >> new DeliveredBranchState(
-                    new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []), RECORDED)
+            readDelivered(_, _) >> new DeliveredRecord.Read(new DeliveredBranchState(
+                            new TaskContext('PROJ-1', UntrustedText.tracker('title'), UntrustedText.tracker('body'), []), RECORDED))
         }
     }
 
@@ -186,6 +188,6 @@ class ResumeRoutingParitySpec extends Specification implements RunChainFakes {
     }
 
     private void resume(TakeDispositionResume chain, Tracker tracker) {
-        chain.resumeExisting(takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.InProgress())
+        chain.resumeExisting(takeOrder(heldByUs(), tracker, runOrder(completingPipeline())), new BranchShape.Run(new RunState.InProgress()))
     }
 }

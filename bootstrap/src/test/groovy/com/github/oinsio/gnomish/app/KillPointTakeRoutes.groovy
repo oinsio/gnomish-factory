@@ -16,6 +16,7 @@ import com.github.oinsio.gnomish.app.take.AbortHandler
 import com.github.oinsio.gnomish.app.take.TakeResult
 import com.github.oinsio.gnomish.baseref.BaseDefinition
 import com.github.oinsio.gnomish.baseref.DefaultBranch
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition
 import com.github.oinsio.gnomish.sandbox.AdapterBinding
@@ -109,6 +110,12 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
             disposition.dispose(order)
         }, { TakeOrder order ->
             claimedRun.dispatchAfterClaim(order)
+        }, { TakeOrder order ->
+            // The load TakeLoadedBranchRoutes.route opens with: the medium's own branch load, the
+            // state as recorded, and the run the loaded branch builds over it (D19 of
+            // model-task-run-aggregate). No route runs, so nothing past the load is written.
+            B branch = mechanics.loadBranch(order.run().cloneDir(), order.taskId())
+            branch == null ? null : branch.run(mechanics.readFinalState(branch))
         })
     }
 
@@ -137,18 +144,22 @@ final class KillPointTakeRoutes implements AppAssemblyFixture, BareGitRepoFixtur
      * this order has claimed, {@link #dispose} for the explicit-mode disposition of a task as the
      * order fetched it, and {@link #claimed} for the whole claimed run as {@link TakeClaimAndWork}
      * dispatches it — the classification, the mode's routing table, and every failure of the run
-     * through its one failure dispatch (design D28 rule 4 of harden-verification-integrity).
+     * through its one failure dispatch (design D28 rule 4 of harden-verification-integrity) — and
+     * {@link #load}, {@code (TakeOrder) -> TaskRun}, the task run a resume of the order loads
+     * before it routes, or {@code null} for a delivered tip (D19 of model-task-run-aggregate).
      */
     static final class Entries {
 
         final Closure<TakeResult> route
         final Closure<TakeResult> dispose
         final Closure<TakeResult> claimed
+        final Closure<TaskRun> load
 
-        Entries(Closure<TakeResult> route, Closure<TakeResult> dispose, Closure<TakeResult> claimed) {
+        Entries(Closure<TakeResult> route, Closure<TakeResult> dispose, Closure<TakeResult> claimed, Closure<TaskRun> load) {
             this.route = route
             this.dispose = dispose
             this.claimed = claimed
+            this.load = load
         }
     }
 }

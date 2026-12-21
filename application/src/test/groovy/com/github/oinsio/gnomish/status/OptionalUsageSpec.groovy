@@ -15,6 +15,7 @@ import com.github.oinsio.gnomish.domain.engine.TokenUsage
 import com.github.oinsio.gnomish.domain.engine.UsageCost
 import com.github.oinsio.gnomish.domain.engine.UsageFold
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.status.json.StatusReportJsonMapper
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.time.Duration
@@ -66,7 +67,7 @@ class OptionalUsageSpec extends Specification {
                 [], Stop.none())
 
         and: "task totals fold from human-only rounds alone, per TaskState.recordUnburnedRound"
-        def state = new TaskState(
+        def state = StartStates.inFirstVisit(
                 new Position.AtStage("implement"),
                 0,
                 [attempt],
@@ -116,7 +117,7 @@ class OptionalUsageSpec extends Specification {
             ['m': new ModelUsage(new TokenUsage(1, 2, 3, 4), new BigDecimal('0.25'))])),
             Participants.verdict('claude', 0, ['j': new ModelUsage(new TokenUsage(5, 6, 7, 8), null)])
         ], [], Stop.none())
-        def state = new TaskState(new Position.AtStage("review"), 0, [attempt], UsageFold.foldAll([attempt]), ExecutorVersions.none())
+        def state = StartStates.inFirstVisit(new Position.AtStage("review"), 0, [attempt], UsageFold.foldAll([attempt]), ExecutorVersions.none())
         def context = new TaskContext("manual-task-2", UntrustedText.tracker("Judged task"), UntrustedText.tracker("body"), [])
 
         when:

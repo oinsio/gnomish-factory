@@ -47,7 +47,7 @@ visit-opening transition itself.
 **Notes**: `run` and `take` ask the same rule. `take` reads a reply only for a park whose reason is `ESCALATION`, which is the tracker protocol's rule and not this one.
 
 #### Scenario: A reply on an escalation opens a decided visit
-- **WHEN** a task parked by an escalation of any kind is returned with a reply
+- **WHEN** a task parked at a stage by an escalation of any kind is returned with a reply
 - **THEN** the rule answers that a decision is recorded, with the attempt counter at zero in the next visit, opened `decided`
 
 #### Scenario: A bare return of an escalation that asks no question resumes
@@ -64,6 +64,10 @@ visit-opening transition itself.
 
 #### Scenario: A reply on an outcome that is no escalation is refused
 - **WHEN** a task whose recorded outcome is aborted, paused or completed is returned with a reply
+- **THEN** the rule refuses the return
+
+#### Scenario: A reply at a gate is refused
+- **WHEN** a task whose position is a gate is returned with a reply, whatever outcome it records
 - **THEN** the rule refuses the return
 
 #### Scenario: Every escalation kind has an answer to both returns

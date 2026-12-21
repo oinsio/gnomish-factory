@@ -82,9 +82,9 @@ class UsageHistoryUnreadableCommitSpec extends Specification implements UsageHis
         and: 'a mid-history commit declaring a state-file version this factory does not support'
         def worktree = worktreeFor('PROJ-21')
         def stateFile = new File(worktree.toFile(), '.gnomish-task/state.json')
-        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*1/, '"version":2')
+        stateFile.text = stateFile.text.replaceFirst(/"version"\s*:\s*2/, '"version":1')
         runner.run(worktree, 'add', '-A')
-        runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'version 2')
+        runner.run(worktree, '-c', 'user.email=a@b.c', '-c', 'user.name=a', 'commit', '-m', 'version 1')
 
         and: 'a later readable round'
         def second = round('PROJ-21', 'implement', 1, AttemptRecord.Result.PASSED, 200, 20)

@@ -5,6 +5,8 @@ import com.github.oinsio.gnomish.app.git.TaskIdSanitizer
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -26,7 +28,7 @@ class ContainerResumeEscalationSpec extends ContainerResumeSpecBase {
 
     private void recordEscalated(String taskId, EscalationReport report = QUESTION) {
         repository.createTask(context(taskId), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
-        repository.recordOutcome(taskId, new TaskOutcome.Escalated(pipelineEndState(), FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository.apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(pipelineEndState(), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         commitStateAtPipelineEnd(taskId)
     }
 
@@ -93,7 +95,7 @@ class ContainerResumeEscalationSpec extends ContainerResumeSpecBase {
         given:
         repository.createTask(context('T-PAUSED-D'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('build'))
         commitStateAtGate('T-PAUSED-D')
-        repository.recordOutcome('T-PAUSED-D', new TaskOutcome.Paused(gateState(), FinalContextFixture.ANY, 'build'), TrackerWrite.OWED)
+        repository.apply('T-PAUSED-D', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(gateState(), FinalContextFixture.ANY, 'build')), TrackerWrite.OWED))
         def tipBefore = tipOf('T-PAUSED-D')
 
         when:

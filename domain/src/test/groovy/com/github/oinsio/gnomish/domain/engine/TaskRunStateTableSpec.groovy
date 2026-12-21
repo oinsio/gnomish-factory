@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.domain.engine
 
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection
@@ -25,9 +26,10 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText
  *
  * <p>Rows 7, 9, 10, 11, 14 and 15 are driven a second time through {@link TaskRun#handle} (task 8.1),
  * each answer asserted equal to the state the old call produces; row 15 has no old call, since it
- * changes nothing.
+ * changes nothing. The last two features pin the reply at a gate, which the table forbids whatever
+ * the outcome says (the state table's note of 2026-12-19), and the bare return there, which it keeps.
  *
- * <p>Implements NFR-R1 of model-task-run-aggregate (task 2.1); FR9, FR14 (task 8.1).
+ * <p>Implements NFR-R1 of model-task-run-aggregate (task 2.1); FR9, FR14 (task 8.1); FR9, G5 (task 9.7).
  */
 class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
 
@@ -454,7 +456,7 @@ class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
 
         when: 'the gate is on the last stage'
         def lastGate = pipeline(stageOf('build', 3, AdvancementMode.MANUAL))
-        def atEnd = new TaskState(new Position.AwaitingApproval('build'), 0, paused.finalState().attempts(),
+        def atEnd = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, paused.finalState().attempts(),
                 UsageSnapshot.EMPTY, ExecutorVersions.none()).approved(lastGate)
 
         then: 'the approval moves to the pipeline end, the history again untouched'
@@ -724,5 +726,58 @@ class TaskRunStateTableSpec extends DecisionTransitionSpecBase {
         change == new RunChange.StillAsked(parked.report() as EscalationReport.DecisionNeeded)
         taskRun.outcome() == recorded
         taskRun.state().is(parked.finalState())
+    }
+
+    // A reply at a gate: forbidden whatever the outcome says (the state table's note of 2026-12-19).
+    // A gate asks no question, so the run refuses the reply before it reads the outcome, the
+    // escalation a gate can carry (a PipelineMismatch, EnginePreflight.admit) included.
+    // Scenario: pipeline/stage-engine / A reply at a gate is refused
+    def "a reply at a gate is refused whatever the run records: #what"() {
+        given:
+        def gate = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def taskRun = new TaskRun(CONTEXT, gate, outcome, null, true)
+
+        expect:
+        taskRun.handle(new RunCommand.ReturnWithReply(REPLY)) == new RunChange.Refused(RunRefusal.REPLY_AT_GATE)
+
+        where:
+        [what, outcome] << gateOutcomes()
+    }
+
+    // The bare return of the escalation a gate carries is unchanged: it resumes at the gate.
+    def "a bare return of an escalation recorded at a gate resumes at the gate"() {
+        given:
+        def gate = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def mismatch = EscalationKindSpec.SAMPLES[EscalationReport.PipelineMismatch]
+        def taskRun = new TaskRun(CONTEXT, gate, new RecordedOutcome.Escalated(mismatch), null, true)
+
+        expect:
+        taskRun.handle(new RunCommand.ReturnWithoutReply()) ==
+                new RunChange.Applied(new TaskRun(CONTEXT, gate.resumed(), null, null, false))
+    }
+
+    static List<List<Object>> gateOutcomes() {
+        def outcomes = [
+            ['no outcome', null],
+            [
+                'a pause at the gate',
+                new RecordedOutcome.Paused('build')
+            ],
+            [
+                'an abort',
+                new RecordedOutcome.Aborted('TASK-1/build/0', UntrustedText.subprocess('disk full'))
+            ],
+            [
+                'a completion',
+                new RecordedOutcome.Completed()
+            ],
+        ]
+        EscalationKindSpec.SAMPLES.values().each {
+            outcomes << [
+                'an escalation, ' + it.getClass().simpleName,
+                new RecordedOutcome.Escalated(it)
+            ]
+        }
+        outcomes
     }
 }

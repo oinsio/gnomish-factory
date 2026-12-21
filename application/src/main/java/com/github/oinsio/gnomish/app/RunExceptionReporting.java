@@ -33,7 +33,8 @@ import org.slf4j.Logger;
  * harden-untrusted-text-sinks; NFR-O1, FR16 of fix-operator-blockers; FR7 of add-project-registry;
  * FR4, NFR-O1 of make-run-headless; FR9 of supervise-daemon-loops-and-embed-dashboard; FR5, FR14 of
  * add-sandbox-base-image; FR6 of add-doctor-command; FR18 of define-executor-contract; FR23 of
- * harden-verification-integrity; FR14, UX4 of add-subscription-limit-gate.
+ * harden-verification-integrity; FR14, UX4 of add-subscription-limit-gate; FR19, UX5 of
+ * model-task-run-aggregate.
  */
 final class RunExceptionReporting {
 
@@ -73,7 +74,8 @@ final class RunExceptionReporting {
             DashboardDisabledException.class, // FR9 of supervise-daemon-loops-and-embed-dashboard: loop's ERROR
             DoctorFailedException.class, // FR6 of add-doctor-command: the report is on stdout
             AdmissionStoppedException.class, // FR22 of harden-verification-integrity: the line is on stdout
-            ExecutorVerifyFailedException.class); // FR12, UX2 of define-executor-contract: one line per case on stdout
+            ExecutorVerifyFailedException.class, // FR12, UX2 of define-executor-contract: one line per case on stdout
+            BoxesLeftException.class); // FR19, UX5 of model-task-run-aggregate: the report names what was left
 
     private final ConsoleIO errorConsole;
     private final ProviderHoldLine holdLine;

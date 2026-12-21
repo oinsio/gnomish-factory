@@ -23,6 +23,26 @@ import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
  */
 public sealed interface RecordedOutcome {
 
+    /**
+     * The recorded form of {@code outcome}, the value a run's {@link RunCommand.End} carries (design
+     * D17 of model-task-run-aggregate): the fields the branch records, without the final state and
+     * the final context the run holds on its own, and with an abort's attempt key as the label the
+     * branch document carries.
+     *
+     * <p>Implements FR9, FR14 of model-task-run-aggregate.
+     *
+     * @param outcome the terminal outcome of a run; never null
+     * @return its recorded form; never null
+     */
+    static RecordedOutcome of(TaskOutcome outcome) {
+        return switch (outcome) {
+            case TaskOutcome.Completed ignored -> new Completed();
+            case TaskOutcome.Paused paused -> new Paused(paused.passedStage());
+            case TaskOutcome.Escalated escalated -> new Escalated(escalated.report());
+            case TaskOutcome.Aborted aborted -> new Aborted(aborted.failedAt().toString(), aborted.cause());
+        };
+    }
+
     /** Every stage passed; the pipeline reached its end. */
     record Completed() implements RecordedOutcome {}
 

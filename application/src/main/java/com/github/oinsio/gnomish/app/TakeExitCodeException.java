@@ -17,7 +17,7 @@ import java.io.Serial;
  *       once the {@code take} run has a terminal {@link TakeResult};
  *   <li>throw {@code new TakeExitCodeException(code)};
  *   <li>let it propagate uncaught out of the command — Spring Boot's exit-code
- *       machinery takes it from there via {@link TakeExitCodeExceptionMapper}.
+ *       machinery takes it from there via {@link RunExitCodeMapper}.
  * </ol>
  *
  * <p>The uncaught-exception case (design D16: "an uncaught exception runs the
@@ -45,7 +45,7 @@ public final class TakeExitCodeException extends RuntimeException {
         this.exitCode = exitCode;
     }
 
-    /** Returns the exit code {@link TakeExitCodeExceptionMapper} reports to Spring Boot. */
+    /** Returns the exit code {@link RunExitCodeMapper} reports to Spring Boot. */
     public int exitCode() {
         return exitCode;
     }

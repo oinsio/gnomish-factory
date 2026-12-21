@@ -11,6 +11,7 @@ import com.github.oinsio.gnomish.domain.branch.EnvelopePaths
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.ToolCall
@@ -141,7 +142,7 @@ class GitTaskStoreSpec extends Specification implements BareGitRepoFixture, Task
         given: 'FR1 of fix-envelope-medium: a completed task whose tip carries the Completed envelope'
         def state = seedTask('PROJ-6', 'Fix it')
         def worktree = worktreeFor('PROJ-6')
-        store.taskRepository(registeredClone).recordOutcome('PROJ-6', new TaskOutcome.Completed(state, FinalContextFixture.ANY), TrackerWrite.OWED)
+        store.taskRepository(registeredClone).apply('PROJ-6', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(state, FinalContextFixture.ANY)), TrackerWrite.OWED))
 
         and: 'a cleanup killed between its staged removal and its commit: the worktree lost the envelope, the tip kept it'
         assert runner.run(worktree, 'rm', '-r', EnvelopePaths.DIR_NAME).exitCode() == 0

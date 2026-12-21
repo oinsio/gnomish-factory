@@ -3,6 +3,7 @@ package com.github.oinsio.gnomish.adapter.git
 import com.github.oinsio.gnomish.app.port.git.BranchLocation
 import com.github.oinsio.gnomish.app.port.git.BranchLocationUnavailableException
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 import java.nio.file.Path
 import spock.lang.Specification
@@ -30,8 +31,8 @@ class LocatedShapeReadSpec extends Specification implements RegisteredRoundFixtu
 
         then:
         location instanceof BranchLocation.Local
-        branches.classifyShape(cloneDir, TASK, location) == new BranchShape.InProgress()
-        branches.classifyShape(cloneDir, TASK) == new BranchShape.InProgress()
+        branches.classifyShape(cloneDir, TASK, location) == new BranchShape.Run(new RunState.InProgress())
+        branches.classifyShape(cloneDir, TASK) == new BranchShape.Run(new RunState.InProgress())
     }
 
     // FR11, FR6, FR5 of own-git-transfer-argv: the three answers that are not a branch
@@ -74,7 +75,7 @@ class LocatedShapeReadSpec extends Specification implements RegisteredRoundFixtu
 
         then:
         location instanceof BranchLocation.RemoteTracking
-        shape == new BranchShape.InProgress()
+        shape == new BranchShape.Run(new RunState.InProgress())
         registeredId(peer, TASK) == registeredId(cloneDir, TASK)
         gitOutput(peer, 'for-each-ref') == refsAfterLocate
     }

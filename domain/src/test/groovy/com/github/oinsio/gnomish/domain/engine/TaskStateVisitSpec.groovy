@@ -26,9 +26,7 @@ import java.time.Instant
  * transition itself here (design D6).
  *
  * <p>The start of a visit, {@link TaskState#startOfStage}, keeps the rounds whose visit number is the
- * state's (design D2); a legacy record, which names no visit, goes through the same filter, and the
- * rule of before is the state mapper's legacy read, which stamps the closed visit's rounds (design D3,
- * task 4.2; {@code StateLegacyReadSpec}).
+ * state's (design D2); whether the last round passed is never asked (design D3; G6).
  *
  * <p>Implements FR1, FR2 of model-task-run-aggregate (task 3.1); FR3, FR4 (task 3.2).
  */
@@ -318,42 +316,29 @@ class TaskStateVisitSpec extends DecisionTransitionSpecBase {
                 .attempts()*.visit() == [4]
     }
 
-    def "a state built without a visit records none, its rounds stamped 0, and its next opening is visit 1"() {
-        given:
-        def legacy = new TaskState(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
-
-        when:
-        def recorded = legacy.recordQualityFailure(round(0, AttemptRecord.Result.QUALITY_FAILURE), ExecutorVersions.none())
-
-        then:
-        legacy.visit() == StageVisit.UNRECORDED
-        new TaskState(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 3)
-        .visit() == StageVisit.UNRECORDED
-        recorded.attempts()*.visit() == [0]
-        recorded.decided().visit() == new StageVisit(1, VisitOpening.DECIDED)
-    }
-
-    def "the visit numbered 0 is the unrecorded one, and only it"() {
+    // D3, FR4, G6: no state records no visit, so a visit number is always positive and names an event
+    def "a visit's number is positive and its opening is an event, never the unrecorded one"() {
         expect:
-        StageVisit.UNRECORDED == new StageVisit(0, VisitOpening.UNRECORDED)
         new StageVisit(3, VisitOpening.RESUMED).number() == 3
+        new StageVisit(1, VisitOpening.STARTED) == StageVisit.first()
 
         when:
         new StageVisit(number, opening)
 
         then:
         def refused = thrown(IllegalArgumentException)
-        refused.message.startsWith('StageVisit')
+        refused.message == message
 
         where:
-        number | opening
-        -1 | VisitOpening.UNRECORDED
-        -1 | VisitOpening.STARTED
-        0 | VisitOpening.STARTED
-        1 | VisitOpening.UNRECORDED
+        number | opening || message
+        -1 | VisitOpening.STARTED || 'StageVisit.number must be positive, got -1'
+        0 | VisitOpening.STARTED || 'StageVisit.number must be positive, got 0'
+        0 | VisitOpening.UNRECORDED || 'StageVisit.number must be positive, got 0'
+        1 | VisitOpening.UNRECORDED || 'StageVisit: a recorded visit names its opening event, got UNRECORDED'
+        4 | VisitOpening.UNRECORDED || 'StageVisit: a recorded visit names its opening event, got UNRECORDED'
     }
 
-    def "a round record names its visit: unstamped as built, stamped by inVisit, carried by consulted, never below -1"() {
+    def "a round record names its visit: unstamped as built, stamped by inVisit, carried by consulted, never negative"() {
         given:
         def built = round(2)
 
@@ -369,16 +354,13 @@ class TaskStateVisitSpec extends DecisionTransitionSpecBase {
         asking.consulted(Participants.transform('claude', ExecutorUsage.none()), asking.stop() as Stop.DecisionNeeded)
                 .visit() == 3
 
-        and: 'the closed visit of a legacy record is the one number below 0'
-        built.inVisit(AttemptRecord.CLOSED_UNRECORDED_VISIT).visit() == -1
-
         when:
         new AttemptRecord(built.taskId(), built.stage(), built.roundToken(), 2, built.result(), built.startedAt(),
-                [], [], [], Stop.none(), -2)
+                [], [], [], Stop.none(), -1)
 
         then:
         def refused = thrown(IllegalArgumentException)
-        refused.message == 'AttemptRecord.visit must not be below -1'
+        refused.message == 'AttemptRecord.visit must not be negative'
     }
 
     static AttemptRecord failedRound(int n) {
@@ -444,28 +426,5 @@ class TaskStateVisitSpec extends DecisionTransitionSpecBase {
         executor.requests[0].feedback().isEmpty()
         persistence.entries.last().state.attempts()*.visit() == [4]
         outcome instanceof TaskOutcome.Completed
-    }
-
-    // D3, FR4: a legacy record goes through the same filter; the old PASSED rule is the state
-    // mapper's legacy read, which stamps the closed visit's rounds, never this one's
-    def "startOfStage of a legacy record keeps its rounds of visit 0 and drops those of the closed visit, #shape"() {
-        given:
-        def legacy = new TaskState(position, 1, rounds, UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 2)
-
-        when:
-        def started = legacy.startOfStage()
-
-        then:
-        started.attempts()*.round() == kept
-        started.attemptsUsed() == used
-        started.consultsUsed() == consults
-        started.visit() == StageVisit.UNRECORDED
-        (started.is(legacy)) == unchanged
-
-        where:
-        shape | position | rounds | kept | used | consults | unchanged
-        'a pass of visit 0 at a stage is kept' | new Position.AtStage('test') | [failedRound(0), round(1)] | [0, 1] | 1 | 2 | true
-        'the closed visit\'s rounds are dropped' | new Position.AtStage('test') | [failedRound(0), round(1)]*.inVisit(AttemptRecord.CLOSED_UNRECORDED_VISIT) | [] | 0 | 0 | false
-        'no round, nothing to drop' | new Position.AtStage('test') | [] | [] | 1 | 2 | true
     }
 }

@@ -13,6 +13,7 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.*
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -66,7 +67,7 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
     /** A task branch whose tip records an {@code escalated} park owing a tracker write. */
     private void parked() {
         started()
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(exhausted(), FinalContextFixture.ANY, EXHAUSTED), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(exhausted(), FinalContextFixture.ANY, EXHAUSTED)), TrackerWrite.OWED))
     }
 
     private Path worktree() {
@@ -96,7 +97,7 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
         def logs = LogCaptureSupport.attach(ResumedWriteCheck)
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resumed())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then: 'exactly one commit, labelled as a resumed visit'
         commitCount() == before + 1
@@ -134,7 +135,7 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
         def logs = LogCaptureSupport.attach(ResumedWriteCheck)
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resumed())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         def refused = thrown(ResumedWriteRefusedException)
@@ -153,11 +154,11 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
     def "NFR-R2: a repeated resumed write finds the tip it already moved and refuses"() {
         given:
         parked()
-        repository.resumeFrom('PROJ-1', exhausted().resumed())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
         def before = commitCount()
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resumed())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         thrown(ResumedWriteRefusedException)
@@ -165,17 +166,17 @@ class GitTaskRepositoryResumeFromSpec extends Specification implements BareGitRe
         tipState() == exhausted().resumed()
     }
 
-    def "FR7: a paused park is consumed the same way, whatever the outcome's kind"() {
+    def "FR7: a paused park recorded at its stage is consumed with its state kept as recorded"() {
         given:
         started()
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(exhausted(), FinalContextFixture.ANY, 'implement'), TrackerWrite.NONE)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(exhausted(), FinalContextFixture.ANY, 'implement')), TrackerWrite.NONE))
         assert tipRecord().outcome() instanceof RecordedOutcome.Paused
 
         when:
-        repository.resumeFrom('PROJ-1', exhausted().resumed())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
 
         then:
         tipRecord().outcome() == null
-        tipState() == exhausted().resumed()
+        tipState() == exhausted()
     }
 }

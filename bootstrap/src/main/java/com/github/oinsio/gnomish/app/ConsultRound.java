@@ -3,13 +3,12 @@ package com.github.oinsio.gnomish.app;
 import com.github.oinsio.gnomish.adapter.agent.DecisionPromptBuilder;
 import com.github.oinsio.gnomish.adapter.agent.program.ConsultResultMapping;
 import com.github.oinsio.gnomish.adapter.law.UnreadableLawFileException;
-import com.github.oinsio.gnomish.app.port.TaskRepository;
 import com.github.oinsio.gnomish.domain.engine.ConsultOutcome;
 import com.github.oinsio.gnomish.domain.engine.Decision;
 import com.github.oinsio.gnomish.domain.engine.DescribedExecutors;
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage;
 import com.github.oinsio.gnomish.domain.engine.Stop;
-import com.github.oinsio.gnomish.domain.engine.TaskState;
+import com.github.oinsio.gnomish.domain.engine.TaskRun;
 import com.github.oinsio.gnomish.domain.engine.port.DecisionRound;
 import com.github.oinsio.gnomish.domain.engine.port.StageExecutor;
 import com.github.oinsio.gnomish.domain.pipeline.DecisionsSection;
@@ -25,7 +24,6 @@ import com.github.oinsio.gnomish.executorcontract.RoleInputs;
 import com.github.oinsio.gnomish.executorcontract.Workspace;
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The application-side wrapper of one arbiter consult (design D2 of add-decision-arbiter), the {@link
@@ -56,14 +54,15 @@ import org.jspecify.annotations.Nullable;
  * the consult's outcome to the asking round's record (D20). A consult that fails before any
  * environment is bound carries none.
  *
- * <p>A decided consult is recorded through the task's one decision append, {@link
- * TaskRepository#appendDecision}, with the attempt-counter reset in the same write (D7, D12), and then
- * announced by its advisory note (D9): the {@link DecisionLog} the run's assembly was attached on a
- * task branch. The in-place run has none and no durable medium at all — its rounds are kept in memory
- * too — so its decision lives in the engine's context only.
+ * <p>A decided consult is applied as the event "arbiter decided" through the {@link DecisionLog} the
+ * run's assembly attached, and then announced by its advisory note (D7, D9, D12; design D17, D23 of
+ * model-task-run-aggregate): on a task branch the task's one decision append, in the in-place run
+ * the task run it keeps in memory. The run continues from the task run the log returns. An assembly
+ * that attached none hands {@link DecisionLog#unattached()}, which refuses, so the engine ends the
+ * run as aborted instead of continuing on a decision no medium records.
  *
  * <p>Implements FR5, FR7, FR12, NFR-S2, NFR-R2 of add-decision-arbiter; FR20, FR21, NFR-R1 of
- * fix-egress-denial-channel.
+ * fix-egress-denial-channel; FR14 of model-task-run-aggregate.
  */
 final class ConsultRound implements DecisionRound {
 
@@ -76,7 +75,7 @@ final class ConsultRound implements DecisionRound {
     private final ExecutorRegistry registry;
     private final DecisionPromptBuilder prompts;
     private final DescribedExecutors described;
-    private final @Nullable DecisionLog decisions;
+    private final DecisionLog decisions;
     private final InfrastructureRetry retry;
 
     /**
@@ -84,15 +83,15 @@ final class ConsultRound implements DecisionRound {
      * @param prompts the consult's prompt builder over the run's frozen law; never null
      * @param described what the describe preflight obtained for the run, the consult executor's namer;
      *     never null
-     * @param decisions the task's decision log a decided consult is recorded and announced through;
-     *     {@code null} for the in-place run, which has no durable medium
+     * @param decisions the run's decision log a decided consult is applied and announced through;
+     *     {@link DecisionLog#unattached()} when the assembly attached none; never null
      * @param retry the run's one owner of issuing a request again (D14); never null
      */
     ConsultRound(
             ExecutorRegistry registry,
             DecisionPromptBuilder prompts,
             DescribedExecutors described,
-            @Nullable DecisionLog decisions,
+            DecisionLog decisions,
             InfrastructureRetry retry) {
         this.registry = registry;
         this.prompts = prompts;
@@ -102,10 +101,8 @@ final class ConsultRound implements DecisionRound {
     }
 
     @Override
-    public void record(String taskId, Decision decision, TaskState reset) {
-        if (decisions != null) {
-            decisions.record(taskId, decision, reset);
-        }
+    public TaskRun record(String taskId, Decision decision) {
+        return decisions.record(taskId, decision);
     }
 
     @Override

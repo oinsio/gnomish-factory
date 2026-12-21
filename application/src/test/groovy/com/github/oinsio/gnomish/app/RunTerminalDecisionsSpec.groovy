@@ -17,12 +17,13 @@ import com.github.oinsio.gnomish.domain.engine.PendingBounds
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
-import com.github.oinsio.gnomish.domain.engine.TaskState
+import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.ToolTrace
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.CheckRouting
 import com.github.oinsio.gnomish.domain.engine.fake.FakeWorkspace
 import com.github.oinsio.gnomish.domain.engine.fake.InMemoryAttemptPersistence
+import com.github.oinsio.gnomish.domain.engine.fake.InMemoryTaskRun
 import com.github.oinsio.gnomish.domain.engine.fake.RecordingEventListener
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedCheckRounds
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
@@ -84,8 +85,12 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
         new ToolTrace(new AttemptKey('task-1', 'build', 0), [])
     }
 
-    /** An arbiter that chooses the request's first option. */
-    private static DecisionRound arbiter() {
+    /**
+     * An arbiter that chooses the request's first option, its decision applied to the run the
+     * persistence holds through {@link InMemoryTaskRun} (design D23 of model-task-run-aggregate).
+     */
+    private static DecisionRound arbiter(InMemoryAttemptPersistence persistence) {
+        def run = new InMemoryTaskRun(CONTEXT, persistence)
         new DecisionRound() {
                     @Override
                     ConsultOutcome consult(StageExecutor.Request round, Stop.DecisionNeeded request) {
@@ -93,17 +98,20 @@ class RunTerminalDecisionsSpec extends Specification implements StdoutCaptureFix
                     }
 
                     @Override
-                    void record(String taskId, Decision decision, TaskState reset) {}
+                    TaskRun record(String taskId, Decision decision) {
+                        run.record(taskId, decision)
+                    }
                 }
     }
 
     private static EnginePorts ports(ScriptedExecutor executor, ScriptedCheckRounds checks) {
         def clock = new VirtualClock(Instant.parse('2026-12-07T09:00:00Z'))
+        def persistence = new InMemoryAttemptPersistence()
         new EnginePorts(CheckRouting.of(executor, checks, new ScriptedCheckRounds(), new ScriptedCheckRounds()),
-                new RecordingEventListener(), new InMemoryAttemptPersistence(),
+                new RecordingEventListener(), persistence,
                 VirtualTimeEquipment.on(clock, new VirtualSleeper(clock)), AttemptDelivery.assumedDelivered(),
                 DescribedExecutors.none(), RoundIdentity.inPlace(), PendingBounds.DEFAULTS, VerifyChainEnd.unscoped(),
-                RuntimeDiskProbe.noRuntime(), arbiter())
+                RuntimeDiskProbe.noRuntime(), arbiter(persistence))
     }
 
     // Scenario: observability/status-report / A decision made in a manual run is on its terminal text

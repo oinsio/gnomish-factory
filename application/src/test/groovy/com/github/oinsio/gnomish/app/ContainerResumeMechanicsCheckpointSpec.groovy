@@ -73,9 +73,11 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
         1 * support.readFinalState() >> recorded
         1 * support.taskRepository() >> repository
 
-        then: 'one approval names the gate read off the tip and the state past it'
-        1 * repository.approveCheckpoint('PROJ-1', new Position.AwaitingApproval('build'),
-                recorded.approved(CheckpointMechanicsFixtures.gatedPipeline()))
+        then: 'one approval names the gate read off the tip and the pinned definition'
+        1 * repository.apply('PROJ-1', new RunCommand.Approve(new Position.AwaitingApproval('build'),
+                CheckpointMechanicsFixtures.gatedPipeline())) >> { String id, RunCommand command ->
+                    RunRepositoryDouble.answer(gatedRun(), id, command)
+                }
         0 * repository._
         0 * support._
 
@@ -87,6 +89,11 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
         approved.attempts() == recorded.attempts()
     }
 
+    /** The run the tip records at the gate: its park recorded, as a returned checkpoint has it. */
+    private TaskRun gatedRun() {
+        new TaskRun(CheckpointMechanicsFixtures.context(), recorded, new RecordedOutcome.Paused('build'), null, false)
+    }
+
     // FR3, NFR-R2: a refusal decided on the tip propagates unchanged
     def "FR3: a refused approval propagates to the caller"() {
         given:
@@ -94,7 +101,7 @@ class ContainerResumeMechanicsCheckpointSpec extends Specification implements Ru
                 new Position.AtStage('test'))
         support.readFinalState() >> recorded
         support.taskRepository() >> repository
-        repository.approveCheckpoint(*_) >> { throw refusal }
+        repository.apply(*_) >> { throw refusal }
 
         when:
         mechanics().approveCheckpoint(order(), branch())

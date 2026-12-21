@@ -38,7 +38,7 @@ class TaskStateDecidedVisitSpec extends Specification {
         'a decision opened it, a round ran since' | withRound(withRound(StartStates.at('build')).decided()) || false
         'a bare return opened it' | withRound(StartStates.at('build')).resumed() || false
         'the start opened it' | StartStates.at('build') || false
-        'a legacy record, no round' | new TaskState(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 1) || false
+        'no visit recorded, no round' | StartStates.inFirstVisit(new Position.AtStage('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 1) || false
         'decided, only a round of an earlier visit' | inVisit(new StageVisit(3, VisitOpening.DECIDED), [round(0).inVisit(2)]) || true
         'decided, a round of this visit' | inVisit(new StageVisit(3, VisitOpening.DECIDED), [round(0).inVisit(3)]) || false
     }

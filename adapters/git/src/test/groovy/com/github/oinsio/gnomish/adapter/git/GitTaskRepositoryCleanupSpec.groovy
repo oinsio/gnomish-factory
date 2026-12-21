@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.domain.engine.Decision
 import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -57,7 +58,7 @@ class GitTaskRepositoryCleanupSpec extends Specification implements BareGitRepoF
     def "FR15/M4: finishCleanup adds the cleanup commit removing .gnomish-task/ from the tip, full history preserved"() {
         given: 'a task with a lifecycle commit before completion, to prove earlier history stays reachable'
         def repository = completed(ClaimEpochSource.NONE) {
-            it.appendDecision(TASK, new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), StartStates.at('implement'))
+            it.apply(TASK, new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
         }
         def commitsBefore = git('rev-list', '--count', branch()) as int
 
@@ -165,7 +166,7 @@ class GitTaskRepositoryCleanupSpec extends Specification implements BareGitRepoF
                 TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD),
                 StartStates.at('implement'))
         between.call(repository)
-        repository.recordOutcome(taskId, new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository
     }
 

@@ -2,6 +2,7 @@ package com.github.oinsio.gnomish.app
 
 import com.github.oinsio.gnomish.app.port.git.TaskListRow
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import spock.lang.Specification
 
 /**
@@ -23,8 +24,8 @@ class TaskListRendererSpec extends Specification {
     def "renderText() renders 'in progress' for a null outcome and the outcome's own text otherwise"() {
         given:
         def rows = [
-            new TaskListRow('PROJ-1', 'build', 0, null, new BranchShape.InProgress()),
-            new TaskListRow('PROJ-2', 'build', 1, 'completed', new BranchShape.CompletedUncleaned()),
+            new TaskListRow('PROJ-1', 'build', 0, null, new BranchShape.Run(new RunState.InProgress())),
+            new TaskListRow('PROJ-2', 'build', 1, 'completed', new BranchShape.Run(new RunState.CompletedUncleaned())),
         ]
 
         when:
@@ -41,7 +42,7 @@ class TaskListRendererSpec extends Specification {
     def "renderText() renders '-' for a null stage (pipeline end)"() {
         given:
         def rows = [
-            new TaskListRow('PROJ-3', null, 2, 'completed', new BranchShape.CompletedUncleaned())
+            new TaskListRow('PROJ-3', null, 2, 'completed', new BranchShape.Run(new RunState.CompletedUncleaned()))
         ]
 
         when:
@@ -54,7 +55,7 @@ class TaskListRendererSpec extends Specification {
     def "renderJson() renders one object per row with nullable fields preserved"() {
         given:
         def rows = [
-            new TaskListRow('PROJ-4', null, 3, null, new BranchShape.InProgress())
+            new TaskListRow('PROJ-4', null, 3, null, new BranchShape.Run(new RunState.InProgress()))
         ]
 
         when:
@@ -75,9 +76,9 @@ class TaskListRendererSpec extends Specification {
         given:
         def rows = [
             new TaskListRow('DELIVERED-1', null, 0, null, new BranchShape.Delivered()),
-            new TaskListRow('FRESH-1', 'build', 0, null, new BranchShape.Created()),
-            new TaskListRow('FLIGHT-1', 'build', 1, null, new BranchShape.InProgress()),
-            new TaskListRow('PARKED-1', 'build', 2, 'escalated', new BranchShape.Parked()),
+            new TaskListRow('FRESH-1', 'build', 0, null, new BranchShape.Run(new RunState.Created())),
+            new TaskListRow('FLIGHT-1', 'build', 1, null, new BranchShape.Run(new RunState.InProgress())),
+            new TaskListRow('PARKED-1', 'build', 2, 'escalated', new BranchShape.Run(new RunState.Parked())),
         ]
 
         when:
@@ -97,7 +98,7 @@ class TaskListRendererSpec extends Specification {
     def "FR16: a bad branch renders as one diagnostic row naming its shape and diagnosis"() {
         given:
         def rows = [
-            new TaskListRow('HEALTHY-1', 'build', 0, null, new BranchShape.InProgress()),
+            new TaskListRow('HEALTHY-1', 'build', 0, null, new BranchShape.Run(new RunState.InProgress())),
             new TaskListRow('gnomish-BAD', null, 0, null, new BranchShape.Corrupt('state.json: unexpected token')),
         ]
 

@@ -15,6 +15,8 @@ import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
@@ -335,8 +337,8 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        def escalatedState = new TaskState(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        def escalatedState = StartStates.inFirstVisit(afterRound.position(), 1, afterRound.attempts(), afterRound.totals(), ExecutorVersions.none())
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(escalatedState, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
         tracker.claim(REF, INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
         tracker.collectDecisions(REF) >> []
         def disposition = newDisposition()
@@ -373,7 +375,7 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def state = StartStates.at('build')
         persistOneRound(taskId, state)
-        repository().recordOutcome(taskId, new TaskOutcome.Completed(state, FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(state, FinalContextFixture.ANY)), TrackerWrite.OWED))
         def tipBefore = gitOutput(cloneDir, 'rev-parse', 'gnomish/PROJ-4')
         tracker.claim(REF, INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
         def disposition = newDisposition()
@@ -406,8 +408,8 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def state = StartStates.at('build')
         persistOneRound(taskId, state)
-        repository().recordOutcome(
-                taskId, new TaskOutcome.Aborted(state, FinalContextFixture.ANY, new AttemptKey(taskId, 'build', 0), UntrustedText.subprocess('disk full')), TrackerWrite.OWED)
+        repository().apply(
+                taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(state, FinalContextFixture.ANY, new AttemptKey(taskId, 'build', 0), UntrustedText.subprocess('disk full'))), TrackerWrite.OWED))
         tracker.claim(REF, INSTANCE.value()) >> new ClaimResult.Acquired(new ClaimEpoch(1))
         def disposition = newDisposition()
 
@@ -704,7 +706,7 @@ class TakeDispositionSpec extends TakeResumeSpecBase {
         repository().createTask(context(taskId), TaskStart.commit(cloneDir, resumableBaseRef()), TaskStart.pin(resumableBaseRef(), BaseRule.LOCAL_HEAD), StartStates.at('build'))
         def state = StartStates.at('build')
         persistOneRound(taskId, state)
-        repository().recordOutcome(taskId, new TaskOutcome.Completed(state, FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(state, FinalContextFixture.ANY)), TrackerWrite.OWED))
         def tipBefore = gitOutput(cloneDir, 'rev-parse', "gnomish/${taskId}")
         def disposition = newDisposition()
         def finished = trackerTask(new TrackerTaskState.Finished(), true, taskId)

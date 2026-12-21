@@ -42,8 +42,8 @@ class UsageTotalsMismatchSpec extends Specification implements SeededCloneFixtur
     private UsageSnapshot persistTampered(String taskId) {
         def passed = round(taskId, 'implement', 0, AttemptRecord.Result.PASSED, 1000, 100)
         def honest = StartStates.at('implement').recordUnburnedRound(passed, ExecutorVersions.none())
-        persistRound(taskId, new TaskState(honest.position(), honest.attemptsUsed(), honest.attempts(), TAMPERED,
-                honest.executorVersions()), 'implement', 0)
+        persistRound(taskId, new TaskState(honest.position(), honest.visit(), honest.attemptsUsed(), honest.attempts(), TAMPERED,
+                honest.executorVersions(), [], 0), 'implement', 0)
         UsageFold.foldAll(honest.attempts())
     }
 

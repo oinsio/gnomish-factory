@@ -22,7 +22,7 @@ class SandboxLifecycleNoRelabelSpec extends SandboxLifecycleSweepSpecBase {
         given: 'an unowned running main box that carries only the legacy project label'
         docker.onRun = { List<String> args ->
             if (existenceProbe(args)) {
-                return gone()
+                return absent()
             }
             if (args == DockerLifecycleCommands.listFactoryContainersWithLabels('legacy-1')) {
                 return ok("gnomish-box-old\tcom.github.oinsio.gnomish.task=old,com.github.oinsio.gnomish.role=main,com.github.oinsio.gnomish.mode=tracked,com.github.oinsio.gnomish.instance=proj-test-instance-stamp1,com.github.oinsio.gnomish.epoch=7\n")

@@ -5,11 +5,10 @@ import com.github.oinsio.gnomish.app.port.tracker.ParkReason
 import com.github.oinsio.gnomish.app.port.tracker.TrackerTaskState
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
-import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
-import com.github.oinsio.gnomish.domain.engine.TaskOutcome
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
-import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
 
 /**
@@ -92,8 +91,8 @@ final class ParkKillPoints {
 
     private static void step(TakeKillPointWorld world, int index, EscalationReport escalation) {
         if (index == 0) {
-            world.store.recordOutcome(world.taskId, new TaskOutcome.Escalated(
-                            StartStates.at('build'), FinalContextFixture.ANY, escalation), TrackerWrite.OWED)
+            // The park's outcome lands as the run's End, as the terminal boundary applies it (task 9.5).
+            world.store.apply(world.taskId, new RunCommand.End(new RecordedOutcome.Escalated(escalation), TrackerWrite.OWED))
         } else if (index == 1) {
             world.tracker.park(world.ref, ParkReason.ESCALATION, REPORT)
         } else {

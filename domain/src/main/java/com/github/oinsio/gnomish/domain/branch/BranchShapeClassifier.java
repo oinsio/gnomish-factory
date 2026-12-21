@@ -1,7 +1,6 @@
 package com.github.oinsio.gnomish.domain.branch;
 
-import com.github.oinsio.gnomish.domain.engine.Position;
-import com.github.oinsio.gnomish.domain.engine.VisitOpening;
+import com.github.oinsio.gnomish.domain.engine.RunState;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,15 +30,17 @@ import org.jspecify.annotations.Nullable;
  *       re-parks a task that is done;
  *   <li>then the envelope diagnoses (version before parse failure, so a version diagnosis can name
  *       the version);
- *   <li>then the gate — a recorded {@code AwaitingApproval} position classifies as {@link
- *       BranchShape.AwaitingApproval} whatever the outcome says, so a lost park, a landed park and
- *       a stale earlier outcome all name the same owed step (FR11 of make-checkpoint-gate-durable);
- *   <li>then the content progression;
- *   <li>last, the tip's place above it — a tip above a registered commit that awaits a human
- *       ({@link BranchShape.Parked}, {@link BranchShape.AwaitingApproval}) is {@link
+ *   <li>then the run — the registered commit's readable run is {@link BranchShape.Run} in the
+ *       state the run itself answers ({@code TaskRun.runState()}, design D19 of
+ *       model-task-run-aggregate), so the classifier holds no rule of its own about a gate, an
+ *       outcome or a round; a {@code task.json} that records no outcome with no {@code
+ *       state.json}, a pre-contract tip, is a run in {@link RunState.Created} and resumes the first
+ *       stage from scratch (FR3), and one that records an outcome is {@link BranchShape.Unknown};
+ *   <li>last, the tip's place above it — a tip above a registered commit whose run is {@link
+ *       RunState.Parked}, {@link RunState.Aborted} or {@link RunState.AwaitingApproval} is {@link
  *       BranchShape.ForeignRange}: no factory writer puts a commit there, so the range is someone
  *       else's by the factory's own pointer and record, never by a commit's author or message
- *       (design D28 of harden-verification-integrity). {@link BranchShape.Answered} is not such a
+ *       (design D28 of harden-verification-integrity). {@link RunState.Answered} is not such a
  *       state: the first round after an answer runs on the decision commit.
  * </ol>
  *
@@ -50,7 +51,7 @@ import org.jspecify.annotations.Nullable;
  * <p>Implements FR1, FR2, FR3, FR13, FR15, NFR-R2 of harden-task-branch-contract; FR1, FR2 of
  * fix-claim-epoch-fence; FR11 of make-checkpoint-gate-durable; FR13, NFR-S2 of
  * tighten-spec-contract; FR10 of fix-terminal-receipt-convergence; FR23 of
- * harden-verification-integrity; FR3, FR4 of model-task-run-aggregate.
+ * harden-verification-integrity; FR3, FR4, FR15, FR16, G8 of model-task-run-aggregate.
  */
 public final class BranchShapeClassifier {
 
@@ -90,20 +91,19 @@ public final class BranchShapeClassifier {
                     ? new BranchShape.Bare()
                     : new BranchShape.Unknown(STATE_FILE + " present without " + TASK_FILE);
         }
-        BranchShape registered = facts.recordedPosition().orElse(null) instanceof Position.AwaitingApproval
-                ? new BranchShape.AwaitingApproval()
-                : progression(facts);
-        return foreign(registered, facts.tipRelation());
+        return foreign(readable(facts), facts.tipRelation());
     }
 
     /**
-     * {@code registered} as the branch's shape, unless the tip stands above a registered commit that
-     * awaits a human — then the commits above it are a foreign range (design D28 rule 1).
+     * {@code registered} as the branch's shape, unless the tip stands above a registered commit whose
+     * run is parked, aborted or at a gate — then the commits above it are a foreign range (design
+     * D28 rule 1 of harden-verification-integrity, stated by the run states in design D19 of
+     * model-task-run-aggregate).
      */
     private static BranchShape foreign(BranchShape registered, TipRelation relation) {
-        boolean awaitsHuman =
-                registered instanceof BranchShape.Parked || registered instanceof BranchShape.AwaitingApproval;
-        if (awaitsHuman && relation instanceof TipRelation.AboveRegister(String register, String tip)) {
+        if (registered instanceof BranchShape.Run(RunState state)
+                && noFactoryWriterAbove(state)
+                && relation instanceof TipRelation.AboveRegister(String register, String tip)) {
             return new BranchShape.ForeignRange(register, tip);
         }
         return registered;
@@ -134,7 +134,18 @@ public final class BranchShapeClassifier {
         return taskFault != null ? taskFault : faultOf(STATE_FILE, facts.stateEnvelope());
     }
 
-    private static @Nullable BranchShape faultOf(String fileName, EnvelopeStatus status) {
+    /**
+     * The shape one envelope's read status names, or null when the envelope is absent or parsed:
+     * the one naming of a file that could not be read, shared by the classification of a tip and by
+     * the read of the record behind a delivered tip, so a file is diagnosed in the same words
+     * wherever it is met (UX2, design D3 as amended 2026-12-20 of model-task-run-aggregate).
+     *
+     * @param fileName the envelope's path-tail, {@link #TASK_FILE} or {@link #STATE_FILE}
+     * @param status what the read of that envelope found; never null
+     * @return {@link BranchShape.UnsupportedVersion} or {@link BranchShape.Corrupt} naming the file,
+     *     or null for {@link EnvelopeStatus.Absent} and {@link EnvelopeStatus.Parsed}
+     */
+    public static @Nullable BranchShape faultOf(String fileName, EnvelopeStatus status) {
         return switch (status) {
             case EnvelopeStatus.Absent(), EnvelopeStatus.Parsed() -> null;
             case EnvelopeStatus.UnsupportedVersion version ->
@@ -144,29 +155,33 @@ public final class BranchShapeClassifier {
     }
 
     /**
-     * The happy-path progression, once the tip is known readable and its {@code task.json} present.
-     * A pre-contract tip — {@code task.json} without {@code state.json} — falls through to {@link
-     * BranchShape.Created} and resumes the first stage from scratch (FR3).
+     * The shape of a tip known readable whose {@code task.json} is present: the run's own state; for
+     * a tip with no {@code state.json}, a run in {@link RunState.Created} when its {@code task.json}
+     * records no outcome (a pre-contract tip, FR3) and {@link BranchShape.Unknown} when it records
+     * one, since no writer lands an outcome without a state (design D19 as amended 2026-12-20 of
+     * model-task-run-aggregate); and {@link BranchShape.Unknown} for parsed envelopes the reader
+     * built no run from, which keeps the classification total.
      */
-    private static BranchShape progression(BranchTipFacts facts) {
-        return switch (facts.recordedOutcome()) {
-            case COMPLETED -> new BranchShape.CompletedUncleaned();
-            case PARKED -> new BranchShape.Parked();
-            case NONE -> resumable(facts);
-        };
+    private static BranchShape readable(BranchTipFacts facts) {
+        if (facts.run().isPresent()) {
+            return new BranchShape.Run(facts.run().get().runState());
+        }
+        if (!(facts.stateEnvelope() instanceof EnvelopeStatus.Absent)) {
+            return new BranchShape.Unknown(TASK_FILE + " and " + STATE_FILE + " parsed without a task run");
+        }
+        return facts.taskRecordsOutcome()
+                ? new BranchShape.Unknown(TASK_FILE + " records an outcome without " + STATE_FILE)
+                : new BranchShape.Run(new RunState.Created());
     }
 
     /**
-     * With no outcome recorded, the rounds and the visit opening separate the three resumable
-     * shapes: any recorded round is {@link BranchShape.InProgress}, a visit a decision opened with
-     * no round since is {@link BranchShape.Answered}, and anything else is {@link
-     * BranchShape.Created} — a bare return included, whatever older decisions the task holds
-     * (design D4 of model-task-run-aggregate).
+     * Whether a run in {@code state} stands where no factory writer moves the branch without its
+     * register: parked, aborted, or at a gate.
      */
-    private static BranchShape resumable(BranchTipFacts facts) {
-        if (facts.roundsRecorded()) {
-            return new BranchShape.InProgress();
-        }
-        return facts.visitOpening() == VisitOpening.DECIDED ? new BranchShape.Answered() : new BranchShape.Created();
+    private static boolean noFactoryWriterAbove(RunState state) {
+        return switch (state) {
+            case RunState.Parked(), RunState.Aborted(), RunState.AwaitingApproval() -> true;
+            case RunState.Created(), RunState.InProgress(), RunState.Answered(), RunState.CompletedUncleaned() -> false;
+        };
     }
 }

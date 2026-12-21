@@ -14,14 +14,12 @@ import spock.lang.Specification
  * correct. This is a whole-tree question, so it lives in {@code :bootstrap}, the one module that
  * sees every layer.
  *
- * <p>The two exemptions read a legacy record, which names no visit, so the old rule is the only
- * reading it has (git-task-persistence "A state file without a visit record reads as before";
- * task-branch-contract "A legacy tip with a decision and no round is Answered"). Each is removed
- * by the change that raises the state file version; the gate then expects no offender at all.
- *
- * <p>The gate asserts the offenders are exactly the exemptions, not merely a subset: an exemption
- * the detector no longer finds is either dead (delete it here) or a detector that went blind, and
- * a clean tree cannot tell the two apart. The seeded scenarios below test the detector itself.
+ * <p>There is no exemption. Version 2 of the task branch format records the visit, and the version
+ * gate refuses a branch of release 0.1.0, so no reader keeps the old rule for an older format
+ * (design D3, D15; G6). The two readers that once did, the state mapper's legacy read and the facts
+ * reader's legacy arm, were deleted by task 11.2; the gate asserts the scan still reaches both
+ * files, so a moved file fails instead of leaving the gate blind to it. The seeded scenarios below
+ * test the detector itself.
  *
  * <p>Not covered here: D12's exhaustion row also names this spec for "no comparison of {@code
  * attemptsUsed()} outside {@code TaskState}". Task 6.6 put that ban in {@code
@@ -29,11 +27,11 @@ import spock.lang.Specification
  */
 class VisitRecordBoundarySpec extends Specification {
 
-    /** The legacy read of {@code state.json}: rounds of a record with no visit after a pass are the closed visit's. */
+    /** The mapper of {@code state.json}, which once held the legacy read of a record with no visit. */
     private static final String STATE_MAPPER =
     'adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/state/StateJsonMapper.java'
 
-    /** The legacy arm of the tip facts: a record with no visit, no round and a decision was opened by the decision. */
+    /** The reader of the tip facts, which once held the legacy arm of the opening. */
     private static final String FACTS_READER =
     'adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/BranchTipFactsReader.java'
 
@@ -54,7 +52,7 @@ class VisitRecordBoundarySpec extends Specification {
 
     // D12: the visit has one owner; a reader that infers a closed visit from a passing last round,
     //     or a decided visit from no round and a decision, is a second owner of it.
-    def "D12: the PASSED test and the no-round-and-a-decision test survive only in the two legacy exemptions"() {
+    def "D12: no production file tests a passing last round or no round beside a decision"() {
         given: 'every production Java source, comments stripped'
         def sources = RepoSourceTree.productionSources { it.endsWith('.java') }
         assert sources.size() >= RepoSourceTree.KNOWN_PRODUCTION_SOURCES
@@ -68,15 +66,15 @@ class VisitRecordBoundarySpec extends Specification {
             testsNoRoundBesideDecision(it)
         }
 
-        expect: 'the scan reached both exemptions'
+        expect: 'the scan reached both readers that once held the legacy rule'
         code.containsKey(STATE_MAPPER)
         code.containsKey(FACTS_READER)
 
-        and: 'the PASSED test of the last round is spelled only in the state mapper\'s legacy read'
-        passedTests == [STATE_MAPPER]
+        and: 'no file tests whether the last round passed'
+        passedTests == []
 
-        and: 'the no-round-and-a-decision test is spelled only in the facts reader\'s legacy arm'
-        noRoundTests == [FACTS_READER]
+        and: 'no file tests for no round beside a decision read'
+        noRoundTests == []
     }
 
     // The display-only readers are listed with their reason; the listing goes stale the moment one

@@ -52,7 +52,7 @@ class DecisionTransitionResumeEscalationSpec extends DecisionTransitionSpecBase 
         def context = CONTEXT.withDecision(earlier)
         def definition = pipeline(stage('plan', capOf(1)))
         executor.scripted << asks()
-        def spent = new TaskState(new Position.AtStage('plan'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 1)
+        def spent = StartStates.inFirstVisit(new Position.AtStage('plan'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none(), [], 1)
         def live = new Engine().run(definition, context, spent, WORKSPACE, ports()) as TaskOutcome.Escalated
         def frozen = persistence.entries.last().state
 

@@ -36,6 +36,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RoundExecutor
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.port.Sleeper
@@ -224,7 +225,7 @@ class ObservabilityAssemblySpec extends Specification implements RunChainFakes {
                         RemoteOutageGates.forServe(BaseRefGit.UNWIRED, homeDir, new ServeProperties(0, null, null, null, null, null, null, null, null, null), clock, {}, { ignored -> }, { kind ->
                             Optional.empty()
                         })), new TaskSummaryAssembler(new PickupHolder()))
-        def finalState = new TaskState(new Position.PipelineEnd(), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def finalState = StartStates.inFirstVisit(new Position.PipelineEnd(), 1, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         observability.taskOutcomeLedgerWriter().write(ref, new TakeResult.Delivered(finalState, 'done'))
 
         then: 'the remoteOutage write point exists too (NFR-O1, NFR-O3 of add-base-ref-resolution)'

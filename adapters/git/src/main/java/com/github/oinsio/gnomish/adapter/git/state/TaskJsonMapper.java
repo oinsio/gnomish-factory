@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Maps between the domain's task-lifecycle types ({@link TaskContext}, {@link
- * Decision}, {@link TaskOutcome}, {@link EscalationReport}) and the {@code
+ * Decision}, {@link RecordedOutcome}, {@link EscalationReport}) and the {@code
  * task.json} v1 DTO tree ({@link TaskJsonDto}) — the mapper counterpart of
  * {@code status.json.StatusReportJsonMapper}, kept as a wholly separate contract
  * (design D5). Every sealed domain type is mapped through an exhaustive switch
@@ -55,56 +55,30 @@ public final class TaskJsonMapper {
      * @param json the {@code task.json} text as it was read off the branch; never null
      * @return the parsed and version-gated DTO
      * @throws UnsupportedStateFileVersionException if {@code "version"} is
-     *     missing or is not {@code 1}
+     *     missing or is not {@code 2}, the version of the task branch format
      * @throws MalformedStateFileException if the document pins a {@code baseRef} that is not a
      *     well-formed ref name
      */
     public static TaskJsonDto readDto(UntrustedText json) {
         TaskJsonDto dto = StateFileVersionGate.readGated(
-                TaskStateJson.mapper(), EnvelopePaths.TASK_FILE, json.raw(), 1, TaskJsonDto.class);
+                TaskStateJson.mapper(), EnvelopePaths.TASK_FILE, json.raw(), TaskJsonDto.class);
         PinnedRefGate.check(dto.baseRef());
         return dto;
     }
 
     /**
-     * Builds the {@code task.json} DTO tree a write commits: everything {@code carried} holds that
-     * no write decides — the context, the base commit, the creation time, the pin and the
-     * interrupted-round denials — and the three components this write decides. A rewrite hands the
-     * record it read back whole, so it cannot drop a component it does not decide without building
-     * a record that lacks it (design D16 of fix-egress-denial-channel); the first write builds one
-     * with an empty list. The record's own outcome, last escalation and marker are not read.
+     * Builds the {@code task.json} DTO tree of a task's birth, the document {@code createTask} of
+     * both task repositories commits: the context, the base commit, the creation time, the pin and
+     * the interrupted-round denials of {@code born}, with no outcome, no last escalation and no
+     * mark. The record's own outcome, last escalation and mark are not read. This entry takes no
+     * outcome, so that the only entry that maps one is {@link #toDto(TaskRecord, TaskRun)}, which
+     * takes it from the run a lifecycle event left (design D12 and D17 of model-task-run-aggregate).
      *
-     * @param carried the record the write carries over; never null
-     * @param outcome the terminal outcome, or {@code null} while a visit is in progress
-     * @param lastEscalation the last escalation report, or {@code null} if the task was never
-     *     escalated
-     * @param trackerWritePending {@code true} to record the durable "tracker-write pending" marker
-     *     for a terminal park whose tracker write has not confirmed (FR10 of add-claim-heartbeat);
-     *     {@code false} to leave no marker
+     * @param born the facts of the task's birth; never null
      * @return the equivalent {@code task.json} DTO tree
      */
-    public static TaskJsonDto toDto(
-            TaskRecord carried,
-            @Nullable TaskOutcome outcome,
-            @Nullable EscalationReport lastEscalation,
-            boolean trackerWritePending) {
-        TaskContext context = carried.context();
-        BasePin basePin = carried.pin();
-        return new TaskJsonDto(
-                1,
-                context.taskId(),
-                context.title().raw(),
-                context.body().raw(),
-                carried.createdAt().toString(),
-                carried.baseCommit(),
-                TaskDecisionMapper.toDtos(context.decisions()),
-                outcome == null ? null : toOutcome(outcome, context.decisions()),
-                lastEscalation == null ? null : TaskEscalationMapper.toDto(lastEscalation, context.decisions()),
-                trackerWritePending ? Boolean.TRUE : null,
-                basePin.ref(),
-                basePin.rule() == null ? null : basePin.rule().wireValue(),
-                basePin.kind() == null ? null : basePin.kind().wireValue(),
-                StateDenialMapper.toDtos(carried.interruptedRoundDenials()));
+    public static TaskJsonDto birth(TaskRecord born) {
+        return document(born, born.context(), null, null, false);
     }
 
     /**
@@ -119,12 +93,22 @@ public final class TaskJsonMapper {
      * @return the equivalent {@code task.json} DTO tree
      */
     public static TaskJsonDto toDto(TaskRecord birth, TaskRun run) {
-        TaskContext context = run.context();
+        return document(birth, run.context(), run.outcome(), run.lastEscalation(), run.trackerWriteOwed());
+    }
+
+    /**
+     * The one assembly of the document: the birth facts and the denials from {@code birth}, every
+     * other field from the arguments its two entries hand over.
+     */
+    private static TaskJsonDto document(
+            TaskRecord birth,
+            TaskContext context,
+            @Nullable RecordedOutcome outcome,
+            @Nullable EscalationReport lastEscalation,
+            boolean trackerWriteOwed) {
         BasePin basePin = birth.pin();
-        RecordedOutcome outcome = run.outcome();
-        EscalationReport lastEscalation = run.lastEscalation();
         return new TaskJsonDto(
-                1,
+                StateFileVersionGate.VERSION,
                 context.taskId(),
                 context.title().raw(),
                 context.body().raw(),
@@ -133,7 +117,7 @@ public final class TaskJsonMapper {
                 TaskDecisionMapper.toDtos(context.decisions()),
                 outcome == null ? null : toOutcome(outcome, context.decisions()),
                 lastEscalation == null ? null : TaskEscalationMapper.toDto(lastEscalation, context.decisions()),
-                run.trackerWriteOwed() ? Boolean.TRUE : null,
+                trackerWriteOwed ? Boolean.TRUE : null,
                 basePin.ref(),
                 basePin.rule() == null ? null : basePin.rule().wireValue(),
                 basePin.kind() == null ? null : basePin.kind().wireValue(),
@@ -184,21 +168,7 @@ public final class TaskJsonMapper {
                 StateDenialMapper.fromDtos(dto.interruptedRoundDenials()));
     }
 
-    private static TaskOutcomeDto toOutcome(TaskOutcome outcome, List<Decision> decisions) {
-        return switch (outcome) {
-            case TaskOutcome.Completed ignored -> new TaskOutcomeDto.Completed("completed");
-            case TaskOutcome.Paused paused -> new TaskOutcomeDto.Paused("paused", paused.passedStage());
-            case TaskOutcome.Escalated escalated ->
-                new TaskOutcomeDto.Escalated("escalated", TaskEscalationMapper.toDto(escalated.report(), decisions));
-            case TaskOutcome.Aborted aborted ->
-                new TaskOutcomeDto.Aborted(
-                        "aborted",
-                        aborted.failedAt().toString(),
-                        aborted.cause().raw());
-        };
-    }
-
-    /** The recorded form's wire DTO: the same four kinds as {@link #toOutcome(TaskOutcome, List)}. */
+    /** The recorded outcome's wire DTO, one arm per kind. */
     private static TaskOutcomeDto toOutcome(RecordedOutcome outcome, List<Decision> decisions) {
         return switch (outcome) {
             case RecordedOutcome.Completed ignored -> new TaskOutcomeDto.Completed("completed");

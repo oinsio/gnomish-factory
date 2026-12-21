@@ -138,13 +138,18 @@ public interface TaskBranchGit {
     BranchStateResult readState(Path cloneDir, String taskId);
 
     /**
-     * Reads the delivered (remote-tracking) state of {@code taskId}'s branch, for reconcile.
+     * Reads the record behind {@code taskId}'s delivered tip, the {@code Completed} commit, for the
+     * finish that never reached the tracker and for {@code run --resume} of a delivered task.
+     *
+     * <p>Implements NFR-R2, UX2 of model-task-run-aggregate (design D3 as amended 2026-12-20).
      *
      * @param cloneDir the clone to read from; never null
      * @param taskId the tracker's original taskId; never null
-     * @return the delivered branch state; never null
+     * @return the delivered record, or the shape of the file of that commit that could not be read;
+     *     never null. A commit that carries no state files, and an origin that could not be asked,
+     *     are thrown as before
      */
-    DeliveredBranchState readDelivered(Path cloneDir, String taskId);
+    DeliveredRecord readDelivered(Path cloneDir, String taskId);
 
     /**
      * Pushes {@code taskId}'s branch and its factory register best-effort, as the clone holds them,

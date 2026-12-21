@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.branch.ClaimEpoch
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -53,7 +54,7 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        repo.recordOutcome('PROJ-2', new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repo.apply('PROJ-2', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         when:
         def bundle = newResumeRunner(new ByteArrayInputStream(new byte[0]), System.out).bootstrap(cloneDir, 'PROJ-2').get()
@@ -105,7 +106,7 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
         given:
         repository().createTask(context('PROJ-4'), TaskStart.commit(cloneDir, 'HEAD'), TaskStart.pin('HEAD', BaseRule.LOCAL_HEAD), StartStates.at('implement'))
         def taskJson = expectedWorktree('PROJ-4').resolve('.gnomish-task').resolve('task.json')
-        def rewritten = Files.readString(taskJson).replaceFirst(/"version"\s*:\s*1/, '"version":2')
+        def rewritten = Files.readString(taskJson).replaceFirst(/"version"\s*:\s*2/, '"version":1')
         gitOutput(expectedWorktree('PROJ-4'), 'worktree', 'remove', '--force', expectedWorktree('PROJ-4').toString())
 
         and: 'the branch tip is rewritten to carry an unsupported task.json version'
@@ -122,7 +123,7 @@ class GitResumeBootstrapSpec extends GitResumeSpecBase {
         then:
         def ex = thrown(UnsupportedStateFileVersionException)
         ex.fileName() == 'task.json'
-        ex.foundVersion() == 2
+        ex.foundVersion() == 1
     }
 
     // FR9, NFR-R3: bootstrap() reconciles local/origin divergence before task.json is read back —

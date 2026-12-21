@@ -20,6 +20,7 @@ import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.AttemptKey
 import com.github.oinsio.gnomish.domain.engine.ExecutionResult
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -100,7 +101,7 @@ class TakeContainerEngineExecutionSpec extends Specification implements RunChain
             taskRepository() >> store
         }
         def branches = Stub(TaskBranchGit) {
-            classifyShape(_, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+            classifyShape(_, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         }
 
         when:

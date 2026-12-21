@@ -26,8 +26,8 @@ import org.jspecify.annotations.Nullable;
  * dispatched by {@link GitResumeRunner}/{@link ContainerResumeRunner} — {@code null} settles the
  * interrupted round's leftovers through {@link NoSalvageOverVerification} before continuing; both apply
  * the return of the escalation, and land its decision or resumed commit, through {@link
- * EscalationResume#resume}; both open the gate through {@code TaskRepository.approveCheckpoint}
- * (via {@link CheckpointApproval#continuePause}) before continuing; {@code completed} lands a lost
+ * EscalationResume#resume}; both open the gate by applying the approval through {@code
+ * TaskRepository.apply} (via {@link CheckpointApproval#continuePause}) before continuing; {@code completed} lands a lost
  * cleanup through {@link DeliveredCleanup}, the owner {@code take} uses, then prints the one
  * {@link CompletedResume} report with no engine run. Every continuing arm but {@code null} lands exactly one
  * lifecycle commit before the engine runs. What differs is what follows that commit: the container

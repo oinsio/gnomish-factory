@@ -8,6 +8,10 @@ import com.github.oinsio.gnomish.adapter.git.GitTaskRepository
 import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.adapter.pipeline.TrackerValidatorStub
 import com.github.oinsio.gnomish.adapter.tracker.FixedTrackerAdapterFactory
+import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
+import com.github.oinsio.gnomish.app.port.run.BoxCondition
+import com.github.oinsio.gnomish.app.port.run.BoxInventory
+import com.github.oinsio.gnomish.app.port.run.InventoriedBox
 import com.github.oinsio.gnomish.app.port.secrets.fake.MapSecretsProvider
 import com.github.oinsio.gnomish.app.port.tracker.Tracker
 import com.github.oinsio.gnomish.app.project.RegisteredClone
@@ -101,9 +105,29 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
         registeredClone()
     }, LiveConsoleIO.onStdout())
 
+    /** The box inventory {@code boxes} reads: one stopped box of one project. */
+    def boxInventory = Stub(BoxInventory) {
+        list(_) >> [
+            new InventoriedBox('p1', 't1', 'tracked', 'main', BoxCondition.STOPPED, ['gnomish-vol-t1-a1'], null)
+        ]
+    }
+
+    def boxesConsole = new ScriptedConsoleIO()
+
     def dispatch = new SubcommandDispatch(
     new ReportCommands(statusCommand, usageCommand, newBoardCommand(), newDashboardCommand()),
-    admitCommand, newTakeCommand(), newServeCommand())
+    admitCommand, new BoxesCommand(boxInventory, boxesConsole), newTakeCommand(), newServeCommand())
+
+    // FR18 of model-task-run-aggregate: 'boxes' reaches BoxesCommand#run, proven by its listing, and
+    // reports the invocation as handled.
+    def "dispatchNonRun() routes to BoxesCommand for the 'boxes' subcommand and returns true"() {
+        when:
+        def handled = dispatch.dispatchNonRun(new DefaultApplicationArguments('boxes'))
+
+        then:
+        handled
+        boxesConsole.printed.join('').contains('gnomish-vol-t1-a1')
+    }
 
     // FR13: 'status' actually reaches StatusCommand#run (PIT: VoidMethodCallMutator survivor) —
     // proven by its list-mode output, and reports the invocation as handled.
@@ -200,7 +224,7 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
                 new ReportCommands(statusCommand,
                 new UsageCommand(TaskGitFixture.realClaimless(), RegisteredCloneFixture.scope(clone), LiveConsoleIO.onStdout(), new VirtualClock()),
                 newBoardCommand(), newDashboardCommand()),
-                dispatch.admitCommand(), dispatch.takeCommand(), dispatch.serveCommand())
+                dispatch.admitCommand(), dispatch.boxesCommand(), dispatch.takeCommand(), dispatch.serveCommand())
         def args = new DefaultApplicationArguments('usage', "--dir=${cloneDir}".toString(), 'PROJ-1')
         def originalOut = System.out
         System.out = new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8')
@@ -288,7 +312,7 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
         def starterInvoked = new AtomicBoolean(false)
         def trackerStub = Stub(Tracker)
         def serveDispatch = new SubcommandDispatch(
-                dispatch.reportCommands(), dispatch.admitCommand(), dispatch.takeCommand(),
+                dispatch.reportCommands(), dispatch.admitCommand(), dispatch.boxesCommand(), dispatch.takeCommand(),
                 ServeCommands.of(
                         newAssembly(new ByteArrayInputStream(new byte[0]), System.out, testProperties(), time), TaskGitFixture.real(),
                         registeredClone(), 'taskId',
@@ -341,7 +365,7 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
                     })], MapSecretsProvider.NONE, TrackerValidatorStub.acceptingGithubSource(), VirtualTimeEquipment.create()),
                 LiveConsoleIO.onStdout()),
                 newDashboardCommand()),
-                dispatch.admitCommand(), dispatch.takeCommand(), dispatch.serveCommand())
+                dispatch.admitCommand(), dispatch.boxesCommand(), dispatch.takeCommand(), dispatch.serveCommand())
         def args = new DefaultApplicationArguments('board', "--dir=${projectDir}".toString())
         def originalOut = System.out
         System.out = new PrintStream(new ByteArrayOutputStream(), true, 'UTF-8')
@@ -387,7 +411,7 @@ class SubcommandDispatchSpec extends Specification implements BareGitRepoFixture
                 new TrackerWiring([github: new FixedTrackerAdapterFactory({
                         dashboardTrackerStub
                     })], MapSecretsProvider.NONE, TrackerValidatorStub.acceptingGithubSource(), VirtualTimeEquipment.create()))),
-                dispatch.admitCommand(), dispatch.takeCommand(), dispatch.serveCommand())
+                dispatch.admitCommand(), dispatch.boxesCommand(), dispatch.takeCommand(), dispatch.serveCommand())
         def args = new DefaultApplicationArguments('dashboard', "--dir=${projectDir}".toString())
 
         when:

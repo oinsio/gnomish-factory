@@ -12,6 +12,7 @@ import com.github.oinsio.gnomish.app.port.git.TaskWorktreeGit
 import com.github.oinsio.gnomish.app.port.run.SandboxRunSupport
 import com.github.oinsio.gnomish.domain.branch.BranchShape
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.Verdict
 import com.github.oinsio.gnomish.domain.engine.fake.ScriptedExecutor
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -142,7 +143,7 @@ class ResumeBootstrapAdoptionSpec extends Specification implements RunChainFakes
         1 * branches.ensureLocalTaskBranch(CLONE_DIR, 'PROJ-1') >> ADOPTED
 
         then:
-        2 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+        2 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
         1 * boxStore.finishCleanup('PROJ-1')
         1 * support.disposeExistingEnvironment()
     }

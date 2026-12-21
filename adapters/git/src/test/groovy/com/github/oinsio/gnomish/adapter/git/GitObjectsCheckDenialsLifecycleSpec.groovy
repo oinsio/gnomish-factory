@@ -8,14 +8,14 @@ import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.AttemptRecord
 import com.github.oinsio.gnomish.domain.engine.CheckRef
 import com.github.oinsio.gnomish.domain.engine.CheckResult
-import com.github.oinsio.gnomish.domain.engine.Decision
-import com.github.oinsio.gnomish.domain.engine.DecisionScope
 import com.github.oinsio.gnomish.domain.engine.Denial
 import com.github.oinsio.gnomish.domain.engine.DenialIdentity
 import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.ExecutorVersions
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -40,8 +40,10 @@ import spock.lang.TempDir
 /**
  * FR15 of fix-egress-denial-channel on the bare-object lifecycle writer of the container medium
  * ({@link GitObjectsTaskRepository} through {@code TaskLifecycleCommitWriter.putTaskAndState}): a
- * decision append and a resumed commit render {@code state.json} from the state they are handed,
- * so a recorded state whose check carries a denial keeps it, under the check.
+ * resumed commit renders {@code state.json} from the state the task run kept, which the write read
+ * at the registered commit, so a recorded state whose check carries a denial keeps it, under the
+ * check. A decision opens a visit with the stage's attempts reset, so it keeps no attempt to judge
+ * (design D17 of model-task-run-aggregate).
  */
 class GitObjectsCheckDenialsLifecycleSpec extends Specification implements BareGitRepoFixture {
 
@@ -69,7 +71,7 @@ class GitObjectsCheckDenialsLifecycleSpec extends Specification implements BareG
                 new CommitIdentity('gnomish-factory', 'gnomish-factory@localhost'),
                 Clock.fixed(Instant.ofEpochSecond(1_700_000_000L), ZoneOffset.UTC), ClaimEpochSource.NONE)
         repository.createTask(new TaskContext('PROJ-1', UntrustedText.tracker('Fix'), UntrustedText.tracker('Body'), []),
-        TaskStart.commit(bareDir, 'refs/heads/base'), PIN, StartStates.at('implement'))
+        TaskStart.commit(bareDir, 'refs/heads/base'), PIN, stateWithCheckDenial())
     }
 
     private static TaskState stateWithCheckDenial() {
@@ -88,10 +90,10 @@ class GitObjectsCheckDenialsLifecycleSpec extends Specification implements BareG
     }
 
     // FR15: the bare-object lifecycle writer keeps a check's denials under the check
-    def "FR15: a bare-object #transition handed a state whose check carries a denial keeps it under the check"() {
+    def "FR15: a bare-object #transition over a recorded state whose check carries a denial keeps it under the check"() {
         given: 'a parked task, so the resumed commit has an outcome to consume'
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY,
-                'implement'), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY,
+                'implement')), TrackerWrite.OWED))
 
         when:
         write(repository, stateWithCheckDenial())
@@ -102,11 +104,8 @@ class GitObjectsCheckDenialsLifecycleSpec extends Specification implements BareG
 
         where:
         transition | write
-        'decision append' | { GitObjectsTaskRepository r, TaskState s ->
-            r.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK), s)
-        }
         'resumed commit' | { GitObjectsTaskRepository r, TaskState s ->
-            r.resumeFrom('PROJ-1', s)
+            r.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
         }
     }
 }

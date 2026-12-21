@@ -25,7 +25,7 @@ import spock.lang.TempDir
 class UsageHistoryWalkerTerminationSpec extends Specification {
 
     /** The task.json the envelope revision answers with: the walk reaches its listing past it. */
-    private static final String TASK_JSON = '{"version":1,"taskId":"PROJ-1","title":"T","body":"B",' +
+    private static final String TASK_JSON = '{"version":2,"taskId":"PROJ-1","title":"T","body":"B",' +
     '"createdAt":"2026-07-18T09:00:00Z","baseCommit":"' + 'b' * 40 + '","decisions":[]}'
 
     /** The state.json the envelope revision answers with: the tip's recorded totals, empty. */

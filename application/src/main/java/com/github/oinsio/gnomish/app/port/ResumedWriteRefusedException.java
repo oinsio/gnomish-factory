@@ -4,16 +4,14 @@ import com.github.oinsio.gnomish.domain.engine.RecordedOutcome;
 import java.io.Serial;
 
 /**
- * Thrown by {@link TaskRepository#resumeFrom} when the branch tip's {@code task.json} records no
- * outcome — there is nothing for the resumed write to consume. Nothing was written: the refusal is
- * decided on what the tip alone shows, before any commit step (design D4, NFR-R2 of
- * make-checkpoint-gate-durable), so a resumed write repeated on a tip it already moved refuses and
- * changes nothing, and the attempt reset it carries is granted once.
- *
- * <p>{@link TaskRepository#apply} throws it too, for every return or arbiter's decision the task
- * run refuses (design D17 of model-task-run-aggregate): with the first form when the tip records
- * no outcome, and with {@link #ResumedWriteRefusedException(String, RecordedOutcome)} when the
- * outcome it records is one the event does not consume, the refusal naming it.
+ * Thrown by {@link LifecycleEvents#apply} for every return or arbiter's decision the task run
+ * refuses (design D17 of model-task-run-aggregate): with the first form when the tip records no
+ * outcome, so there is nothing for the return to consume, and with {@link
+ * #ResumedWriteRefusedException(String, RecordedOutcome)} when the outcome it records is one the
+ * event does not consume, the refusal naming it. Nothing was written: the refusal is decided on
+ * the run the registered commit records, before any commit step (design D4, NFR-R2 of
+ * make-checkpoint-gate-durable), so a return repeated on a tip it already moved refuses and changes
+ * nothing, and the attempt reset it carries is granted once.
  *
  * <p>Implements FR7, NFR-R2 of make-checkpoint-gate-durable; FR14 of model-task-run-aggregate.
  */

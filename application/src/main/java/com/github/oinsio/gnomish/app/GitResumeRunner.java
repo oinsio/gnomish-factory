@@ -120,7 +120,7 @@ final class GitResumeRunner {
      */
     private void reportDelivered(RunOrder order, String taskId, @Nullable String decision) {
         DeliveredBranchState delivered =
-                CompletedResume.readDelivered(git.branches(), order.cloneDir(), taskId, decision);
+                CompletedResume.readDelivered(assembly, git.branches(), order.cloneDir(), taskId, decision);
         MDC.put(resumeBootstrap.taskIdMdcKey(), delivered.context().taskId());
         git.worktrees().environmentDisposal(clone).dispose(TaskIdSanitizer.sanitize(taskId));
         CompletedResume.print(assembly, delivered.context(), delivered.finalState());

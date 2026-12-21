@@ -6,6 +6,7 @@ import com.github.oinsio.gnomish.app.port.ResumedWriteRefusedException
 import com.github.oinsio.gnomish.app.port.console.fake.ScriptedConsoleIO
 import com.github.oinsio.gnomish.app.port.git.BranchAdoption
 import com.github.oinsio.gnomish.app.port.git.DeliveredBranchState
+import com.github.oinsio.gnomish.app.port.git.DeliveredRecord
 import com.github.oinsio.gnomish.app.port.git.PendingVerification
 import com.github.oinsio.gnomish.app.port.git.TaskBranchGit
 import com.github.oinsio.gnomish.app.port.git.TaskGit
@@ -22,6 +23,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
 import com.github.oinsio.gnomish.domain.engine.RunChange
 import com.github.oinsio.gnomish.domain.engine.RunCommand
+import com.github.oinsio.gnomish.domain.engine.RunState
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TaskRun
 import com.github.oinsio.gnomish.domain.engine.TaskState
@@ -207,16 +209,21 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
     def "approves a tip at a gate in one commit, then removes the kept box with no salvage, when its outcome is #label"() {
         given:
         record = recorded == null ? freshRecord() : recordWith(recorded, report)
-        recordedState = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        recordedState = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
         resume()
 
-        then: 'one approval commit first: the tip\'s gate and the state past it'
-        1 * taskRepository.approveCheckpoint('PROJ-1', new Position.AwaitingApproval('build'), {
-            it.position() == new Position.PipelineEnd()
+        then: 'one approval commit first: the tip\'s gate, the task run deciding the state past it'
+        1 * taskRepository.apply('PROJ-1', {
+            it instanceof RunCommand.Approve && it.gate() == new Position.AwaitingApproval('build')
+        }) >> { String id, RunCommand command ->
+            written(id, command)
+        }
+        landed.state().position() == new Position.PipelineEnd()
+        0 * taskRepository.apply(_, {
+            !(it instanceof RunCommand.Approve)
         })
-        0 * taskRepository.apply(*_)
 
         then: 'then the kept box goes, before the task completes'
         1 * support.disposeExistingEnvironment()
@@ -248,7 +255,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
 
         then:
         1 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Delivered()
-        1 * branches.readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredBranchState(record.context(), recordedState)
+        1 * branches.readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredRecord.Read(new DeliveredBranchState(record.context(), recordedState))
 
         and: 'the summary reached the operator through the run\'s own console owner'
         console.printed.join('').contains('Task: PROJ-1')
@@ -262,7 +269,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
     def "refuses a decision over a completed branch whose cleanup already landed"() {
         given:
         branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Delivered()
-        branches.readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredBranchState(record.context(), recordedState)
+        branches.readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredRecord.Read(new DeliveredBranchState(record.context(), recordedState))
 
         when:
         resume('patch it')
@@ -272,6 +279,27 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         e.message.contains('completed')
         console.printed.isEmpty()
         0 * support._
+    }
+
+    // UX2 of model-task-run-aggregate (design D3 as amended 2026-12-20): a delivered task whose
+    // record cannot be read is refused as `gnomish status <task>` refuses a tip of that shape, and
+    // nothing is written and no environment starts.
+    def "UX2: refuses a delivered branch whose completed record cannot be read, with the diagnosis, writing nothing"() {
+        given:
+        def shape = new BranchShape.Corrupt('state.json: not a document')
+        branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Delivered()
+        branches.readDelivered(CLONE_DIR, 'PROJ-1') >> new DeliveredRecord.Unreadable(shape)
+
+        when:
+        resume()
+
+        then:
+        def refused = thrown(BranchShapeRefusedException)
+        new RunExitCodeMapper().getExitCode(refused) == 7
+        console.printed.join('') == new BranchShapeReportRenderer().renderText('PROJ-1', shape) + '\n'
+        executor.requests.isEmpty()
+        0 * support._
+        0 * taskRepository._
     }
 
     // FR4 of fix-terminal-receipt-convergence: a completed tip that still carries its envelope gets
@@ -285,7 +313,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         resume()
 
         then: 'the runner routes on the shape, then the cleanup owner reads it for itself'
-        2 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.CompletedUncleaned()
+        2 * branches.classifyShape(CLONE_DIR, 'PROJ-1') >> new BranchShape.Run(new RunState.CompletedUncleaned())
 
         then:
         1 * taskRepository.finishCleanup('PROJ-1')
@@ -297,7 +325,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         console.printed.join('').contains('PROJ-1')
         executor.requests.isEmpty()
         0 * support.firstBox(_)
-        0 * taskRepository.recordOutcome(_, _, _)
+        0 * taskRepository.apply(_, { it instanceof RunCommand.End })
     }
 
     // FR25, D19; FR3 of make-run-headless: outcome `escalated` with --decision is committed
@@ -342,7 +370,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         given:
         def report = new EscalationReport.AttemptsExhausted(3)
         record = recordWith(new RecordedOutcome.Escalated(report), report)
-        recordedState = new TaskState(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        recordedState = StartStates.inFirstVisit(new Position.AtStage('build'), 2, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
 
         when:
         resume()
@@ -424,7 +452,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
             written(id, command)
         }
         landed.state() == StartStates.at('build')
-        0 * taskRepository.approveCheckpoint(_, _, _)
+        0 * taskRepository.apply(_, { it instanceof RunCommand.Approve })
         0 * taskRepository.apply(_, {
             it instanceof RunCommand.ReturnWithReply
         })
@@ -475,9 +503,11 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         def report = new EscalationReport.AttemptsExhausted(3)
         if (event == 'approval') {
             record = recordWith(new RecordedOutcome.Paused('build'))
-            recordedState = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
-            taskRepository.approveCheckpoint(*_) >> {
-                throw new CheckpointApprovalRefusedException('PROJ-1', new Position.AwaitingApproval('build'), new Position.AtStage('build'))
+            recordedState = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+            // The tip moved on: the write reads a run that is no longer at this gate, and the task
+            // run refuses the approval, thrown as the write throws it (design D17).
+            taskRepository.apply(*_) >> { String id, RunCommand command ->
+                RunRepositoryDouble.answer(record.run(StartStates.at('build')), id, command)
             }
         } else {
             record = recordWith(new RecordedOutcome.Escalated(report), report)
@@ -509,7 +539,7 @@ class ContainerResumeRoutingSpec extends Specification implements RunChainFakes 
         given:
         record = recorded == null ? freshRecord() : recordWith(recorded, recorded instanceof RecordedOutcome.Escalated ? recorded.report() : null)
         if (gate) {
-            recordedState = new TaskState(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+            recordedState = StartStates.inFirstVisit(new Position.AwaitingApproval('build'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
         }
 
         when:

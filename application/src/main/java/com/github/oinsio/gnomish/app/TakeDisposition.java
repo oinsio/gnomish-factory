@@ -38,11 +38,20 @@ import org.slf4j.LoggerFactory;
  * fix-terminal-receipt-convergence).
  *
  * <p>Implements FR9, UX2, D2, D3 of add-tracker-port; FR6 of add-claim-heartbeat; FR8 of
- * add-factory-serve; FR5 of enforce-finish-terminality; FR4 of fix-terminal-receipt-convergence.
+ * add-factory-serve; FR5 of enforce-finish-terminality; FR4 of fix-terminal-receipt-convergence;
+ * FR12 of model-task-run-aggregate.
  */
 final class TakeDisposition {
 
     private static final Logger log = LoggerFactory.getLogger(TakeDisposition.class);
+
+    /**
+     * The return path of a refused {@code ESCALATION} park. The tracker port gives no report here, so
+     * the sentence cannot say whether this escalation asks a question (FR12, D16 of
+     * model-task-run-aggregate).
+     */
+    static final String ESCALATION_PARKED_RETURN_PATH =
+            "An escalation is recorded; reply in the tracker if it asks a question, then move the task back to ready.";
 
     private final TakeClaimAndWork claimAndWork;
     private final TakeTakeover takeover;
@@ -121,8 +130,7 @@ final class TakeDisposition {
     private static TakeResult refuseParked(ParkReason reason) {
         String returnPath =
                 switch (reason) {
-                    case ESCALATION ->
-                        "A pending question is recorded; reply in the tracker and move the task back to ready.";
+                    case ESCALATION -> ESCALATION_PARKED_RETURN_PATH;
                     case CHECKPOINT ->
                         "A manual checkpoint is recorded; move the task back to ready to continue past it.";
                     case INFRA ->

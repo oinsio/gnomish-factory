@@ -9,7 +9,6 @@ import com.github.oinsio.gnomish.domain.engine.ExecutorUsage
 import com.github.oinsio.gnomish.domain.engine.PendingBounds
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
-import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualClock
 import com.github.oinsio.gnomish.domain.engine.fake.VirtualTimeEquipment
 import com.github.oinsio.gnomish.domain.engine.time.TimeEquipment
@@ -58,7 +57,7 @@ class DecisionRoundSpec extends Specification {
     // FR5, D7: the no-arbiter port decides nothing, so recording a decision on it is a wiring fault
     def "FR5: the no-arbiter port refuses to record a decision"() {
         when:
-        DecisionRound.none().record('TASK-1', new Decision('keep it', 'build', 'claude', null, DecisionScope.TASK), StartStates.at('build'))
+        DecisionRound.none().record('TASK-1', new Decision('keep it', 'build', 'claude', null, DecisionScope.TASK))
 
         then:
         def e = thrown(IllegalStateException)

@@ -60,8 +60,12 @@ SHALL print what the same call would remove, and SHALL remove nothing.
 - **THEN** that box is left and is not reported as removed
 
 #### Scenario: An unrecognized object goes only with the whole host
-- **WHEN** an object carries the ownership label and no full stamp
+- **WHEN** an object carries the ownership label and no project identity in its labels
 - **THEN** it is listed as unrecognized, a removal of a task or a project leaves it, and a removal of the whole host removes it by its own name
+
+#### Scenario: A stamped object outside a box goes with its project
+- **WHEN** an object carries a project identity in its labels and is no object of a box
+- **THEN** it is listed as unrecognized, and a removal of its project or of its task removes it by its own name
 
 ### Requirement: A running box is removed only when the operator includes it
 A removal SHALL skip a box whose container is running, and SHALL name it as skipped. When the
@@ -77,6 +81,10 @@ before the box is removed. The condition SHALL be read for each box at the momen
 #### Scenario: A box that started after the listing is skipped
 - **WHEN** a box in scope was stopped when the removal began and is running when its turn comes
 - **THEN** it is skipped like any running box
+
+#### Scenario: A container whose state cannot be read counts as running
+- **WHEN** the runtime does not answer the read of a container's state, and does not answer that the container is gone
+- **THEN** a removal without the inclusion skips its box, and no removal takes the container without stopping it first
 
 ### Requirement: The operator's removal reads the guard first
 Before the operator's removal removes a guard it SHALL read the guard's denial records, and when
@@ -124,6 +132,14 @@ remnant.
 #### Scenario: A repeated disposal of a box that is gone answers gone
 - **WHEN** a box is disposed twice, or by two processes at once
 - **THEN** each disposal answers that the box is gone, and no warning is written
+
+#### Scenario: A box the runtime could not list is not reported as gone
+- **WHEN** the runtime does not answer the listing that follows the removal steps of a box
+- **THEN** the disposal answers that the objects of that kind are left, and no line says the box is disposed
+
+#### Scenario: A sweep that finds no box of a key reports no disposal
+- **WHEN** the sweep disposes an object by its key and no box of that key is found
+- **THEN** the object's verdict is that of a refused removal, and no verdict says it was disposed
 
 #### Scenario: A removal by the operator that left an object says so and fails
 - **WHEN** the runtime refuses to remove an object of a box the operator removes

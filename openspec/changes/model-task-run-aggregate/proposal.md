@@ -137,6 +137,22 @@ None.
   into the task run (FR14); the steps of each medium stay a declared pair. Pickup condition: the
   change that adds a third medium, or a durable step to a lifecycle write.
 - NG9: a factory process reaping the boxes of another project. Rejected, not deferred: design D21.
+- NG10: letting an in-place run consult an arbiter, or ask a judge, in a workspace that is not a
+  git repository. The check that a read-only round left the working copy unchanged
+  (`WorkingCopyCheck`, for the `verdict` and `decision` roles) reads `git status` and refuses a
+  round outside a git working copy, so such a consult ends as "cannot consult". That contradicts
+  the scenario "In-place mode needs no git" of `cli/manual-run` for a stage with an arbiter or a
+  judge. The defect predates this change and the lifecycle port in memory (D23) neither causes
+  nor cures it. Pickup condition: the change that next touches `WorkingCopyCheck`, or the
+  requirements of the in-place mode in `cli/manual-run`.
+- NG11: a bound on a command the factory runs inside a box. `InBoxExec.run` waits for its
+  `docker exec` with no deadline (`ProcessSupervisor.await(process, null)`), so a Docker client
+  that hangs holds the caller for good. A test run of this change stood for 17 hours in
+  `ContainerAttemptBoxSpec` that way, on the path `RoundBox.forRound`, `ContainerSealedTree.seal`,
+  `InBoxExec.run`, and passed three times of three once the hung client was ended. The defect
+  predates this change, which adds no call on that path. Two more production callers pass no
+  deadline, `GitExec` and `HostExecHandle`, and were not audited here. Pickup condition: the
+  change that next touches `InBoxExec` or the deadline parameter of `ProcessSupervisor.await`.
 - NG6: a round sequence number in the state file. NG5 of `make-checkpoint-gate-durable` rejected
   it and this change keeps that: the visit number counts visits, never rounds.
 
@@ -186,7 +202,9 @@ None.
 - FR14: a lifecycle write SHALL read the task run at the registered commit, SHALL ask the run
   what its event changes, and SHALL land that answer over the same commit. The port SHALL take
   no state a caller computed, but for the creation of a task. A caller SHALL learn what an event
-  changed from the answer of the write, and no code outside the write SHALL ask the run.
+  changed from the answer of the write, and no code outside the write SHALL ask the run. A run
+  with no task branch SHALL keep its task run in memory, and an event of that run SHALL be
+  applied there by the same rule, through the same port.
 - FR15: a branch shape SHALL be one of the reasons a branch is no readable task run, `Delivered`,
   or a readable run with exactly one run state. The run state SHALL be answered by the task run.
 - FR16: an aborted run SHALL have the run state `Aborted`.
@@ -237,14 +255,17 @@ Considered and not applicable: the change adds no I/O, no credential path and no
   the warning of FR21.
 - UX2: at upgrade an operator finishes the tasks in flight first, or restarts them by the steps of
   the release notes. A task left on a version 1 branch parks once with a diagnosis that names the
-  file and the version. A task delivered under 0.1.0 stays `Delivered` and is never parked, and
-  the release notes say what `gnomish status` and `gnomish usage` print for it.
+  file and the version. A task delivered under 0.1.0 stays `Delivered`, and one whose finish reached the
+  tracker is never touched. One whose finish never reached the tracker parks once, with a report
+  that says the task was delivered and names the file and the version, and the release notes say
+  to close it by hand (amended 2026-12-20, design D3). The release notes say what
+  `gnomish status` and `gnomish usage` print for a delivered task.
 - UX3: the park comment of an escalation ends with one of two sentences. A question ends with
   "Reply in the tracker and move the task back to ready to continue." Any other escalation parked
   for the task itself ends with "Move the task back to ready to continue. A reply in the tracker
   is optional and is recorded as a decision."
 
-- UX4: `gnomish tasks`, `gnomish status` and `gnomish admit` name an aborted run `Aborted`.
+- UX4: `gnomish status`, with a task and without one, and `gnomish admit` name an aborted run `Aborted`.
 - UX5: an operator sees what the factory left on a host with one command and removes it with one
   command, without `docker`. The flags are the ones comparable tools use: `rm`, `--all`,
   `--dry-run`, `--json`. No flag answers a prompt, since the command has none. A removal that did
@@ -252,27 +273,34 @@ Considered and not applicable: the change adds no I/O, no credential path and no
 
 ## Success Metrics
 
-- M1: `grep -rn "advanceTo(" --include=*.java */src/main` returns no line.
+- M1: `grep -rn "advanceTo(" --include='*.java' --exclude-dir=build . | grep /src/main/` returns no line.
 - M2: `stages().getFirst()` appears in one production file.
-- M3: `Advancement.nextStage(` has no caller outside `Advancement`.
-- M4: attempt exhaustion is compared in one production method.
+- M3: the next position is chosen by `Advancement.positionAfter` and `Advancement.afterGate`, and
+  `grep -rnE "Advancement\.(positionAfter|afterGate)\(" --include='*.java' --exclude-dir=build . | grep /src/main/ | grep -v /Advancement.java`
+  names calls in `TaskState` alone.
+- M4: attempt exhaustion is compared in one production method:
+  `grep -rnE "attemptsUsed *(>=|>|<=|<|==)" --include='*.java' --exclude-dir=build . | grep /src/main/`
+  names one line, in `TaskState`.
 - M5: no production file tests "the last round is PASSED" or "the round list is empty and a
-  decision exists" to learn how a visit began.
+  decision exists" to learn how a visit began. `VisitRecordBoundarySpec` in `:bootstrap` is the
+  check, run by name.
 - M6: the root `./gradlew check` is green with no scenario removed from `openspec/specs/`.
-- M7: `grep -rnE "\.(resumed|decided)\(\)" --include=*.java application/src/main bootstrap/src/main adapters`
+- M7: `grep -rnE "\.(resumed|decided)\(\)" --include='*.java' application/src/main bootstrap/src/main adapters`
   returns no call of a `TaskState` transition.
 - M8: `grep -rn "legacy" adapters/git/src/main/java/com/github/oinsio/gnomish/adapter/git/state/StateJsonMapper.java`
   returns no line.
-- M9: `TaskRepository` declares two methods, `createTask` and `apply`.
+- M9: `TaskRepository` has two methods: it declares `createTask` and inherits `apply` from
+  `LifecycleEvents`, which declares that one method alone.
 - M10: `OutcomeClearingTaskJson` and `RecordedTerminal` do not exist, and
-  `grep -rn "lastEscalation()" adapters/git/src/main/java --include=*TaskRepository.java` returns no line.
-- M11: `grep -rln "disposeExistingEnvironment()" --include=*.java application/src/main bootstrap/src/main`
+  `grep -rn "lastEscalation()" adapters/git/src/main/java --include='*TaskRepository.java'` returns no line.
+- M11: `grep -rln "disposeExistingEnvironment()" --include='*.java' application/src/main bootstrap/src/main`
   names four files: `ContainerResumePreparation`, `DeliveredCleanup`, `SandboxRunSupport` and
   `ContainerRunSupport`.
-- M12: `grep -rn "\.handle(" --include=*.java application/src/main bootstrap/src/main` returns no
-  call on a `TaskRun`.
+- M12: `grep -rn "\.handle(" --include='*.java' application/src/main bootstrap/src/main` returns no
+  call on a `TaskRun`, and `grep -rn "\.handle(" --include='*.java' adapters domain/src/main`
+  names a call on a `TaskRun` in `LifecycleWrite` and `InMemoryLifecycleEvents` alone.
 
-- M13: `grep -rln "removeContainer(\|removeVolume(\|removeNetwork(" --include=*.java sandbox/docker/src/main`
+- M13: `grep -rln "removeContainer(\|removeVolume(\|removeNetwork(" --include='*.java' sandbox/docker/src/main`
   names `DockerCommands`, `ContainerEnvironmentDisposal` and the files `BoxDisposalOwnerSpec` lists.
 
 ## Open Questions
@@ -284,8 +312,11 @@ None.
 - Modules: `:domain` (engine, branch), `:application` (take and resume routes, the container
   resume preparation, the task repository port, the park comment, the `boxes` command and its
   port), `:sandbox:docker` (the box inventory, the disposal's answer), `:adapters:git` (state mapper, both task repositories, the
-  facts reader), `:gnomish-plugin-api` (one javadoc), `:bootstrap` (architecture specs), `docs/`.
-- No new dependency, no configuration key, no plugin API signature change.
+  facts reader), `:gnomish-plugin-api` (one javadoc, the version 0.22.0, its
+  compatibility baseline and the README row of the break), `:bootstrap` (architecture specs), `docs/`.
+- No new dependency and no configuration key. No port of the plugin API changes its signature.
+  The `:domain` types the API exposes change incompatibly, so the API takes the breaking bump
+  0.21.0 to 0.22.0 (design D24).
 - The task branch format changes incompatibly, under the policy of FR13.
 - Change scope: groups 1 to 6 of `tasks.md` are what `add-signal-transitions` needs. Group 7 is
   done. Groups 8 to 13 each leave the build green, so the change can be cut after any of them.

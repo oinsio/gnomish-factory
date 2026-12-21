@@ -22,6 +22,7 @@ import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
 import com.github.oinsio.gnomish.domain.engine.Finding
 import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.Stop
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
@@ -143,15 +144,14 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         content.pin().rule() == BaseRule.CONFIGURED_DEFAULT
     }
 
-    // FR7: the pin is not re-derived on later lifecycle commits — appendDecision and recordOutcome
+    // FR7: the pin is not re-derived on later lifecycle commits — a decision and an outcome record
     // carry the SAME (ref, rule) forward unchanged over bare objects, exactly like the host medium.
-    def "FR7: the pin survives appendDecision and recordOutcome unchanged over bare objects"() {
+    def "FR7: the pin survives a decision and an outcome record unchanged over bare objects"() {
         given:
         repository.createTask(sampleContext(), baseCommit(), CONFIGURED_PIN, StartStates.at('implement'))
 
         when:
-        repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK),
-                StartStates.at('implement'))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
 
         then:
         def afterDecision = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))))
@@ -159,7 +159,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         afterDecision.pin().rule() == BaseRule.CONFIGURED_DEFAULT
 
         when:
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
 
         then:
         def afterOutcome = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))))
@@ -179,7 +179,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
 
         when:
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
 
         then:
         def anchors = capture.list.findAll {
@@ -217,16 +217,16 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     // carrying both envelopes — the answer and the attempt-counter reset it implies.
     // Scenario: git/git-task-persistence / Decision and attempt reset are one commit
     def "FR4: the bare-object decision commit carries the attempt-counter reset"() {
-        given: 'a task branch and the state a park recorded, with an attempt burned'
-        repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
-        def before = gitOutput(bareDir, 'rev-list', '--count', refFor('PROJ-1')) as Integer
+        given: 'a task branch parked by an escalation over a state with an attempt burned'
         def burned = StartStates.at('implement').recordQualityFailure(AttemptRecords.of(
                         0, AttemptRecord.Result.QUALITY_FAILURE, Instant.EPOCH, [],
                         ExecutorUsage.none(), [], Stop.none()), ExecutorVersions.none())
+        repository.createTask(sampleContext(), baseCommit(), PIN, burned)
+        repository.apply('PROJ-1', new RunCommand.End(new RecordedOutcome.Escalated(new EscalationReport.AttemptsExhausted(1)), TrackerWrite.OWED))
+        def before = gitOutput(bareDir, 'rev-list', '--count', refFor('PROJ-1')) as Integer
 
         when: 'the human answer is appended with the reset it implies'
-        repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK),
-                burned.decided())
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
 
         then: 'exactly one commit was added — the two tree edits are one transition'
         (gitOutput(bareDir, 'rev-list', '--count', refFor('PROJ-1')) as Integer) == before + 1
@@ -246,11 +246,8 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     def "FR10: a bare-object #transition over a tip whose documents carry a read position writes none"() {
         given: 'a parked task whose task.json and state.json both carry the old read position'
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
-                new EscalationReport.DecisionNeeded(UntrustedText.agent('continue?'), [
-                    UntrustedText.agent('yes'),
-                    UntrustedText.agent('no')
-                ])), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.OWED))
         plantReadPositions('PROJ-1')
         assert readTaskJson('PROJ-1').contains('egressCursor') && readStateJson('PROJ-1').contains('egressCursor')
 
@@ -268,18 +265,17 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         where:
         transition | writesState | write
         'decision append' | true | { GitObjectsTaskRepository r ->
-            r.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK),
-            StartStates.at('implement'))
+            r.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('proceed', 'implement', 'operator', Instant.EPOCH, DecisionScope.TASK)))
         }
         'resumed commit' | true | { GitObjectsTaskRepository r ->
-            r.resumeFrom('PROJ-1', StartStates.at('implement'))
+            r.apply('PROJ-1', new RunCommand.ReturnWithoutReply())
         }
         'cannotExecute park' | false | { GitObjectsTaskRepository r ->
-            r.recordOutcome('PROJ-1', new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
+            r.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
             new EscalationReport.CannotExecute(UntrustedText.subprocess('round timed out'), [
                 Denial.unidentified(
                         new Finding('egress denied: paste.example.com:443', 'paste.example.com:443/upload', null))
-            ])), TrackerWrite.OWED)
+            ]))), TrackerWrite.OWED))
         }
         'pending-marker clear' | false | { GitObjectsTaskRepository r ->
             r.confirmTerminalWrite('PROJ-1')
@@ -371,14 +367,15 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         thrown(GitTaskRepositoryException)
     }
 
-    def "FR25/D9: appendDecision appends to decisions[], resets outcome to null, commits RESUMED"() {
+    def "FR25/D9: a return with a reply appends to decisions[], resets outcome to null, commits RESUMED"() {
         given: 'a task parked with a non-null outcome'
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY,
+                new EscalationReport.AttemptsExhausted(1))), TrackerWrite.OWED))
         def decision = new Decision('proceed to verify', 'implement', 'operator', null, DecisionScope.TASK)
 
         when:
-        repository.appendDecision('PROJ-1', decision, StartStates.at('implement'))
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(decision))
 
         then:
         gitOutput(bareDir, 'log', '-1', '--format=%s', refFor('PROJ-1')) ==
@@ -390,9 +387,9 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         content.outcome() == null
     }
 
-    def "FR25: appendDecision throws when no branch exists for the taskId"() {
+    def "FR25: a return with a reply throws when no branch exists for the taskId"() {
         when:
-        repository.appendDecision('PROJ-1', new Decision('go', 'implement', 'op', null, DecisionScope.TASK), StartStates.at('implement'))
+        repository.apply('PROJ-1', new RunCommand.ReturnWithReply(new Decision('go', 'implement', 'op', null, DecisionScope.TASK)))
 
         then:
         thrown(GitTaskRepositoryException)
@@ -403,7 +400,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
 
         when:
-        repository.recordOutcome('PROJ-1', outcome, TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.OWED))
 
         then: 'the outcome-recording commit is the tip and carries the expected message'
         gitOutput(bareDir, 'log', '-1', "--format=%s", refFor('PROJ-1'))
@@ -436,7 +433,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         ])
 
         when:
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         then:
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))))
@@ -450,10 +447,9 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
 
         when: 'aborting records on the last harvested tip, factory-side, with no environment'
-        repository.recordOutcome(
-                'PROJ-1',
-                new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY,
-                new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.subprocess('boom')), TrackerWrite.OWED)
+        repository.apply(
+                'PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY,
+                new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.subprocess('boom'))), TrackerWrite.OWED))
 
         then:
         def content = TaskJsonMapper.fromDto(TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1'))))
@@ -468,7 +464,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
 
         when:
-        repository.recordOutcome('PROJ-1', outcome, TrackerWrite.NONE)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.NONE))
 
         then: 'the tip carries the park and no marker key'
         def dto = TaskJsonMapper.readDto(UntrustedText.branchDocument(readTaskJson('PROJ-1')))
@@ -492,7 +488,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
 
         when:
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
 
         then:
         gitOutput(bareDir, 'ls-tree', refFor('PROJ-1'), '--', '.gnomish-task') != ''
@@ -508,7 +504,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
             UntrustedText.agent('yes'),
             UntrustedText.agent('no')
         ])
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(StartStates.at('implement'), FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         when:
         repository.confirmTerminalWrite('PROJ-1')
@@ -527,7 +523,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     def "FR10: finishCleanup on an already-cleaned tip changes nothing"() {
         given:
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('PROJ-1')
         def tip = gitOutput(bareDir, 'rev-parse', refFor('PROJ-1'))
         def logs = LogCaptureSupport.attach(GitObjectsTerminalCommits, Level.DEBUG)
@@ -553,7 +549,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     def "FR5: confirmTerminalWrite on a cleaned tip is a no-op that says so"() {
         given:
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('PROJ-1')
         def tip = gitOutput(bareDir, 'rev-parse', refFor('PROJ-1'))
         def logs = LogCaptureSupport.attach(GitObjectsTerminalCommits, Level.DEBUG)
@@ -580,11 +576,11 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
     def "FR25/M4: finishCleanup adds the cleanup commit removing .gnomish-task/ from the tip, history preserved"() {
         given: 'a task with an extra lifecycle commit before completion, to prove earlier history stays reachable'
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
-        repository.appendDecision('PROJ-1', new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK), StartStates.at('implement'))
+        repository.apply('PROJ-1', new RunCommand.ArbiterDecided(new Decision('proceed', 'implement', 'operator', null, DecisionScope.TASK)))
         def commitsBefore = commitCount()
 
         when:
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Completed(StartStates.at('implement'), FinalContextFixture.ANY)), TrackerWrite.OWED))
         repository.finishCleanup('PROJ-1')
 
         then: 'the tip carries no .gnomish-task/ in its tree'
@@ -608,7 +604,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
 
         when:
-        repository.recordOutcome('PROJ-1', outcome, TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(outcome), TrackerWrite.OWED))
 
         then:
         gitOutput(bareDir, 'ls-tree', refFor('PROJ-1'), '--', '.gnomish-task') != ''
@@ -639,7 +635,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         when:
         repository.createTask(sampleContext(), baseCommit(), PIN, StartStates.at('implement'))
         def started = gitOutput(bareDir, 'rev-parse', refFor('PROJ-1'))
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
 
         then:
         started != gitOutput(bareDir, 'rev-parse', refFor('PROJ-1'))
@@ -653,7 +649,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         def forged = forgeAboveRegister()
 
         when:
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
 
         then: 'the boundary violation names the commit and says the range was not admitted by this clone'
         def violation = thrown(RoundBoundaryViolationException)
@@ -673,7 +669,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         def forged = forgeAboveRegister()
 
         when:
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY, new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.factory('range refused')), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Aborted(StartStates.at('implement'), FinalContextFixture.ANY, new AttemptKey('PROJ-1', 'implement', 0), UntrustedText.factory('range refused'))), TrackerWrite.OWED))
 
         then: 'the outcome commit stands on the tip, and the branch and the register both name it'
         def tip = gitOutput(bareDir, 'rev-parse', refFor('PROJ-1'))
@@ -706,7 +702,7 @@ class GitObjectsTaskRepositorySpec extends Specification implements BareGitRepoF
         gitOutput(bareDir, 'update-ref', '-d', 'refs/gnomish-factory/PROJ-1')
 
         when:
-        repository.recordOutcome('PROJ-1', new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement'), TrackerWrite.OWED)
+        repository.apply('PROJ-1', new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Paused(StartStates.at('implement'), FinalContextFixture.ANY, 'implement')), TrackerWrite.OWED))
 
         then:
         def failure = thrown(GitTaskRepositoryException)

@@ -4,12 +4,12 @@ import com.github.oinsio.gnomish.domain.engine.Position;
 import java.io.Serial;
 
 /**
- * Thrown by {@link TaskRepository#approveCheckpoint} when the branch tip does not show the gate the
- * caller asked to open — its position is a stage, the pipeline end, or the gate of another stage —
- * or when the state handed in would leave the task at a gate again. Nothing was written: the
- * refusal is decided on what the tip alone shows, before any commit step (design D2, NFR-R2 of
- * make-checkpoint-gate-durable), so a repeated approval on a tip it already moved refuses and
- * changes nothing.
+ * Thrown by {@link LifecycleEvents#apply} for an approval when the run does not stand at the gate
+ * the caller asked to open — its position is a stage, the pipeline end, or the gate of another
+ * stage ({@code RunRefusal.NOT_AT_GATE}; design D17 of model-task-run-aggregate). Nothing was
+ * written: the refusal is decided on the run the registered commit records, before any commit step
+ * (design D2, NFR-R2 of make-checkpoint-gate-durable), so a repeated approval on a tip it already
+ * moved refuses and changes nothing.
  *
  * <p>The repository reports the refusal once, at WARN with its catalog code, where it decides it;
  * a caller that catches this rethrows or logs at DEBUG (one failure, one log).

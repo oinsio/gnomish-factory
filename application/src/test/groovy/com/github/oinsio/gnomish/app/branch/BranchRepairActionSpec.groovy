@@ -1,6 +1,7 @@
 package com.github.oinsio.gnomish.app.branch
 
 import com.github.oinsio.gnomish.domain.branch.BranchShape
+import com.github.oinsio.gnomish.domain.engine.RunState
 import spock.lang.Specification
 
 /**
@@ -16,8 +17,8 @@ class BranchRepairActionSpec extends Specification {
 
         where:
         shape || phrase
-        new BranchShape.Parked() || 'resuming from the recorded position'
-        new BranchShape.CompletedUncleaned() || 'resuming from the recorded position'
+        new BranchShape.Run(new RunState.Parked()) || 'resuming from the recorded position'
+        new BranchShape.Run(new RunState.CompletedUncleaned()) || 'resuming from the recorded position'
         new BranchShape.Corrupt('task.json: bad') || 'parking for a human on this first classification'
         new BranchShape.Unknown('state without task') || 'parking for a human on this first classification'
         new BranchShape.UnsupportedVersion('s.json', 7, 1) || 'parking for a human on this first classification'
@@ -34,12 +35,12 @@ class BranchRepairActionSpec extends Specification {
         where:
         shape << [
             new BranchShape.Bare(),
-            new BranchShape.Created(),
-            new BranchShape.InProgress(),
-            new BranchShape.AwaitingApproval(),
-            new BranchShape.Parked(),
-            new BranchShape.Answered(),
-            new BranchShape.CompletedUncleaned(),
+            new BranchShape.Run(new RunState.Created()),
+            new BranchShape.Run(new RunState.InProgress()),
+            new BranchShape.Run(new RunState.AwaitingApproval()),
+            new BranchShape.Run(new RunState.Parked()),
+            new BranchShape.Run(new RunState.Answered()),
+            new BranchShape.Run(new RunState.CompletedUncleaned()),
             new BranchShape.Delivered(),
             new BranchShape.Corrupt('reason'),
             new BranchShape.Unknown('reason'),

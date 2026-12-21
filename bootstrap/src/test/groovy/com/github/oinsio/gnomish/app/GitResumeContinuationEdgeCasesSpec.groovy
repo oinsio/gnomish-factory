@@ -4,6 +4,8 @@ import com.github.oinsio.gnomish.adapter.git.TaskStart
 import com.github.oinsio.gnomish.baseref.BaseRule
 import com.github.oinsio.gnomish.domain.engine.EscalationReport
 import com.github.oinsio.gnomish.domain.engine.FinalContextFixture
+import com.github.oinsio.gnomish.domain.engine.RecordedOutcome
+import com.github.oinsio.gnomish.domain.engine.RunCommand
 import com.github.oinsio.gnomish.domain.engine.TaskOutcome
 import com.github.oinsio.gnomish.domain.engine.TrackerWrite
 import com.github.oinsio.gnomish.domain.engine.fake.StartStates
@@ -19,7 +21,7 @@ import java.nio.file.Files
  * <ul>
  *   <li>{@code GitResumeContinuation#recordDecisionIfAppended} only appends a
  *       {@link com.github.oinsio.gnomish.domain.engine.Decision} through
- *       {@link com.github.oinsio.gnomish.adapter.git.GitTaskRepository#appendDecision} when the escalation dialog actually grew
+ *       {@link com.github.oinsio.gnomish.adapter.git.GitTaskRepository#apply} (a return with a reply) when the escalation dialog actually grew
  *       the context's decision list — a blank (bare Enter) answer resumes without one (FR9 of
  *       add-manual-run). PIT: ConditionalsBoundaryMutator on the {@code after > before} comparison
  *       — this is the one scenario in the suite where no decision is appended at all.
@@ -46,7 +48,7 @@ class GitResumeContinuationEdgeCasesSpec extends GitResumeSpecBase {
         // An AttemptsExhausted park: the one escalation kind a resume may continue without a
         // decision (a DecisionNeeded without one is refused — GitResumeDecisionSpec).
         def report = new EscalationReport.AttemptsExhausted(3)
-        repository().recordOutcome(taskId, new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report), TrackerWrite.OWED)
+        repository().apply(taskId, new RunCommand.End(RecordedOutcome.of(new TaskOutcome.Escalated(afterRound, FinalContextFixture.ANY, report)), TrackerWrite.OWED))
 
         and: 'stdin is empty: a headless resume reads nothing (FR4, FR6 of make-run-headless)'
         def out = new ByteArrayOutputStream()

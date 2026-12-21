@@ -23,21 +23,25 @@ import org.slf4j.LoggerFactory;
  * wait — the return path is stated in the report text itself, not a console prompt.
  *
  * <p>The reason split is reused verbatim from {@link TakeOutcomeMapper#parkReason}, not
- * reimplemented: {@code AttemptsExhausted}/{@code DecisionNeeded} need a human decision
- * ({@link ParkReason#ESCALATION}); {@code CannotVerify}/{@code CannotExecute}/{@code
- * PipelineMismatch} need an environment or pipeline fix followed by a bare retry ({@link
- * ParkReason#INFRA}) — no reply is expected or consumed on that path (design D3's
- * one-bypass-attempt protocol). The two reasons get distinct return-path sentences (UX3):
- * {@code ESCALATION} asks the operator to reply and move the task back to ready; {@code
- * INFRA} asks them to fix the issue and move the task back to ready. The comment — the question,
- * the task's decisions, the return path — is composed by {@link EscalationParkComment}, the one
- * function the re-park of {@link TakeDecisionResume} calls too (D9 of add-decision-arbiter).
+ * reimplemented: {@code AttemptsExhausted}, {@code DecisionNeeded} and {@code BudgetExhausted}
+ * stop the task itself ({@link ParkReason#ESCALATION}, the glossary's park reason); {@code
+ * CannotVerify}/{@code CannotExecute}/{@code PipelineMismatch} need an environment or pipeline fix
+ * followed by a bare retry ({@link ParkReason#INFRA}), and no reply is expected or consumed on
+ * that path (design D3's one-bypass-attempt protocol). The park reason does not say whether a reply
+ * is required: only a question requires one. So an {@code ESCALATION} park ends with one of two
+ * sentences (UX3 of model-task-run-aggregate): a question asks the operator to reply and move the
+ * task back to ready, any other kind asks them to move it back and says a reply is optional. An
+ * {@code INFRA} park asks them to fix the issue and move the task back to ready. The comment, which
+ * holds the question, the task's decisions and the return path, is composed by {@link
+ * EscalationParkComment}, the one function the re-park of {@link TakeDecisionResume} calls too (D9
+ * of add-decision-arbiter), and it reads {@code TaskRun.replyRequired} for the choice (D16 of
+ * model-task-run-aggregate).
  *
  * <p>Scope note: only the {@code Escalated} case is closed here. {@code Completed} → {@code
  * finish} is closed by {@link TakeFinishReport} (task 5.11); {@code Paused} → {@code
  * park(CHECKPOINT)} is closed by {@link TakePauseExit}.
  *
- * <p>Implements FR13, D12, UX3 of add-tracker-port.
+ * <p>Implements FR13, D12, UX3 of add-tracker-port; FR12 of model-task-run-aggregate.
  */
 final class TakeEscalationExit {
 

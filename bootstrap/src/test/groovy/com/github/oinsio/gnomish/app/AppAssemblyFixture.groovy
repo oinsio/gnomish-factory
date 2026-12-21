@@ -315,6 +315,8 @@ trait AppAssemblyFixture implements FactoryPropertiesFixture {
         def dispatch = commands.subcommandDispatch(
                 reportCommands,
                 admitCommand,
+                // FR18 of model-task-run-aggregate: the inventory through its own bean method
+                new BoxesCommand(new BoxesConfiguration().boxInventory(instantSource, factoryProperties), console),
                 commands.takeCommand(slotWiringFactory, git, factoryProperties, scope, trackerWiring,
                 commands.takeCommandSeams(serveProperties, timeEquipment, console), sandboxLifecyclePass),
                 commands.serveCommand(

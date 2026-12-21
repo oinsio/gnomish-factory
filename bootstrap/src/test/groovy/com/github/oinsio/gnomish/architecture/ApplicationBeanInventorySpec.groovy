@@ -34,7 +34,9 @@ import spock.lang.TempDir
  * online check, joins. FR11 of harden-verification-integrity (design D14 as amended, D18): {@code
  * processInstanceConfiguration} and its lazy {@code processInstanceId} join (the process's one
  * instance id). FR14 of harden-verification-integrity (design D17): {@code runtimeDiskProbe} joins
- * (the runtime-disk condition's recovery probe).
+ * (the runtime-disk condition's recovery probe). D21 of model-task-run-aggregate: {@code
+ * serveExitCodeExceptionMapper} and {@code takeExitCodeExceptionMapper} leave, since {@code
+ * runExitCodeMapper} answers for every exception.
  */
 class ApplicationBeanInventorySpec extends Specification {
 
@@ -62,6 +64,11 @@ class ApplicationBeanInventorySpec extends Specification {
         'agentCredentialDoctorCheck',
         'attemptPersistence',
         'boardCommand',
+        // FR18, FR19 of model-task-run-aggregate (design D21): `gnomish boxes`, its inventory and its
+        // configuration. Its exit code 4 is a row of runExitCodeMapper, the one mapper
+        'boxInventory',
+        'boxesCommand',
+        'boxesConfiguration',
         // Task 5.2 of migrate-verify-to-executor-contract: the built-ins' params validators, named by core
         'builtInCheckConfiguration',
         'checkEquipment',
@@ -135,7 +142,6 @@ class ApplicationBeanInventorySpec extends Specification {
         'serveAssembly',
         'serveCommand',
         'serveDashboard',
-        'serveExitCodeExceptionMapper',
         'servePreconditions',
         'serveRuntimeAssembly',
         'serveStartupGates',
@@ -146,7 +152,6 @@ class ApplicationBeanInventorySpec extends Specification {
         'systemConsoleIO',
         'takeCommand',
         'takeCommandSeams',
-        'takeExitCodeExceptionMapper',
         'taskGit',
         'taskIdRandom',
         'timeEquipment',

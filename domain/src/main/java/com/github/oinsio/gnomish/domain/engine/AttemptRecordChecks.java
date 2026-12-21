@@ -28,23 +28,10 @@ final class AttemptRecordChecks {
         return value;
     }
 
-    /** A round sequence number cannot be negative (FR13). */
+    /** A round sequence number, or the number of the visit a round ran in, cannot be negative (FR13). */
     static int requireNonNegative(int value, String component) {
         if (value < 0) {
             throw new IllegalArgumentException("AttemptRecord." + component + " must not be negative");
-        }
-        return value;
-    }
-
-    /**
-     * A round's visit number is a visit's, 0 for a round no visit was stamped on, or {@link
-     * AttemptRecord#CLOSED_UNRECORDED_VISIT} for a round of the visit a legacy record closed, and
-     * nothing lower (design D2, D3 of model-task-run-aggregate).
-     */
-    static int requireVisit(int value) {
-        if (value < AttemptRecord.CLOSED_UNRECORDED_VISIT) {
-            throw new IllegalArgumentException(
-                    "AttemptRecord.visit must not be below " + AttemptRecord.CLOSED_UNRECORDED_VISIT);
         }
         return value;
     }

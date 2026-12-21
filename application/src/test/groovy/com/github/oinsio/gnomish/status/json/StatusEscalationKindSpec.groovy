@@ -7,6 +7,7 @@ import com.github.oinsio.gnomish.domain.engine.Position
 import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.status.StatusReport
 import com.github.oinsio.gnomish.status.StatusReportReferenceFixture
 import com.github.oinsio.gnomish.untrustedtext.UntrustedText
@@ -46,7 +47,7 @@ class StatusEscalationKindSpec extends Specification {
 
     private static StatusReport reportWith(EscalationReport escalation) {
         def context = new TaskContext('task-1', UntrustedText.tracker('Title'), UntrustedText.tracker('Body'), [])
-        def state = new TaskState(new Position.AtStage('implement'), 0, [], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        def state = StartStates.at('implement')
         StatusReport.build(context, state, escalation, null, [])
     }
 }

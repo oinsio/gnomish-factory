@@ -9,6 +9,7 @@ import com.github.oinsio.gnomish.domain.engine.TaskContext
 import com.github.oinsio.gnomish.domain.engine.TaskState
 import com.github.oinsio.gnomish.domain.engine.UsageSnapshot
 import com.github.oinsio.gnomish.domain.engine.fake.AttemptRecords
+import com.github.oinsio.gnomish.domain.engine.fake.StartStates
 import com.github.oinsio.gnomish.domain.pipeline.AdvancementMode
 import com.github.oinsio.gnomish.domain.pipeline.AutonomyLimits
 import com.github.oinsio.gnomish.domain.pipeline.ExecutorType
@@ -38,7 +39,7 @@ final class CheckpointMechanicsFixtures {
     static TaskState gatedAt(String stage) {
         def passed = AttemptRecords.of(0, AttemptRecord.Result.PASSED, Instant.EPOCH, [], ExecutorUsage.none(),
         [], Stop.none())
-        new TaskState(new Position.AwaitingApproval(stage), 1, [passed], UsageSnapshot.EMPTY, ExecutorVersions.none())
+        StartStates.inFirstVisit(new Position.AwaitingApproval(stage), 1, [passed], UsageSnapshot.EMPTY, ExecutorVersions.none())
     }
 
     static TaskContext context() {
