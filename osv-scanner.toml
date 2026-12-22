@@ -85,6 +85,12 @@ reason = "Test-scope only (WireMock 3.13.2 templating, localhost, never shipped,
 id = "GHSA-hjcp-jmpx-g3qm"
 ignoreUntil = 2027-02-01
 reason = "httpclient5 5.5.1 appears in gradle/verification-metadata.xml as a POM-only superseded conflict candidate (no .jar entry); no lockfile resolves it and the forced 5.6.5 wins on every real classpath. Re-reviewed 2026-11-02, next 2027-02-01."
+# GHSA-72q8-9rgw-5g6j (async client skips BUILTIN hostname verification, fixed in
+# 5.6.4) matches the same metadata-only 5.5.1 entry; its range is 5.4 up to 5.6.4.
+[[IgnoredVulns]]
+id = "GHSA-72q8-9rgw-5g6j"
+ignoreUntil = 2027-02-01
+reason = "httpclient5 5.5.1 appears in gradle/verification-metadata.xml as a POM-only superseded conflict candidate (no .jar entry); no lockfile resolves it and the forced 5.6.5, which carries the fix (5.6.4), wins on every real classpath. Reviewed 2026-12-22, next 2027-02-01."
 
 # --- Accepted risk: guava 30.1.1-jre, hardcoded inside the japicmp Gradle
 # plugin's own worker resolution ---
