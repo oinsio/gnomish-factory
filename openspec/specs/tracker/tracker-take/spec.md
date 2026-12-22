@@ -285,8 +285,8 @@ future decision collection.
   resumed run
 
 ### Requirement: Escalation parks and exits
-An escalation SHALL end the take run identically with or without a TTY: park the task with its report, then exit telling the operator where the question is and how to return the task ("reply in the tracker and move the task back to ready"). There is no in-run decision wait. A resume claim of a returned park SHALL write what the return decides — the approval of a checkpoint, the reset of an outcome continued without a reply, or the park it is still owed — before any stage runs.
-**Implements**: FR4, FR7, FR11 of make-checkpoint-gate-durable; FR13 of add-tracker-port
+An escalation SHALL end the take run identically with or without a TTY: park the task with its report, then exit telling the operator how to return the task and whether a reply is required. There is no in-run decision wait. A resume claim of a returned park SHALL write what the return decides before any stage runs: the approval of a checkpoint, the reset of an outcome continued without a reply, or the park it is still owed.
+**Implements**: FR4, FR7, FR11 of make-checkpoint-gate-durable; FR13 of add-tracker-port; FR11, FR12 of model-task-run-aggregate
 
 #### Scenario: Escalation ends the run
 - **WHEN** a take run escalates while a TTY is attached
@@ -311,6 +311,18 @@ An escalation SHALL end the take run identically with or without a TTY: park the
 #### Scenario: A returned infrastructure park is reset before any stage
 - **WHEN** a human returns an infrastructure-parked task after fixing the cause, without a reply, and a take run claims it
 - **THEN** the branch gains the resumed commit (`outcome: null`, reset state) before the first round of the resumed stage
+
+#### Scenario: The return path of a question asks for a reply
+- **WHEN** a take run parks a task on a question
+- **THEN** the park comment ends with "Reply in the tracker and move the task back to ready to continue."
+
+#### Scenario: The return path of a spent limit makes the reply optional
+- **WHEN** a take run parks a task on a spent attempt limit or a spent budget
+- **THEN** the park comment ends with "Move the task back to ready to continue. A reply in the tracker is optional and is recorded as a decision."
+
+#### Scenario: The routing of a returned park reads the park reason from its one owner
+- **WHEN** each kind of escalation the sealed report permits is recorded as the outcome of a returned task
+- **THEN** the task enters the decision dialog exactly when that kind's park reason is `ESCALATION`
 
 ### Requirement: Abort protocol with a K fuse
 On an infrastructure abort — an engine `Aborted` outcome (durable persist

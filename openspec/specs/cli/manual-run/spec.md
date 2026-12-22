@@ -183,9 +183,9 @@ The runner SHALL print a one-line summary after every finished attempt and a ful
 - **THEN** the report is printed from the branch and the running process is unaffected; no prompt exists to type into
 
 ### Requirement: Exit codes by outcome family
-Exit codes SHALL split into two families at 10: `< 10` — the tool itself could not do its job (0 reserved for success), `≥ 10` — the factory reached a legitimate non-completed outcome, so a scripted consumer can test `$? -ge 10`. All codes stay outside the shell signal zone (128+n); 1 and 2 keep their conventional roles. Code 8 is an operator precondition the run could not meet. Code 4 is retired and SHALL NOT be returned; it stays a gap so that no other code shifts.
-**Implements**: FR5, FR8 of remove-interactive-console; FR14 of add-sandbox-base-image; FR1, FR2 of split-long-spec-requirements; FR22, FR23 of harden-verification-integrity; FR14, FR18 of add-subscription-limit-gate
-**Notes**: Code 4 was used in the MVP for stdin ending inside an interactive adapter and was removed as unneeded; a future tool failure may fill it.
+Exit codes SHALL split into two families at 10. Below 10 the tool itself could not do its job, with 0 reserved for success. From 10 up the factory reached a legitimate non-completed outcome, so a script can test `$? -ge 10`. All codes stay outside the shell signal zone (128+n); 1 and 2 keep their conventional roles. Code 8 is an operator precondition the run could not meet. Code 4 SHALL be returned by a `gnomish boxes rm` that left an object, and no run SHALL return it.
+**Implements**: FR5, FR8 of remove-interactive-console; FR14 of add-sandbox-base-image; FR1, FR2 of split-long-spec-requirements; FR22, FR23 of harden-verification-integrity; FR14, FR18 of add-subscription-limit-gate; FR19, FR21, UX5 of model-task-run-aggregate
+**Notes**: Code 4 was used in the MVP for stdin ending inside an interactive adapter and stayed a gap until `gnomish boxes rm` filled it with a tool failure of its own: a removal the runtime did not carry out in full (design D21 of model-task-run-aggregate).
 **Notes**: Code 8 is shared with `take` ("Shared codes mean the same in run"), in the spirit of `sysexits` `EX_CONFIG` (design D18 of add-sandbox-base-image); the preconditions it covers are the clone's ref format, the container runtime, the box's git floor and the image contract, each named in "Each tool failure has its exit code below 10".
 **Notes**: Code 17 is a provider hold, shared with `take`: the model provider's account is out of quota or credit, and the run stopped with nothing recorded against the task (design D4 of add-subscription-limit-gate).
 **Notes**: Codes 9, 15 and 16 were added by harden-verification-integrity (FR22, FR23) without this list; design D15 of add-subscription-limit-gate brings the list back to the codes the commands return. 15 and 16 are `take`'s codes for a refusal and for a dependency that did not answer.
@@ -220,6 +220,10 @@ Exit codes SHALL split into two families at 10: `< 10` — the tool itself could
 #### Scenario: A provider hold in run exits 17
 - **WHEN** a round of `gnomish run` ends on a provider hold
 - **THEN** the process prints the executor, the reason and the reset time, exits 17, burns no stage attempt and records no condition task
+
+#### Scenario: Code 4 is a box removal that left an object
+- **WHEN** `gnomish boxes rm` ends and the runtime left an object of a box in its scope
+- **THEN** the exit code is 4, which is below 10 because the tool could not do its job
 
 ### Requirement: EOF semantics without a TTY
 Layered on "EOF semantics without a TTY" as modified by `remove-interactive-console` (sequenced before this change). Stdin SHALL be irrelevant to `gnomish run`: no engine port and no runner path reads it, so a closed, empty or absent stdin changes nothing. Exit codes 10 and 11 SHALL be produced from the terminal outcome, never from an EOF.
