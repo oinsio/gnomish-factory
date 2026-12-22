@@ -1,9 +1,9 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.port.AppliedRun;
 import com.github.oinsio.gnomish.app.port.LifecycleEvents;
 import com.github.oinsio.gnomish.app.take.AdvisoryNote;
 import com.github.oinsio.gnomish.domain.engine.Decision;
-import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskRun;
 
@@ -57,19 +57,10 @@ public record DecisionLog(LifecycleEvents events, AdvisoryNote note) {
      *     arise for this event
      */
     public TaskRun record(String taskId, Decision decision) {
-        RunChange change = events.apply(taskId, new RunCommand.ArbiterDecided(decision));
-        TaskRun applied =
-                switch (change) {
-                    case RunChange.Applied(var run) -> run;
-                    case RunChange.Unchanged ignored -> throw notApplied(taskId, "Unchanged");
-                    case RunChange.StillAsked ignored -> throw notApplied(taskId, "StillAsked");
-                    case RunChange.Refused ignored -> throw notApplied(taskId, "Refused");
-                };
+        TaskRun applied = AppliedRun.of(
+                events.apply(taskId, new RunCommand.ArbiterDecided(decision)),
+                "an arbiter's decision on task " + taskId);
         note.post(taskId);
         return applied;
-    }
-
-    private static IllegalStateException notApplied(String taskId, String kind) {
-        return new IllegalStateException("an arbiter's decision on task " + taskId + " was answered " + kind);
     }
 }

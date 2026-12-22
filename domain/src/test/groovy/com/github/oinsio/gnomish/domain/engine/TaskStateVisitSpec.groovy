@@ -317,7 +317,7 @@ class TaskStateVisitSpec extends DecisionTransitionSpecBase {
     }
 
     // D3, FR4, G6: no state records no visit, so a visit number is always positive and names an event
-    def "a visit's number is positive and its opening is an event, never the unrecorded one"() {
+    def "a visit's number is positive"() {
         expect:
         new StageVisit(3, VisitOpening.RESUMED).number() == 3
         new StageVisit(1, VisitOpening.STARTED) == StageVisit.first()
@@ -333,9 +333,7 @@ class TaskStateVisitSpec extends DecisionTransitionSpecBase {
         number | opening || message
         -1 | VisitOpening.STARTED || 'StageVisit.number must be positive, got -1'
         0 | VisitOpening.STARTED || 'StageVisit.number must be positive, got 0'
-        0 | VisitOpening.UNRECORDED || 'StageVisit.number must be positive, got 0'
-        1 | VisitOpening.UNRECORDED || 'StageVisit: a recorded visit names its opening event, got UNRECORDED'
-        4 | VisitOpening.UNRECORDED || 'StageVisit: a recorded visit names its opening event, got UNRECORDED'
+        0 | VisitOpening.RESUMED || 'StageVisit.number must be positive, got 0'
     }
 
     def "a round record names its visit: unstamped as built, stamped by inVisit, carried by consulted, never negative"() {

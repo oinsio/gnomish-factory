@@ -6,10 +6,6 @@ package com.github.oinsio.gnomish.domain.engine;
  * gate ({@link #APPROVED}), a decision was recorded, by a human or by the arbiter ({@link
  * #DECIDED}), or a resumed write returned the task with no reply ({@link #RESUMED}).
  *
- * <p>{@link #UNRECORDED} is not an event: it is the opening the branch facts carry when the state
- * envelope is absent or not readable (design D3, D4). No {@link StageVisit} carries it, so no
- * transition opens a visit with it and no state file spells it.
- *
  * <p>Implements FR1 of model-task-run-aggregate.
  */
 public enum VisitOpening {
@@ -17,6 +13,5 @@ public enum VisitOpening {
     ADVANCED,
     APPROVED,
     DECIDED,
-    RESUMED,
-    UNRECORDED
+    RESUMED
 }

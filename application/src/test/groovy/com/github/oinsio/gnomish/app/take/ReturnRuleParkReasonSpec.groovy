@@ -43,6 +43,7 @@ class ReturnRuleParkReasonSpec extends Specification {
     }
 
     // Scenario: pipeline/stage-engine / A kind that needs a reply parks as an escalation
+    // (FR11 of model-task-run-aggregate: the park reason has one owner, TakeOutcomeMapper.parkReason)
     def "FR9, D8: #kind needs a reply: #needsReply, so it parks as ESCALATION whenever it does"() {
         expect: 'a kind whose bare return leaves its question open parks as an escalation'
         !needsReply || TakeOutcomeMapper.parkReason(report) == ParkReason.ESCALATION

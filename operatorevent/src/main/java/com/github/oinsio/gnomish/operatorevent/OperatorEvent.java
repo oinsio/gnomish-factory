@@ -512,7 +512,7 @@ public enum OperatorEvent {
     // state and its summary and ledger line name the outcome and the wall time only; one WARN
     // naming the task, with the failure.
     SUMMARY_STATE_UNREADABLE("GF223"),
-    // sandbox (model-task-run-aggregate, FR21, design D22): a run's own disposal of its box, or the
+    // sandbox (model-task-run-aggregate, FR21, UX1, design D22): a run's own disposal of its box, or the
     // disposal of a box an earlier process kept, left objects the runtime still lists (or could not
     // list); one WARN per box, naming the task key and the objects left. No line says the box was
     // disposed; the sweep removes what is left once it reaches its retention age.

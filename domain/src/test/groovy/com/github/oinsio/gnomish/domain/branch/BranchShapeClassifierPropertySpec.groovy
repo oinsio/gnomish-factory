@@ -45,10 +45,8 @@ class BranchShapeClassifierPropertySpec extends Specification {
         BranchShapeClassifierSpec.COMPLETED
     ]
 
-    /** Every opening a visit can record; {@code UNRECORDED} names no event and makes no visit. */
-    private static final List<VisitOpening> OPENINGS = VisitOpening.values().findAll {
-        it != VisitOpening.UNRECORDED
-    }
+    /** Every opening a visit can record. */
+    private static final List<VisitOpening> OPENINGS = VisitOpening.values().toList()
 
     /** No run, and every run of every outcome, position, round count and opening. */
     static List<Optional<TaskRun>> everyRun() {

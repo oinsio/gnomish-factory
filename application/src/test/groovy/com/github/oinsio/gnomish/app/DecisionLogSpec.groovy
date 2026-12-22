@@ -71,14 +71,14 @@ class DecisionLogSpec extends Specification {
 
         then:
         def e = thrown(IllegalStateException)
-        e.message == "an arbiter's decision on task PROJ-1 was answered ${kind}"
+        e.message == "an arbiter's decision on task PROJ-1 ${detail}".toString()
         0 * note.post(_)
 
         where:
-        kind | answer
-        'Unchanged' | new RunChange.Unchanged(APPLIED)
-        'StillAsked' | new RunChange.StillAsked(new EscalationReport.DecisionNeeded(UntrustedText.agent('q?'), [], []))
-        'Refused' | new RunChange.Refused(RunRefusal.OUTCOME_RECORDED)
+        kind | answer | detail
+        'Unchanged' | new RunChange.Unchanged(APPLIED) | 'changed nothing'
+        'StillAsked' | new RunChange.StillAsked(new EscalationReport.DecisionNeeded(UntrustedText.agent('q?'), [], [])) | 'is still asked'
+        'Refused' | new RunChange.Refused(RunRefusal.OUTCOME_RECORDED) | 'was refused OUTCOME_RECORDED'
     }
 
     // D23: the Local Default of an assembly that attached none; the run's end is ConsultRoundRecordSpec's

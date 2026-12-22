@@ -90,7 +90,7 @@ public final class TakeOutcomeMapper {
      * before rendering its real report, rather than mapping a whole {@link TakeResult} and
      * discarding everything but the reason — which would render the escalation twice.
      *
-     * <p>Implements FR18, D3 of add-tracker-port.
+     * <p>Implements FR18, D3 of add-tracker-port; FR11 of model-task-run-aggregate.
      *
      * @param report the escalation reason to classify; never null
      * @return the park reason that escalation kind implies; never null

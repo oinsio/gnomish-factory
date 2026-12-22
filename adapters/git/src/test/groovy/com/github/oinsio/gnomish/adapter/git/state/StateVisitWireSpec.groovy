@@ -73,8 +73,7 @@ class StateVisitWireSpec extends Specification {
         TaskStateJson.mapper().writeValueAsString(tree)
     }
 
-    // FR1, D3: no hand-listed subset — every constant comes back equal, but the unrecorded one,
-    //     which version 2 has no wire form for and refuses to write (FR4)
+    // FR1, D3: no hand-listed subset — every constant comes back equal
     // Scenario: git/git-task-persistence / Every opening word survives the wire
     def "a state whose visit was opened #opening survives the state.json write and read"() {
         given:
@@ -85,7 +84,7 @@ class StateVisitWireSpec extends Specification {
         read(write(state)).visit().opening() == opening
 
         where:
-        opening << VisitOpening.values().toList() - VisitOpening.UNRECORDED
+        opening << VisitOpening.values().toList()
     }
 
     // FR1, D3: the five words are the spec's, lower case, beside the number
@@ -103,10 +102,11 @@ class StateVisitWireSpec extends Specification {
         word = WORDS[opening]
     }
 
-    // FR1: the table above names every opening but the unrecorded one, which is never written
+    // FR1: the table above names every opening, the five of the spec and no other
     def "the word table covers every opening a transition can name"() {
         expect:
-        WORDS.keySet() + VisitOpening.UNRECORDED == (VisitOpening.values() as Set)
+        WORDS.keySet() == (VisitOpening.values() as Set)
+        VisitOpening.values().length == 5
     }
 
     // FR1, D3: an unknown word is refused as a malformed state file naming the field

@@ -162,7 +162,7 @@ public sealed interface BranchShape {
      * This shape's name as a diagnosis, a log line or a table cell shows it: the record's own
      * simple name, and for a readable run its run state's name, so the closed sets name themselves
      * exactly once and a reader of the list of {@code gnomish status} meets the words it knows
-     * (FR16, NFR-O1; design D19 of model-task-run-aggregate).
+     * (FR16, NFR-O1, UX4; design D19 of model-task-run-aggregate).
      * @return the shape's name, e.g. {@code "Delivered"}; never blank
      */
     default String label() {

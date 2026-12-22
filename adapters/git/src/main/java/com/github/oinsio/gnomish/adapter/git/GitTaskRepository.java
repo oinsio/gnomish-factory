@@ -152,22 +152,26 @@ public final class GitTaskRepository implements TaskLifecycleStore {
         Path worktree = restoredWorktree(taskId, event);
         CommittedTaskJson committed = readCommitted(taskId, worktree, event);
         TaskState state = RequiredTaskState.atRegisterOf(runner, worktree, taskId, event);
-        return switch (LifecycleWrite.decide(taskId, committed, state, command)) {
+        LifecycleWrite write = LifecycleWrite.of(taskId, committed, state, command);
+        return switch (write.decide()) {
             case LifecycleWrite.Decided.Keep keep -> keep.change();
-            case LifecycleWrite.Decided.Land land -> land(taskId, worktree, command, land);
+            case LifecycleWrite.Decided.Land land -> {
+                land(taskId, worktree, land, event);
+                write.logLanded(land.change());
+                yield land.change();
+            }
         };
     }
 
-    private RunChange land(String taskId, Path worktree, RunCommand command, LifecycleWrite.Decided.Land land) {
-        TaskState written = land.state();
-        if (written == null) {
-            writeAndCommit(taskId, worktree, land.taskDocument(), land.event());
-        } else {
-            StateFileWrite.write(worktree, taskId, written, land.event());
-            writeAndCommitConsuming(taskId, worktree, land.taskDocument(), land.event());
+    private void land(String taskId, Path worktree, LifecycleWrite.Decided.Land land, TaskLifecycleEvent event) {
+        switch (land) {
+            case LifecycleWrite.Decided.LandOutcome outcomeRecord ->
+                writeAndCommit(taskId, worktree, outcomeRecord.taskDocument(), event);
+            case LifecycleWrite.Decided.LandState landState -> {
+                StateFileWrite.write(worktree, taskId, landState.state(), event);
+                writeAndCommitConsuming(taskId, worktree, landState.taskDocument(), event);
+            }
         }
-        LifecycleWrite.landed(taskId, command, land);
-        return land.change();
     }
 
     /**

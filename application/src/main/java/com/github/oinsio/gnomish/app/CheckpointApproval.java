@@ -1,8 +1,8 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.port.AppliedRun;
 import com.github.oinsio.gnomish.app.port.TaskRepository;
 import com.github.oinsio.gnomish.domain.engine.Position;
-import com.github.oinsio.gnomish.domain.engine.RunChange;
 import com.github.oinsio.gnomish.domain.engine.RunCommand;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import com.github.oinsio.gnomish.domain.pipeline.PipelineDefinition;
@@ -47,12 +47,10 @@ final class CheckpointApproval {
             throw new IllegalStateException(
                     "the tip of " + taskId + " is at " + gated.position() + ", not at a gate; nothing to approve");
         }
-        return switch (repository.apply(taskId, new RunCommand.Approve(gate, definition))) {
-            case RunChange.Applied(var run) -> run.state();
-            case RunChange.Unchanged ignored -> throw notApproved(taskId, "changed nothing");
-            case RunChange.StillAsked ignored -> throw notApproved(taskId, "is still asked");
-            case RunChange.Refused(var refusal) -> throw notApproved(taskId, "was refused " + refusal);
-        };
+        return AppliedRun.of(
+                        repository.apply(taskId, new RunCommand.Approve(gate, definition)),
+                        "the approval of the gate of " + taskId)
+                .state();
     }
 
     /**
@@ -74,19 +72,9 @@ final class CheckpointApproval {
         if (recorded.position() instanceof Position.AwaitingApproval) {
             return approve(repository, taskId, recorded, definition);
         }
-        return switch (repository.apply(taskId, new RunCommand.ReturnWithoutReply())) {
-            case RunChange.Applied(var run) -> run.state();
-            case RunChange.Unchanged ignored -> throw notApplied(taskId, "changed nothing");
-            case RunChange.StillAsked ignored -> throw notApplied(taskId, "is still asked");
-            case RunChange.Refused(var refusal) -> throw notApplied(taskId, "was refused " + refusal);
-        };
-    }
-
-    private static IllegalStateException notApproved(String taskId, String answer) {
-        return new IllegalStateException("the approval of the gate of " + taskId + " " + answer);
-    }
-
-    private static IllegalStateException notApplied(String taskId, String answer) {
-        return new IllegalStateException("the return of the paused task " + taskId + " " + answer);
+        return AppliedRun.of(
+                        repository.apply(taskId, new RunCommand.ReturnWithoutReply()),
+                        "the return of the paused task " + taskId)
+                .state();
     }
 }

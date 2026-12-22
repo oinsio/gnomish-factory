@@ -15,7 +15,6 @@ import com.github.oinsio.gnomish.domain.engine.RunRefusal;
 import com.github.oinsio.gnomish.domain.engine.TaskRun;
 import com.github.oinsio.gnomish.domain.engine.TaskState;
 import java.util.Objects;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,12 +24,15 @@ import org.slf4j.LoggerFactory;
  * read the two documents at the registered commit by their medium's own mechanism and hand them
  * here; this class builds the task run from them, asks {@link TaskRun#handle} what the event
  * changes, and answers with what the medium lands. It holds no rule of what an event changes: the
- * run decides, and this class maps the answer.
+ * run decides, and this class maps the answer. One instance serves one write: it is built from the
+ * task, the two documents and the command ({@link #of}), and holds the run it read and the
+ * command's event, so its methods take only what varies.
  *
  * <ul>
- *   <li>{@link RunChange.Applied}: the {@code task.json} and {@code state.json} to commit, under
- *       the event's {@link TaskLifecycleEvent}. The facts of the task's birth and the
- *       interrupted-round denials come from the document read; every other field from the run.
+ *   <li>{@link RunChange.Applied}: {@link Decided.LandState}, the {@code task.json} and {@code
+ *       state.json} to commit, or {@link Decided.LandOutcome}, the {@code task.json} alone of an
+ *       outcome event. The facts of the task's birth and the interrupted-round denials come from
+ *       the document read; every other field from the run.
  *   <li>{@link RunChange.Unchanged} and {@link RunChange.StillAsked}: nothing to land.
  *   <li>{@link RunChange.Refused}: thrown before anything is written, as the exception {@link
  *       LifecycleRefusal#of} names; an approval away from its gate writes its catalogued WARN
@@ -52,7 +54,22 @@ final class LifecycleWrite {
 
     private static final Logger log = LoggerFactory.getLogger(LifecycleWrite.class);
 
-    private LifecycleWrite() {}
+    private final String taskId;
+    private final CommittedTaskJson committed;
+    private final TaskRecord read;
+    private final TaskRun run;
+    private final RunCommand command;
+    private final TaskLifecycleEvent event;
+
+    private LifecycleWrite(
+            String taskId, CommittedTaskJson committed, TaskRecord read, TaskState state, RunCommand command) {
+        this.taskId = taskId;
+        this.committed = committed;
+        this.read = read;
+        this.run = read.run(state);
+        this.command = command;
+        this.event = eventOf(command);
+    }
 
     /** What a medium does with the answer of the run. */
     sealed interface Decided {
@@ -60,26 +77,34 @@ final class LifecycleWrite {
         /** The answer of the run, which {@code TaskRepository.apply} returns; never refused. */
         RunChange change();
 
+        /** One commit to land: {@link LandOutcome} or {@link LandState}. */
+        sealed interface Land extends Decided {
+
+            @Override
+            RunChange.Applied change();
+        }
+
         /**
-         * One commit to land.
+         * One commit of an outcome event, which lands {@code task.json} alone, as the outcome record
+         * always has: the run's state is the one it read, and no consumed request is removed.
          *
          * @param change the {@link RunChange.Applied} answer
-         * @param before the run the write read, for the line of {@link #landed}
          * @param taskDocument the serialized {@code task.json} to commit, a String the write composed
          *     itself (named apart from the tip read's {@code taskJson} carrier, so the bare accessor
          *     name stays evidence for the untrusted-text sink scan)
-         * @param state the {@code state.json} to commit beside it, with the removal of the consumed
-         *     requests under {@code decisions/}; {@code null} for an outcome event, which lands
-         *     {@code task.json} alone
-         * @param event the commit's lifecycle event
          */
-        record Land(
-                RunChange.Applied change,
-                TaskRun before,
-                String taskDocument,
-                @Nullable TaskState state,
-                TaskLifecycleEvent event)
-                implements Decided {}
+        record LandOutcome(RunChange.Applied change, String taskDocument) implements Land {}
+
+        /**
+         * One commit of an event that clears an outcome or approves a gate: {@code task.json} and
+         * {@code state.json}, with the removal of the consumed requests under {@code decisions/}.
+         *
+         * @param change the {@link RunChange.Applied} answer
+         * @param taskDocument the serialized {@code task.json} to commit, as {@link
+         *     LandOutcome#taskDocument}
+         * @param state the {@code state.json} to commit beside it
+         */
+        record LandState(RunChange.Applied change, String taskDocument, TaskState state) implements Land {}
 
         /**
          * Nothing to land.
@@ -108,45 +133,48 @@ final class LifecycleWrite {
     }
 
     /**
-     * Decides {@code command} on the run the registered commit records.
+     * The write of {@code command} on the run the registered commit records.
      *
      * @param taskId the task; for the refusal and the failure labels
      * @param committed the {@code task.json} read at the registered commit
      * @param state the {@code state.json} read at the same commit
      * @param command the lifecycle event
+     * @return the write, which holds the run it read and the command's event ({@link #eventOf})
+     */
+    static LifecycleWrite of(String taskId, CommittedTaskJson committed, TaskState state, RunCommand command) {
+        return new LifecycleWrite(taskId, committed, TaskJsonMapper.fromDto(committed.dto()), state, command);
+    }
+
+    /**
+     * Decides the command on the run read.
+     *
      * @return what the medium lands, or that it lands nothing
      * @throws ResumedWriteRefusedException when the run refuses a return or an arbiter's decision
      * @throws com.github.oinsio.gnomish.app.port.CheckpointApprovalRefusedException when the run is
      *     not at the gate the approval names
      */
-    static Decided decide(String taskId, CommittedTaskJson committed, TaskState state, RunCommand command) {
-        TaskRecord read = TaskJsonMapper.fromDto(committed.dto());
-        TaskRun run = read.run(state);
-        TaskLifecycleEvent event = eventOf(command);
+    Decided decide() {
         return switch (run.handle(command)) {
-            case RunChange.Applied applied -> landing(taskId, committed, read, run, applied, command, event);
-            case RunChange.Unchanged unchanged -> unchanged(taskId, unchanged, event);
+            case RunChange.Applied applied -> landing(applied);
+            case RunChange.Unchanged unchanged -> unchanged(unchanged);
             case RunChange.StillAsked asked -> new Decided.Keep(asked);
-            case RunChange.Refused(var refusal) -> throw refusal(taskId, run, refusal, command);
+            case RunChange.Refused(var refusal) -> throw refusal(refusal);
         };
     }
 
     /**
-     * The INFO line of a landed event, after its commit (NFR-O1 of make-checkpoint-gate-durable):
-     * the approval's and the bare return's, as their port methods wrote them; the other events
-     * write none of their own.
+     * Writes the INFO line of a landed event, after its commit (NFR-O1 of
+     * make-checkpoint-gate-durable): the approval's and the bare return's, as their port methods
+     * wrote them; the other events write none of their own.
      *
-     * @param taskId the task
-     * @param command the event that landed
-     * @param land what landed
+     * @param landed the answer whose commit landed
      */
-    static void landed(String taskId, RunCommand command, Decided.Land land) {
-        TaskRun after = land.change().run();
+    void logLanded(RunChange.Applied landed) {
+        TaskRun after = landed.run();
         switch (command) {
             case RunCommand.Approve approve -> CheckpointApprovalCheck.approved(taskId, approve.gate(), after.state());
             case RunCommand.ReturnWithoutReply ignored ->
-                ResumedWriteCheck.resumed(
-                        taskId, Objects.requireNonNull(land.before().outcome()), after.state());
+                ResumedWriteCheck.resumed(taskId, Objects.requireNonNull(run.outcome()), after.state());
             case RunCommand.ReturnWithReply ignored -> {
                 // The decision commit has no line of its own, as appendDecision had none.
             }
@@ -159,39 +187,32 @@ final class LifecycleWrite {
         }
     }
 
-    private static Decided landing(
-            String taskId,
-            CommittedTaskJson committed,
-            TaskRecord read,
-            TaskRun before,
-            RunChange.Applied applied,
-            RunCommand command,
-            TaskLifecycleEvent event) {
+    private Decided landing(RunChange.Applied applied) {
         TaskRun after = applied.run();
-        String json = serialize(taskId, TaskJsonMapper.toDto(read, after), event);
+        String json = serialize(TaskJsonMapper.toDto(read, after));
         if (command instanceof RunCommand.End) {
             // The outcome record's guard against git's "nothing to commit" (design D8 of
             // make-run-headless; crash-consistency item 8): a document the tip already carries
             // byte for byte lands nothing, whatever the run's equality saw.
             if (committed.carries(json)) {
-                return unchanged(taskId, new RunChange.Unchanged(before), event);
+                return unchanged(new RunChange.Unchanged(run));
             }
-            return new Decided.Land(applied, before, json, null, event);
+            return new Decided.LandOutcome(applied, json);
         }
-        return new Decided.Land(applied, before, json, after.state(), event);
+        return new Decided.LandState(applied, json, after.state());
     }
 
-    private static Decided unchanged(String taskId, RunChange.Unchanged unchanged, TaskLifecycleEvent event) {
+    private Decided unchanged(RunChange.Unchanged unchanged) {
         log.debug("outcome record for task {} is a no-op: the tip already carries it, event={}", taskId, event);
         return new Decided.Keep(unchanged);
     }
 
     /**
-     * The refusal of {@code command}, thrown as the exception {@link LifecycleRefusal#of} names
-     * (design D23 of model-task-run-aggregate). A refused approval writes its catalogued WARN first:
-     * the run refuses an approval only as away from its gate ({@link RunRefusal#NOT_AT_GATE}).
+     * The refusal of the command, thrown as the exception {@link LifecycleRefusal#of} names (design
+     * D23 of model-task-run-aggregate). A refused approval writes its catalogued WARN first: the
+     * run refuses an approval only as away from its gate ({@link RunRefusal#NOT_AT_GATE}).
      */
-    private static RuntimeException refusal(String taskId, TaskRun run, RunRefusal refusal, RunCommand command) {
+    private RuntimeException refusal(RunRefusal refusal) {
         if (command instanceof RunCommand.Approve approve) {
             CheckpointApprovalCheck.refusedLine(
                     taskId, approve.gate(), run.state().position());
@@ -199,7 +220,7 @@ final class LifecycleWrite {
         return LifecycleRefusal.of(taskId, run, refusal, command);
     }
 
-    private static String serialize(String taskId, TaskJsonDto dto, TaskLifecycleEvent event) {
+    private String serialize(TaskJsonDto dto) {
         try {
             return TaskStateJson.mapper().writeValueAsString(dto);
         } catch (JsonProcessingException e) {

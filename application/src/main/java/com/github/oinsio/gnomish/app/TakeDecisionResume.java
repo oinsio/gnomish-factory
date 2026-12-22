@@ -1,5 +1,6 @@
 package com.github.oinsio.gnomish.app;
 
+import com.github.oinsio.gnomish.app.port.AppliedRun;
 import com.github.oinsio.gnomish.app.port.tracker.HumanReply;
 import com.github.oinsio.gnomish.app.port.tracker.ParkReason;
 import com.github.oinsio.gnomish.app.port.tracker.TaskRef;
@@ -82,12 +83,14 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
         if (!replies.isEmpty()) {
             return ackAndResume(order, branch, finalState, replies.getLast());
         }
-        return switch (mechanics.resumeFrom(order, branch)) {
+        RunChange answer = mechanics.resumeFrom(order, branch);
+        return switch (answer) {
             case RunChange.StillAsked(var question) ->
                 reparkRestatingQuestion(question, branch, finalState, order.tracker(), order.ref());
-            case RunChange.Applied(var run) -> mechanics.resumeDecided(order, branch, run.context(), run.state());
-            case RunChange.Unchanged ignored -> throw notApplied(branch, "changed nothing");
-            case RunChange.Refused(var refusal) -> throw notApplied(branch, "was refused " + refusal);
+            case RunChange.Applied _, RunChange.Unchanged _, RunChange.Refused _ -> {
+                TaskRun run = AppliedRun.of(answer, returnOf(branch));
+                yield mechanics.resumeDecided(order, branch, run.context(), run.state());
+            }
         };
     }
 
@@ -111,7 +114,7 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
      *     no outcome; nothing was written and nothing ran
      */
     public TakeResult resumeReturned(TakeOrder order, B branch, TaskState finalState) {
-        TaskRun run = applied(mechanics.resumeFrom(order, branch), branch);
+        TaskRun run = AppliedRun.of(mechanics.resumeFrom(order, branch), returnOf(branch));
         return mechanics.resumeWithoutDecision(order, branch, run.state());
     }
 
@@ -141,25 +144,17 @@ public record TakeDecisionResume<B extends ResumedBranch>(ResumeMechanics<B> mec
         // The intent hands the acknowledge the context of the applied run; its state is kept here.
         List<TaskRun> landed = new ArrayList<>(1);
         TaskContext decided = DecisionAck.appendThenAcknowledge(order.tracker(), order.ref(), latest.body(), () -> {
-            TaskRun run = applied(
-                    mechanics.appendDecision(order.run().cloneDir(), branch, finalState, latest.body()), branch);
+            TaskRun run = AppliedRun.of(
+                    mechanics.appendDecision(order.run().cloneDir(), branch, finalState, latest.body()),
+                    returnOf(branch));
             landed.add(run);
             return run.context();
         });
         return mechanics.resumeDecided(order, branch, decided, landed.getFirst().state());
     }
 
-    /** The run a return applied; a return with no applied run is a write that broke its contract. */
-    private static TaskRun applied(RunChange answer, ResumedBranch branch) {
-        return switch (answer) {
-            case RunChange.Applied(var run) -> run;
-            case RunChange.StillAsked ignored -> throw notApplied(branch, "is still asked");
-            case RunChange.Unchanged ignored -> throw notApplied(branch, "changed nothing");
-            case RunChange.Refused(var refusal) -> throw notApplied(branch, "was refused " + refusal);
-        };
-    }
-
-    private static IllegalStateException notApplied(ResumedBranch branch, String answer) {
-        return new IllegalStateException("the return of task " + branch.taskId() + " " + answer);
+    /** The subject a broken return is named by: an applied run is the only answer a return may have. */
+    private static String returnOf(ResumedBranch branch) {
+        return "the return of task " + branch.taskId();
     }
 }

@@ -209,14 +209,13 @@ public final class StateJsonMapper {
 
     /**
      * The domain visit {@code dto} names: its number and the opening its word names, refused when
-     * either is not a recorded visit's. Public for {@code BranchTipFactsReader}, which reads the
-     * opening off the same document (design D4 of model-task-run-aggregate).
+     * either is not a recorded visit's.
      *
      * @param dto the wire visit; never null, since {@link StateJsonDto} refuses a document without it
      * @return the domain visit; never null
      * @throws MalformedStateFileException if {@code dto} is not a recorded visit
      */
-    public static StageVisit fromVisit(StateVisitDto dto) {
+    private static StageVisit fromVisit(StateVisitDto dto) {
         VisitOpening opening = opening(dto.openedBy());
         try {
             return new StageVisit(dto.number(), opening);
@@ -227,9 +226,7 @@ public final class StateJsonMapper {
     }
 
     /**
-     * The one writer of the opening words. {@link VisitOpening#UNRECORDED} has none: no {@link
-     * StageVisit} carries it, so {@link #toVisit} never asks, and {@link #opening} skips it. Its arm
-     * stays only because a switch over the enum names every constant.
+     * The one writer of the opening words: one word for each opening.
      */
     private static String word(VisitOpening opening) {
         return switch (opening) {
@@ -238,7 +235,6 @@ public final class StateJsonMapper {
             case APPROVED -> "approved";
             case DECIDED -> "decided";
             case RESUMED -> "resumed";
-            case UNRECORDED -> throw new IllegalStateException("the unrecorded visit has no opening word");
         };
     }
 
@@ -248,7 +244,7 @@ public final class StateJsonMapper {
      */
     private static VisitOpening opening(@Nullable String token) {
         for (VisitOpening opening : VisitOpening.values()) {
-            if (opening != VisitOpening.UNRECORDED && word(opening).equals(token)) {
+            if (word(opening).equals(token)) {
                 return opening;
             }
         }

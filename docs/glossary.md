@@ -780,7 +780,7 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   task and grows by one at each opening, so no later visit repeats it. Each
   **round** record names the visit it ran in. The **visit opening** says which
   event began it. Recorded in `state.json` as `visit` (`number`, `openedBy`);
-  a state file without it is read as before, with visit number 0. Introduced
+  a `state.json` without it is refused as unreadable (format version 2). Introduced
   by `model-task-run-aggregate` (design D1, D2, D3, D10). *Not:* a
   **pickup**, since one pickup may visit several stages and one visit may span
   two pickups. *Not:* a **round**, since one visit holds every round its
@@ -789,8 +789,7 @@ checklist for new transitions lives in `.claude/rules/crash-consistency.md`.
   `started` (the task started), `advanced` (the previous stage passed),
   `approved` (an **approval** opened a gate), `decided` (a **decision** was
   recorded, by a human or by the **arbiter**) or `resumed` (a **resumed
-  write** returned the task with no reply). A state file written before the
-  visit was recorded reads as `unrecorded`. Recorded in `state.json` as
+  write** returned the task with no reply). Recorded in `state.json` as
   `visit.openedBy`. Introduced by `model-task-run-aggregate` (design D1, D3,
   D10).
 - **Task run** — everything a task's branch records about its progress: the

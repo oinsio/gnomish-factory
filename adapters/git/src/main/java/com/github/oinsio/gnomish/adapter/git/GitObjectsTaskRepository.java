@@ -167,10 +167,11 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore, Inter
      * model-task-run-aggregate), the twin of {@link GitTaskRepository#apply}: the run is read at
      * the registered commit of the one pair reading the commit's compare-and-swap then holds, and
      * decided by {@link LifecycleWrite}; this method keeps the medium's steps as the four old writes
-     * run them. An outcome closes its range as {@link LifecycleRange#ofOutcome} does and lands
-     * {@code task.json} alone, an abort with the registered {@code state.json} beside it; every
-     * other event lands both documents and the removal of the consumed requests. A run that lands
-     * nothing makes no commit.
+     * run them. The commit's event is the one {@link LifecycleWrite#eventOf} gives before the read.
+     * An outcome closes its range through {@link LifecycleRange#ofOutcome}, where an abort may close
+     * a range that failed, taking nothing from it, and lands {@code task.json} alone, an abort with
+     * the registered {@code state.json} beside it; every other event lands both documents and the
+     * removal of the consumed requests. A run that lands nothing makes no commit.
      */
     @Override
     public RunChange apply(String taskId, RunCommand command) {
@@ -181,28 +182,36 @@ public final class GitObjectsTaskRepository implements TaskLifecycleStore, Inter
         ObjectId registered = closing.registered();
         CommittedTaskJson committed = writer.readCommitted(taskId, registered, event);
         TaskState state = StateJsonMapper.fromDto(writer.readCommittedState(taskId, registered, event));
-        return switch (LifecycleWrite.decide(taskId, committed, state, command)) {
+        LifecycleWrite write = LifecycleWrite.of(taskId, committed, state, command);
+        return switch (write.decide()) {
             case LifecycleWrite.Decided.Keep keep -> keep.change();
             case LifecycleWrite.Decided.Land land -> {
-                writer.commit(taskId, edits(writer, taskId, registered, land), land.event(), closing);
-                LifecycleWrite.landed(taskId, command, land);
+                writer.commit(taskId, edits(writer, taskId, registered, land, event), event, closing);
+                write.logLanded(land.change());
                 yield land.change();
             }
         };
     }
 
     private static List<TreeEdit> edits(
-            TaskLifecycleCommitWriter writer, String taskId, ObjectId registered, LifecycleWrite.Decided.Land land) {
-        TaskState written = land.state();
-        if (written != null) {
-            return consuming(writer.putTaskAndState(taskId, land.taskDocument(), written, land.event()));
-        }
-        List<TreeEdit> edits = new ArrayList<>(writer.putTaskJson(land.taskDocument()));
-        if (land.event() == TaskLifecycleEvent.ABORTED) {
-            // The abort takes nothing from a refused range: state.json too is the registered one.
-            edits.addAll(writer.registeredState(taskId, registered, land.event()));
-        }
-        return edits;
+            TaskLifecycleCommitWriter writer,
+            String taskId,
+            ObjectId registered,
+            LifecycleWrite.Decided.Land land,
+            TaskLifecycleEvent event) {
+        return switch (land) {
+            case LifecycleWrite.Decided.LandState landState ->
+                consuming(writer.putTaskAndState(taskId, landState.taskDocument(), landState.state(), event));
+            case LifecycleWrite.Decided.LandOutcome outcomeRecord -> {
+                List<TreeEdit> edits = new ArrayList<>(writer.putTaskJson(outcomeRecord.taskDocument()));
+                if (event == TaskLifecycleEvent.ABORTED) {
+                    // The abort's commit carries the registered state.json, whatever a refused range
+                    // above it changed (design D26 of harden-verification-integrity).
+                    edits.addAll(writer.registeredState(taskId, registered, event));
+                }
+                yield edits;
+            }
+        };
     }
 
     /**
